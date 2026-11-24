@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useDraft } from "@/components/review/hooks"
-import { shipNoteText } from "@/components/review/ReviewNotes"
+import { projectNoteText } from "@/components/review/ReviewNotes"
 import { composeJustification, editBeforeTail, mergeEdits } from "@/lib/review-platform/justification"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
@@ -60,8 +60,8 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 	const hoursInvalid = hoursValue !== null && (!Number.isFinite(hoursValue) || hoursValue < 0)
 	const funded = design && !ship.fundingDeclined
 	const awardUsd = grantUsd ?? picked?.grantUsd ?? null
-	// The decision's internal note is this ship's notes under "Flags & notes".
-	const reason = shipNoteText(detail.notes)
+	// The decision's internal note is the project's notes under "Flags & notes".
+	const reason = projectNoteText(detail.notes)
 
 	// What the approval will freeze (see `finalizeReview`), against the claim hand-in wrote to the row's `Hours spent (self reported)`.
 	const approvedHours = (hoursInvalid ? null : hoursValue) ?? detail.breakdown.computedTotal

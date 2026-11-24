@@ -93,7 +93,8 @@ export const reviewNoteSchema = z
 		body: boundedText(8000, 1),
 		/** A flag is always on the project. */
 		flag: z.boolean().default(false),
-		subject: z.enum(["ship", "project", "maker"]),
+		/** Ignored: every note is on the project. Still accepted so a review screen opened before that change can save. */
+		subject: z.enum(["ship", "project", "maker"]).optional(),
 		submissionId: cuid,
 	})
 	.strict()

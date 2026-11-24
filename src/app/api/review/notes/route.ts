@@ -8,14 +8,14 @@ import { reviewNoteSchema } from "@/lib/schemas/review"
 /**
  * A reviewer's note for other reviewers, or a flag on the project, from the review screen's "Flags & notes".
  *
- * The ship it is written from decides which project and maker it is about, so a note cannot be pinned on someone the reviewer has not opened. A project carries at most one standing flag.
+ * Every note is about the project of the ship it is written from, so a note cannot be pinned on a project the reviewer has not opened. A project carries at most one standing flag.
  */
 export const POST = withWritePermission(
 	Permission.REVIEW_SUBMISSIONS,
 	async (req: Request, { gate }: AuthedContext) => {
 		const parsed = await parseBody(req, reviewNoteSchema)
 		if (parsed.error) return parsed.error
-		const { body, flag, subject, submissionId } = parsed.data
+		const { body, flag, submissionId } = parsed.data
 
 		const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 			.select("id")
@@ -37,8 +37,9 @@ export const POST = withWritePermission(
 			body: sanitize(body),
 			flag,
 			makerId: project.userId,
-			submissionId: !flag && subject === "ship" ? submission.id : null,
-			themeProjectId: flag || subject !== "maker" ? project.id : null,
+			// Every note is about the project. The ship is kept only as a record of where it was written.
+			submissionId: flag ? null : submission.id,
+			themeProjectId: project.id,
 		})
 
 		return ok({ id: note.id }, { status: 201 })

@@ -201,7 +201,7 @@ export function DecisionPanel({
 						</Field>
 					) : null}
 					<Field
-						hint="Required to return or reject. Shown on the project page and sent to the maker. Rejecting also needs a note on this ship under Flags & notes."
+						hint="Required to return or reject. Shown on the project page and sent to the maker. Rejecting also needs a note under Flags & notes."
 						id="reason_md"
 						label="Message to the maker"
 					>

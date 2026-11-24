@@ -535,9 +535,8 @@ export async function getReviewDetail(
 				.select("hackatimeProject")
 				.all(),
 			getProgramSettings(),
-			// Notes on the maker follow them to every project; the rest are this project's. A cleared flag is only a record.
-			db.orm.public.ReviewNote.where({ clearedAt: null, makerId: maker.id })
-				.where(note => or(note.themeProjectId.isNull(), note.themeProjectId.eq(project.id)))
+			// Every note is about the project, whichever ship it was written from. A cleared flag is only a record.
+			db.orm.public.ReviewNote.where({ clearedAt: null, themeProjectId: project.id })
 				.include("author", author => author.select("displayName", "name"))
 				.orderBy(note => note.createdAt.asc())
 				.all(),
@@ -680,13 +679,6 @@ export async function getReviewDetail(
 			body: note.body,
 			flag: note.flag,
 			id: note.id,
-			subject: note.submissionId
-				? note.submissionId === row.id
-					? "ship"
-					: "earlier-ship"
-				: note.themeProjectId
-					? "project"
-					: "maker",
 		})),
 		project: {
 			description: project.description,
