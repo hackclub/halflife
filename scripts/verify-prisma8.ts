@@ -1,7 +1,6 @@
 import "../src/lib/auth"
 import db from "@/lib/prisma8"
 import {
-	countContentReports,
 	getAdminCounters,
 	getAreaStats,
 	getCountryStats,
@@ -17,13 +16,16 @@ import {
 	getUserFlowFunnel,
 	getUserFlowWeekly,
 	getVerificationStats,
+} from "@/lib/queries/admin"
+import { listAuditLog } from "@/lib/queries/admin-audit"
+import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+import {
+	countContentReports,
 	listContentReports,
 	listRecentCommentsForModeration,
 	listRecentPostsForModeration,
 	listRecentPublicReels,
-} from "@/lib/queries/admin"
-import { listAuditLog } from "@/lib/queries/admin-audit"
-import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+} from "@/lib/queries/admin-moderation"
 import { listOrders, listPrinterAwards } from "@/lib/queries/admin-orders"
 import { listProjects } from "@/lib/queries/admin-projects"
 import { listUsers } from "@/lib/queries/admin-users"

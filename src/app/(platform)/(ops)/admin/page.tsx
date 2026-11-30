@@ -25,7 +25,6 @@ import { requireAnyPermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { getProgramSettings } from "@/lib/program"
 import {
-	countContentReports,
 	type GoalDayActivity,
 	getAdminCounters,
 	getAreaStats,
@@ -47,6 +46,7 @@ import {
 	type WeekProjectCluster,
 } from "@/lib/queries/admin"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+import { countContentReports } from "@/lib/queries/admin-moderation"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { getLatestSyncRuns } from "@/lib/sync-run-log"
 

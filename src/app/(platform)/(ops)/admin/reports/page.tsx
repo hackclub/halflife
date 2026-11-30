@@ -13,7 +13,7 @@ import {
 	countContentReports,
 	listContentReports,
 	type ReportStatusFilter,
-} from "@/lib/queries/admin"
+} from "@/lib/queries/admin-moderation"
 import { REPORT_REASONS, REPORT_STATUS_LABELS, REPORT_TARGET_LABELS } from "@/lib/reports"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { preview } from "@/lib/text"

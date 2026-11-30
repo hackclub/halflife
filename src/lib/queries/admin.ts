@@ -1,6 +1,5 @@
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
-import type { Models } from "@/app/generated/prisma8/contract.d"
 import { isActiveDay } from "@/lib/analytics"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
 import { getStarterProject, stepIndexOf } from "@/lib/config/onboarding"
@@ -19,7 +18,6 @@ import {
 	type ParticipantGoal,
 	Phase,
 	PhaseStatus,
-	type ReportStatus,
 	ReviewPass,
 	ReviewResult,
 	ShopOrderStatus,
@@ -27,126 +25,12 @@ import {
 } from "@/lib/enums"
 import { type LinkRow, recordingsByOwner, rollUpHours, type SessionRow } from "@/lib/hours"
 import { pctOf, round1 } from "@/lib/numbers"
-import { encodeCursor, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings, startOfDay, weekNumberForDate } from "@/lib/program"
 import { countryOfTimezone, REGIONS, type RegionId, regionOfTimezone } from "@/lib/regions"
 import { projectReviewState } from "@/lib/review-state"
 import { withFields } from "@/lib/rows"
-import { eachDayBetween, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
-
-/** Recent live reels, newest first, for the moderation panel. */
-/** One row of the listRecentPostsForModeration list. */
-export interface ModeratedPost {
-	caption: string
-	createdAt: Date
-	hiddenAt: Date | null
-	hiddenReason: string | null
-	id: string
-	kind: Models.public_Post["kind"]
-	publishedAt: Date | null
-	themeProject: { id: string; title: string } | null
-	user: { displayName: string | null; email: string; id: string; name: string | null }
-}
-
-export async function listRecentPostsForModeration(limit = 25): Promise<ModeratedPost[]> {
-	const rows = await db.orm.public.Post.where({ deletedAt: null })
-		.orderBy([post => post.publishedAt.desc(), post => post.id.desc()])
-		.limit(limit)
-		.select("caption", "createdAt", "hiddenAt", "hiddenReason", "id", "kind", "publishedAt")
-		.include("themeProject", project => project.select("id", "title"))
-		.include("user", user => user.select("displayName", "email", "id", "name"))
-		.all()
-	return rows.map(post => {
-		// The foreign key is required, so a missing user is a data-integrity error rather than a row to render without an author.
-		if (!post.user) throw new Error(`post ${post.id} has no author`)
-		return {
-			caption: post.caption,
-			createdAt: parseDbTimestamp(post.createdAt),
-			hiddenAt: parseNullableTimestamp(post.hiddenAt),
-			hiddenReason: post.hiddenReason,
-			id: post.id,
-			kind: post.kind,
-			publishedAt: parseNullableTimestamp(post.publishedAt),
-			themeProject: post.themeProject,
-			user: post.user,
-		}
-	})
-}
-
-/**
- * Recent live comments, newest first. A comment on a soft-deleted post is not shown – nobody can reach it to report it – but a hidden comment stays in the list so staff can see it was handled.
- */
-/** One row of the listRecentCommentsForModeration list. */
-export interface ModeratedComment {
-	body: string
-	createdAt: Date
-	hiddenAt: Date | null
-	hiddenReason: string | null
-	id: string
-	post: { caption: string; id: string }
-	user: { displayName: string | null; email: string; id: string; name: string | null }
-}
-
-export async function listRecentCommentsForModeration(limit = 25): Promise<ModeratedComment[]> {
-	const rows = await db.orm.public.PostComment.where({ deletedAt: null })
-		.where(comment => comment.post.some(post => post.deletedAt.isNull()))
-		.orderBy([comment => comment.createdAt.desc(), comment => comment.id.desc()])
-		.limit(limit)
-		.select("body", "createdAt", "hiddenAt", "hiddenReason", "id")
-		.include("post", post => post.select("caption", "id"))
-		.include("user", user => user.select("displayName", "email", "id", "name"))
-		.all()
-	return rows.map(comment => {
-		if (!comment.post) throw new Error(`comment ${comment.id} has no post`)
-		if (!comment.user) throw new Error(`comment ${comment.id} has no author`)
-		return {
-			body: comment.body,
-			createdAt: parseDbTimestamp(comment.createdAt),
-			hiddenAt: parseNullableTimestamp(comment.hiddenAt),
-			hiddenReason: comment.hiddenReason,
-			id: comment.id,
-			post: comment.post,
-			user: comment.user,
-		}
-	})
-}
-
-/** Public reel links, newest first, so staff can find a post that went viral. */
-/** One row of the public-reel directory. */
-export interface PublicReelRow {
-	email: string | null
-	id: string
-	platform: Models.public_PublicReel["platform"]
-	post: { caption: string; id: string } | null
-	postedAt: Date
-	themeProject: { id: string; title: string } | null
-	url: string
-	user: { displayName: string | null; id: string; name: string | null }
-}
-
-export async function listRecentPublicReels(limit = 100): Promise<PublicReelRow[]> {
-	const rows = await db.orm.public.PublicReel.orderBy([reel => reel.postedAt.desc(), reel => reel.id.desc()])
-		.limit(limit)
-		.select("email", "id", "platform", "postedAt", "url")
-		.include("post", post => post.select("caption", "id"))
-		.include("themeProject", project => project.select("id", "title"))
-		.include("user", user => user.select("displayName", "id", "name"))
-		.all()
-	return rows.map(reel => {
-		if (!reel.user) throw new Error(`public reel ${reel.id} has no user`)
-		return {
-			email: reel.email,
-			id: reel.id,
-			platform: reel.platform,
-			post: reel.post,
-			postedAt: parseDbTimestamp(reel.postedAt),
-			themeProject: reel.themeProject,
-			url: reel.url,
-			user: reel.user,
-		}
-	})
-}
+import { eachDayBetween, parseDbTimestamp } from "@/lib/time"
 
 export async function getAdminCounters(): Promise<{
 	pendingReviews: number
@@ -406,68 +290,6 @@ export async function getUserFlowWeekly(): Promise<WeekFlowStep[]> {
 			week,
 		}
 	})
-}
-
-export type ReportStatusFilter = ReportStatus | "ALL"
-
-/**
- * The moderation queue for user reports: who flagged what, why, and what staff did about it. Newest first, with the reported row's own preview and author alongside, so a report reads without opening five tabs. Cursor- paged like the audit log, so a busy queue never silently drops its tail.
- */
-export async function listContentReports(
-	status: ReportStatusFilter = "OPEN",
-	opts: { cursor?: string; limit?: number } = {},
-) {
-	const limit = opts.limit ?? 50
-	const position = readCursor(opts.cursor)
-	const ordered = db.orm.public.ContentReport.where(status === "ALL" ? {} : { status }).orderBy([
-		report => report.createdAt.desc(),
-		report => report.id.desc(),
-	])
-	// The queue is a page rather than an API, so a cursor that has been hand-edited starts the list again rather than failing: a mistyped link is not a server error.
-	const paged = position?.at ? ordered.cursor({ createdAt: formatDbTimestamp(position.at), id: position.id }) : ordered
-	const rows = await paged
-		.limit(limit + 1)
-		.select("createdAt", "details", "id", "reason", "resolvedAt", "resolvedById", "status", "target")
-		.include("comment", comment =>
-			comment
-				.select("body", "deletedAt", "hiddenAt", "id", "postId")
-				.include("user", user => user.select("displayName", "id", "name")),
-		)
-		.include("post", post =>
-			post
-				.select("caption", "deletedAt", "hiddenAt", "id")
-				.include("user", user => user.select("displayName", "id", "name")),
-		)
-		.include("reporter", reporter => reporter.select("displayName", "email", "id", "name"))
-		.include("themeProject", project =>
-			project.select("deletedAt", "id", "title").include("user", user => user.select("displayName", "id", "name")),
-		)
-		.include("workSession", session =>
-			session
-				.select("content", "deletedAt", "id", "title")
-				.include("themeProject", project =>
-					project.select("id", "title").include("user", user => user.select("displayName", "id", "name")),
-				),
-		)
-		.include("targetUser", user => user.select("displayName", "id", "name"))
-		.all()
-	const items = rows.slice(0, limit)
-	const last = items.at(-1)
-	return {
-		items,
-		nextCursor:
-			rows.length > limit && last ? encodeCursor({ at: parseDbTimestamp(last.createdAt), id: last.id }) : null,
-	}
-}
-
-/** One row of the content-report directory, with every reportable target attached. */
-export type ContentReportRow = Awaited<ReturnType<typeof listContentReports>>["items"][number]
-
-export async function countContentReports(): Promise<{ [_ in ReportStatus]: number }> {
-	const groups = await db.orm.public.ContentReport.groupBy("status").aggregate(group => ({ count: group.count() }))
-	const counts: { [_ in ReportStatus]: number } = { DISMISSED: 0, OPEN: 0, RESOLVED: 0 }
-	for (const group of groups) counts[group.status] = group.count
-	return counts
 }
 
 export interface AreaStat {
