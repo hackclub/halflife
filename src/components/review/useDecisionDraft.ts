@@ -9,7 +9,10 @@ import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 export interface DecisionDraft {
 	awardUsd: number | null
 	clearFeedback(): void
+	clearHoursJustification(): void
 	clearTechnicalFeatures(): void
+	/** Whether any journal entry was cut. Without one, the hours justification is required to approve. */
+	deflated: boolean
 	editJustification(field: HTMLTextAreaElement): void
 	feedback: string
 	funded: boolean
@@ -17,6 +20,7 @@ export interface DecisionDraft {
 	grantInvalid: boolean
 	grantUsd: number | null
 	hoursInvalid: boolean
+	hoursJustification: string
 	hoursOverride: string
 	hoursValue: number | null
 	justificationAt(approvedAt: Date): string
@@ -26,6 +30,7 @@ export interface DecisionDraft {
 	revertJustification(): void
 	setFeedback(value: string): void
 	setGrant(value: string): void
+	setHoursJustification(value: string): void
 	setHoursOverride(value: string): void
 	setTechnicalFeatures(value: string): void
 	setTier(value: string): void
@@ -46,6 +51,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 	const [hoursOverride, setHoursOverride] = useDraft(draft("hours"))
 	const [feedback, setFeedback, clearFeedback] = useDraft(draft("feedback"))
 	const [technicalFeatures, setTechnicalFeatures, clearTechnicalFeatures] = useDraft(draft("features"))
+	const [hoursJustification, setHoursJustification, clearHoursJustification] = useDraft(draft("hours-justification"))
 	// The reviewer's edits of the generated justification, kept as the text they edited and the text it was generated from, so later deflation can be merged in under them (see `mergeEdits`).
 	const [justificationBase, setJustificationBase, clearJustificationBase] = useDraft(draft("justification-base"))
 	const [justificationText, setJustificationText, clearJustificationText] = useDraft(draft("justification"))
@@ -60,12 +66,15 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 	const hoursInvalid = hoursValue !== null && (!Number.isFinite(hoursValue) || hoursValue < 0)
 	const funded = design && !ship.fundingDeclined
 	const awardUsd = grantUsd ?? picked?.grantUsd ?? null
-	// The decision's internal note is the project's notes under "Flags & notes".
+	// The decision's internal note is the project's notes under "Flags & notes". A rejection asks for its own justification instead.
 	const reason = projectNoteText(detail.notes)
 
 	// What the approval will freeze (see `finalizeReview`), against the claim hand-in wrote to the row's `Hours spent (self reported)`.
 	const approvedHours = (hoursInvalid ? null : hoursValue) ?? detail.breakdown.computedTotal
 	const claimedHours = detail.breakdown.journalHoursClaimed + detail.breakdown.hackatimeHours
+	const deflated = detail.entries.some(
+		entry => entry.countsHours && entry.approvedSeconds !== null && entry.approvedSeconds < entry.secondsSpent,
+	)
 	const signOff = `\n\n${detail.justification.signOff}`
 	const generatedAt = (approvedAt: Date): string =>
 		composeJustification({
@@ -75,6 +84,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 			context: detail.justification,
 			entries: detail.entries,
 			hackatimeHours: detail.breakdown.hackatimeHours,
+			hoursJustification,
 			reviewer: viewer.displayName,
 			technicalFeatures,
 		})
@@ -103,7 +113,9 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 	return {
 		awardUsd,
 		clearFeedback,
+		clearHoursJustification,
 		clearTechnicalFeatures,
+		deflated,
 		editJustification,
 		feedback,
 		funded,
@@ -111,6 +123,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 		grantInvalid,
 		grantUsd,
 		hoursInvalid,
+		hoursJustification,
 		hoursOverride,
 		hoursValue,
 		justificationAt,
@@ -120,6 +133,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 		revertJustification,
 		setFeedback,
 		setGrant,
+		setHoursJustification,
 		setHoursOverride,
 		setTechnicalFeatures,
 		setTier,

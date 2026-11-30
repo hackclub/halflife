@@ -40,6 +40,8 @@ export interface JustificationInput {
 	context: JustificationContext
 	entries: readonly ReviewEntry[]
 	hackatimeHours: number
+	/** The reviewer's account of the hours, from the decision panel's "Hours justification". */
+	hoursJustification?: string
 	/** The approving reviewer's display name. */
 	reviewer: string
 	technicalFeatures: string
@@ -118,7 +120,11 @@ function hoursSection(input: JustificationInput): string {
 		Math.abs(fromEntries - input.approvedHours) >= 0.05
 			? `\nThe approved total was set to ${fromHours(input.approvedHours)}h by the reviewer; the entries and Hackatime come to ${fromHours(fromEntries)}h.`
 			: ""
-	return `Hours claimed: ${fromHours(input.claimedHours)}. Hours approved: ${fromHours(input.approvedHours)}.\n${deflation}${byHand}`
+	const reason = input.hoursJustification?.trim() ?? ""
+	const justified = reason
+		? `\n\nThe final reviewer was asked to justify why this ship meets the standards of the Unified DB:\n${reason}`
+		: ""
+	return `Hours claimed: ${fromHours(input.claimedHours)}. Hours approved: ${fromHours(input.approvedHours)}.\n${deflation}${byHand}${justified}`
 }
 
 /** The generated justification, without the sign-off. */

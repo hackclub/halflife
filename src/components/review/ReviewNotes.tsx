@@ -10,7 +10,7 @@ import type { ReviewDetail, ReviewNote, ReviewViewer } from "@/lib/review-platfo
 
 type View = "flag" | "note" | null
 
-/** The project's notes, which a decision sends as its internal note: the reason a rejection needs, and Airtable's `Justification - Additional Justification`. */
+/** The project's notes, which an approval or return sends as its internal note, and Airtable's `Justification - Additional Justification`. */
 export const projectNoteText = (notes: ReviewNote[]): string =>
 	notes
 		.filter(note => !note.flag)
