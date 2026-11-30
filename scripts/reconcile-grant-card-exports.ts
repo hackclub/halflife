@@ -1,4 +1,4 @@
-import { reconcileCsvExportRows, restoreCsvExportRows } from "../src/lib/grant-cards"
+import { reconcileCsvExportRows, restoreCsvExportRows } from "../src/lib/grant-card-export-rows"
 
 /**
  * Checks every live CSV import row against the card grants HCB holds, and brings the site in line with HCB.
