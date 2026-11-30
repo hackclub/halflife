@@ -24,7 +24,6 @@ import { fmtInt } from "@/lib/numbers"
 import { requireAnyPermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { getProgramSettings } from "@/lib/program"
-import { getProjectReviewStatuses, getReviewerStats, getVerificationStats } from "@/lib/queries/admin"
 import {
 	type GoalDayActivity,
 	getAdminCounters,
@@ -47,6 +46,7 @@ import {
 	type WeekProjectCluster,
 } from "@/lib/queries/admin-journey"
 import { countContentReports } from "@/lib/queries/admin-moderation"
+import { getProjectReviewStatuses, getReviewerStats, getVerificationStats } from "@/lib/queries/admin-reviews"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { getLatestSyncRuns } from "@/lib/sync-run-log"
 

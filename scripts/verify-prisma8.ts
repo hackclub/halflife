@@ -1,6 +1,5 @@
 import "../src/lib/auth"
 import db from "@/lib/prisma8"
-import { getProjectReviewStatuses, getReviewerStats, getVerificationStats } from "@/lib/queries/admin"
 import {
 	getAdminCounters,
 	getAreaStats,
@@ -28,6 +27,7 @@ import {
 } from "@/lib/queries/admin-moderation"
 import { listOrders, listPrinterAwards } from "@/lib/queries/admin-orders"
 import { listProjects } from "@/lib/queries/admin-projects"
+import { getProjectReviewStatuses, getReviewerStats, getVerificationStats } from "@/lib/queries/admin-reviews"
 import { listUsers } from "@/lib/queries/admin-users"
 import { getJournalFeed } from "@/lib/queries/community"
 import { listAllEvents, listUpcomingEvents } from "@/lib/queries/events"
