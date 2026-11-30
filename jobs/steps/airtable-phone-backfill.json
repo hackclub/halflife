@@ -5,6 +5,8 @@
     "deploymentId": "ea4c54b5-429f-4725-bb50-2532312c4a5c",
     "timeoutSeconds": 3600,
     "retries": 0,
+    "cpuRequestMilli": 500,
+    "memoryRequestBytes": 1073741824,
     "command": "bun --conditions=react-server scripts/backfill-airtable-phone.ts --commit"
   }
 ]
