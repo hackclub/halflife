@@ -49,6 +49,7 @@ export function EventScheduleManager({ events, timeZone }: { events: CalendarEve
 						key={`${editing?.id ?? "new"}-${formVersion}`}
 						// Closing on save is the whole update path: the data on screen came from the server, so a refresh is what puts the new row in it.
 						onDone={closeForm}
+						programTimezone={timeZone}
 					/>
 					{editing ? (
 						<p className="hl-hint" style={{ marginBottom: 0, marginTop: "0.75rem" }}>
