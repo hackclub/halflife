@@ -24,7 +24,7 @@ import { phaseSchema } from "../src/lib/schemas/common"
  *
  * The number is never printed or written to a file: it is personal data, and this only moves it from HCA to Airtable.
  *
- * The column has to exist on the table first. Listing the rows asks Airtable for it by name, so a missing column stops the run before anything is written.
+ * The column has to exist on the table first. Without it, every write is refused by Airtable and reported as failed, and nothing else on the row changes.
  *
  * Read-only unless `--commit` is passed. Run with `bun --conditions=react-server scripts/backfill-airtable-phone.ts [--commit]`. In production run it where `DATABASE_URL`, the Airtable secrets, and the HCA credentials all point at the live environment.
  */

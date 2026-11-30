@@ -235,7 +235,7 @@ It only fills cells that are empty, so a value already on the row is never overw
 
 ### Phone column
 
-`Phone Number` is the maker's phone number from Hack Club Auth, kept on the submission row for physical fulfilment. Rows written before the column existed have it blank. The column has to exist on `YSWS Project Submission` before the backfill runs: Airtable refuses a list or write that names a column it does not have, so a missing column stops the run before anything is written.
+`Phone Number` is the maker's phone number from Hack Club Auth, kept on the submission row for physical fulfilment. Rows written before the column existed have it blank. The column has to exist on `YSWS Project Submission` before the backfill runs. Without it Airtable refuses every write, and each one is reported as failed.
 
 ```bash
 bun --conditions=react-server scripts/backfill-airtable-phone.ts
