@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { readmeImageCount, readmeSchematicImage } from "@/lib/repo-checks"
+import { readmeImageCount, readmeSchematicImage } from "@/lib/repo-readme"
 
 describe("readmeSchematicImage", () => {
 	test("finds a schematic named in the alt text", () => {
