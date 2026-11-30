@@ -20,6 +20,13 @@ describe("projectSecondsFrom", () => {
 		const body = { data: { projects: [{ name: "stasis", total_seconds: 3600 }] } }
 		expect(projectSecondsFrom(body, "Other")).toMatchObject({ notFound: true, seconds: 0, stale: true })
 	})
+
+	test("a listed project whose total is not a number is stale, not a live zero", () => {
+		// A shape change must not look like "nothing logged", which an approval would freeze as the paid figure.
+		for (const total of ["3600", null, undefined])
+			expect(projectSecondsFrom({ data: { projects: [{ name: "stasis", total_seconds: total }] } }, "stasis"))
+				.toMatchObject({ seconds: 0, stale: true })
+	})
 })
 
 describe("projectsByName", () => {
