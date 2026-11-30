@@ -114,6 +114,7 @@ The step files these jobs were created from are committed in `jobs/steps/`, with
 | `printer-reconcile` | `0 8 * * *` | `POST /api/integrations/printer-reconcile` | ingress |
 | `slack-ticket-summary` | `0 9 * * *` | `POST /api/integrations/slack-ticket-summary` | ingress |
 | `slack-review-summary` | `0 9 * * *` | `POST /api/integrations/slack-review-summary` | ingress |
+| `airtable-phone-backfill` | `30 6 * * *` | `bun --conditions=react-server scripts/backfill-airtable-phone.ts --commit` (app step) | in the image |
 
 "internal" means the ClusterIP, not the vanity domain – see **Cloudflare kills anything over ~100 seconds** below. Everything else goes through the public ingress like a browser would.
 
@@ -242,7 +243,7 @@ bun --conditions=react-server scripts/backfill-airtable-phone.ts
 bun --conditions=react-server scripts/backfill-airtable-phone.ts --commit
 ```
 
-It asks HCA once per maker who has a blank row, and fills every blank `Phone Number` cell of theirs. It never overwrites a value already on a row, and it never prints or saves the numbers. A maker with no HCA account, or whose HCA identity has no phone number, is listed with the reason; the number has to be added at <https://auth.hackclub.com> before a rerun can fill it. Run it where `DATABASE_URL`, the Airtable secrets and the HCA credentials point at the live environment.
+It runs daily as the `airtable-phone-backfill` job (06:30 UTC, step file `jobs/steps/airtable-phone-backfill.json`). It reads each maker's stored number first, and asks HCA only for makers with no number on file, once per maker with a blank row. It then fills every blank `Phone Number` cell of theirs. It never overwrites a value already on a row, and it never prints or saves the numbers. A maker with no HCA account, or whose HCA identity has no phone number, is listed with the reason; the number has to be added at <https://auth.hackclub.com> before a rerun can fill it. Run it where `DATABASE_URL`, the Airtable secrets and the HCA credentials point at the live environment.
 
 ### The technical-features column, for the existing rows
 
