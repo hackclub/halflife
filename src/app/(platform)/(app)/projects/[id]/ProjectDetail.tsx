@@ -1,202 +1,33 @@
 "use client"
 
-import { useRouter } from "next/navigation"
-import { useState } from "react"
 import { IconBook, IconWarning } from "@/components/platform/icons"
 import { RepoChecks } from "@/components/platform/modals/RepoChecks"
 import { RepoSyncSettings } from "@/components/platform/RepoSyncSettings"
-import { Button, Panel } from "@/components/platform/ui"
-import { errorMessage } from "@/lib/api-error"
+import { Panel } from "@/components/platform/ui"
 import { getStarterProject } from "@/lib/config/onboarding"
 import { DESIGN_WEEKS } from "@/lib/config/printers"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { getTier } from "@/lib/config/tiers"
 import { Phase } from "@/lib/enums"
 import { isPhaseDecided } from "@/lib/project-lock"
-import { fmtHours } from "@/lib/projects"
 import type { ProjectPageData } from "@/lib/queries/project-page"
 import { useStore, useStoreUi } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { BomEditor } from "./BomEditor"
 import { DecisionNotice } from "./DecisionNotice"
+import { DeleteProject } from "./DeleteProject"
 import { HackatimeLinks } from "./HackatimeLinks"
 import { ProjectDetails } from "./ProjectDetails"
 import { CoverImage, ProjectBackLink, ProjectFacts, ProjectSection } from "./ProjectHeaderParts"
 import { ReviewState, SubmissionBudgetPanel } from "./ReviewState"
 import { Timeline } from "./Timeline"
+import { WarmupWork } from "./WarmupWork"
 
 /**
  * One project, laid out the way Stasis lays out its project page: what it is at the top with its thumbnail beside it, then what the repo has, the hours tracked elsewhere, the parts list, and last the full record of the work – every entry, timelapse, reel and review, newest first.
  *
  * The store supplies the project's name, tier and weeks, as it does for every page; the server supplies the rest in `data`, because the timeline's media and the parts list are only ever wanted here.
  */
-
-/**
- * Delete the project, behind a second click. The server decides what may go (`deleteBlockReason`); `blocked` is that answer, so a project that cannot be deleted says why instead of offering a button that would refuse.
- */
-function DeleteProject({ projectId, name, blocked }: { projectId: string; name: string; blocked: string | null }) {
-	const router = useRouter()
-	const [confirming, setConfirming] = useState(false)
-	const [deleting, setDeleting] = useState(false)
-	const [error, setError] = useState<string | null>(null)
-
-	async function remove() {
-		setDeleting(true)
-		setError(null)
-		try {
-			const res = await fetch(`/api/projects/${projectId}`, { method: "DELETE" })
-			if (!res.ok) {
-				const payload: unknown = await res.json().catch(() => null)
-				setError(errorMessage(payload, `That did not delete (${res.status})`))
-				setDeleting(false)
-				return
-			}
-			// Left in the deleting state: the page is on its way out.
-			router.push("/projects")
-			router.refresh()
-		} catch {
-			setError("Could not reach the server. Try again.")
-			setDeleting(false)
-		}
-	}
-
-	return (
-		<Panel className="bg-paper px-5 py-5 sm:px-6" radius={20} tone="line">
-			<p className="text-[0.9rem] leading-snug text-navy-soft">
-				Takes it off your trail and your projects. Its journal entries stop counting toward your hours and streak. Reels
-				you posted stay in the feed.
-			</p>
-			{blocked ? (
-				<p className="hand mt-3 text-[0.84rem] text-navy-soft">{blocked}.</p>
-			) : confirming ? (
-				<div className="mt-3.5 grid gap-2.5">
-					<p className="text-[0.9rem] font-extrabold text-navy">Delete {name}? You can&apos;t undo this yourself.</p>
-					<div className="flex flex-wrap gap-2">
-						<Button disabled={deleting} onClick={() => void remove()} size="sm" variant="coral">
-							{deleting ? "Deleting…" : "Yes, delete it"}
-						</Button>
-						<Button disabled={deleting} onClick={() => setConfirming(false)} size="sm" variant="ghost">
-							Cancel
-						</Button>
-					</div>
-				</div>
-			) : (
-				<Button className="mt-3.5" onClick={() => setConfirming(true)} size="sm" variant="outline">
-					Delete project
-				</Button>
-			)}
-			{error && (
-				<p className="mt-2.5 text-[0.82rem] font-semibold text-coral-deep" role="alert">
-					{error}
-				</p>
-			)}
-		</Panel>
-	)
-}
-
-/**
- * The warm-up's own trail, flattened onto its page: what it has logged against what submitting asks, the next entry to write, and its one submit. The sheets these open are the season's own journal and submit sheets, run on the warm-up's week 0, so writing and handing in work the same way everywhere.
- */
-function WarmupWork({ projectId }: { projectId: string }) {
-	const { warmupWeekOf, hoursOf, passedOf, statusOf, deadlineOf, stateOf, projects } = useStore()
-	const { setOpenCheckpoint } = useStoreUi()
-	const warmupWeek = warmupWeekOf(projectId)
-	if (!warmupWeek) return null
-	const project = projects.find(p => p.id === projectId)
-
-	const build = warmupWeek.phase === "build"
-	const hours = hoursOf(warmupWeek)
-	const need = warmupWeek.submitHours
-	const status = statusOf(warmupWeek)
-	const handedIn = status === "in_review" || status === "approved" || status === "rejected"
-	const passed = passedOf(warmupWeek)
-	const deadline = deadlineOf(warmupWeek)
-	const submitId = `wu-${projectId}-submit`
-
-	const entries = warmupWeek.checkpoints.filter(c => c.kind === "journal")
-	const written = entries.filter(c => stateOf(c.id).done)
-	const next = entries.find(c => !stateOf(c.id).done)
-	// Once the journal has closed, what there is can still be handed in, as a season week that has passed can.
-	const canSubmit = !handedIn && (hours >= need || (passed && hours > 0))
-	const short = Math.max(0, need - hours)
-	const hasCover = Boolean(project?.coverImageKey)
-	const canActuallySubmit = canSubmit && hasCover
-
-	return (
-		<ProjectSection id="warmup-title" title="Warm-up">
-			<Panel className="bg-paper px-5 py-5 sm:px-6" radius={20} tone="line">
-				<div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-					<p className="text-[0.95rem] font-extrabold text-navy tabular-nums">
-						{fmtHours(hours)} logged
-						<span className="font-semibold text-navy-soft">
-							{" "}
-							· {build ? "a finished build" : "a design"}, submit from {fmtHours(need)}
-						</span>
-					</p>
-					{deadline && (
-						<p className="hand text-[0.84rem] text-navy-soft">
-							{passed ? `journal closed after ${deadline}` : `journal open until ${deadline}`}
-						</p>
-					)}
-				</div>
-
-				{handedIn ? (
-					<p className="mt-3 text-[0.9rem] leading-relaxed text-navy-soft">
-						Submitted. Where it stands with review is below.
-					</p>
-				) : (
-					<>
-						<div className="mt-4 flex flex-wrap items-center gap-2.5">
-							{next && !passed && (
-								<Button onClick={() => setOpenCheckpoint(next.id)} variant="gold">
-									Log a session
-								</Button>
-							)}
-							<Button
-								aria-describedby={canSubmit && !hasCover ? "warmup-cover-hint" : undefined}
-								disabled={!canActuallySubmit}
-								onClick={() => setOpenCheckpoint(submitId)}
-								variant="solid"
-							>
-								{build ? "Submit your build" : "Submit your design"}
-							</Button>
-							{!canSubmit && short > 0 && (
-								<span className="hand text-[0.84rem] text-navy-soft tabular-nums">
-									{fmtHours(short)} more to submit
-								</span>
-							)}
-							{canSubmit && !hasCover && (
-								<span className="hand text-[0.84rem] text-coral-deep" id="warmup-cover-hint">
-									Add a cover image to your project before you can submit
-								</span>
-							)}
-						</div>
-						{passed && (
-							<p className="mt-3 text-[0.86rem] leading-relaxed text-navy-soft">
-								Week 1 has opened, so this warm-up takes no new entries. You can still submit what you have.
-							</p>
-						)}
-						{written.length > 0 && !passed && (
-							<p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.84rem] text-navy-soft">
-								<span>Edit an entry:</span>
-								{written.map(c => (
-									<button
-										className="font-semibold text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
-										key={c.id}
-										onClick={() => setOpenCheckpoint(c.id)}
-										type="button"
-									>
-										{c.title}
-									</button>
-								))}
-							</p>
-						)}
-					</>
-				)}
-			</Panel>
-		</ProjectSection>
-	)
-}
 
 /**
  * The guide a starter project is built from. Choosing a starter happens once, on the step that names the project, and the card carrying its guide is gone the moment that step is left – but the guide is what the whole build is worked from, so the project page keeps the door to it open.
