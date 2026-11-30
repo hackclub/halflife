@@ -77,13 +77,13 @@
 		"verify:uploads": "bun --conditions=react-server scripts/verify-uploads.ts"
 	},
 	"overrides": {
-		"@prisma/orm-toolchain": "8.0.0-rc.22",
+		"@prisma/orm-toolchain": "8.0.0-rc.25",
 		"zod": "^4.6.7"
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.13.0",
 		"@better-auth/kysely-adapter": "1.7.28",
-		"@prisma/orm-postgres": "8.0.0-rc.24",
+		"@prisma/orm-postgres": "8.0.0-rc.25",
 		"@tracespace/core": "5.0.0-alpha.0",
 		"@tracespace/identify-layers": "5.0.0-alpha.0",
 		"@tracespace/parser": "5.0.0-alpha.0",
