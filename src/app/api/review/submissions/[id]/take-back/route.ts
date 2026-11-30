@@ -1,5 +1,6 @@
 import { after } from "next/server"
-import { mirrorReviewDecision, reviewStatusFor } from "@/lib/airtable/sync"
+import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
+import { reviewStatusFor } from "@/lib/airtable/sync"
 import { ok } from "@/lib/api"
 import { PhaseStatus } from "@/lib/enums"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
