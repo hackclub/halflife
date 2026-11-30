@@ -18,12 +18,44 @@ function check(label: string, actual: unknown, expected: unknown) {
 	)
 }
 
+// ── Single-pot minting ─────────────────────────────────────────────────────
+//
+// Everything above spends the one spendable pot. What follows is the invariant the merge rests on: there is no locked half anymore, so every minted coin lands spendable and the pacing math is guidance only.
+async function checkSinglePotMinting(): Promise<void> {
+	const { buildCoinsFor, designCoinsFor } = await import("../src/lib/hours")
+	const { PRINTERS, DESIGN_WEEKS, BUILD_WEEKS } = await import("../src/lib/config/printers")
+	const { BUILD_HOURS } = await import("../src/lib/config/program")
+
+	// Tier 1 funds 6h, so 11h earns on the 5 above it: 25 coins, all spendable.
+	const design = designCoinsFor(1, 11)
+	check("design mints nothing locked", design.banked, 0)
+	check("design pays everything past funding as spendable", design.spendable, 25)
+
+	// The tier only moves the funded block: Tier 3 funds 20h, so the equivalent week is 20 + 5.
+	const tier3 = designCoinsFor(3, 25)
+	check("tier does not change what earns", tier3.spendable, design.spendable)
+
+	// Declining the grant removes the funded block rather than the hours in it: no parts money means no hours are spoken for, so all 11 pay at the same rate as the five above Tier 1's line.
+	const declined = designCoinsFor(1, 11, { fundedHours: 0 })
+	check("a declined grant mints nothing locked", declined.banked, 0)
+	check("a declined grant pays the funded hours too", declined.spendable, 55)
+
+	// The whole point of the catalogue: a season worked at a goal's own pace has to actually buy that goal. Five design weeks at its banking rate, plus five build weeks of BUILD_HOURS, must clear the price.
+	//
+	// This is the check that would have caught the economy this replaced, where the documented minimum path minted 175 coins and the cheapest machine that exists cost 219.
+	for (const goal of PRINTERS) {
+		const earned =
+			DESIGN_WEEKS * designCoinsFor(1, 6 + goal.paceHours).total + BUILD_WEEKS * buildCoinsFor(BUILD_HOURS).total
+		check(`a season at pace buys the ${goal.name}`, earned >= goal.coins, true)
+	}
+}
+
 async function main() {
 	const { finalizeReview } = await import("../src/lib/review-finalize")
 	const { unapprovePhase } = await import("../src/lib/review-reversal")
 	const { getBalances } = await import("../src/lib/currency")
 	const { getPrinterQualification } = await import("../src/lib/printer")
-	const { buildCoinsFor } = await import("../src/lib/hours")
+	const { buildCoinsFor, designCoinsFor } = await import("../src/lib/hours")
 	const { THEME_COMPLETION_BONUS } = await import("../src/lib/config/program")
 
 	const stamp = Date.now()
@@ -169,35 +201,7 @@ async function main() {
 
 	check("balance never goes negative", await spendable(), 0)
 
-	// ── Single-pot minting ─────────────────────────────────────────────────────
-	//
-	// Everything above spends the one spendable pot. What follows is the invariant the merge rests on: there is no locked half anymore, so every minted coin lands spendable and the pacing math is guidance only.
-	const { designCoinsFor } = await import("../src/lib/hours")
-	const { PRINTERS, DESIGN_WEEKS, BUILD_WEEKS } = await import("../src/lib/config/printers")
-	const { BUILD_HOURS } = await import("../src/lib/config/program")
-
-	// Tier 1 funds 6h, so 11h earns on the 5 above it: 25 coins, all spendable.
-	const design = designCoinsFor(1, 11)
-	check("design mints nothing locked", design.banked, 0)
-	check("design pays everything past funding as spendable", design.spendable, 25)
-
-	// The tier only moves the funded block: Tier 3 funds 20h, so the equivalent week is 20 + 5.
-	const tier3 = designCoinsFor(3, 25)
-	check("tier does not change what earns", tier3.spendable, design.spendable)
-
-	// Declining the grant removes the funded block rather than the hours in it: no parts money means no hours are spoken for, so all 11 pay at the same rate as the five above Tier 1's line.
-	const declined = designCoinsFor(1, 11, { fundedHours: 0 })
-	check("a declined grant mints nothing locked", declined.banked, 0)
-	check("a declined grant pays the funded hours too", declined.spendable, 55)
-
-	// The whole point of the catalogue: a season worked at a goal's own pace has to actually buy that goal. Five design weeks at its banking rate, plus five build weeks of BUILD_HOURS, must clear the price.
-	//
-	// This is the check that would have caught the economy this replaced, where the documented minimum path minted 175 coins and the cheapest machine that exists cost 219.
-	for (const goal of PRINTERS) {
-		const earned =
-			DESIGN_WEEKS * designCoinsFor(1, 6 + goal.paceHours).total + BUILD_WEEKS * buildCoinsFor(BUILD_HOURS).total
-		check(`a season at pace buys the ${goal.name}`, earned >= goal.coins, true)
-	}
+	await checkSinglePotMinting()
 
 	const saver = await db.orm.public.User.create({
 		email: `saver-${stamp}@example.test`,
