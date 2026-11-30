@@ -19,13 +19,12 @@ import {
 	getVerificationStats,
 	listAuditLog,
 	listContentReports,
-	listOrders,
-	listPrinterAwards,
 	listRecentCommentsForModeration,
 	listRecentPostsForModeration,
 	listRecentPublicReels,
 } from "@/lib/queries/admin"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+import { listOrders, listPrinterAwards } from "@/lib/queries/admin-orders"
 import { listProjects } from "@/lib/queries/admin-projects"
 import { listUsers } from "@/lib/queries/admin-users"
 import { getJournalFeed } from "@/lib/queries/community"
