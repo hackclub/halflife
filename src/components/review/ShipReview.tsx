@@ -2,16 +2,7 @@
 
 import type { Route } from "next"
 import Link from "next/link"
-import {
-	type CSSProperties,
-	lazy,
-	Suspense,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-	useSyncExternalStore,
-} from "react"
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { AdjustableJournal } from "@/components/review/AdjustHours"
 import type { DecisionBody } from "@/components/review/api"
 import { BomSnapshot } from "@/components/review/BomSnapshot"
@@ -27,42 +18,24 @@ import { ResizeHandle } from "@/components/review/ResizeHandle"
 import { ReviewNotes, shipNoteText } from "@/components/review/ReviewNotes"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { ShipTable } from "@/components/review/ShipTable"
+import { nextShipHref, queueHref, telescreenHref } from "@/components/review/shipRoutes"
 import { TelescreenCards, TelescreenTags } from "@/components/review/TelescreenCards"
 import { Field, FormErrors, isSafeUrl, PageHead, Paper, SafeLink, StatusTag, TierTag } from "@/components/review/ui"
+import { useClaimOnArrival } from "@/components/review/useClaimOnArrival"
+import { useKeepScrollAcrossReload } from "@/components/review/useKeepScrollAcrossReload"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import { TAB_LABELS, useReviewTab } from "@/components/review/useReviewTab"
 import { HardLink } from "@/components/site/HardLink"
-import { readStored, writeStored } from "@/lib/browser-state"
+import { writeStored } from "@/lib/browser-state"
 import { composeJustification, editBeforeTail, mergeEdits } from "@/lib/review-platform/justification"
 import type { ReviewDetail, ReviewEntry, ReviewViewer } from "@/lib/review-platform/types"
-
-/** Half Life's redirect to the maker's Telescreen profile (lib/review-platform/telescreen). */
-const telescreenHref = (submissionId: string): Route<`/api/reviews/${string}/telescreen`> =>
-	`/api/reviews/${encodeURIComponent(submissionId)}/telescreen`
 
 /** The moment an approval is sent, which its justification is stamped with. A call rather than `new Date()` inline, which reads as impure render to the linter even inside a handler. */
 const approvalTime = (): Date => new Date()
 
-/**
- * Where moving on from a ship goes: the next one, which `?claim` has claim itself on arrival (see `useClaimOnArrival`) so a run of reviews needs no "Claim review" between them, or the queue when there is none.
- *
- * `queueQuery` is the queue filters the run started from (see lib/review-platform/queue-filters), carried on so the ship after that is picked within them too.
- */
-const nextShipHref = (nextId: string | null, queueQuery: string): Route<`/reviews/${string}?claim${string}`> | Route =>
-	nextId ? `/reviews/${nextId}?claim${queueQuery ? `&${queueQuery}` : ""}` : queueHref(queueQuery)
-
-const queueHref = (queueQuery: string): Route => (queueQuery ? `/reviews?${queueQuery}` : "/reviews")
-
 const FileViewer = lazy(() => import("@/components/review/FileViewer"))
 
-export type ReviewTab = "submission" | "deflation" | "files"
 type Action = "approve" | "return" | "reject"
-
-/** The tabs in the order they are shown. */
-const TAB_LABELS: readonly (readonly [ReviewTab, string])[] = Object.freeze([
-	["submission", "Submission"],
-	["files", "Files"],
-	["deflation", "Deflation"],
-])
 
 /**
  * The review screen: Fabricate's `Admin/Ships/Show`, on Half Life's data.
@@ -86,117 +59,6 @@ export function ShipReview({
 			viewer={viewer}
 		/>
 	)
-}
-
-/**
- * Rewrites the address without a navigation, and tells Next's router about it.
- *
- * Next only picks up a `replaceState` whose state is not its own, so passing `history.state` on would leave the router on the old address: the next `router.refresh()` – a claim runs one – puts that address back, and a refresh that falls back to a full page load loads it.
- */
-const replaceAddress = (url: URL): void => history.replaceState(null, "", url)
-
-const subscribeNothing = (): (() => void) => () => undefined
-
-/** The tab the address's `#hash` names, if any. */
-const tabFromHash = (): ReviewTab | null => TAB_LABELS.find(([id]) => `#${id}` === location.hash)?.[0] ?? null
-
-/**
- * The open tab, and whether the file viewer has been opened yet (it stays mounted once it has, so going back to it does not re-read the repository).
- *
- * The tab is kept in the address's hash as well, so a reload lands back on it. `router.refresh()` – which every deflation autosave runs – turns into a full page load when the server answers with a different build (any deploy since the page opened) or an error, and without this that load drops the reviewer back on the submission tab mid-edit. It is the hash and not a `?tab=` because Next keys the page by its query: the first refresh after a query change re-renders the page under a new key, remounting the whole screen, which drops the reviewer's focus and scrolls them to the top.
- */
-function useReviewTab(): { filesOpened: boolean; showTab(next: ReviewTab): void; tab: ReviewTab } {
-	const [picked, setPicked] = useState<ReviewTab | null>(null)
-	const [filesPicked, setFilesPicked] = useState(false)
-	const fromHash = useSyncExternalStore(subscribeNothing, tabFromHash, () => null)
-	const tab = picked ?? fromHash ?? "submission"
-
-	function showTab(next: ReviewTab): void {
-		setPicked(next)
-		if (next === "files") setFilesPicked(true)
-		const url = new URL(location.href)
-		url.hash = next === "submission" ? "" : next
-		replaceAddress(url)
-	}
-
-	return { filesOpened: filesPicked || tab === "files", showTab, tab }
-}
-
-/**
- * Arriving from the ship before – a decision, a skip or "n" (see `nextShipHref`) – claims this ship straight away.
- *
- * The flag comes off the address first, so a reload or a second effect run does not claim again. A ship that cannot be claimed – taken in the meantime, decided, or not in review – is passed over for the one after it, carrying the flag on, and replaced in history so going back does not land on it.
- */
-function useClaimOnArrival({
-	canClaim,
-	claim,
-	mine,
-	nextHref,
-}: {
-	canClaim: boolean
-	claim(): Promise<boolean>
-	mine: boolean
-	nextHref: string
-}): void {
-	const runtime = useReviewRuntime()
-	useEffect(() => {
-		const url = new URL(location.href)
-		if (!url.searchParams.has("claim")) return
-		url.searchParams.delete("claim")
-		replaceAddress(url)
-		if (mine) return
-		const moveOn = (): void => runtime.replace(nextHref)
-		if (!canClaim) {
-			moveOn()
-			return
-		}
-		void (async () => {
-			if (!(await claim())) moveOn()
-		})()
-	}, [canClaim, claim, mine, nextHref, runtime])
-}
-
-/**
- * Puts the review's scroll box back where it was when `router.refresh()` – which every deflation autosave runs – falls back to a full page load (see `useReviewTab`).
- *
- * The box is `#app-main`, not the window (see "Half Life" in styles/app.css), so the browser's own restoration leaves it at the top. The position is written on pagehide and only read back by a load a few seconds later. Images and players load after mount, so the position is kept trying as the box grows, until it is reached, the reviewer scrolls, or a few seconds pass.
- */
-function useKeepScrollAcrossReload(shipId: string): void {
-	useEffect(() => {
-		const main = document.querySelector<HTMLElement>("#app-main")
-		if (!main) return
-		const key = `halflife:review-scroll:${shipId}`
-		const onHide = (): void => writeStored(key, `${Date.now()}:${main.scrollTop}`)
-		window.addEventListener("pagehide", onHide)
-
-		let stop = (): void => {}
-		const [at = 0, top = 0] = (readStored(key) ?? "").split(":").map(Number)
-		writeStored(key, null)
-		if (top > 0 && Date.now() - at < 10_000) {
-			const restore = (): void => {
-				main.scrollTop = top
-				if (main.scrollTop >= top - 1) stop()
-			}
-			const grow = new ResizeObserver(restore)
-			for (const child of main.children) grow.observe(child)
-			const timer = window.setTimeout(() => stop(), 5000)
-			stop = () => {
-				grow.disconnect()
-				window.clearTimeout(timer)
-				main.removeEventListener("wheel", stop)
-				main.removeEventListener("touchstart", stop)
-				main.removeEventListener("keydown", stop)
-			}
-			main.addEventListener("wheel", stop, { passive: true })
-			main.addEventListener("touchstart", stop, { passive: true })
-			main.addEventListener("keydown", stop)
-			restore()
-		}
-		return () => {
-			stop()
-			window.removeEventListener("pagehide", onHide)
-		}
-	}, [shipId])
 }
 
 function ShipReviewInner({
