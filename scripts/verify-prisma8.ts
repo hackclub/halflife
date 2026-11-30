@@ -19,7 +19,6 @@ import {
 	getVerificationStats,
 	listAuditLog,
 	listContentReports,
-	listFulfillmentOrders,
 	listOrders,
 	listPrinterAwards,
 	listProjects,
@@ -31,6 +30,7 @@ import {
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
 import { getJournalFeed } from "@/lib/queries/community"
 import { listAllEvents, listUpcomingEvents } from "@/lib/queries/events"
+import { listFulfillmentOrders } from "@/lib/queries/fulfillment"
 import { getProfile } from "@/lib/queries/profile"
 import { getMyReels } from "@/lib/queries/reels"
 import { getReviewQueue } from "@/lib/queries/review"

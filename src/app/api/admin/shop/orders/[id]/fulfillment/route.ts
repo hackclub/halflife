@@ -4,7 +4,7 @@ import { ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
-import { FULFILLMENT_ORDER_STATUSES, fulfillmentStageOf } from "@/lib/queries/admin"
+import { FULFILLMENT_ORDER_STATUSES, fulfillmentStageOf } from "@/lib/queries/fulfillment"
 import { orderFulfillmentSchema } from "@/lib/schemas/admin"
 import { formatDbTimestamp } from "@/lib/time"
 

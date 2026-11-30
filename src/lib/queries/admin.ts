@@ -41,19 +41,6 @@ import { withFields } from "@/lib/rows"
 import { containsPattern } from "@/lib/text"
 import { eachDayBetween, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
-export type {
-	FulfillmentFilters,
-	FulfillmentGrantCardRow,
-	FulfillmentOrderModel,
-	FulfillmentOrderRow,
-} from "@/lib/queries/fulfillment"
-// The fulfilment sheet moved to its own module; these stay here so every caller keeps one import path.
-export {
-	FULFILLMENT_ORDER_STATUSES,
-	fulfillmentStageOf,
-	listFulfillmentOrders,
-} from "@/lib/queries/fulfillment"
-
 /** One row of the admin user directory, with contact and risk fields blanked unless the caller may see PII. */
 export interface DirectoryUser {
 	bannedAt: string | null
