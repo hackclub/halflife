@@ -13,6 +13,7 @@ export const METHOD_LABELS: { [_ in ShopFulfillmentMethod]: string } = {
 
 export const STAGE_LABELS: { [_ in ShopFulfillmentStage]: string } = {
 	CANCELLED: "Cancelled",
+	ORDERED: "Ordered, not yet shipped",
 	ORDERED_TO_HQ: "Ordered to HQ",
 	SENT_FOR_DELIVERY: "Sent for delivery",
 	UNFULFILLED: "Unfulfilled",
