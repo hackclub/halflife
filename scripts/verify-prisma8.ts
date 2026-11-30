@@ -17,12 +17,12 @@ import {
 	getUserFlowFunnel,
 	getUserFlowWeekly,
 	getVerificationStats,
-	listAuditLog,
 	listContentReports,
 	listRecentCommentsForModeration,
 	listRecentPostsForModeration,
 	listRecentPublicReels,
 } from "@/lib/queries/admin"
+import { listAuditLog } from "@/lib/queries/admin-audit"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
 import { listOrders, listPrinterAwards } from "@/lib/queries/admin-orders"
 import { listProjects } from "@/lib/queries/admin-projects"

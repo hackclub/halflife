@@ -5,7 +5,7 @@ import { AuditAction } from "@/lib/enums"
 import { withPermission } from "@/lib/guards"
 import { paginationQuery } from "@/lib/pagination"
 import { Permission } from "@/lib/permissions"
-import { listAuditLog } from "@/lib/queries/admin"
+import { listAuditLog } from "@/lib/queries/admin-audit"
 import { withFields } from "@/lib/rows"
 import { parseDbTimestamp } from "@/lib/time"
 
