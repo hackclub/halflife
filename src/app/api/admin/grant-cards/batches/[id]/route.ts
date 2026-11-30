@@ -1,5 +1,5 @@
 import { ok } from "@/lib/api"
-import { getGrantCardBatch } from "@/lib/grant-cards"
+import { getGrantCardBatch } from "@/lib/grant-card-queries"
 import { withPermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 
