@@ -81,7 +81,8 @@ export function useCheckpointWrites({
 			}
 			// Re-recording an owed reel lifts the hold now rather than on the refresh, so the map opens back up the moment it is posted.
 			setFacts(f => (f.owedReels.includes(id) ? { ...f, owedReels: f.owedReels.filter(k => k !== id) } : f))
-			const body = PostedReelBody.safeParse(await res.json())
+			// A success with a body that is not JSON is the same as one with no post in it: an error to show, not a rejection to the caller.
+			const body = PostedReelBody.safeParse(await res.json().catch(() => null))
 			const postId = body.success ? body.data.post?.id : undefined
 			return postId ? { postId } : { error: "Your reel didn't post. Try again." }
 		},

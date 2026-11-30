@@ -11,6 +11,7 @@ import { requireSessionPage } from "@/lib/page-guards"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
 import { fmtDay } from "@/lib/projects"
 import { getJournalFeed, type JournalRow } from "@/lib/queries/community"
+import { requestTime } from "@/lib/request-time"
 import { DAY_MS } from "@/lib/time"
 
 export const metadata: Metadata = {
@@ -120,7 +121,7 @@ export default async function ExplorePage() {
 	const { user } = await requireSessionPage()
 	const [entries, settings] = await Promise.all([getJournalFeed(), getProgramSettings()])
 
-	const now = new Date()
+	const now = await requestTime()
 	const today = effectiveDateFor(now, settings.programTimezone)
 	const yesterday = effectiveDateFor(new Date(now.getTime() - DAY_MS), settings.programTimezone)
 

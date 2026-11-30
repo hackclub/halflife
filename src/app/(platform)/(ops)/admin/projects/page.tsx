@@ -7,6 +7,7 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { PROJECT_PAGE_SIZE, projectAccessFor, projectFiltersFrom, toProjectRow } from "@/lib/project-directory"
 import { listProjects } from "@/lib/queries/admin-projects"
+import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { ProjectList } from "./ProjectList"
 
@@ -37,7 +38,7 @@ export default async function AdminProjectsPage({ searchParams }: Props) {
 	const search = firstValues(await searchParams)
 	const filters = projectFiltersFrom(search)
 	const { flags, includePii } = projectAccessFor(roles)
-	const now = new Date()
+	const now = await requestTime()
 	const { items, nextCursor } = await listProjects({ ...filters, limit: PROJECT_PAGE_SIZE }, { includePii })
 	const rows = items.map(project => toProjectRow(project, now))
 

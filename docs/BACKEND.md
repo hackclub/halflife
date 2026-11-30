@@ -64,7 +64,7 @@ Reels bind to their node by `Post.checkpointKey`, not by counting posts of a kin
 
 ## Reviewing on the console
 
-Every decision is made on `/reviews` and goes through `finalizeReview` (`lib/review.ts`). It applies the status, the credit, the tier and the approved hours, writes the review and its audit row, mirrors the decision to the Airtable row for Loops, and notifies the maker. Nothing else decides: an approval, a return, a rejection, a reversal or a dispute reply all come from a reviewer's action on the screen.
+Every decision is made on `/reviews` and goes through `finalizeReview` (`lib/review-finalize.ts`). It applies the status, the credit, the tier and the approved hours, writes the review and its audit row, mirrors the decision to the Airtable row for Loops, and notifies the maker. Nothing else decides: an approval, a return, a rejection, a reversal or a dispute reply all come from a reviewer's action on the screen.
 
 - **One decision per hand-in.** `finalizeReview` refuses a hand-in that is already resolved, so a double click, or two reviewers racing, cannot decide it twice.
 - **A design approval needs a tier.** The design approval is also the funding decision. The tier is the reviewer's choice, falling back to the maker's request; going above the request needs `MANAGE_CREDIT`.

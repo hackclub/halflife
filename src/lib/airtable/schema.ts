@@ -41,7 +41,7 @@ export function formulaRef(field: FieldDef): string {
  */
 export const YSWS_SUBMISSION = {
 	fields: {
-		// The reviewer's internal note on the standing decision – the "Justification notes" field, stored on the review as `reason`. The pipeline merges it into `Automation - Unified Justification` with the evidence columns, so it is written when a decision is mirrored and cleared when the row no longer has one (see `syncReviewDecisionToYsws` in lib/airtable/sync).
+		// The reviewer's internal note on the standing decision – the "Justification notes" field, stored on the review as `reason`. The pipeline merges it into `Automation - Unified Justification` with the evidence columns, so it is written when a decision is mirrored and cleared when the row no longer has one (see `syncReviewDecisionToYsws` in lib/airtable/review-decision).
 		additionalJustification: f<string>("fldYswsAdditionalJustification", "Justification - Additional Justification"),
 		addressLine1: f<string>("fldYswsAddress1", "Address (Line 1)"),
 		addressLine2: f<string>("fldYswsAddress2", "Address (Line 2)"),
@@ -89,10 +89,10 @@ export const YSWS_SUBMISSION = {
 		phone: f<string>("", "Phone Number"),
 		playableUrl: f<string>("fldYswsPlayableUrl", "Playable URL"),
 		projectName: f<string>("fldYswsProjectName", "Project name"),
-		// Which program week this submission is for, as the single select Loops triggers off (`Week 1` … `Week 10`). Derived from the theme and phase's own scheduled week (see `projectWeekLabel` in lib/airtable/sync); a warm-up reads `Warm-up`.
+		// Which program week this submission is for, as the single select Loops triggers off (`Week 1` … `Week 10`). Derived from the theme and phase's own scheduled week (see `projectWeekLabel` in lib/airtable/sync-labels); a warm-up reads `Warm-up`.
 		projectWeek: f<string>("fldYswsProjectWeek", "Loops - halfLifeProjectWeek"),
 		requestedFunding: f<number>("fldYswsRequestedFunding", "Requested funding"),
-		// The reviewer's own words on that decision, beside the status and in the same Loops family. Written by the same mirror the status is (see `syncReviewDecisionToYsws` in lib/airtable/sync), because a decision reaches the base only through it.
+		// The reviewer's own words on that decision, beside the status and in the same Loops family. Written by the same mirror the status is (see `syncReviewDecisionToYsws` in lib/airtable/review-decision), because a decision reaches the base only through it.
 		reviewerNotes: f<string>("fldYswsReviewerNotes", "Loops - halfLifeReviewerNotes"),
 		reviewStatus: f<string>("fldYswsReviewStatus", "Loops - halfLifeReviewStatus"),
 		screenshot: f<{ url: string }[]>("fldYswsScreenshot", "Screenshot"),
@@ -125,7 +125,7 @@ export const YSWS_PENDING_REVIEW = "Pending Review"
 /**
  * The rest of what `Loops - halfLifeReviewStatus` can say, one per decision the console reaches.
  *
- * The column is Loops': it is how a maker hears their work was decided, and it is written by the mirror every committed decision makes (see `mirrorReviewDecision` in lib/airtable/sync). A later rewrite of the row derives the status from the phase state rather than resetting it, so the two cannot disagree.
+ * The column is Loops': it is how a maker hears their work was decided, and it is written by the mirror every committed decision makes (see `mirrorReviewDecision` in lib/airtable/review-decision). A later rewrite of the row derives the status from the phase state rather than resetting it, so the two cannot disagree.
  *
  * Written with `typecast: false`, so each string has to already be an option in the base: a new word here is a 422 the update reports, not an option invented in the base (see the note on typecast in lib/airtable/ysws).
  */

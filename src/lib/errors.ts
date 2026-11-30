@@ -64,6 +64,14 @@ export function messageOf(err: unknown): string {
 	return err instanceof Error ? err.message : String(err)
 }
 
+/**
+ * One line for a log: the error's name and message. Passing the error itself to `console.warn` prints its stack and every enumerable property, which is a block of text that a log search cannot group, and the name is what says a timeout from a refusal.
+ */
+export function describeError(err: unknown): string {
+	if (!(err instanceof Error)) return String(err)
+	return err.name === "Error" ? err.message : `${err.name}: ${err.message}`
+}
+
 export class HttpError extends Error {
 	constructor(
 		readonly code: ApiErrorCode,

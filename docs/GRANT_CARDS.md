@@ -42,7 +42,7 @@ What is missing:
 - **Existing top-ups:** a project with a sent `HcbGrantTopUp` is excluded. The table stays for history.
 - **No cards have been sent yet.** This is a clean start for `HcbGrantCard`; the only historical payout path to audit is the manual HCB top-up.
 
-The BOM total is already the figure written to Airtable as `Requested funding` under the `AIRTABLE` source (`fieldsFor` in `src/lib/airtable/sync.ts`), so the amount paid from HCB matches the figure the base records.
+The BOM total is already the figure written to Airtable as `Requested funding` under the `AIRTABLE` source (`yswsFieldsFor` in `src/lib/airtable/submission-fields.ts`), so the amount paid from HCB matches the figure the base records.
 
 ## Payout source
 
@@ -69,7 +69,7 @@ Update:
 - `src/lib/program.ts` – interface and converter.
 - `src/lib/schemas/admin.ts` – `programSettingsSchema`.
 - `ProgramSettingsForm` and `/admin/program`.
-- `src/lib/airtable/sync.ts` – `fieldsFor` writes `requestedFunding: 0` for a design when `payoutSource === HCB`; a build already writes `0`.
+- `src/lib/airtable/submission-fields.ts` – `yswsFieldsFor` writes `requestedFunding: 0` for a design when `payoutSource === HCB`; a build already writes `0`.
 - `src/app/api/admin/program/route.ts` – audit the change with before/after values.
 
 `airtableSyncEnabled` keeps its current meaning: whether Airtable rows and Loops columns are written at all. The payout source is separate, so changing it does not stop review and email.
@@ -270,9 +270,9 @@ Reuse `hcbFetch`, the token cache and the timeout handling. Add:
 
 `unreadable` and “no match” must not be the same answer. An unreadable list means a human has to look; it never means “safe to retry”.
 
-### `src/lib/grant-cards.ts`
+### `src/lib/grant-card-*.ts`
 
-A new server-only module, separate from `grants.ts`.
+A set of new server-only modules, separate from `grants.ts`. `grant-card-preview.ts` holds `previewCardGrants()`, `grant-card-batch.ts` holds batch creation, `grant-card-process.ts` holds `processCardGrantBatch()`, `grant-card-actions.ts` holds reconcile and cancel, and `grant-card-export.ts` and `grant-card-export-rows.ts` hold the CSV export and its reconciliation.
 
 #### `previewCardGrants()`
 
@@ -347,7 +347,7 @@ On timeout, network failure or 5xx:
 - records `CANCELED` and `canceledAt`,
 - writes an audit row.
 
-Add a guard in `review.unapprovePhase`: refuse to un-approve a design while a live `ISSUED` card grant exists, and tell the admin to cancel the grant first. This mirrors the existing in-flight top-up guard in `src/lib/review.ts`.
+Add a guard in `unapprovePhase` (`src/lib/review-reversal.ts`): refuse to un-approve a design while a live `ISSUED` card grant exists, and tell the admin to cancel the grant first. This mirrors the existing in-flight top-up guard in `src/lib/review-reversal.ts`.
 
 ## API routes
 

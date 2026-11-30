@@ -20,7 +20,7 @@ import { phaseSchema } from "../src/lib/schemas/common"
 /**
  * Fill blank address and name fields on `YSWS Project Submission` rows from the maker's current details.
  *
- * Submission rows are written with the maker's shipping address and name at hand-in (see `fieldsFor` in lib/airtable/sync), refreshed from HCA at that point. Rows can still end up with blank cells when PII could not be pulled or decrypted at the time, HCA had no address or name, or the sync ran without a usable token/key. This backfill looks only at rows that are still missing a required address cell or a name cell, decrypts the owner's stored PII, asks HCA again only when that stored address is incomplete or the owner has no name on file, and writes any field that is still blank on the Airtable row but now has a value.
+ * Submission rows are written with the maker's shipping address and name at hand-in (see `yswsFieldsFor` in lib/airtable/submission-fields), refreshed from HCA at that point. Rows can still end up with blank cells when PII could not be pulled or decrypted at the time, HCA had no address or name, or the sync ran without a usable token/key. This backfill looks only at rows that are still missing a required address cell or a name cell, decrypts the owner's stored PII, asks HCA again only when that stored address is incomplete or the owner has no name on file, and writes any field that is still blank on the Airtable row but now has a value.
  *
  * A name is split the way the submit path splits it: the first word is First Name, the rest is Last Name. HCA's name is only written to the account on a sign-in sync, so a refresh for a maker with no name runs that sync, which also refreshes their email and verification status.
  *
@@ -132,7 +132,7 @@ function storedAddress(user: Parameters<typeof decryptUserPII>[0]): { [_ in Addr
 	}
 }
 
-/** A name split the way the submit path splits it (lib/airtable/sync): the first word, then the rest. */
+/** A name split the way the submit path splits it (lib/airtable/submission-fields): the first word, then the rest. */
 function nameParts(name: string | null | undefined): { [_ in NameKey]: string } {
 	const [firstName = "", ...rest] = (name ?? "").trim().split(/\s+/)
 	return { firstName, lastName: rest.join(" ") }
