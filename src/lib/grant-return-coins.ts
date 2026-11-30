@@ -97,6 +97,22 @@ export async function syncGrantReturnCoins(input: {
 					.select("themeProjectId")
 					.all()
 	const declined = new Set(declinedRows.map(row => row.themeProjectId))
+	// A cancelled card spent part of the cap before it came back, and the reissue was reduced by that spend. It never
+	// has a return of its own, so it is not in `rows`; leaving it out here would pay that spend out a second time.
+	const cancelledRows =
+		projectIds.length === 0
+			? []
+			: await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, status: HcbGrantCardStatus.CANCELED })
+					.where(row => row.themeProjectId.in(projectIds))
+					.select("spentCents", "themeProjectId")
+					.all()
+	const cancelledSpendByProject = new Map<string, (number | null)[]>()
+	for (const row of cancelledRows) {
+		if (!row.themeProjectId) continue
+		const list = cancelledSpendByProject.get(row.themeProjectId) ?? []
+		list.push(row.spentCents)
+		cancelledSpendByProject.set(row.themeProjectId, list)
+	}
 
 	const result: GrantReturnCoinsResult = { coinsWritten: 0, dryRun: input.dryRun, projectsPaid: 0, skipped: [] }
 	for (const project of projects) {
@@ -143,8 +159,17 @@ export async function syncGrantReturnCoins(input: {
 			spent.push(read.spentCents)
 			if (!input.dryRun) await db.orm.public.HcbGrantCard.where({ id: card.id }).update({ spentCents: read.spentCents })
 		}
+		// A cancelled card's figure is recorded when it is cancelled, and the cap has to see it as well: the reissue it
+		// led to already had this spend taken off, so the two together are what the grant spent.
+		for (const value of cancelledSpendByProject.get(project.id) ?? []) {
+			if (value === null) {
+				unknown = true
+				break
+			}
+			spent.push(value)
+		}
 		if (unknown) {
-			skip("HCB could not say what the card has spent yet")
+			skip("HCB could not say what a card for this design has spent yet")
 			continue
 		}
 
