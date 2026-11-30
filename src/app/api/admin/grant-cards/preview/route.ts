@@ -1,5 +1,5 @@
 import { ok } from "@/lib/api"
-import { previewCardGrants } from "@/lib/grant-cards"
+import { previewCardGrants } from "@/lib/grant-card-preview"
 import { withPermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 
