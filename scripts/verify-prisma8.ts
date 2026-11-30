@@ -21,13 +21,13 @@ import {
 	listContentReports,
 	listOrders,
 	listPrinterAwards,
-	listProjects,
 	listRecentCommentsForModeration,
 	listRecentPostsForModeration,
 	listRecentPublicReels,
 	listUsers,
 } from "@/lib/queries/admin"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+import { listProjects } from "@/lib/queries/admin-projects"
 import { getJournalFeed } from "@/lib/queries/community"
 import { listAllEvents, listUpcomingEvents } from "@/lib/queries/events"
 import { listFulfillmentOrders } from "@/lib/queries/fulfillment"

@@ -6,7 +6,7 @@ import { PhaseStatus, Theme } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { PROJECT_PAGE_SIZE, projectAccessFor, projectFiltersFrom, toProjectRow } from "@/lib/project-directory"
-import { listProjects } from "@/lib/queries/admin"
+import { listProjects } from "@/lib/queries/admin-projects"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { ProjectList } from "./ProjectList"
 
