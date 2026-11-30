@@ -1,5 +1,5 @@
 import { ok, parseBody } from "@/lib/api"
-import { createGrantCardExportBatch, listGrantCardExports } from "@/lib/grant-cards"
+import { createGrantCardExportBatch, listGrantCardExports } from "@/lib/grant-card-export"
 import { type AuthedContext, withPermission, withWritePermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 import { grantCardExportSchema } from "@/lib/schemas/admin"

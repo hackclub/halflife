@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { fail } from "@/lib/api"
-import { grantCardExportCsv } from "@/lib/grant-cards"
+import { grantCardExportCsv } from "@/lib/grant-card-export"
 import { withPermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 
