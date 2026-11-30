@@ -3,7 +3,7 @@ import { rsvpUrlsByUser } from "@/lib/airtable/links"
 import { displayName } from "@/lib/display-name"
 import { penaltyFor } from "@/lib/moderation"
 import { PERMISSION_COUNT, PERMISSION_LEVEL_LABELS, permissionSummary, readablePermission } from "@/lib/permissions"
-import type { DirectoryUser } from "@/lib/queries/admin"
+import type { DirectoryUser } from "@/lib/queries/admin-users"
 
 /**
  * One line of the user directory, already worked out on the server. The client cannot compute these itself, because the permission and penalty rules are server-only, so the list sends rows like this rather than raw accounts.
