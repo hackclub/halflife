@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
+import { useId, useState } from "react"
 import { IconArrowRight, IconCheck } from "@/components/platform/icons"
 import { Button } from "@/components/platform/ui"
 import { attrUrl } from "@/lib/attr-url"
@@ -13,9 +13,9 @@ import {
 	type PublicReelPlatform,
 	readPublicReelLink,
 } from "@/lib/public-reels"
-import { isRecord } from "@/lib/unknown"
 import { PublicLinksErrorSchema } from "./checkpoint-shared"
 import { Modal, ModalTitle } from "./Modal"
+import { usePublicReelReferral } from "./public-reel-referral"
 
 /**
  * After a reel posts: would they like to post it online too?
@@ -55,34 +55,8 @@ export function PublicReelModal({
 	const [errors, setErrors] = useState<Partial<{ [_ in PublicReelPlatform]: string }>>({})
 	const [saving, setSaving] = useState(false)
 	const [saveError, setSaveError] = useState<string | null>(null)
-	const [referral, setReferral] = useState<
-		{ state: "loading" } | { state: "ready"; link: string } | { state: "error" }
-	>({ state: "loading" })
+	const referral = usePublicReelReferral(step)
 	const [copied, setCopied] = useState<"link" | "caption" | null>(null)
-
-	// Asked for only once they say yes: most people will not, and the lookup reaches the signup list.
-	useEffect(() => {
-		if (step !== "links" || referral.state !== "loading") return
-		let cancelled = false
-		void (async () => {
-			try {
-				// A POST, because the route writes: reading a link assigns the referral code and records the address on the signup list.
-				const res = await fetch("/api/me/referral", { cache: "no-store", method: "POST" })
-				const body: unknown = await res.json().catch(() => null)
-				if (cancelled) return
-				setReferral(
-					res.ok && isRecord(body) && typeof body.link === "string"
-						? { link: body.link, state: "ready" }
-						: { state: "error" },
-				)
-			} catch {
-				if (!cancelled) setReferral({ state: "error" })
-			}
-		})()
-		return () => {
-			cancelled = true
-		}
-	}, [step, referral.state])
 
 	async function copy(text: string, which: "link" | "caption") {
 		try {
