@@ -16,6 +16,15 @@ describe("parseCsvRecords", () => {
 		])
 	})
 
+	test("keeps a quote in the middle of an unquoted field literal", () => {
+		// An inch mark in a part name is not the start of a quoted field; treating it as one ate the rest of the file.
+		expect(parseCsvRecords('slug,name,description\nk,Kit,12" screen\nk2,Kit2,Plain\n')).toEqual([
+			{ fields: ["slug", "name", "description"], line: 1 },
+			{ fields: ["k", "Kit", '12" screen'], line: 2 },
+			{ fields: ["k2", "Kit2", "Plain"], line: 3 },
+		])
+	})
+
 	test("handles Windows line breaks inside and outside cells", () => {
 		expect(parseCsvRecords("a,b\r\nc,d")).toEqual([
 			{ fields: ["a", "b"], line: 1 },
