@@ -53,9 +53,11 @@ import { publicUrlFor } from "@/lib/uploads/r2"
  * Kept in the audit row each successful write leaves (see trackSideEffect), because the table has no column of ours to find the row by. A later "removed" entry means the row was deleted on unsubmit, so the next submission starts a fresh one.
  */
 export async function lastRecordId(themeProjectId: string, phase: Phase): Promise<string | null> {
+	// No limit: every successful side effect logs an AIRTABLE_SYNC_SUCCESS row, and the BOM and cover syncs log ones
+	// with no phase. A cap applied before the filter let 50 of those push the submission's own row out of the window,
+	// after which a BOM change or a review decision silently stopped reaching the base.
 	const rows = await db.orm.public.AuditLog.where({ action: "AIRTABLE_SYNC_SUCCESS", targetId: themeProjectId })
 		.orderBy(entry => entry.createdAt.desc())
-		.limit(50)
 		.select("metadata")
 		.all()
 	for (const row of rows) {
