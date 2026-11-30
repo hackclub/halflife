@@ -2,7 +2,7 @@ import { fail, ok } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
-import { claimSubmission, releaseClaim } from "@/lib/review"
+import { claimSubmission, releaseClaim } from "@/lib/review-claims"
 
 interface Params {
 	params: Promise<{ id: string }>
