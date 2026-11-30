@@ -1,0 +1,131 @@
+"use client"
+
+import { useState } from "react"
+import { useDraft } from "@/components/review/hooks"
+import { shipNoteText } from "@/components/review/ReviewNotes"
+import { composeJustification, editBeforeTail, mergeEdits } from "@/lib/review-platform/justification"
+import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+
+export interface DecisionDraft {
+	awardUsd: number | null
+	clearFeedback(): void
+	clearTechnicalFeatures(): void
+	editJustification(field: HTMLTextAreaElement): void
+	feedback: string
+	funded: boolean
+	grant: string
+	grantInvalid: boolean
+	grantUsd: number | null
+	hoursInvalid: boolean
+	hoursOverride: string
+	hoursValue: number | null
+	justificationAt(approvedAt: Date): string
+	justificationBase: string
+	picked: ReviewDetail["tiers"][number] | null
+	reason: string
+	revertJustification(): void
+	setFeedback(value: string): void
+	setGrant(value: string): void
+	setHoursOverride(value: string): void
+	setTechnicalFeatures(value: string): void
+	setTier(value: string): void
+	shownAt: Date
+	signOff: string
+	technicalFeatures: string
+	tier: string
+}
+
+/** The decision panel's draft: the fields a reviewer types, kept across a reload, and the justification they edit. */
+export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): DecisionDraft {
+	const { project, ship, tiers } = detail
+	const design = ship.kind === "design"
+
+	const draft = (field: string): string => `submission:${ship.id}:${field}`
+	const [tier, setTier] = useState<string>(String(project.tier ?? project.requestedTier ?? ""))
+	const [grant, setGrant] = useDraft(draft("grant"))
+	const [hoursOverride, setHoursOverride] = useDraft(draft("hours"))
+	const [feedback, setFeedback, clearFeedback] = useDraft(draft("feedback"))
+	const [technicalFeatures, setTechnicalFeatures, clearTechnicalFeatures] = useDraft(draft("features"))
+	// The reviewer's edits of the generated justification, kept as the text they edited and the text it was generated from, so later deflation can be merged in under them (see `mergeEdits`).
+	const [justificationBase, setJustificationBase, clearJustificationBase] = useDraft(draft("justification-base"))
+	const [justificationText, setJustificationText, clearJustificationText] = useDraft(draft("justification"))
+	// The setter is unused: it is kept so the state reads as a value and setter pair, which the naming rule requires.
+	// biome-ignore lint/correctness/noUnusedVariables: the setter is kept for the naming rule
+	const [shownAt, setShownAt] = useState(() => new Date()) // oxlint-disable-line eslint/no-unused-vars
+
+	const picked = tiers.find(t => String(t.id) === tier) ?? null
+	const grantUsd = grant.trim() === "" ? null : Number(grant)
+	const grantInvalid = grantUsd !== null && (!Number.isInteger(grantUsd) || grantUsd < 0 || grantUsd > 500)
+	const hoursValue = hoursOverride.trim() === "" ? null : Number(hoursOverride)
+	const hoursInvalid = hoursValue !== null && (!Number.isFinite(hoursValue) || hoursValue < 0)
+	const funded = design && !ship.fundingDeclined
+	const awardUsd = grantUsd ?? picked?.grantUsd ?? null
+	// The decision's internal note is this ship's notes under "Flags & notes".
+	const reason = shipNoteText(detail.notes)
+
+	// What the approval will freeze (see `finalizeReview`), against the claim hand-in wrote to the row's `Hours spent (self reported)`.
+	const approvedHours = (hoursInvalid ? null : hoursValue) ?? detail.breakdown.computedTotal
+	const claimedHours = detail.breakdown.journalHoursClaimed + detail.breakdown.hackatimeHours
+	const signOff = `\n\n${detail.justification.signOff}`
+	const generatedAt = (approvedAt: Date): string =>
+		composeJustification({
+			approvedAt,
+			approvedHours,
+			claimedHours,
+			context: detail.justification,
+			entries: detail.entries,
+			hackatimeHours: detail.breakdown.hackatimeHours,
+			reviewer: viewer.displayName,
+			technicalFeatures,
+		})
+	const justificationAt = (approvedAt: Date): string =>
+		justificationBase
+			? mergeEdits(justificationBase, justificationText, generatedAt(approvedAt))
+			: generatedAt(approvedAt)
+
+	function editJustification(field: HTMLTextAreaElement): void {
+		const { body, caret } = editBeforeTail(
+			`${justificationAt(shownAt)}${signOff}`,
+			field.value,
+			field.selectionStart,
+			signOff,
+		)
+		setJustificationBase(generatedAt(shownAt))
+		setJustificationText(body)
+		if (body + signOff !== field.value) requestAnimationFrame(() => field.setSelectionRange(caret, caret))
+	}
+
+	function revertJustification(): void {
+		clearJustificationBase()
+		clearJustificationText()
+	}
+
+	return {
+		awardUsd,
+		clearFeedback,
+		clearTechnicalFeatures,
+		editJustification,
+		feedback,
+		funded,
+		grant,
+		grantInvalid,
+		grantUsd,
+		hoursInvalid,
+		hoursOverride,
+		hoursValue,
+		justificationAt,
+		justificationBase,
+		picked,
+		reason,
+		revertJustification,
+		setFeedback,
+		setGrant,
+		setHoursOverride,
+		setTechnicalFeatures,
+		setTier,
+		shownAt,
+		signOff,
+		technicalFeatures,
+		tier,
+	}
+}
