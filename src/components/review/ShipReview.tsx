@@ -2,31 +2,22 @@
 
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react"
 import { AdjustableJournal } from "@/components/review/AdjustHours"
-import { BackLinks } from "@/components/review/BackLinks"
-import { BomSnapshot } from "@/components/review/BomSnapshot"
-import { ClaimTimer } from "@/components/review/ClaimTimer"
 import { DecidedPanel } from "@/components/review/DecidedPanel"
 import { DecisionPanel } from "@/components/review/DecisionPanel"
-import { DisputePaper } from "@/components/review/DisputePaper"
-import { EarlierShips } from "@/components/review/EarlierShips"
 import type { EntrySave } from "@/components/review/EntryReview"
-import { ExperienceCheck } from "@/components/review/ExperienceCheck"
-import { ageTone, formatDollars, formatDuration, formatHours } from "@/components/review/format"
+import { formatDuration } from "@/components/review/format"
 import { useStoredToggle, useStoredWidth } from "@/components/review/hooks"
-import { ImageGallery } from "@/components/review/ImageGallery"
-import { Notices } from "@/components/review/Notices"
 import { PendingJournal } from "@/components/review/PendingJournal"
 import { ResizeHandle } from "@/components/review/ResizeHandle"
-import { ReviewNotes } from "@/components/review/ReviewNotes"
+import { ReviewTabs } from "@/components/review/ReviewTabs"
 import { useReviewRuntime } from "@/components/review/runtime"
-import { ShipTable } from "@/components/review/ShipTable"
-import { nextShipHref, queueHref, telescreenHref } from "@/components/review/shipRoutes"
-import { TelescreenCards, TelescreenTags } from "@/components/review/TelescreenCards"
-import { isSafeUrl, PageHead, Paper, SafeLink, StatusTag, TierTag } from "@/components/review/ui"
+import { ShipHead } from "@/components/review/ShipHead"
+import { SubmissionTab } from "@/components/review/SubmissionTab"
+import { nextShipHref, queueHref } from "@/components/review/shipRoutes"
+import { Paper, SafeLink } from "@/components/review/ui"
 import { useClaimOnArrival } from "@/components/review/useClaimOnArrival"
 import { useKeepScrollAcrossReload } from "@/components/review/useKeepScrollAcrossReload"
-import { TAB_LABELS, useReviewTab } from "@/components/review/useReviewTab"
-import { HardLink } from "@/components/site/HardLink"
+import { useReviewTab } from "@/components/review/useReviewTab"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 const FileViewer = lazy(() => import("@/components/review/FileViewer"))
@@ -65,9 +56,8 @@ function ShipReviewInner({
 	viewer: ReviewViewer
 }) {
 	const runtime = useReviewRuntime()
-	const { breakdown, entries, maker, project, ship } = detail
+	const { entries, project, ship } = detail
 	const pending = ship.status === "pending"
-	const design = ship.kind === "design"
 
 	const [now, setNow] = useState(() => Date.now())
 	const { filesOpened, showTab, tab } = useReviewTab()
@@ -196,77 +186,17 @@ function ShipReviewInner({
 
 	return (
 		<>
-			<PageHead
-				className="page-head--pinned page-head--compact"
-				eyebrow={
-					<>
-						<span style={{ whiteSpace: "nowrap" }}>
-							<BackLinks back={backHref} last={detail.lastDecisionId} /> {project.theme} ·{" "}
-							{viewer.isAdmin ? <HardLink href={`/admin/users/${maker.id}`}>{maker.name}</HardLink> : maker.name} ·
-							submitted{" "}
-							<span className={pending ? `tone-${ageTone(ship.ageDays)}` : undefined}>{ship.ageDays}d ago</span>{" "}
-							{ship.resubmission ? <StatusTag status="resubmission" /> : null} <StatusTag status={ship.kind} />{" "}
-							<StatusTag status={ship.status} />{" "}
-							<TierTag requested={project.tier === null} tier={project.tier ?? project.requestedTier} />
-						</span>
-						{maker.fraudFlagged ? (
-							<>
-								{" "}
-								<StatusTag label="Flagged account" status="flagged" />
-							</>
-						) : null}
-						{maker.verificationStatus !== null && maker.verificationStatus !== "verified" ? (
-							<>
-								{" "}
-								<StatusTag label={`Identity ${maker.verificationStatus}`} status="unverified" />
-							</>
-						) : null}
-						<TelescreenTags telescreen={detail.telescreen} />
-						{detail.dispute && !detail.dispute.resolvedAt ? (
-							<>
-								{" "}
-								<StatusTag label="Disputed" status="flagged" />
-							</>
-						) : null}
-					</>
-				}
-				title={project.title}
-			/>
+			<ShipHead back={backHref} detail={detail} viewer={viewer} />
 
-			<nav aria-label="Review sections" className="tabs tabs--review">
-				{TAB_LABELS.map(([id, label]) => (
-					<button
-						className={tab === id ? "tabs__tab is-active" : "tabs__tab"}
-						key={id}
-						onClick={() => showTab(id)}
-						type="button"
-					>
-						{label}
-					</button>
-				))}
-				<div className="tabs__aside">
-					{isSafeUrl(project.repoLink) ? (
-						<SafeLink className="btn btn--outline" href={project.repoLink}>
-							Repo
-						</SafeLink>
-					) : null}
-					{maker.hasTelescreen ? (
-						<a className="btn btn--outline" href={telescreenHref(ship.id)} rel="noopener noreferrer" target="_blank">
-							Telescreen
-						</a>
-					) : null}
-					{pending ? (
-						<button className="btn btn--outline" onClick={() => void skip()} type="button">
-							Skip
-						</button>
-					) : null}
-					{canClaim ? (
-						<button className="btn btn--solid" onClick={() => void claim()} type="button">
-							Claim review
-						</button>
-					) : null}
-				</div>
-			</nav>
+			<ReviewTabs
+				canClaim={canClaim}
+				claim={claim}
+				detail={detail}
+				pending={pending}
+				showTab={showTab}
+				skip={skip}
+				tab={tab}
+			/>
 
 			<div
 				className={filesView ? "review-layout review-layout--files" : "review-layout"}
@@ -309,117 +239,16 @@ function ShipReviewInner({
 					)}
 				</div>
 
-				<div className="review-layout__main" hidden={tab !== "submission"}>
-					<Notices detail={detail} />
-					<TelescreenCards isAdmin={viewer.isAdmin} shipId={ship.id} telescreen={detail.telescreen} />
-					<Paper
-						meta={
-							runtime.offline && mine ? (
-								"Reviewing offline: the claim is taken when you send it"
-							) : ship.claimExpiresAt && (mine || takenBy) ? (
-								<>
-									Claimed by {mine ? "you" : takenBy} · <ClaimTimer expiresAt={ship.claimExpiresAt} />
-								</>
-							) : pending ? (
-								"Unclaimed"
-							) : (
-								`Reviewer: ${ship.decision?.reviewerName ?? "—"}`
-							)
-						}
-						title="Submission"
-					>
-						{ship.notes ? <p style={{ whiteSpace: "pre-wrap" }}>{ship.notes}</p> : null}
-						{ship.extraNotes ? (
-							<>
-								<p className="field__label">Maker&rsquo;s notes</p>
-								<p style={{ whiteSpace: "pre-wrap" }}>{ship.extraNotes}</p>
-							</>
-						) : null}
-						{project.description ? (
-							<p className="field__hint" style={{ whiteSpace: "pre-wrap" }}>
-								{project.description}
-							</p>
-						) : null}
-						<dl className="dl" style={{ marginTop: "var(--space-1)" }}>
-							<dt>Repository</dt>
-							<dd>
-								<SafeLink href={project.repoLink} />
-							</dd>
-							<dt>Theme</dt>
-							<dd>{project.theme}</dd>
-							<dt>Week</dt>
-							<dd>
-								{ship.submittedInWeek ?? "—"}
-								{ship.onTime ? " · on time" : " · late"} · submitted {ship.submittedAt}
-							</dd>
-							<dt>Hours</dt>
-							<dd>
-								{formatHours(breakdown.journalHoursClaimed)} journal claimed · {formatHours(breakdown.journalHours)}{" "}
-								counted
-								{breakdown.hackatimeHours > 0 ? ` · ${formatHours(breakdown.hackatimeHours)} Hackatime` : ""}
-								{lapseLabel} · <strong>{formatHours(breakdown.effectiveHours)} total</strong>
-							</dd>
-							{design ? (
-								<>
-									<dt>Funding</dt>
-									<dd>
-										{ship.fundingDeclined
-											? "Declined – building with their own parts"
-											: [
-													project.requestedTier === null
-														? "No tier requested"
-														: `Tier ${project.requestedTier} requested`,
-													ship.requestedBomUsd === null ? null : `${formatDollars(ship.requestedBomUsd)} BOM`,
-													ship.fundingCapUsd === null ? null : `capped at ${formatDollars(ship.fundingCapUsd)}`,
-													ship.partialFundingAccepted ? "accepts partial funding" : null,
-												]
-													.filter(Boolean)
-													.join(" · ")}
-									</dd>
-								</>
-							) : null}
-						</dl>
-						<ImageGallery urls={ship.imageUrls} />
-						{design && detail.bom.length > 0 ? (
-							<BomSnapshot lines={detail.bom} taxShippingUsd={detail.bomTaxShippingUsd} />
-						) : null}
-					</Paper>
-
-					<ReviewNotes detail={detail} viewer={viewer} />
-
-					{detail.dispute ? (
-						<DisputePaper canSendBack={viewer.canOverride} detail={detail} onError={setErrors} />
-					) : null}
-
-					<EarlierShips detail={detail} />
-
-					<Paper title="Maker">
-						<dl className="dl">
-							<dt>Name</dt>
-							<dd>{maker.name}</dd>
-							<dt>Slack</dt>
-							<dd>{maker.slackId ?? "—"}</dd>
-							{viewer.seesEmail ? (
-								<>
-									<dt>Email</dt>
-									<dd>{maker.email ?? "—"}</dd>
-								</>
-							) : null}
-							{viewer.seesRiskFlags ? (
-								<>
-									<dt>Identity</dt>
-									<dd>{maker.verificationStatus ?? "—"}</dd>
-								</>
-							) : null}
-						</dl>
-					</Paper>
-
-					{runtime.offline ? null : <ExperienceCheck shipId={ship.id} />}
-
-					<Paper title="Other ships by this maker">
-						<ShipTable rows={detail.makerShips} showMaker={false} />
-					</Paper>
-				</div>
+				<SubmissionTab
+					detail={detail}
+					hidden={tab !== "submission"}
+					lapseLabel={lapseLabel}
+					mine={mine}
+					offline={runtime.offline}
+					onErrors={setErrors}
+					takenBy={takenBy}
+					viewer={viewer}
+				/>
 
 				{!filesView || decisionOpen ? (
 					<ResizeHandle
