@@ -24,6 +24,7 @@ import { fmtInt } from "@/lib/numbers"
 import { requireAnyPermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { getProgramSettings } from "@/lib/program"
+import { getProjectReviewStatuses, getReviewerStats, getVerificationStats } from "@/lib/queries/admin"
 import {
 	type GoalDayActivity,
 	getAdminCounters,
@@ -33,11 +34,8 @@ import {
 	getDailyActivity,
 	getDailyActivityByGoal,
 	getHoursDistribution,
-	getProjectReviewStatuses,
-	getReviewerStats,
-	getVerificationStats,
 	type HoursDistribution,
-} from "@/lib/queries/admin"
+} from "@/lib/queries/admin-analytics"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
 import {
 	getFirstProjectStats,

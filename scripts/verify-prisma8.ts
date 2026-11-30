@@ -1,5 +1,6 @@
 import "../src/lib/auth"
 import db from "@/lib/prisma8"
+import { getProjectReviewStatuses, getReviewerStats, getVerificationStats } from "@/lib/queries/admin"
 import {
 	getAdminCounters,
 	getAreaStats,
@@ -8,10 +9,7 @@ import {
 	getDailyActivity,
 	getDailyActivityByGoal,
 	getHoursDistribution,
-	getProjectReviewStatuses,
-	getReviewerStats,
-	getVerificationStats,
-} from "@/lib/queries/admin"
+} from "@/lib/queries/admin-analytics"
 import { listAuditLog } from "@/lib/queries/admin-audit"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
 import {
