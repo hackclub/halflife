@@ -199,10 +199,11 @@ export function parseProjectsCsv(text: string): { rows: MacondoRow[]; problems: 
 		}
 
 		const rawTier = cell("tier")
-		let tier = rawTier ? Number(rawTier) : null
-		if (tier !== null && (!Number.isFinite(tier) || tier < 1 || tier > 3))
-			// Macondo tiers sometimes go past 3; clamp rather than fail so the import works.
-			tier = tier === null ? null : Math.min(3, Math.max(1, Math.round(tier)))
+		// Macondo writes the tier as "Tier 2" about as often as "2", and sometimes past 3: read the number out
+		// wherever it sits, round it to the integer the column holds, and clamp rather than fail the row.
+		const tierNumber = /\d+(?:\.\d+)?/.exec(rawTier)?.[0]
+		const parsedTier = tierNumber === undefined ? null : Number(tierNumber)
+		const tier = parsedTier === null || !Number.isFinite(parsedTier) ? null : Math.min(3, Math.max(1, Math.round(parsedTier)))
 
 		const hoursTotalRaw = cell("journal_hours_total")
 		const hoursTotal = hoursTotalRaw ? Number(hoursTotalRaw) : null
