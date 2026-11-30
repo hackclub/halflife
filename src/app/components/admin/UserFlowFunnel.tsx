@@ -3,7 +3,7 @@ import { Fragment } from "react"
 import { flowHeat, flowHeatInk, flowHeatWeight } from "@/app/components/admin/flow-heat"
 import { EmptyState } from "@/app/components/ui"
 import { pctOf } from "@/lib/numbers"
-import type { FlowStep } from "@/lib/queries/admin"
+import type { FlowStep } from "@/lib/queries/admin-journey"
 
 const row = (s: FlowStep, prevWidth: number, bottomWidth: number, prevLabel: string | undefined, baseline: boolean) => (
 	<Fragment key={s.id}>

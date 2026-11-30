@@ -32,20 +32,22 @@ import {
 	getDailyActiveUsers,
 	getDailyActivity,
 	getDailyActivityByGoal,
-	getFirstProjectStats,
-	getHoursByWeek,
 	getHoursDistribution,
 	getProjectReviewStatuses,
-	getProjectsByWeek,
 	getReviewerStats,
-	getUserFlowFunnel,
-	getUserFlowWeekly,
 	getVerificationStats,
 	type HoursDistribution,
-	type WeekHoursCluster,
-	type WeekProjectCluster,
 } from "@/lib/queries/admin"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+import {
+	getFirstProjectStats,
+	getHoursByWeek,
+	getProjectsByWeek,
+	getUserFlowFunnel,
+	getUserFlowWeekly,
+	type WeekHoursCluster,
+	type WeekProjectCluster,
+} from "@/lib/queries/admin-journey"
 import { countContentReports } from "@/lib/queries/admin-moderation"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { getLatestSyncRuns } from "@/lib/sync-run-log"

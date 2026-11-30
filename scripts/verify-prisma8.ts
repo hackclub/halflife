@@ -7,18 +7,20 @@ import {
 	getDailyActiveUsers,
 	getDailyActivity,
 	getDailyActivityByGoal,
-	getFirstProjectStats,
-	getHoursByWeek,
 	getHoursDistribution,
 	getProjectReviewStatuses,
-	getProjectsByWeek,
 	getReviewerStats,
-	getUserFlowFunnel,
-	getUserFlowWeekly,
 	getVerificationStats,
 } from "@/lib/queries/admin"
 import { listAuditLog } from "@/lib/queries/admin-audit"
 import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+import {
+	getFirstProjectStats,
+	getHoursByWeek,
+	getProjectsByWeek,
+	getUserFlowFunnel,
+	getUserFlowWeekly,
+} from "@/lib/queries/admin-journey"
 import {
 	countContentReports,
 	listContentReports,
