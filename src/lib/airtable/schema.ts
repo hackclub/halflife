@@ -85,6 +85,8 @@ export const YSWS_SUBMISSION = {
 		),
 		// The reviewer who made the decision. Half Life stores that address on the review (`SubmissionReview.reviewerEmail`), and the same mirror that moves the status fills this column from it.
 		pass1Reviewer: f<string>("fldYswsPass1Reviewer", "Pass 1 reviewer"),
+		// The maker's phone number from HCA, for physical fulfilment. Filled by scripts/backfill-airtable-phone; no id yet, so it is written by name like `halfLifeProjectId`.
+		phone: f<string>("", "Phone Number"),
 		playableUrl: f<string>("fldYswsPlayableUrl", "Playable URL"),
 		projectName: f<string>("fldYswsProjectName", "Project name"),
 		// Which program week this submission is for, as the single select Loops triggers off (`Week 1` … `Week 10`). Derived from the theme and phase's own scheduled week (see `projectWeekLabel` in lib/airtable/sync); a warm-up reads `Warm-up`.

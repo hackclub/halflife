@@ -53,6 +53,10 @@ export interface HcaIdentity {
 	 * HCA's `nickname` claim under `profile`: what they go by. This is the name the site shows; see lib/display-name for the rule and its fallback.
 	 */
 	nickname: string | null
+	/**
+	 * The phone number on the account, as HCA stores it (E.164). It rides on `basic_info` on `/api/v1/me`, which the app already requests, or on the OIDC `phone` claim when that scope is granted.
+	 */
+	phone: string | null
 	slackId: string | null
 	/** The OIDC subject – what the account row is keyed on. */
 	sub: string | null
@@ -217,6 +221,7 @@ export async function fetchHcaIdentity(accessToken: string): Promise<HcaIdentity
 		name,
 		// The `profile` scope's nickname claim. HCA answers it from its own name field, and `/api/v1/me` carries no equivalent, so unlike the others there is no second endpoint to fall back to – a missing one leaves null and the display falls back to `name`.
 		nickname: str(userinfo?.nickname),
+		phone: str(userinfo?.phone_number) ?? str(me?.phone_number),
 		slackId: str(userinfo?.slack_id) ?? str(me?.slack_id),
 		sub: str(userinfo?.sub) ?? str(me?.id),
 		verificationStatus: str(userinfo?.verification_status) ?? str(me?.verification_status),
