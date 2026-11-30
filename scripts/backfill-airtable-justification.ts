@@ -14,7 +14,8 @@ import {
 	timelapseLinks,
 } from "../src/lib/airtable/justification"
 import { type FieldDef, fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents, reviewStatusFor, reviewStatusForResult } from "../src/lib/airtable/sync"
+import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
+import { reviewStatusFor, reviewStatusForResult } from "../src/lib/airtable/sync-labels"
 import { updateYswsRecord } from "../src/lib/airtable/ysws"
 import { AuditAction, HoursSource, Phase, type ReviewResult } from "../src/lib/enums"
 import db from "../src/lib/prisma8"

@@ -1,6 +1,6 @@
 import "server-only"
 import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
-import { reviewStatusForResult } from "@/lib/airtable/sync"
+import { reviewStatusForResult } from "@/lib/airtable/sync-labels"
 import { ReviewResult } from "@/lib/enums"
 import { notifyReviewOutcome } from "@/lib/notifications"
 import type { FinalizeOutcome } from "@/lib/review"

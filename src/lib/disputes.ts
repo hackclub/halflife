@@ -1,7 +1,7 @@
 import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
 import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
-import { reviewStatusFor } from "@/lib/airtable/sync"
+import { reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { Phase, PhaseStatus, ReviewDisputeOutcome } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"

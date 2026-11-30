@@ -16,7 +16,8 @@ import {
 	reviewerTechnicalFeaturesCell,
 } from "@/lib/airtable/justification"
 import { fieldKey, LOOPS_REVIEW_OVERRIDE, YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "@/lib/airtable/schema"
-import { lastRecordId, reviewOverrideValues } from "@/lib/airtable/sync"
+import { lastRecordId } from "@/lib/airtable/sync"
+import { reviewOverrideValues } from "@/lib/airtable/sync-labels"
 import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { projectUrl } from "@/lib/app-url"
 import { AuditAction, logAudit } from "@/lib/audit"

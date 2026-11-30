@@ -322,7 +322,7 @@ async function bodies() {
 	check("body · bomImport rejects an unknown field", !bomImportSchema.safeParse({ write: true }).success)
 
 	// The review email's project identity is a pair of Airtable override columns. email-tools only forwards a Loops field whose value changed, so these are separate fields the decision writes; a typo in either name means the workflow silently ignores it and the email names the wrong project.
-	const { reviewOverrideValues } = await import("../src/lib/airtable/sync")
+	const { reviewOverrideValues } = await import("../src/lib/airtable/sync-labels")
 	const { LOOPS_REVIEW_OVERRIDE } = await import("../src/lib/airtable/schema")
 	const overrides = reviewOverrideValues("Macropad", 3)
 	check(
