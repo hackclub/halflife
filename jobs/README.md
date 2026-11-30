@@ -28,6 +28,7 @@ Repeat per job with the cron from the table below. To change an existing job's s
 | `slack-ticket-summary` | `0 9 * * *` | public ingress |
 | `slack-review-summary` | `0 9 * * *` | public ingress |
 | `hcb-buffer-sync` | `20 * * * *` | cluster-internal |
+| `airtable-phone-backfill` | `30 6 * * *` | app step, runs in the image (`scripts/backfill-airtable-phone.ts --commit`) |
 
 ## Three things that decide whether this works
 

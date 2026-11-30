@@ -255,6 +255,8 @@ export async function yswsFieldsFor(
 		firstName: firstName ?? "",
 		lastName: rest.join(" "),
 		...(pii.birthday ? { birthday: pii.birthday } : {}),
+		// A blank phone is left out rather than written, so a number a backfill already put on the row is never cleared by a hand-in that has none stored.
+		...(pii.phone ? { phone: pii.phone } : {}),
 		addressLine1: pii.line1 ?? "",
 		addressLine2: pii.line2 ?? "",
 		alternateTracking,
@@ -592,6 +594,8 @@ export async function syncReviewDecisionToYsws(
 					const address = await readAddressSnapshot(project.userId)
 					if (address.pii.line1) addressFields = addressCells(address.pii)
 					else await noteAddressGap(address.gap, themeProjectId, phase)
+					// The phone is refreshed with the address: both are what fulfilment ships against, and a stored number is kept rather than cleared when none is held.
+					if (address.pii.phone) addressFields[fieldKey(YSWS_SUBMISSION.fields.phone)] = address.pii.phone
 					const week = submission?.scheduledWeek ?? scheduledWeekFor(project.theme, phase)
 					const values = reviewOverrideValues(projectDisplayTitle(project), week)
 					for (const [field, value] of Object.entries(values)) if (writable.has(field)) overrides[field] = value

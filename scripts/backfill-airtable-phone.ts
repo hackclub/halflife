@@ -12,13 +12,16 @@ import { updateYswsRecord } from "../src/lib/airtable/ysws"
 import { AuditAction, type Phase } from "../src/lib/enums"
 import { fetchHcaIdentity } from "../src/lib/hca-profile"
 import { oauthAccessToken } from "../src/lib/oauth-token"
+import { decryptUserPII } from "../src/lib/pii"
 import db from "../src/lib/prisma8"
 import { phaseSchema } from "../src/lib/schemas/common"
 
 /**
  * Fill the blank `Phone Number` cell on `YSWS Project Submission` rows with the maker's phone number from Hack Club Auth.
  *
- * Physical fulfilment needs a phone number on the row, and rows written before the column existed have none. HCA holds the number on the maker's identity (`phone_number` on `/api/v1/me`, under `basic_info`, which the app already requests), so this asks HCA once per maker who has a blank row, then writes the number into every one of their rows that is still blank.
+ * Physical fulfilment needs a phone number on the row, and rows written before the column existed have none. The number is read from the maker's stored copy first, which sign-ins and hand-ins keep current. HCA (`phone_number` on `/api/v1/me`, under `basic_info`, which the app already requests) is only asked for a maker with no stored number, once per maker with a blank row. The number is then written into every one of their rows that is still blank.
+ *
+ * Runs daily as the `airtable-phone-backfill` Orchard job (`jobs/steps/airtable-phone-backfill.json`), so a number a maker adds to HCA later reaches their row without anyone running it by hand.
  *
  * Only blank cells are written, so a value already on a row is never overwritten. A row whose maker has no HCA account, or whose HCA identity has no phone number, is listed with the reason. The maker has to add a number at https://auth.hackclub.com before a rerun can fill it.
  *
@@ -79,6 +82,11 @@ async function phoneCells(config: AirtableConfig, key: string): Promise<Map<stri
 /** The phone number HCA holds for this maker, or the reason there is none. Never throws: one maker's failure must not stop the rest. */
 async function phoneFor(userId: string): Promise<PhoneLookup> {
 	try {
+		// The stored copy first, as the address backfill does: sign-ins and hand-ins keep it current, so HCA is only asked for a maker whose number is not on file.
+		const user = await db.orm.public.User.whereUnique({ id: userId }).select("encryptedPhone").first()
+		const stored = decryptUserPII({ encryptedPhone: user?.encryptedPhone }).phone?.trim()
+		if (stored) return { phone: stored, reason: "" }
+
 		const account = await db.orm.public.Account.where({ providerId: "hca", userId }).select("id").first()
 		if (!account) return { phone: null, reason: "No linked HCA account" }
 

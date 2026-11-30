@@ -1,0 +1,10 @@
+[
+  {
+    "name": "airtable-phone-backfill",
+    "type": "app",
+    "deploymentId": "ea4c54b5-429f-4725-bb50-2532312c4a5c",
+    "timeoutSeconds": 3600,
+    "retries": 0,
+    "command": "bun --conditions=react-server scripts/backfill-airtable-phone.ts --commit"
+  }
+]
