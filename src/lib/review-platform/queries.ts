@@ -301,6 +301,7 @@ function facetOptions(rows: FacetRow[], facets: QueueFacets): ReviewFacets {
 export async function getQueue(opts: {
 	cursor?: string
 	facets: QueueFacets
+	flagged: QueueFilters["flagged"]
 	kind: "" | "design" | "build"
 	mine: boolean
 	status: ReviewStatus
@@ -326,6 +327,20 @@ export async function getQueue(opts: {
 					if (starter === "any") projectConditions.push(project.starterProjectId.isNotNull())
 					else if (starter === "none") projectConditions.push(project.starterProjectId.isNull())
 					else if (starter) projectConditions.push(project.starterProjectId.eq(starter))
+					if (opts.flagged) {
+						// Matches the queue's flagged tag: a standing reviewer flag, or a fraud-flagged maker for those who see risk flags.
+						const flag = project.reviewNotes.some(note => and(note.flag.eq(true), note.clearedAt.isNull()))
+						const fraud = project.user.some(maker => maker.fraudFlagged.eq(true))
+						const flagged = viewer.seesRiskFlags ? or(flag, fraud) : flag
+						projectConditions.push(
+							opts.flagged === "yes"
+								? flagged
+								: and(
+										project.reviewNotes.none(note => and(note.flag.eq(true), note.clearedAt.isNull())),
+										...(viewer.seesRiskFlags ? [project.user.some(maker => maker.fraudFlagged.eq(false))] : []),
+									),
+						)
+					}
 					return and(...projectConditions)
 				}),
 				status === "pending" ? submission.resolvedAt.isNull() : submission.resolvedResult.eq(RESULT_FOR[status]),
@@ -404,6 +419,20 @@ async function nextPending(
 					if (starter === "any") projectConditions.push(project.starterProjectId.isNotNull())
 					else if (starter === "none") projectConditions.push(project.starterProjectId.isNull())
 					else if (starter) projectConditions.push(project.starterProjectId.eq(starter))
+					if (filters?.flagged) {
+						// Matches the queue's flagged tag: a standing reviewer flag, or a fraud-flagged maker for those who see risk flags.
+						const flag = project.reviewNotes.some(note => and(note.flag.eq(true), note.clearedAt.isNull()))
+						const fraud = project.user.some(maker => maker.fraudFlagged.eq(true))
+						const flagged = viewer.seesRiskFlags ? or(flag, fraud) : flag
+						projectConditions.push(
+							filters.flagged === "yes"
+								? flagged
+								: and(
+										project.reviewNotes.none(note => and(note.flag.eq(true), note.clearedAt.isNull())),
+										...(viewer.seesRiskFlags ? [project.user.some(maker => maker.fraudFlagged.eq(false))] : []),
+									),
+						)
+					}
 					return and(...projectConditions)
 				}),
 				submission.id.neq(after.id),
@@ -535,9 +564,8 @@ export async function getReviewDetail(
 				.select("hackatimeProject")
 				.all(),
 			getProgramSettings(),
-			// Notes on the maker follow them to every project; the rest are this project's. A cleared flag is only a record.
-			db.orm.public.ReviewNote.where({ clearedAt: null, makerId: maker.id })
-				.where(note => or(note.themeProjectId.isNull(), note.themeProjectId.eq(project.id)))
+			// Every note is about the project, whichever ship it was written from. A cleared flag is only a record.
+			db.orm.public.ReviewNote.where({ clearedAt: null, themeProjectId: project.id })
 				.include("author", author => author.select("displayName", "name"))
 				.orderBy(note => note.createdAt.asc())
 				.all(),
@@ -680,13 +708,6 @@ export async function getReviewDetail(
 			body: note.body,
 			flag: note.flag,
 			id: note.id,
-			subject: note.submissionId
-				? note.submissionId === row.id
-					? "ship"
-					: "earlier-ship"
-				: note.themeProjectId
-					? "project"
-					: "maker",
 		})),
 		project: {
 			description: project.description,

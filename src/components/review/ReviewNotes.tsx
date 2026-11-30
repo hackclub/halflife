@@ -9,32 +9,18 @@ import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewNote, ReviewViewer } from "@/lib/review-platform/types"
 
 type View = "flag" | "note" | null
-type Subject = "ship" | "project" | "maker"
 
-const SUBJECTS: readonly (readonly [Subject, string])[] = Object.freeze([
-	["ship", "On this ship"],
-	["project", "On the project"],
-	["maker", "On the maker"],
-])
-
-const SUBJECT_NAMES: { [_ in ReviewNote["subject"]]: string } = Object.freeze({
-	"earlier-ship": "an earlier ship",
-	maker: "the maker",
-	project: "the project",
-	ship: "this ship",
-})
-
-/** This ship's notes, which a decision sends as its internal note: the reason a rejection needs, and Airtable's `Justification - Additional Justification`. */
-export const shipNoteText = (notes: ReviewNote[]): string =>
+/** The project's notes, which an approval or return sends as its internal note, and Airtable's `Justification - Additional Justification`. */
+export const projectNoteText = (notes: ReviewNote[]): string =>
 	notes
-		.filter(note => note.subject === "ship" && !note.flag)
+		.filter(note => !note.flag)
 		.map(note => note.body)
 		.join("\n\n")
 
 /**
- * Fabricate's "Flags & notes": what reviewers leave each other about a ship, its project or its maker, and the project's flag, which shows in the queue. Never shown to the maker.
+ * Fabricate's "Flags & notes": what reviewers leave each other about the project, and the project's flag, which shows in the queue. Never shown to the maker.
  *
- * Notes on this ship are also the decision's internal note (see `shipNoteText`). A decision made before that has its own internal note, shown here when the ship has no notes of its own.
+ * The notes are also the decision's internal note (see `projectNoteText`). A decision made before that has its own internal note, shown here when the project has no notes.
  */
 export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: ReviewViewer }) {
 	const runtime = useReviewRuntime()
@@ -43,7 +29,6 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 	const [view, setView] = useState<View>(null)
 	const [body, setBody, clearBody] = useDraft(`submission:${ship.id}:note`)
 	const [flagReason, setFlagReason, clearFlagReason] = useDraft(`submission:${ship.id}:flag`)
-	const [subject, setSubject] = useState<Subject>("ship")
 	const [errors, setErrors] = useState<string[]>([])
 	const [busy, setBusy] = useState(false)
 	const [shown, setShown] = useStoredToggle("halflife:review-notes")
@@ -51,7 +36,7 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 
 	const flag = detail.notes.find(note => note.flag) ?? null
 	const notes = detail.notes.filter(note => !note.flag)
-	const decisionReason = ship.decision?.reason && shipNoteText(notes) === "" ? ship.decision : null
+	const decisionReason = ship.decision?.reason && projectNoteText(notes) === "" ? ship.decision : null
 	const count = notes.length + (flag ? 1 : 0) + (decisionReason ? 1 : 0)
 	const collapsed = !shown && count > 0
 	const close = (): void => setView(null)
@@ -85,7 +70,6 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 				addReviewNote({
 					body: (flagging ? flagReason : body).trim(),
 					flag: flagging,
-					subject: flagging ? "project" : subject,
 					submissionId: ship.id,
 				}),
 			() => {
@@ -164,7 +148,7 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 					{notes.map(note => (
 						<li key={note.id}>
 							<p className="entry__date">
-								Note on {SUBJECT_NAMES[note.subject]} by {note.author} · {note.at}
+								Note by {note.author} · {note.at}
 								{removable(note) ? (
 									<>
 										{" · "}
@@ -203,22 +187,7 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 				{view === null ? null : (
 					<form onSubmit={submit}>
 						<h2 className="modal__title">{view === "flag" ? "Flag project" : "Add note"}</h2>
-						{view === "flag" ? (
-							<p className="modal__body">Shows in the review queue.</p>
-						) : (
-							<select
-								aria-label="Note about"
-								className="field__select"
-								onChange={e => setSubject(SUBJECTS.find(([id]) => id === e.target.value)?.[0] ?? "ship")}
-								value={subject}
-							>
-								{SUBJECTS.map(([id, label]) => (
-									<option key={id} value={id}>
-										{label}
-									</option>
-								))}
-							</select>
-						)}
+						{view === "flag" ? <p className="modal__body">Shows in the review queue.</p> : null}
 						<FormErrors errors={errors} />
 						<textarea
 							aria-label={view === "flag" ? "Flag reason" : "Note"}
@@ -228,9 +197,7 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 							placeholder={
 								view === "flag"
 									? "What looks off about this project?"
-									: subject === "ship"
-										? "Add a note for other reviewers. Notes on this ship are sent as the decision's internal note."
-										: "Add a note for other reviewers"
+									: "Add a note for other reviewers. Notes on the project are sent as the decision's internal note."
 							}
 							value={view === "flag" ? flagReason : body}
 						/>

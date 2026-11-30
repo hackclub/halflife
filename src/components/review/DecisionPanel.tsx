@@ -7,6 +7,7 @@ import { MarkdownEditor } from "@/components/review/MarkdownEditor"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Field, FormErrors, Paper } from "@/components/review/ui"
 import { useDecisionDraft } from "@/components/review/useDecisionDraft"
+import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 /** The moment an approval is sent, which its justification is stamped with. A call rather than `new Date()` inline, which reads as impure render to the linter even inside a handler. */
@@ -52,7 +53,9 @@ export function DecisionPanel({
 	const {
 		awardUsd,
 		clearFeedback,
+		clearHoursJustification,
 		clearTechnicalFeatures,
+		deflated,
 		editJustification,
 		feedback,
 		funded,
@@ -60,6 +63,7 @@ export function DecisionPanel({
 		grantInvalid,
 		grantUsd,
 		hoursInvalid,
+		hoursJustification,
 		hoursOverride,
 		hoursValue,
 		justificationAt,
@@ -69,6 +73,7 @@ export function DecisionPanel({
 		revertJustification,
 		setFeedback,
 		setGrant,
+		setHoursJustification,
 		setHoursOverride,
 		setTechnicalFeatures,
 		setTier,
@@ -80,10 +85,24 @@ export function DecisionPanel({
 	// A pasted picture is a placeholder in the message until it lands, so nothing is sent while one is on its way.
 	const [uploadingImage, setUploadingImage] = useState(false)
 	const [savedNote, setSavedNote] = useState<string | null>(null)
+	const { confirm: confirmReject, dialog: rejectDialog } = useReviewConfirm()
+	// With no journal cut, the reviewer has to say why the hours stand as claimed.
+	const hoursJustificationMissing = !deflated && !hoursJustification.trim()
 
 	// A reviewer may lower a tier or keep it; raising it past what the maker asked for mints parts money, which is MANAGE_CREDIT's call. The decision route enforces this; the select only stops offering what would be refused.
 	const tierCap = viewer.canSetGrant ? null : project.requestedTier
 	async function act(action: Action): Promise<void> {
+		const justification =
+			action === "reject"
+				? await confirmReject({
+						confirmLabel: "Reject",
+						input: { label: "Justification", placeholder: "Why is this being rejected?" },
+						message: "A quick justification for other reviewers. The maker doesn't see this.",
+						title: "Reject this ship?",
+						tone: "danger",
+					})
+				: null
+		if (action === "reject" && !justification) return
 		onErrors([])
 		setSavedNote(null)
 		onActing(true)
@@ -101,7 +120,7 @@ export function DecisionPanel({
 					}
 				: action === "return"
 					? { feedback: feedback.trim(), result: "RETURNED", ...(reason.trim() ? { reason: reason.trim() } : {}) }
-					: { feedback: feedback.trim(), reason: reason.trim(), result: "REJECTED" }
+					: { feedback: feedback.trim(), reason: justification ?? "", result: "REJECTED" }
 		try {
 			const response = await runtime.decide(ship.id, body)
 			// Kept until the design is approved, so the hand-in stays where it is and nothing is navigated away from.
@@ -111,6 +130,7 @@ export function DecisionPanel({
 			}
 			clearFeedback()
 			clearTechnicalFeatures()
+			clearHoursJustification()
 			revertJustification()
 			runtime.push(nextHref)
 			runtime.refresh()
@@ -135,6 +155,7 @@ export function DecisionPanel({
 
 	return (
 		<Paper meta={meta} title="Decision">
+			{rejectDialog}
 			<FormErrors errors={errors} />
 			{savedNote ? <p className="field__hint">{savedNote}</p> : null}
 			<div className="form">
@@ -201,7 +222,7 @@ export function DecisionPanel({
 						</Field>
 					) : null}
 					<Field
-						hint="Required to return or reject. Shown on the project page and sent to the maker. Rejecting also needs a note on this ship under Flags & notes."
+						hint="Required to return or reject. Shown on the project page and sent to the maker."
 						id="reason_md"
 						label="Message to the maker"
 					>
@@ -224,6 +245,22 @@ export function DecisionPanel({
 							value={technicalFeatures}
 						/>
 					</Field>
+					<Field
+						hint={
+							deflated
+								? "Optional. Why the approved hours are what they are, added to the justification below."
+								: "Required to approve, since no journal was deflated. Why the approved hours are what they are, added to the justification below."
+						}
+						id="hours_justification"
+						label="Hours justification"
+					>
+						<textarea
+							className="field__textarea field__textarea--line"
+							id="hours_justification"
+							onChange={e => setHoursJustification(e.target.value)}
+							value={hoursJustification}
+						/>
+					</Field>
 				</fieldset>
 				<div className="form__actions">
 					<button
@@ -237,6 +274,7 @@ export function DecisionPanel({
 							|| grantInvalid
 							|| hoursInvalid
 							|| (detail.breakdown.hackatimeStale && hoursValue === null)
+							|| hoursJustificationMissing
 						}
 						onClick={() => void act("approve")}
 						type="button"
@@ -255,7 +293,7 @@ export function DecisionPanel({
 					</button>
 					<button
 						className="btn btn--ghost btn--reject"
-						disabled={!mine || !ship.reviewable || busy || uploadingImage || !feedback.trim() || !reason.trim()}
+						disabled={!mine || !ship.reviewable || busy || uploadingImage || !feedback.trim()}
 						onClick={() => void act("reject")}
 						type="button"
 					>
