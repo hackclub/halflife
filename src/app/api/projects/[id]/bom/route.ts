@@ -1,6 +1,7 @@
 import { after } from "next/server"
 import { fail, ok, parseBody } from "@/lib/api"
 import { bomData, bomLockReason, listBom, MAX_BOM_ITEMS, syncBomToAirtable } from "@/lib/bom"
+import { lockUserCredit } from "@/lib/currency"
 import { HttpError } from "@/lib/errors"
 import { type AuthedContext, withSession, withWriteSession } from "@/lib/guards"
 import { dollars } from "@/lib/money"
@@ -51,7 +52,10 @@ export const POST = withWriteSession(async (req: Request, { params, gate }: Para
 
 	const input = parsed.data
 	await db.transaction(async tx => {
-		// Re-read inside the transaction the write happens in: a design approval landing between the check above and the create would let a line into a list that is supposed to be final.
+		// A decision takes this same lock before it re-reads the phase, so holding it across the re-read and the
+		// create is what actually keeps a line out of a phase that became final in between.
+		await lockUserCredit(tx, gate.user.id)
+		// Re-read inside the transaction the write happens in: a decision landing between the check above and the create would let a line into a list that is supposed to be final.
 		const fresh = await tx.orm.public.ThemeProject.whereUnique({ id }).select("buildStatus", "designStatus").first()
 		if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
 		const freshLock = bomLockReason(fresh)
@@ -99,7 +103,8 @@ export const PATCH = withWriteSession(async (req: Request, { params, gate }: Par
 	if (locked) return fail("PHASE_LOCKED", locked)
 
 	const updated = await db.transaction(async tx => {
-		// Re-read inside the transaction the write happens in, as POST /bom does: a design approval landing between the check above and the write would change a list that is supposed to be final.
+		await lockUserCredit(tx, gate.user.id)
+		// Re-read inside the transaction the write happens in, as POST /bom does: a decision landing between the check above and the write would change a list that is supposed to be final.
 		const fresh = await tx.orm.public.ThemeProject.where({ deletedAt: null, id, userId: gate.user.id })
 			.select("buildStatus", "designStatus")
 			.first()
