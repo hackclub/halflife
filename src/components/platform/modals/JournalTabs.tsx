@@ -352,44 +352,75 @@ export function JournalEntryTab({
 				Reviewers approve your hours and funding from these entries, so make the description thorough: say what you
 				built, what broke, and what&apos;s next, with lots of screenshots and photos where you can.
 			</p>
-			<div className="mt-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-				<p className={cx("hand text-[0.76rem] tabular-nums", shots >= needPhotos ? "text-teal-ink" : "text-navy-soft")}>
-					{shots} / {needPhotos} images
-				</p>
-				<Button
-					aria-label="Add images to your journal entry"
-					disabled={uploading > 0}
-					onClick={() => imageInput.current?.click()}
-					size="sm"
-					variant="outline"
-				>
-					<IconUpload className="text-base" />
-					{uploading > 0 ? "Uploading…" : "Add images"}
-				</Button>
-				<input
-					accept={IMAGE_ACCEPT}
-					aria-hidden="true"
-					className="sr-only"
-					multiple
-					onChange={event => {
-						// Copied out first: clearing the input empties the live list.
-						const files = Array.from(event.target.files ?? [])
-						event.target.value = ""
-						void addJournalImages(files)
-					}}
-					ref={imageInput}
-					tabIndex={-1}
-					type="file"
-				/>
-				<p className={cx("hand text-[0.76rem] tabular-nums", longEnough ? "text-teal-ink" : "text-navy-soft")}>
-					{written} / 200 characters
-				</p>
-			</div>
+			<JournalEntryFooter
+				addJournalImages={addJournalImages}
+				imageInput={imageInput}
+				longEnough={longEnough}
+				needPhotos={needPhotos}
+				shots={shots}
+				uploading={uploading}
+				written={written}
+			/>
 			{imageError ? (
 				<p className="mt-2 text-right text-[0.8rem] font-semibold text-coral-deep" role="alert">
 					{imageError}
 				</p>
 			) : null}
+		</div>
+	)
+}
+
+/** The row under the entry: the image count and picker, and the character count. */
+function JournalEntryFooter({
+	addJournalImages,
+	imageInput,
+	longEnough,
+	needPhotos,
+	shots,
+	uploading,
+	written,
+}: {
+	addJournalImages: JournalImages["addJournalImages"]
+	imageInput: RefObject<HTMLInputElement | null>
+	longEnough: boolean
+	needPhotos: number
+	shots: number
+	uploading: number
+	written: number
+}) {
+	return (
+		<div className="mt-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+			<p className={cx("hand text-[0.76rem] tabular-nums", shots >= needPhotos ? "text-teal-ink" : "text-navy-soft")}>
+				{shots} / {needPhotos} images
+			</p>
+			<Button
+				aria-label="Add images to your journal entry"
+				disabled={uploading > 0}
+				onClick={() => imageInput.current?.click()}
+				size="sm"
+				variant="outline"
+			>
+				<IconUpload className="text-base" />
+				{uploading > 0 ? "Uploading…" : "Add images"}
+			</Button>
+			<input
+				accept={IMAGE_ACCEPT}
+				aria-hidden="true"
+				className="sr-only"
+				multiple
+				onChange={event => {
+					// Copied out first: clearing the input empties the live list.
+					const files = Array.from(event.target.files ?? [])
+					event.target.value = ""
+					void addJournalImages(files)
+				}}
+				ref={imageInput}
+				tabIndex={-1}
+				type="file"
+			/>
+			<p className={cx("hand text-[0.76rem] tabular-nums", longEnough ? "text-teal-ink" : "text-navy-soft")}>
+				{written} / 200 characters
+			</p>
 		</div>
 	)
 }
