@@ -164,7 +164,7 @@ interface Generated {
 /**
  * What Half Life would put in each T2 column on its own: the row as hand-in writes it, with the hours and justification the decision wrote.
  *
- * The hours are the decision's figure – the approved total when the review cut the claim, else the claim – which is what `Optional - Override Hours Spent` holds after the decision (see `deflationColumns` in lib/airtable/sync). The justification is the approval's own account (see lib/review-platform/justification).
+ * The hours are the decision's figure – the approved total when the review cut the claim, else the claim – which is what `Optional - Override Hours Spent` holds after the decision (see `deflationColumns` in lib/airtable/review-decision). The justification is the approval's own account (see lib/review-platform/justification).
  */
 async function generatedValues(review: {
 	justification: string | null

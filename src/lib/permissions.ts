@@ -56,7 +56,7 @@ export function permissionsFor(roles: Role[]): Permission[] {
 /**
  * How far a set of roles reaches, in one word.
  *
- * This is reach, not trust. The roles are deliberately not a ladder – a REVIEWER and a FULFILLER are different kinds of seat, and `lib/review.ts` says so – but the permissions behind them are comparable, because they are the same thing the guards check. So the level is read off the union of the permissions those roles grant, which is also why somebody holding two roles is described by what the two together allow rather than by either one alone.
+ * This is reach, not trust. The roles are deliberately not a ladder – a REVIEWER and a FULFILLER are different kinds of seat – but the permissions behind them are comparable, because they are the same thing the guards check. So the level is read off the union of the permissions those roles grant, which is also why somebody holding two roles is described by what the two together allow rather than by either one alone.
  */
 export type PermissionLevel = "full" | "write" | "read" | "none"
 
