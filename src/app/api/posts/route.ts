@@ -6,7 +6,6 @@ import { withWriteSession } from "@/lib/guards"
 import { hasPermission, Permission } from "@/lib/permissions"
 import { assertNoOwedReel } from "@/lib/reel-gate"
 import { createPostSchema } from "@/lib/schemas/feed"
-import { isRecord } from "@/lib/unknown"
 
 export const dynamic = "force-dynamic"
 
@@ -14,7 +13,7 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 	// A refusal is recorded before it is returned. `withRoute` turns an HttpError into a response and keeps it to itself, so before this a maker blocked by an owed reel, or by an upload-ownership check, left no row anywhere: the client was told why and the server forgot. This is the only place the number of people stuck this way can be seen.
 	const parsed = await parseBody(req, createPostSchema)
 	if (parsed.error) {
-		await logPostRefusal(gate.user.id, gate.user.email, req, parsed.error)
+		await logPostRefusal(gate.user.id, gate.user.email, null, parsed.error)
 		return parsed.error
 	}
 
@@ -49,7 +48,7 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 
 		return ok({ post }, { status: 201 })
 	} catch (err) {
-		await logPostRefusal(gate.user.id, gate.user.email, req, err)
+		await logPostRefusal(gate.user.id, gate.user.email, parsed.data.checkpointKey ?? null, err)
 		throw err
 	}
 })
@@ -57,20 +56,15 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 /**
  * Record a refused post.
  *
- * Deliberately not carrying the caption: the reason is the diagnostic, and a maker's own words are not needed to find it. The body is re-read only for the checkpoint the post was answering.
+ * Deliberately not carrying the caption: the reason is the diagnostic, and a maker's own words are not needed to find it. The checkpoint key comes from the body already parsed by `parseBody`, because that read is one-way: a second `clone().json()` on the disturbed request would always throw, so the key would never be recorded.
  */
-async function logPostRefusal(userId: string, actorEmail: string, req: Request, err: unknown): Promise<void> {
+async function logPostRefusal(
+	userId: string,
+	actorEmail: string,
+	checkpointKey: string | null,
+	err: unknown,
+): Promise<void> {
 	const code = err instanceof HttpError ? err.code : "INTERNAL"
-	let checkpointKey: string | null = null
-	try {
-		const body: unknown = await req.clone().json()
-		if (isRecord(body)) {
-			const { checkpointKey: key } = body
-			if (typeof key === "string") checkpointKey = key
-		}
-	} catch {
-		// The body was unparseable, which is itself what the recorded reason will say.
-	}
 	await logAudit({
 		action: AuditAction.USER_CREATE_POST_FAILED,
 		actorEmail,

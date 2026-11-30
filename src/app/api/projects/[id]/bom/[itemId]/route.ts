@@ -2,6 +2,7 @@ import { and } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { fail, ok, parseBody } from "@/lib/api"
 import { bomData, bomLockReason, listBom, syncBomToAirtable } from "@/lib/bom"
+import { lockUserCredit } from "@/lib/currency"
 import { HttpError } from "@/lib/errors"
 import { type AuthedContext, withWriteSession } from "@/lib/guards"
 import db from "@/lib/prisma8"
@@ -47,7 +48,8 @@ export const PATCH = withWriteSession(async (req: Request, { params, gate }: Par
 	if (g.error) return g.error
 
 	await db.transaction(async tx => {
-		// Re-read inside the transaction the write happens in, as POST /bom does: a design approval landing between the check above and the edit would change a list that is supposed to be final.
+		await lockUserCredit(tx, gate.user.id)
+		// Re-read inside the transaction the write happens in, as POST /bom does: a decision landing between the check above and the edit would change a list that is supposed to be final.
 		const fresh = await tx.orm.public.ThemeProject.where({ deletedAt: null, id, userId: gate.user.id })
 			.select("buildStatus", "designStatus")
 			.first()
@@ -75,7 +77,8 @@ export const DELETE = withWriteSession(async (_req: Request, { params, gate }: P
 	if (g.error) return g.error
 
 	await db.transaction(async tx => {
-		// Re-read inside the transaction the write happens in, as POST /bom does: a design approval landing between the check above and the delete would empty a list that is supposed to be final.
+		await lockUserCredit(tx, gate.user.id)
+		// Re-read inside the transaction the write happens in, as POST /bom does: a decision landing between the check above and the delete would empty a list that is supposed to be final.
 		const fresh = await tx.orm.public.ThemeProject.where({ deletedAt: null, id, userId: gate.user.id })
 			.select("buildStatus", "designStatus")
 			.first()

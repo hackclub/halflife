@@ -51,10 +51,22 @@ export function projectSecondsFrom(body: unknown, project: string): HackatimeFet
 		}
 
 	let seconds = 0
+	let readable = 0
 	for (const match of matches) {
 		const total = match.total_seconds
-		if (typeof total === "number" && Number.isFinite(total)) seconds += Math.max(0, total)
+		if (typeof total === "number" && Number.isFinite(total)) {
+			seconds += Math.max(0, total)
+			readable += 1
+		}
 	}
+	// A listed project with an unreadable total is the same "we don't know" as one missing from the list: summing the
+	// entries that did parse would underpay the link, and calling it fresh would let an approval freeze that figure.
+	if (readable !== matches.length)
+		return {
+			error: `Hackatime returned no readable total for "${project}"`,
+			seconds: 0,
+			stale: true,
+		}
 	return { seconds, stale: false }
 }
 

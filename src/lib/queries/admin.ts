@@ -5,6 +5,7 @@ import { isActiveDay } from "@/lib/analytics"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
 import { getStarterProject, stepIndexOf } from "@/lib/config/onboarding"
 import {
+	DESIGN_WEEKS,
 	scheduledWeekFor,
 	scheduleForWeek,
 	TOTAL_WEEKS,
@@ -1192,10 +1193,10 @@ export interface WeekFlowStep {
  */
 export async function getUserFlowWeekly(): Promise<WeekFlowStep[]> {
 	const settings = await getProgramSettings()
-	const openWeeks = Math.min(
-		TOTAL_WEEKS,
-		weekNumberForDate(settings.eventStartDate, new Date(), settings.programTimezone),
-	)
+	const currentWeek = weekNumberForDate(settings.eventStartDate, new Date(), settings.programTimezone)
+	// The build block opens together at the first build week (see weekOpensAt), so a week 9 build can be handed in
+	// during week 6. Counting only up to the current week would hide those hand-ins until their own week arrived.
+	const openWeeks = currentWeek > DESIGN_WEEKS ? TOTAL_WEEKS : Math.max(0, Math.min(TOTAL_WEEKS, currentWeek))
 	if (openWeeks < 1) return []
 
 	const [signups, submissions] = await Promise.all([

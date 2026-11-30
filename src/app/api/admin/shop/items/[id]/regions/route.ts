@@ -2,13 +2,30 @@ import { fail, ok, parseBody } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
-import db from "@/lib/prisma8"
+import db, { isUniqueViolation } from "@/lib/prisma8"
 import { itemRegionPriceSchema } from "@/lib/schemas/admin"
 
 export const dynamic = "force-dynamic"
 
 interface Params {
 	params: Promise<{ id: string }>
+}
+
+/**
+ * Write one region's price. Create-then-update rather than read-then-create: two saves racing on a region with no
+ * override yet would both create, and the loser's unique violation used to surface as a 500.
+ */
+async function writeRegionPrice(shopItemId: string, regionId: string, priceCredits: number | null): Promise<void> {
+	if (priceCredits === null) {
+		await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId }).deleteAndCount()
+		return
+	}
+	try {
+		await db.orm.public.ShopItemRegionPrice.create({ priceCredits, regionId, shopItemId })
+	} catch (err) {
+		if (!isUniqueViolation(err)) throw err
+		await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId }).update({ priceCredits })
+	}
 }
 
 /**
@@ -34,13 +51,7 @@ export const PUT = withWritePermission(
 			.select("priceCredits")
 			.first()
 
-		if (priceCredits === null)
-			await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).deleteAndCount()
-		else {
-			const existing = await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).select("id").first()
-			if (existing) await db.orm.public.ShopItemRegionPrice.where({ id: existing.id }).update({ priceCredits })
-			else await db.orm.public.ShopItemRegionPrice.create({ priceCredits, regionId, shopItemId: id })
-		}
+		await writeRegionPrice(id, regionId, priceCredits)
 
 		await logAudit({
 			action: AuditAction.ADMIN_SET_REGION_PRICE,

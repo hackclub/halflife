@@ -21,14 +21,16 @@ const DEFAULT_PUBLIC_HOSTS = ["halflife.hackclub.com", "half-life.k.hackclub.dev
 export function publicHosts(): string[] {
 	const configured = (process.env.APP_PUBLIC_HOSTS ?? "")
 		.split(",")
-		.map(host => host.trim().toLowerCase())
+		.map(host => host.trim().toLowerCase().replace(/\.+$/, ""))
 		.filter(Boolean)
 	return configured.length > 0 ? configured : [...DEFAULT_PUBLIC_HOSTS]
 }
 
 /** Does this hostname name a host we serve? */
 export function isPublicHost(hostname: string): boolean {
-	const host = hostname.trim().toLowerCase()
+	// A trailing dot is the same host to DNS and to a browser, so it must be the same host here too – otherwise
+	// `halflife.hackclub.com.` slips past the guard and an image can aim a credentialed GET at our own routes.
+	const host = hostname.trim().toLowerCase().replace(/\.+$/, "")
 	return publicHosts().some(pattern => matchesHostPattern(host, pattern))
 }
 
@@ -97,6 +99,7 @@ export function isLoopbackHostname(hostname: string): boolean {
 		.trim()
 		.toLowerCase()
 		.replaceAll(/^\[|\]$/g, "")
+		.replace(/\.+$/, "")
 	if (bare === "localhost" || bare.endsWith(".localhost")) return true
 	if (bare === "::1" || bare === "0:0:0:0:0:0:0:1") return true
 	return LOOPBACK_IPV4.test(bare)

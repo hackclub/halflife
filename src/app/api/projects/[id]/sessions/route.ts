@@ -4,6 +4,7 @@ import { recomputeActiveDays, recomputeWeek } from "@/lib/analytics"
 import { fail, ok, parseBody, parseQuery } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { scheduledWeekFor } from "@/lib/config/program"
+import { lockUserCredit } from "@/lib/currency"
 import { HoursSource, MediaType, PhaseStatus, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { type AuthedContext, withSession, withWriteSession } from "@/lib/guards"
@@ -172,6 +173,8 @@ export const POST = withWriteSession(async (req: Request, { params, gate }: Para
 	const session = await db.transaction(async tx => {
 		// The daily 24-hour check below reads a total and then writes, and READ COMMITTED lets two parallel entries both see the same pre-insert figure. The lock serialises this person's journal writes, so the second sees the first.
 		await lockKey(tx, `journal:${gate.user.id}`)
+		// The phase is re-read below and then written against, and a decision takes this same credit lock before it re-reads the phase. Without it a design approval that commits between the re-read and the insert would leave an entry on an approved phase, counted by the next approval but not the one that paid it.
+		await lockUserCredit(tx, gate.user.id)
 		if (lapseIds.length > 0) {
 			// Sorted so two requests naming the same recordings cannot deadlock on each other's locks.
 			for (const lapseId of [...lapseIds].toSorted()) await lockKey(tx, `lapse:${lapseId}`)

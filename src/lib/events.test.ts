@@ -121,6 +121,8 @@ describe("minutesInDay / daySegment", () => {
 			endMin: 1440,
 			startMin: 1140,
 		})
+		// The day it runs into is not part of the event: it ended as that day began.
+		expect(daySegment(at("2026-03-05T19:00:00Z", "2026-03-06T00:00:00Z"), "2026-03-06", "UTC")).toBeNull()
 	})
 
 	test("is null when the event never touches the day", () => {

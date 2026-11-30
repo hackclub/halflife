@@ -172,8 +172,9 @@ export function daySegment(
 	else if (ends > day) endMin = 24 * 60
 	else {
 		endMin = minutesInDay(event.endsAt, timeZone)
-		// An event running to midnight ends the day it is on, not the next one's first minute.
-		if (endMin === 0) endMin = 24 * 60
+		// Ending exactly when this day begins is no slice of it. The day it ran into midnight belongs to the day it
+		// started, which is the `ends > day` branch above.
+		if (endMin === 0) return null
 	}
 	return endMin <= startMin ? null : { endMin, startMin }
 }

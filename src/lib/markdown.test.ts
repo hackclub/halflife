@@ -18,6 +18,8 @@ describe("safeSrc", () => {
 		expect(safeSrc("https://halflife.hackclub.com/api/integrations/hcb/callback?code=x")).toBeUndefined()
 		expect(safeSrc("https://half-life.k.hackclub.dev/signed-out")).toBeUndefined()
 		expect(safeSrc("http://halflife.hackclub.com/signed-out")).toBeUndefined()
+		// A trailing dot is the same host to DNS and to the browser, so it must not slip past the guard.
+		expect(safeSrc("https://halflife.hackclub.com./api/integrations/hcb/callback?code=x")).toBeUndefined()
 	})
 
 	test("does not count a designed-for image that safeSrc drops", () => {
