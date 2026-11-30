@@ -8,6 +8,7 @@ import { displayName } from "@/lib/display-name"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasRole, Permission, Role } from "@/lib/permissions"
 import { type DeadlineExtension, type ExtensionKind, listExtensions } from "@/lib/queries/admin-deadlines"
+import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 
 export const metadata: Metadata = {
@@ -80,7 +81,7 @@ export default async function AdminDeadlinesPage({ searchParams }: Props) {
 	const summary = await listExtensions({ includePii })
 	const inTab = summary.items.filter(item => item.expired === (tab === "expired"))
 	const items = kind ? inTab.filter(item => item.kind === kind) : inTab
-	const now = new Date()
+	const now = await requestTime()
 
 	return (
 		<div className="hl-stack">

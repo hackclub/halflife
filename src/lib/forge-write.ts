@@ -442,7 +442,7 @@ async function listGitLabRepos(creds: ForgeCredentials): Promise<WritableRepo[]>
 /**
  * How many pages of a repository tree the write path will walk.
  *
- * The read path caps the same walk at 100 pages (lib/repo-checks.ts), and this one reads the same tree for a different reason – to tell a create from an update. Every page is a forge API call with its own retry and back-off, so an unbounded walk would keep a write in flight for a very long time on a pathological repo, or on a forge that keeps offering a next page.
+ * The read path caps the same walk at 100 pages (lib/repo-snapshot.ts), and this one reads the same tree for a different reason – to tell a create from an update. Every page is a forge API call with its own retry and back-off, so an unbounded walk would keep a write in flight for a very long time on a pathological repo, or on a forge that keeps offering a next page.
  */
 const MAX_TREE_PAGES = 100
 

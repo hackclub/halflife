@@ -9,7 +9,7 @@ import db from "../src/lib/prisma8"
  *
  * The maximum is the lower of the project's approved grant and its tier's `grantUsd` (see `grantCardCapUsd`). The amount is what Half Life sent to HCB, recorded on the row when the card was created, imported or topped up. That is the figure the card was issued for. It is not read back from HCB, so a balance changed on HCB after issue is not reflected here.
  *
- * Three sources are checked, as in `lib/grant-cards`:
+ * Three sources are checked, as in the `lib/grant-card-*` modules:
  *
  * - `api`: an API card grant (`HcbGrantCard`) that is `ISSUED` or `AMBIGUOUS` and not superseded. Has a link.
  * - `topup`: a top-up into an existing card grant (`HcbGrantTopUp`) that was sent. Has a link.

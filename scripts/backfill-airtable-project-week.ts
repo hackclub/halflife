@@ -12,7 +12,7 @@ import db from "../src/lib/prisma8"
 /**
  * Fill `Loops - halfLifeProjectWeek` on the submission rows written before the column was synced.
  *
- * A row is created at hand-in, and `syncSubmissionToYsws` (lib/airtable/sync) now stamps the week's single-select label (`Week 1` … `Week 10`) on every write – first submissions, re-submissions and admin refreshes alike, since all of them go through `fieldsFor`. Rows already in the base carry nothing, and this replays the state Postgres already holds onto them: the theme and phase's own scheduled week, which is what every other week-derived column on the row already says.
+ * A row is created at hand-in, and `syncSubmissionToYsws` (lib/airtable/sync) now stamps the week's single-select label (`Week 1` … `Week 10`) on every write – first submissions, re-submissions and admin refreshes alike, since all of them go through `yswsFieldsFor`. Rows already in the base carry nothing, and this replays the state Postgres already holds onto them: the theme and phase's own scheduled week, which is what every other week-derived column on the row already says.
  *
  * The record id is not kept on the project. It is on the audit row each successful write left (`AIRTABLE_SYNC_SUCCESS`, the same source `lastRecordId` reads), so each (project, phase) is written at its newest id that has not since been `removed`; a row taken back on unsubmit is reported as gone rather than quietly recreated. A warm-up's row gets `Warm-up`, which is an option the base holds. Rows whose columns already agree are left alone, so a second run writes nothing.
  *

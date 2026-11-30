@@ -78,6 +78,8 @@ export function snapshot(ref: RepoRef): Promise<Snapshot> {
 		try {
 			return await fetchSnapshot(ref)
 		} catch (err) {
+			// A forge error that says what went wrong (a listing cut short, say) is shown as it is. Only an unexpected one is reported as the forge not answering.
+			if (err instanceof ForgeUnavailableError) return { kind: "unavailable", why: err.message }
 			console.warn(`[repo-checks] ${ref.forge.id}/${ref.fullName} failed unexpectedly:`, err)
 			return { kind: "unavailable", why: `${ref.forge.label} did not answer.` }
 		}

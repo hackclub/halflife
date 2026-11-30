@@ -28,6 +28,7 @@ import db from "@/lib/prisma8"
 import { getProgramSettings, isPhaseDecided } from "@/lib/program"
 import { toManageDisputes } from "@/lib/project-directory"
 import { getUserDetail } from "@/lib/queries/admin-users"
+import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { parseDbTimestamp } from "@/lib/time"
 import { getUserGrantCards } from "@/lib/user-grant-cards"
@@ -144,7 +145,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	const grantCards = tab === "grant-cards" ? await getUserGrantCards(id) : null
 
 	const weekExtensionByWeek = new Map(user.weekExtensions.map(extension => [extension.week, extension]))
-	const now = new Date()
+	const now = await requestTime()
 	const weekExtensionOptions = Array.from({ length: TOTAL_WEEKS }, (_, index) => {
 		const week = index + 1
 		const slot = scheduleForWeek(week)

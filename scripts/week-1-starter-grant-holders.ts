@@ -14,7 +14,7 @@ import db from "../src/lib/prisma8"
  * - its design was approved, since the grant is emitted by the design approval;
  * - a grant was issued for it: `grantEmittedAt` is set and `grantUsd` is above zero.
  *
- * A design grant reaches HCB in one of three ways (see `lib/grant-cards`), and each is checked in turn:
+ * A design grant reaches HCB in one of three ways (see the `lib/grant-card-*` modules), and each is checked in turn:
  *
  * - an API card grant: a live `HcbGrantCard` (`ISSUED`, not superseded), which has a link;
  * - a top-up into an existing card grant: a sent `HcbGrantTopUp`, whose `grantHashid` is the card grant's id, so it has a link too;

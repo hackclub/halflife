@@ -11,7 +11,7 @@ import { type AirtableConfig, getAirtableConfig } from "@/lib/airtable/client"
 const CACHE_TTL_MS = 60_000
 
 /**
- * How long "could not walk" is reused. Short, for the same reason `repo-checks.ts` keeps its failures brief: a blip should not pin a wrong answer. `null` never enters the cache at all – a missing key is a configuration state, not a transient one.
+ * How long "could not walk" is reused. Short, for the same reason `repo-snapshot.ts` keeps its failures brief: a blip should not pin a wrong answer. `null` never enters the cache at all – a missing key is a configuration state, not a transient one.
  */
 const FAILED_TTL_MS = 15_000
 

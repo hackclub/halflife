@@ -6,6 +6,7 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { getProgramSettings } from "@/lib/program"
 import { listAllEvents } from "@/lib/queries/events"
+import { requestTime } from "@/lib/request-time"
 
 export const metadata: Metadata = {
 	title: "Events",
@@ -17,10 +18,11 @@ export default async function AdminEventsPage() {
 	await requirePermissionPage(Permission.MANAGE_PROGRAM)
 
 	const [events, settings] = await Promise.all([listAllEvents(), getProgramSettings()])
+	const now = await requestTime()
 	// The header is about what participants will see next, so a draft must not be announced here. The list below still shows drafts, marked as such.
 	const upcoming = nextEvent(
 		events.filter(event => event.published),
-		new Date(),
+		now,
 	)
 
 	return (

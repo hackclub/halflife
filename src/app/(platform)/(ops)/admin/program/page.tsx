@@ -19,6 +19,7 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { currentWeekNumber, getProgramSettings, weekClosesAt, weekOpensAt } from "@/lib/program"
 import { getOpenDisputes } from "@/lib/queries/review"
+import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 
 export const metadata: Metadata = {
@@ -91,7 +92,7 @@ export default async function AdminProgramPage({ searchParams }: Props) {
 async function SeasonTab() {
 	const settings = await getProgramSettings()
 	const startYmd = settings.eventStartDate.toISOString().slice(0, 10)
-	const now = new Date()
+	const now = await requestTime()
 	const schedule = Array.from({ length: TOTAL_WEEKS }, (_, i) => {
 		const n = i + 1
 		const slot = scheduleForWeek(n)

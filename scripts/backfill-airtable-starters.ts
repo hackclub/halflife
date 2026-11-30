@@ -10,7 +10,7 @@ import db from "../src/lib/prisma8"
 /**
  * Tick the `Starter project` checkbox on the Airtable rows written before the column existed.
  *
- * Half Life reads the flag off `starterProjectId` at write time (see `fieldsFor` in lib/airtable/sync), so every submission handled from now on carries it – but the rows already in the base do not. Airtable leaves a new checkbox unticked, so only the starter rows are wrong, and only those are patched here: a handful of writes rather than one per submission.
+ * Half Life reads the flag off `starterProjectId` at write time (see `yswsFieldsFor` in lib/airtable/submission-fields), so every submission handled from now on carries it – but the rows already in the base do not. Airtable leaves a new checkbox unticked, so only the starter rows are wrong, and only those are patched here: a handful of writes rather than one per submission.
  *
  * The record id is not kept on the project. It is on the audit row each successful write left (`AIRTABLE_SYNC_SUCCESS`, the same source `lastRecordId` in lib/airtable/sync reads), so each (project, phase) is ticked at its newest id that has not since been `removed` – a row taken back on unsubmit is reported as gone rather than quietly recreated.
  *
