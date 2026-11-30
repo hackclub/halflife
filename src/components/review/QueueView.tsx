@@ -16,7 +16,12 @@ interface Filters extends QueueFilters {
 }
 
 const STATUSES: readonly ReviewStatus[] = Object.freeze(["pending", "approved", "returned", "rejected"])
-const KINDS: readonly Filters["kind"][] = Object.freeze(["", "design", "build"])
+const KINDS: readonly Filters["kind"][] = Object.freeze(["design", "build"])
+const FLAGGED: readonly { label: string; value: Filters["flagged"] }[] = Object.freeze([
+	{ label: "all", value: "" },
+	{ label: "flagged", value: "yes" },
+	{ label: "not flagged", value: "no" },
+])
 
 const queueHref = (filters: Filters, cursor?: string | null): Route => {
 	const params = queueFilterParams(filters)
@@ -135,11 +140,23 @@ export function QueueView({
 					{KINDS.map(kind => (
 						<button
 							className={filters.kind === kind ? "tabs__tab is-active" : "tabs__tab"}
-							key={kind || "all"}
+							key={kind}
 							onClick={() => set({ kind })}
 							type="button"
 						>
-							{kind || "all kinds"}
+							{kind}
+						</button>
+					))}
+				</div>
+				<div className="tabs" style={{ border: 0, margin: 0 }}>
+					{FLAGGED.map(({ label, value }) => (
+						<button
+							className={filters.flagged === value ? "tabs__tab is-active" : "tabs__tab"}
+							key={label}
+							onClick={() => set({ flagged: value })}
+							type="button"
+						>
+							{label}
 						</button>
 					))}
 				</div>

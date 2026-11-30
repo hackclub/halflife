@@ -305,6 +305,14 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 						<HardLink className="btn btn--outline" href={`/projects/${detail.projectId}`}>
 							Project
 						</HardLink>
+						<Link
+							className="btn btn--outline"
+							href={`/reviews/${detail.submissionId}`}
+							rel="noopener noreferrer"
+							target="_blank"
+						>
+							Approved review
+						</Link>
 						{detail.nextId ? (
 							<Link className="btn btn--outline" href={`/reviews/unified/${detail.nextId}`}>
 								Skip
