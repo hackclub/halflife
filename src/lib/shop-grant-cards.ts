@@ -4,7 +4,7 @@ import { lockUserCredit } from "@/lib/currency"
 import { HcbGrantCardStatus, PayoutSource, ShopOrderStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { merchantIdsEqual, normalizeMerchantIds } from "@/lib/grant-card-policy"
-import { ABANDONED_CARD_ATTEMPT_MS, claimedGrantIds } from "@/lib/grant-cards"
+import { ABANDONED_CARD_ATTEMPT_MS, claimedGrantIds } from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import {
 	cancelCardGrant,

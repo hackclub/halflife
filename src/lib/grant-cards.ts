@@ -1,7 +1,7 @@
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
-import { AuditAction, logAudit, logAuditTx, requestInfo } from "@/lib/audit"
-import { HcbGrantCardBatchStatus, HcbGrantCardStatus, PayoutSource, Phase, PhaseStatus } from "@/lib/enums"
+import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
+import { HcbGrantCardStatus, PayoutSource, Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { grantCardCsv } from "@/lib/grant-card-csv"
 import { applyReviewedDecisions, type ExportRowVerdict, reconcileExportRows } from "@/lib/grant-card-export-reconcile"
@@ -14,6 +14,19 @@ import {
 	remainingAfterCancelledCards,
 } from "@/lib/grant-card-policy"
 import { buildPreview, type GrantCardProjectRow, isWeekOneStarter } from "@/lib/grant-card-preview"
+import {
+	ABANDONED_CARD_ATTEMPT_MS,
+	claimedGrantIds,
+	type GrantCardBatchSummary,
+	type GrantCardOutcome,
+	markAmbiguous,
+	markFailed,
+	markIssued,
+	markSkipped,
+	refreshBatch,
+	toBatchSummary,
+	toOutcome,
+} from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import {
 	cancelCardGrant,
@@ -29,16 +42,11 @@ import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { configuredOrigin } from "@/lib/origin"
-import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
+import db, { isUniqueViolation } from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { restoreExportRows, supersedeLiveCards } from "@/lib/starter-card-records"
 import { STARTER_TIER_ID } from "@/lib/starter-funding"
-import {
-	readStarterFundingGiven,
-	setStarterFundingGiven,
-	starterRecordIds,
-	writeStarterFundingGiven,
-} from "@/lib/starter-funding-sheet"
+import { readStarterFundingGiven, setStarterFundingGiven, starterRecordIds } from "@/lib/starter-funding-sheet"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 
@@ -48,34 +56,8 @@ import { isRecord } from "@/lib/unknown"
  * A design approval is the funding decision, the BOM is the amount, and HCB is the payer. The batch is a snapshot: later approvals wait for the next press of the button, and a project already paid by card grant or by the legacy top-up is never included again.
  */
 
-/** How long a claimed row is trusted as a live request, rather than a crash. */
-export const ABANDONED_CARD_ATTEMPT_MS = 10 * 60_000
-
 /** A batch processes a handful at a time, so one request stays inside the route's own timeout. */
 export const GRANT_CARD_CHUNK_SIZE = 5
-
-export interface GrantCardOutcome {
-	amountCents: number
-	error: string | null
-	hcbCardGrantId: string | null
-	id: string
-	projectId: string
-	status: HcbGrantCardStatus
-	title: string
-}
-
-export interface GrantCardBatchSummary {
-	ambiguousCount: number
-	completedAt: Date | null
-	createdAt: Date
-	createdById: string | null
-	failedCount: number
-	id: string
-	issuedCount: number
-	skippedCount: number
-	status: HcbGrantCardBatchStatus
-	totalCents: number
-}
 
 export interface CreateGrantCardBatchInput {
 	admin: { email: string | null; id: string }
@@ -331,38 +313,6 @@ function hcbStatusOf(err: unknown): number | null {
 	return typeof status === "number" ? status : null
 }
 
-async function auditIssue(
-	tx: DbOrTx,
-	input: {
-		admin: { email: string | null; id: string }
-		amountCents: number
-		batchId: string
-		cardId: string | null
-		grantId: string
-		ip: string | null
-		projectId: string
-		purpose: string
-		userAgent: string | null
-	},
-): Promise<void> {
-	await logAuditTx(tx, {
-		action: AuditAction.ADMIN_ISSUE_GRANT_CARD,
-		actorEmail: input.admin.email,
-		actorId: input.admin.id,
-		ip: input.ip,
-		metadata: {
-			amountCents: input.amountCents,
-			batchId: input.batchId,
-			cardId: input.cardId,
-			grantId: input.grantId,
-			purpose: input.purpose,
-		},
-		targetId: input.projectId,
-		targetType: "ThemeProject",
-		userAgent: input.userAgent,
-	})
-}
-
 /**
  * Writes `Funding given` for each Week 1 starter in a card export, before its row can reach the CSV. Returns the rows written and their previous values, so an export that does not go ahead can put Airtable back exactly as it was.
  *
@@ -401,104 +351,6 @@ async function revertStarterFunding(previous: ReadonlyMap<string, number>, recor
 		const failure = await setStarterFundingGiven(recordId, previous.get(recordId) ?? 0)
 		if (failure !== null) console.error("[grant-cards] could not revert Funding given", recordId, failure)
 	}
-}
-
-async function markIssued(
-	row: { amountCents: number; batchId: string; id: string; projectId: string; purpose: string | null },
-	grant: { cardId: string | null; id: string; status: string | null },
-	admin: { email: string | null; id: string },
-	request: { ip: string | null; userAgent: string | null },
-): Promise<void> {
-	await db.transaction(async tx => {
-		await tx.orm.public.HcbGrantCard.where({ id: row.id }).update({
-			cardId: grant.cardId,
-			error: null,
-			hcbCardGrantId: grant.id,
-			hcbStatus: grant.status,
-			issuedAt: formatDbTimestamp(new Date()),
-			status: HcbGrantCardStatus.ISSUED,
-		})
-		await auditIssue(tx, {
-			admin,
-			amountCents: row.amountCents,
-			batchId: row.batchId,
-			cardId: grant.cardId,
-			grantId: grant.id,
-			ip: request.ip,
-			projectId: row.projectId,
-			purpose: row.purpose ?? "",
-			userAgent: request.userAgent,
-		})
-	})
-	await recordStarterFunding(row.projectId, row.amountCents, request)
-}
-
-/**
- * After a card is issued to a Week 1 starter, writes its total to Airtable's `Funding given`, so the starter export counts it.
- *
- * Best effort. The card is already on HCB and recorded here, and the export already counts the live card, so a failed write cannot make the starter owed again. The failure is audited, so it can be fixed in Airtable by hand.
- */
-async function recordStarterFunding(
-	projectId: string,
-	amountCents: number,
-	request: { ip: string | null; userAgent: string | null },
-): Promise<void> {
-	const project = await db.orm.public.ThemeProject.whereUnique({ id: projectId })
-		.select("starterProjectId", "tier")
-		.first()
-	if (!project || !isWeekOneStarter(project.starterProjectId) || project.tier !== STARTER_TIER_ID) return
-	const failure = await writeStarterFundingGiven(projectId, amountCents / 100)
-	if (failure === null) return
-	await logAudit({
-		action: AuditAction.AIRTABLE_SYNC_FAILURE,
-		actorEmail: null,
-		actorId: null,
-		metadata: { error: failure, field: "Funding given", ip: request.ip },
-		targetId: projectId,
-		targetType: "ThemeProject",
-	})
-}
-
-async function markSkipped(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbGrantCard.where({ id }).update({
-		error: reason,
-		status: HcbGrantCardStatus.SKIPPED,
-	})
-}
-
-async function markFailed(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbGrantCard.where({ id }).update({
-		error: reason,
-		status: HcbGrantCardStatus.FAILED,
-	})
-}
-
-async function markAmbiguous(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbGrantCard.where({ id }).update({
-		error: reason,
-		status: HcbGrantCardStatus.AMBIGUOUS,
-	})
-}
-
-/**
- * Every HCB grant id the site already holds, live or not, keyed the way HCB lists them.
- *
- * A reconcile must never match one of these again. Two of a maker's cards at the same tier are the same amount, so a
- * lost response that is allowed to pair with their other project's grant marks that grant against the wrong row,
- * fails the unique index, and leaves this row pending forever. A grant already recorded here was paid for something.
- *
- * Shop cards are included: they are paid to the same makers out of the same balance, and a reconcile in either path
- * must not claim a grant the other one already recorded.
- */
-export async function claimedGrantIds(): Promise<Set<string>> {
-	const claimed = new Set<string>()
-	for (const card of await db.orm.public.HcbGrantCard.where({}).select("hcbCardGrantId").all())
-		if (card.hcbCardGrantId) claimed.add(bareGrantId(card.hcbCardGrantId))
-	for (const card of await db.orm.public.HcbShopGrantCard.where({}).select("hcbCardGrantId").all())
-		if (card.hcbCardGrantId) claimed.add(bareGrantId(card.hcbCardGrantId))
-	for (const topUp of await db.orm.public.HcbGrantTopUp.where({}).select("grantHashid").all())
-		if (topUp.grantHashid) claimed.add(bareGrantId(topUp.grantHashid))
-	return claimed
 }
 
 /**
@@ -822,101 +674,12 @@ export async function processCardGrantBatch(input: ProcessGrantCardBatchInput): 
 	return { batch: summary, outcomes, remaining: await remainingCount(input.batchId) }
 }
 
-function toOutcome(
-	row: { amountCents: number; id: string; themeProjectId: string },
-	status: HcbGrantCardStatus,
-	error: string | null,
-	hcbCardGrantId: string | null,
-): GrantCardOutcome {
-	return {
-		amountCents: row.amountCents,
-		error,
-		hcbCardGrantId,
-		id: row.id,
-		projectId: row.themeProjectId,
-		status,
-		title: "",
-	}
-}
-
 async function remainingCount(batchId: string): Promise<number> {
 	const { count } = await db.orm.public.HcbGrantCard.where({
 		batchId,
 		status: HcbGrantCardStatus.PENDING,
 	}).aggregate(a => ({ count: a.count() }))
 	return count
-}
-
-async function refreshBatch(batchId: string): Promise<GrantCardBatchSummary> {
-	const batch = await db.orm.public.HcbGrantCardBatch.whereUnique({ id: batchId }).first()
-	if (!batch) throw new HttpError("NOT_FOUND", "Grant card batch not found")
-	const rows = await db.orm.public.HcbGrantCard.where({ batchId }).select("status").all()
-	const counts = {
-		ambiguous: 0,
-		canceled: 0,
-		failed: 0,
-		issued: 0,
-		pending: 0,
-		returned: 0,
-		skipped: 0,
-	}
-	for (const row of rows)
-		if (row.status === HcbGrantCardStatus.AMBIGUOUS) counts.ambiguous += 1
-		else if (row.status === HcbGrantCardStatus.CANCELED) counts.canceled += 1
-		else if (row.status === HcbGrantCardStatus.FAILED) counts.failed += 1
-		else if (row.status === HcbGrantCardStatus.ISSUED) counts.issued += 1
-		else if (row.status === HcbGrantCardStatus.RETURNED) counts.returned += 1
-		else if (row.status === HcbGrantCardStatus.SKIPPED) counts.skipped += 1
-		else counts.pending += 1
-
-	// A returned card was issued before it came back, so it counts here exactly as it counts in `issuedCount` below: a batch whose cards all came back did its job.
-	const issuedOrReturned = counts.issued + counts.returned
-	const status =
-		counts.pending > 0
-			? HcbGrantCardBatchStatus.PROCESSING
-			: issuedOrReturned > 0 && counts.failed + counts.ambiguous + counts.skipped + counts.canceled === 0
-				? HcbGrantCardBatchStatus.COMPLETED
-				: issuedOrReturned > 0
-					? HcbGrantCardBatchStatus.PARTIAL
-					: HcbGrantCardBatchStatus.FAILED
-
-	const updated = await db.orm.public.HcbGrantCardBatch.where({ id: batchId }).update({
-		ambiguousCount: counts.ambiguous,
-		completedAt: counts.pending === 0 ? (batch.completedAt ?? formatDbTimestamp(new Date())) : null,
-		failedCount: counts.failed,
-		// A returned card was issued before it came back, so it still counts as issued: the batch did its job, the maker gave the money back.
-		issuedCount: counts.issued + counts.returned,
-		skippedCount: counts.skipped,
-		status,
-	})
-	if (!updated) throw new HttpError("NOT_FOUND", "Grant card batch not found")
-	return toBatchSummary(updated)
-}
-
-function toBatchSummary(row: {
-	ambiguousCount: number
-	completedAt: string | null
-	createdAt: string
-	createdById: string | null
-	failedCount: number
-	id: string
-	issuedCount: number
-	skippedCount: number
-	status: HcbGrantCardBatchStatus
-	totalCents: number
-}): GrantCardBatchSummary {
-	return {
-		ambiguousCount: row.ambiguousCount,
-		completedAt: parseNullableTimestamp(row.completedAt),
-		createdAt: parseDbTimestamp(row.createdAt),
-		createdById: row.createdById,
-		failedCount: row.failedCount,
-		id: row.id,
-		issuedCount: row.issuedCount,
-		skippedCount: row.skippedCount,
-		status: row.status,
-		totalCents: row.totalCents,
-	}
 }
 
 /** Re-read an ambiguous attempt against HCB. A match is marked issued; no match makes it retryable. */
