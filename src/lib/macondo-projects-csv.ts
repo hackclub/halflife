@@ -203,7 +203,8 @@ export function parseProjectsCsv(text: string): { rows: MacondoRow[]; problems: 
 		// wherever it sits, round it to the integer the column holds, and clamp rather than fail the row.
 		const tierNumber = /\d+(?:\.\d+)?/.exec(rawTier)?.[0]
 		const parsedTier = tierNumber === undefined ? null : Number(tierNumber)
-		const tier = parsedTier === null || !Number.isFinite(parsedTier) ? null : Math.min(3, Math.max(1, Math.round(parsedTier)))
+		const tier =
+			parsedTier === null || !Number.isFinite(parsedTier) ? null : Math.min(3, Math.max(1, Math.round(parsedTier)))
 
 		const hoursTotalRaw = cell("journal_hours_total")
 		const hoursTotal = hoursTotalRaw ? Number(hoursTotalRaw) : null
