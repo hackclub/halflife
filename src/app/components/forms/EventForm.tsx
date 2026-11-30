@@ -7,7 +7,7 @@ import { errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
 import { formatShortDate, toLocalInput } from "@/lib/deadline"
 import { type CalendarEvent, EVENT_COLOURS, type EventColour, eventColour, HUDDLE_URL } from "@/lib/events"
-import { DAY_MS } from "@/lib/time"
+import { addWeeksInZone, DAY_MS } from "@/lib/time"
 
 const WEEK_MS = 7 * DAY_MS
 /** The label for a series, so "the weekly call" reads as one thing on the list. */
@@ -30,12 +30,15 @@ export function EventForm({
 	events,
 	editing,
 	onDone,
+	programTimezone,
 }: {
 	/** The whole calendar, so an edited row can say how long its series is. */
 	events: CalendarEvent[]
 	/** The occurrence being edited, or null to add a new one. */
 	editing: CalendarEvent | null
 	onDone(): void
+	/** The zone the server adds a series in, so the preview lands on the same dates it will write. */
+	programTimezone: string
 }) {
 	const router = useRouter()
 	const [title, setTitle] = useState(editing?.title ?? "")
@@ -186,7 +189,7 @@ export function EventForm({
 			{!editing && repeatWeeks > 1 && startsAt ? (
 				<p className="hl-hint" style={{ margin: 0 }}>
 					{repeatWeeks} occurrences, every {WEEK_MS / 86_400_000} days from {formatShortDate(startsAt)} to{" "}
-					{new Date(new Date(startsAt).getTime() + (repeatWeeks - 1) * WEEK_MS).toLocaleDateString("en-US", {
+					{addWeeksInZone(new Date(startsAt), repeatWeeks - 1, programTimezone).toLocaleDateString("en-US", {
 						day: "numeric",
 						month: "short",
 						year: "numeric",

@@ -233,6 +233,17 @@ bun --conditions=react-server scripts/backfill-airtable-addresses.ts --commit
 
 It only fills cells that are empty, so a value already on the row is never overwritten. It looks only at rows that are still missing a required address cell or a name cell, reads the stored PII first, and asks HCA again only when the stored address is incomplete or the maker has no name on file, so a scheduled run does not cost one HCA request per maker. The same run fills `First Name` and `Last Name` where they are blank, split from the maker's name on their account the way the submit path splits it. A name is only stored on a sign-in sync, so a maker with none on file is refreshed with one, which also refreshes their email and verification status. Every row it still cannot fill is listed in a report with the reason; an address HCA never had cannot be backfilled, and those makers have to add one at the link above. Run it where `DATABASE_URL` points at the real database.
 
+### Phone column
+
+`Phone Number` is the maker's phone number from Hack Club Auth, kept on the submission row for physical fulfilment. Rows written before the column existed have it blank. The column has to exist on `YSWS Project Submission` before the backfill runs. Without it Airtable refuses every write, and each one is reported as failed.
+
+```bash
+bun --conditions=react-server scripts/backfill-airtable-phone.ts
+bun --conditions=react-server scripts/backfill-airtable-phone.ts --commit
+```
+
+It asks HCA once per maker who has a blank row, and fills every blank `Phone Number` cell of theirs. It never overwrites a value already on a row, and it never prints or saves the numbers. A maker with no HCA account, or whose HCA identity has no phone number, is listed with the reason; the number has to be added at <https://auth.hackclub.com> before a rerun can fill it. Run it where `DATABASE_URL`, the Airtable secrets and the HCA credentials point at the live environment.
+
 ### The technical-features column, for the existing rows
 
 `Justification - Specific Technical Features` used to be written at hand-in as the maker's description, parts list and journal log, with the reviewer features added under their own heading at decision time. It now carries only the reviewer's technical-features box, written verbatim. Rows written under the old behaviour still hold the earlier account; the decided rows are brought in line by replaying their standing decisions:
@@ -328,7 +339,7 @@ Triage by the status code in the step log, because they mean different things:
 
 **A user says an approved project paid no coins** – `bun run audit:approved-coins` is read-only and compares every standing approval's frozen coin figure with the ledger. It separates the normal case (a design approved inside its tier's funded block, where those hours buy parts and earn no coins) from a real gap (`SHORT` – the decision says coins were earned but the ledger has less), a zero-hour approval (`ZERO_HOURS`), and a project approved without a standing approval row (`NO_APPROVAL_RECORD`). Start there before adjusting anyone's balance.
 
-**A maker submitted an entry with the wrong hours** – open the maker at `/admin/users/[id]`, expand the project under *Themed projects* and use *Journal hours* → *Correct hours* on the entry. A reason is required, and the audit row (`ADMIN_UPDATE_SESSION_HOURS`, on `/admin/audit`) records the old and new figures. A week that is in review cannot be changed, so wait for the decision. For a decided week the entry's claimed hours change but its frozen hours and coins do not, so the record and the payout disagree until the week is re-reviewed: use *Un-approve* under *Override a decision*, then review the week again. Ari keeps the figure it was sent, so a decided ship in Ari shows the old number.
+**A maker submitted an entry with the wrong hours** – open the maker at `/admin/users/[id]`, expand the project under *Themed projects* and use *Journal hours* → *Correct hours* on the entry. A reason is required, and the audit row (`ADMIN_UPDATE_SESSION_HOURS`, on `/admin/audit`) records the old and new figures. A week that is in review cannot be changed, so wait for the decision. For a decided week the entry's claimed hours change but its frozen hours and coins do not, so the record and the payout disagree until the week is re-reviewed: use *Un-approve* under *Override a decision*, then review the week again.
 
 Runs from before the row was mirrored left it on "Changes Requested" while the phase went back in review. The next return then writes the value the row already holds, and email-tools forwards only changed values – so the maker never hears the real decision. `--heal` reports those phases (dry run) and `--heal --commit` puts their rows back on "Pending Review" and clears the stale note. It touches only phases this script reopened and that are still in review, so a repaired phase that has since been decided is left alone. Run both where `DATABASE_URL` points at the real database.
 

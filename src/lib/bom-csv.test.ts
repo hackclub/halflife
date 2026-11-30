@@ -14,6 +14,15 @@ describe("parseBomCsv", () => {
 		])
 	})
 
+	test("reports a skipped row at its physical line, blank rows included", () => {
+		const out = parseBomCsv("Expenses\n\nPart,Qty,Price\nr1,1,5\n\n,2,3\n\nGrand Total,,\n")
+		expect(out.header).toEqual(["Part", "Qty", "Price"])
+		expect(out.skipped).toEqual([
+			{ name: "", reason: "no part name", row: 6 },
+			{ name: "Grand Total", reason: "looks like an order total, not a part", row: 8 },
+		])
+	})
+
 	test("finds no header in prose", () => {
 		expect(parseBomCsv("hello world\njust chatting")).toEqual({ header: null, lines: [], skipped: [] })
 	})
@@ -94,6 +103,19 @@ describe("parseBomCsv", () => {
 		)
 		expect(out.lines[0]).toMatchObject({ link: "https://example.com/x", vendor: "Example" })
 		expect(out.lines.slice(1).map(l => l.link)).toEqual([null, null])
+	})
+
+	test("drops bare numeric placeholders from a link column", () => {
+		const out = parseBomCsv("Part,Link\nr1,0\nr2,1\nr3,10.5\n")
+		expect(out.lines.map(l => l.link)).toEqual([null, null, null])
+		expect(out.lines.map(l => l.vendor)).toEqual([null, null, null])
+	})
+
+	test("names the registrable label on a two-part public suffix", () => {
+		const out = parseBomCsv(
+			["Part,Link", "r1,https://www.amazon.co.uk/dp/B0", "r2,https://shop.example.com.au/x"].join("\n"),
+		)
+		expect(out.lines.map(l => l.vendor)).toEqual(["Amazon", "Example"])
 	})
 
 	test("drops links past the length cap", () => {

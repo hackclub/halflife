@@ -92,7 +92,10 @@ export async function findSignupRecord(userId: string): Promise<AirtableRecord |
 	const config = getAirtableConfig()
 	if (!config) return null
 	const cols = npsColumns()
-	const qs = fieldsQs(cols)
+	// Ask only for columns the base has. Airtable refuses the whole request with 422 UNKNOWN_FIELD_NAME when a
+	// `fields[]` names one it does not, which is the state `readNpsState` already knows how to degrade around.
+	const writable = await existingColumns(config, RSVP_TABLE_ID, cols)
+	const qs = fieldsQs(cols.filter(column => writable.has(column)))
 
 	const buf = await db.orm.public.RsvpBuffer.where({ userId }).select("airtableRecordId").first()
 	const recordId = buf?.airtableRecordId

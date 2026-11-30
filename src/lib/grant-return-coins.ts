@@ -4,20 +4,19 @@ import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantCardCapUsd } from "@/lib/grant-card-policy"
 import { isWeekOneStarter } from "@/lib/grant-cards"
 import { readCardGrantSpend } from "@/lib/hcb"
-import { MAKER_RETURN_STATUS, PRE_ACTIVATION_STATUS } from "@/lib/hcb-buffer-topups"
+import { MAKER_RETURN_STATUS, type PendingReturn, PRE_ACTIVATION_STATUS } from "@/lib/hcb-buffer-topups"
 import db from "@/lib/prisma8"
 
 /**
  * Coins for a design whose grant card was handed back, or converted to a reimbursement.
  *
- * The maker could have claimed up to the project's cap, so the part of the cap they did not spend is theirs in coins: the cap less what the cards spent. Whatever was never issued counts the same as whatever came back, and top-ups add nothing, since they are not part of the cap.
+ * The maker is paid the part of the cap they did not spend: the cap less everything the grant spent. Spend counts every top-up and any amount above the tier, since the maker spent that money too, but neither raises the cap, so a top-up or an over-tier amount that comes back is not paid as coins.
  *
  * One coin is one dollar, and whole coins only, so a half-dollar left over is not paid.
  */
-export function grantReturnCoins(capUsd: number, issuedCents: number, spentCents: number): number {
+export function grantReturnCoins(capUsd: number, spentCents: number): number {
 	const capCents = Math.round(capUsd * 100)
-	const spent = Math.min(spentCents, issuedCents)
-	return Math.max(0, Math.floor((capCents - spent) / 100))
+	return Math.max(0, Math.floor((capCents - spentCents) / 100))
 }
 
 export interface GrantReturnCoinsResult {
@@ -44,7 +43,6 @@ const isPayableReturn = (hcbStatus: string | null): boolean =>
 	hcbStatus === PRE_ACTIVATION_STATUS || (hcbStatus !== null && PLAIN_RETURN_STATUSES.includes(hcbStatus))
 
 interface ReturnedDesignCard {
-	amountCents: number
 	hcbCardGrantId: string | null
 	hcbStatus: string | null
 	id: string
@@ -58,13 +56,24 @@ interface ReturnedDesignCard {
  *
  * Designs with no tier, no approved grant, or a declined grant are skipped. A declined grant was never taken out of the cap, so there is nothing to pay back. A design whose spend HCB cannot report is also skipped and tried again next run, rather than guessed at.
  */
-export async function syncGrantReturnCoins(input: { dryRun: boolean }): Promise<GrantReturnCoinsResult> {
-	const cards: ReturnedDesignCard[] = await db.orm.public.HcbGrantCard.where({
-		phase: Phase.DESIGN,
-		status: HcbGrantCardStatus.RETURNED,
-	})
-		.select("amountCents", "hcbCardGrantId", "hcbStatus", "id", "spentCents", "themeProjectId", "userId")
+export async function syncGrantReturnCoins(input: {
+	dryRun: boolean
+	/** A dry run's preview: the cards the buffer sync would mark RETURNED, with the HCB status it would store. Empty on a live run. */
+	pending?: readonly PendingReturn[]
+}): Promise<GrantReturnCoinsResult> {
+	const pendingById = new Map<string, PendingReturn>()
+	for (const pending of input.pending ?? []) pendingById.set(pending.id, pending)
+	const rows = await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN })
+		.where(row => row.status.in([HcbGrantCardStatus.RETURNED, HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]))
+		.select("hcbCardGrantId", "hcbStatus", "id", "spentCents", "status", "themeProjectId", "userId")
 		.all()
+	const cards: ReturnedDesignCard[] = []
+	// A live run has already marked its returns, so an unmarked card is not a return yet. A dry run previews the ones it would mark.
+	for (const row of rows) {
+		const pending = pendingById.get(row.id)
+		if (pending) cards.push({ ...row, hcbStatus: pending.hcbStatus, spentCents: pending.spentCents ?? row.spentCents })
+		else if (row.status === HcbGrantCardStatus.RETURNED) cards.push(row)
+	}
 
 	const byProject = new Map<string, ReturnedDesignCard[]>()
 	for (const card of cards) {
@@ -88,6 +97,22 @@ export async function syncGrantReturnCoins(input: { dryRun: boolean }): Promise<
 					.select("themeProjectId")
 					.all()
 	const declined = new Set(declinedRows.map(row => row.themeProjectId))
+	// A cancelled card spent part of the cap before it came back, and the reissue was reduced by that spend. It never
+	// has a return of its own, so it is not in `rows`; leaving it out here would pay that spend out a second time.
+	const cancelledRows =
+		projectIds.length === 0
+			? []
+			: await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, status: HcbGrantCardStatus.CANCELED })
+					.where(row => row.themeProjectId.in(projectIds))
+					.select("spentCents", "themeProjectId")
+					.all()
+	const cancelledSpendByProject = new Map<string, (number | null)[]>()
+	for (const row of cancelledRows) {
+		if (!row.themeProjectId) continue
+		const list = cancelledSpendByProject.get(row.themeProjectId) ?? []
+		list.push(row.spentCents)
+		cancelledSpendByProject.set(row.themeProjectId, list)
+	}
 
 	const result: GrantReturnCoinsResult = { coinsWritten: 0, dryRun: input.dryRun, projectsPaid: 0, skipped: [] }
 	for (const project of projects) {
@@ -134,29 +159,45 @@ export async function syncGrantReturnCoins(input: { dryRun: boolean }): Promise<
 			spent.push(read.spentCents)
 			if (!input.dryRun) await db.orm.public.HcbGrantCard.where({ id: card.id }).update({ spentCents: read.spentCents })
 		}
+		// A cancelled card's figure is recorded when it is cancelled, and the cap has to see it as well: the reissue it
+		// led to already had this spend taken off, so the two together are what the grant spent.
+		for (const value of cancelledSpendByProject.get(project.id) ?? []) {
+			if (value === null) {
+				unknown = true
+				break
+			}
+			spent.push(value)
+		}
 		if (unknown) {
-			skip("HCB could not say what the card has spent yet")
+			skip("HCB could not say what a card for this design has spent yet")
 			continue
 		}
 
-		const issuedCents = group.reduce((sum, card) => sum + card.amountCents, 0)
 		const spentCents = spent.reduce((sum, value) => sum + value, 0)
-		const target = grantReturnCoins(capUsd, issuedCents, spentCents)
+		const target = grantReturnCoins(capUsd, spentCents)
 		const userId = group[0]?.userId
 		if (userId === undefined) continue
-		if (!input.dryRun)
-			await db.transaction(async tx => {
-				await lockUserCredit(tx, userId)
-				await reconcileGrant(tx, {
-					kind: LedgerKind.GRANT_RETURN_COINS,
-					note: `Unspent grant for ${project.title} paid as coins: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent`,
-					target,
-					themeProjectId: project.id,
-					userId,
-				})
+		if (input.dryRun) {
+			// A preview has no row to read, so it reports what a live run would pay.
+			result.projectsPaid += 1
+			result.coinsWritten += target
+			continue
+		}
+		const { entry } = await db.transaction(async tx => {
+			await lockUserCredit(tx, userId)
+			return reconcileGrant(tx, {
+				kind: LedgerKind.GRANT_RETURN_COINS,
+				note: `Unspent grant for ${project.title} paid as coins: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent`,
+				target,
+				themeProjectId: project.id,
+				userId,
 			})
-		result.projectsPaid += 1
-		result.coinsWritten += target
+		})
+		// Reconciling is convergent: a later run that finds the balance already at its target writes nothing. Reporting the target again would claim coins the run did not pay.
+		if (entry) {
+			result.projectsPaid += 1
+			result.coinsWritten += entry.amount
+		}
 	}
 	return result
 }

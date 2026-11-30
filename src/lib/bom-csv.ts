@@ -1,4 +1,4 @@
-import { parseCsvRows } from "@/lib/csv"
+import { parseCsvRecords } from "@/lib/csv"
 /**
  * A BOM CSV from a maker's own repo, read into the platform's parts list.
  *
@@ -199,7 +199,9 @@ function parseLink(value: string | undefined): string | null {
 	try {
 		const url = new URL(v)
 		if (url.protocol !== "http:" && url.protocol !== "https:") return null
-		if (!url.hostname.includes(".")) return null
+		// A real host has a dot and a letter. WHATWG parsing turns `https://0` into `0.0.0.0`, so the dot alone
+		// would keep the bare `0`, `1` and similar placeholders that sit in a BOM's link column.
+		if (!url.hostname.includes(".") || !/[a-z]/i.test(url.hostname)) return null
 		return v
 	} catch {
 		return null
@@ -224,6 +226,9 @@ const KNOWN_VENDORS: { [_: string]: string } = {
 	"thecosmicbyte.com": "Cosmic Byte",
 }
 
+/** Public-suffix components that are not the registrable label: `amazon.co.uk` is Amazon, not CO. */
+const SECOND_LEVEL_SUFFIXES = new Set(["ac", "co", "com", "edu", "go", "gob", "gov", "ne", "net", "or", "org"])
+
 function vendorFromLink(link: string | null): string | null {
 	if (!link) return null
 	try {
@@ -231,7 +236,13 @@ function vendorFromLink(link: string | null): string | null {
 		const known = KNOWN_VENDORS[host]
 		if (known) return known.slice(0, MAX_IMPORT_VENDOR)
 		const labels = host.split(".")
-		const label = labels.length >= 2 ? labels.at(-2) : labels[0]
+		const penultimate = labels.at(-2)
+		const label =
+			labels.length >= 3 && penultimate !== undefined && SECOND_LEVEL_SUFFIXES.has(penultimate)
+				? labels.at(-3)
+				: labels.length >= 2
+					? penultimate
+					: labels[0]
 		if (!label) return null
 		const named = label.length <= 4 ? label.toUpperCase() : label.charAt(0).toUpperCase() + label.slice(1)
 		return named.slice(0, MAX_IMPORT_VENDOR)
@@ -253,7 +264,10 @@ function clean(value: string | undefined, max: number): string | null {
  */
 export function parseBomCsv(text: string, opts: { limit?: number } = {}): ParsedBom {
 	const limit = opts.limit ?? Number.POSITIVE_INFINITY
-	const rows = parseCsvRows(text)
+	// The records carry the physical line each row started on, which `parseCsvRows` throws away. Rebuilding the
+	// number from the array index under-reports every skip after a blank row, because blank rows are dropped.
+	const records = parseCsvRecords(text)
+	const rows = records.map(record => record.fields)
 	const head = findHeader(rows)
 	if (!head) return { header: null, lines: [], skipped: [] }
 
@@ -271,7 +285,7 @@ export function parseBomCsv(text: string, opts: { limit?: number } = {}): Parsed
 		if (cells.every(c => c.trim() === "")) continue
 
 		// 1-based, counting the header as line 1 of the file as a person sees it.
-		const rowNumber = i + 1
+		const rowNumber = records[i]?.line ?? i + 1
 		const name = cleanName(cells[nameCol] ?? "")
 		if (!name) {
 			skipped.push({ name: "", reason: "no part name", row: rowNumber })

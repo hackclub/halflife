@@ -95,12 +95,11 @@ const slot = createSlot(MAX_IN_FLIGHT)
 function backoffFrom(res: Response): number | null {
 	const retryAfter = Number(res.headers.get("retry-after"))
 	if (retryAfter > 0) return retryAfter * 1000
-	// The proxy's own window, in seconds from now.
-	const proxyReset = Number(res.headers.get("ratelimit-reset"))
-	if (proxyReset > 0) return proxyReset * 1000
-	// GitHub's and GitLab's, as an epoch second. GitLab sends `ratelimit-reset` too, so the line above covers it; `x-ratelimit-reset` is GitHub's spelling.
-	const reset = Number(res.headers.get("x-ratelimit-reset"))
-	if (reset > 0) return reset * 1000 - Date.now()
+	// The proxy spells `ratelimit-reset` as a window in seconds from now, while GitLab sends the same header as an
+	// epoch second. An epoch is far past any plausible window, so the size tells the two apart; treating GitLab's
+	// epoch as a duration pushed the whole GitLab route to the 15-minute backoff ceiling.
+	const reset = Number(res.headers.get("ratelimit-reset") ?? res.headers.get("x-ratelimit-reset"))
+	if (reset > 0) return reset > 1e9 ? reset * 1000 - Date.now() : reset * 1000
 	return null
 }
 

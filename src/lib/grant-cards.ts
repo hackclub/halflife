@@ -935,11 +935,12 @@ export async function processCardGrantBatch(input: ProcessGrantCardBatchInput): 
 			continue
 		}
 
+		// Either mark, the same as the preview and the un-approval path: a top-up HCB answered for but whose audit write then failed carries only its transaction id, and it is still money that moved.
 		const paid = await db.orm.public.HcbGrantTopUp.where({
 			phase: Phase.DESIGN,
 			themeProjectId: project.id,
 		})
-			.where(topUp => topUp.sentAt.isNotNull())
+			.where(topUp => or(topUp.sentAt.isNotNull(), topUp.transactionId.isNotNull()))
 			.first()
 		if (paid) {
 			await markSkipped(candidate.id, "Already paid by HCB top-up")
@@ -1202,12 +1203,14 @@ async function refreshBatch(batchId: string): Promise<GrantCardBatchSummary> {
 		else if (row.status === HcbGrantCardStatus.SKIPPED) counts.skipped += 1
 		else counts.pending += 1
 
+	// A returned card was issued before it came back, so it counts here exactly as it counts in `issuedCount` below: a batch whose cards all came back did its job.
+	const issuedOrReturned = counts.issued + counts.returned
 	const status =
 		counts.pending > 0
 			? HcbGrantCardBatchStatus.PROCESSING
-			: counts.issued > 0 && counts.failed + counts.ambiguous + counts.skipped + counts.canceled === 0
+			: issuedOrReturned > 0 && counts.failed + counts.ambiguous + counts.skipped + counts.canceled === 0
 				? HcbGrantCardBatchStatus.COMPLETED
-				: counts.issued > 0
+				: issuedOrReturned > 0
 					? HcbGrantCardBatchStatus.PARTIAL
 					: HcbGrantCardBatchStatus.FAILED
 

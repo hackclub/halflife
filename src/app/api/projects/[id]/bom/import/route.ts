@@ -2,6 +2,7 @@ import { after } from "next/server"
 import { fail, ok, parseBody } from "@/lib/api"
 import { bomLockReason, listBom, MAX_BOM_ITEMS, syncBomToAirtable } from "@/lib/bom"
 import { readRepoBom } from "@/lib/bom-import"
+import { lockUserCredit } from "@/lib/currency"
 import { HttpError } from "@/lib/errors"
 import { type AuthedContext, withWriteSession } from "@/lib/guards"
 import { round2 } from "@/lib/money"
@@ -62,7 +63,9 @@ export const POST = withWriteSession(async (req: Request, { params, gate }: Para
 	if (result.lines.length === 0) return fail("UNPROCESSABLE", `No parts with a name were found in ${result.path}.`)
 
 	await db.transaction(async tx => {
-		// Re-read inside the transaction the write happens in, as POST /bom does: a design approval landing between the check above and the create would let lines into a list that is supposed to be final.
+		// The same lock a decision takes before it re-reads the phase, so the re-read below and the write cannot straddle one.
+		await lockUserCredit(tx, gate.user.id)
+		// Re-read inside the transaction the write happens in, as POST /bom does: a decision landing between the check above and the create would let lines into a list that is supposed to be final.
 		const fresh = await tx.orm.public.ThemeProject.whereUnique({ id }).select("buildStatus", "designStatus").first()
 		if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
 		const freshLock = bomLockReason(fresh)

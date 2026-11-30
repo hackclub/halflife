@@ -70,6 +70,43 @@ describe("deriveTrail", () => {
 		expect(after.isUnlocked("w2-entry-1")).toBe(true)
 	})
 
+	test("a week whose hours are tracked but not written up can still be submitted", () => {
+		// Ten Hackatime hours and no devlog: the reel clock is at zero, so no progress reel is due and Submit
+		// must not wait on one. Reading the reel against the week's total made this a deadlock.
+		const trail = deriveTrail(
+			snapshot({
+				offBookHours: { 2: 10 },
+				progress: { "w2-project": doneEntry(0), "w2-reel-idea": doneEntry(0) },
+				weekOpensAt: { 2: NOW - 1 },
+			}),
+			NOW,
+		)
+		expect(trail.weekHours(2)).toBe(10)
+		expect(trail.reelHours(2)).toBe(0)
+		expect(trail.isUnlocked("w2-reel-1")).toBe(false)
+		expect(trail.isUnlocked("w2-submit")).toBe(true)
+	})
+
+	test("a reel the written devlogs have earned still holds Submit", () => {
+		// The same tracked time, now written up onto one entry: the reel is due, so it gates the week as usual.
+		const trail = deriveTrail(
+			snapshot({
+				offBookHours: { 2: 10 },
+				progress: {
+					"w2-entry-1": doneEntry(0),
+					"w2-project": doneEntry(0),
+					"w2-reel-idea": doneEntry(0),
+				},
+				weekOpensAt: { 2: NOW - 1 },
+			}),
+			NOW,
+		)
+		expect(trail.reelHours(2)).toBe(10)
+		expect(trail.isUnlocked("w2-reel-1")).toBe(true)
+		expect(trail.isUnlocked("w2-submit")).toBe(false)
+		expect(trail.lockReason("w2-submit")).toContain("5h progress reel")
+	})
+
 	test("projects the coins of unreviewed weeks, skipping decided ones", () => {
 		const trail = deriveTrail(
 			snapshot({

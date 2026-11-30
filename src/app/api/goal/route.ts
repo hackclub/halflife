@@ -37,6 +37,9 @@ export const PATCH = withWriteSession(async (req: Request, { gate }) => {
 		...(printer ? { printerGoalId: printer } : {}),
 	})
 
+	// A funding answer leaves the machine column alone, so the answer reports the machine that is still stored rather than claiming it was cleared.
+	const storedPrinter = printer ?? before?.printerGoalId ?? null
+
 	const who = {
 		actorEmail: gate.user.email,
 		actorId: gate.user.id,
@@ -52,8 +55,8 @@ export const PATCH = withWriteSession(async (req: Request, { gate }) => {
 	await logAudit({
 		action: AuditAction.USER_SET_PARTICIPANT_GOAL,
 		...who,
-		metadata: { from: before?.participantGoal ?? null, printerGoalId: printer, to: goal },
+		metadata: { from: before?.participantGoal ?? null, printerGoalId: storedPrinter, to: goal },
 	})
 
-	return ok({ participantGoal: goal, printerGoalId: printer })
+	return ok({ participantGoal: goal, printerGoalId: storedPrinter })
 })

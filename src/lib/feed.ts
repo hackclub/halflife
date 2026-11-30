@@ -10,9 +10,9 @@ import type { FeedItem, FeedPage } from "@/lib/feed-schema"
 import { lockKey } from "@/lib/locks"
 import { decodeCursor, encodeCursor } from "@/lib/pagination"
 import db, { type DbOrTx } from "@/lib/prisma8"
-import { currentWeekNumber, getProgramSettings, isTimeZone, startOfDay } from "@/lib/program"
+import { currentWeekNumber, effectiveDateFor, getProgramSettings, isTimeZone, startOfDay } from "@/lib/program"
 import { sanitize } from "@/lib/sanitize"
-import { recomputeStreak } from "@/lib/streak"
+import { recomputeStreak, streakAsOf } from "@/lib/streak"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 import { requireConfirmedUpload } from "@/lib/uploads/confirmed"
 import { deleteObject, isOwnedKey, publicUrlFor } from "@/lib/uploads/r2"
@@ -49,6 +49,7 @@ export interface PostWithAuthor {
 		displayName: string | null
 		id: string
 		image: string | null
+		lastStreakDate: string | null
 		name: string | null
 		slackId: string | null
 	}
@@ -56,13 +57,14 @@ export interface PostWithAuthor {
 	width: number | null
 }
 
-function toFeedItem(post: PostWithAuthor, likedPostIds: ReadonlySet<string>): FeedItem {
+function toFeedItem(post: PostWithAuthor, likedPostIds: ReadonlySet<string>, today: string): FeedItem {
 	return {
 		author: {
 			id: post.user.id,
 			image: avatarUrl(post.user),
 			name: displayName(post.user),
-			streak: post.user.currentStreak,
+			// The column is only correct as of the last devlog or reel; `streakAsOf` expires a run that has gone quiet.
+			streak: streakAsOf(post.user, today),
 		},
 		caption: post.caption,
 		commentCount: post.commentCount,
@@ -132,7 +134,7 @@ function feedOrdered() {
 		.include("themeProject", project => project.select("deletedAt", "id", "theme", "title"))
 		.include("user", user =>
 			// The Slack id is read, never rendered: it is how `avatarUrl` reaches Cachet for a face, and the mapper drops the rest of the row before anything leaves the server.
-			user.select("currentStreak", "displayName", "id", "image", "name", "slackId"),
+			user.select("currentStreak", "displayName", "id", "image", "lastStreakDate", "name", "slackId"),
 		)
 		.orderBy([post => post.publishedAt.desc(), post => post.id.desc()])
 }
@@ -152,11 +154,13 @@ export async function getFeed(
 		.limit(opts.limit + 1)
 		.all()
 	const rows = fetched.map(withAuthor)
+	// The program day whose streak every author's cached run is read against; the same expiry every other surface uses.
+	const settings = await getProgramSettings()
+	const today = effectiveDateFor(new Date(), settings.programTimezone)
 
 	let leading: PostWithAuthor[] = []
 	if (!opts.cursor) {
-		const timeZone =
-			opts.timeZone && isTimeZone(opts.timeZone) ? opts.timeZone : (await getProgramSettings()).programTimezone
+		const timeZone = opts.timeZone && isTimeZone(opts.timeZone) ? opts.timeZone : settings.programTimezone
 		leading = (
 			await feedOrdered()
 				.where(post => post.publishedAt.gte(formatDbTimestamp(startOfDay(new Date(), timeZone))))
@@ -184,8 +188,8 @@ export async function getFeed(
 	const likedIds = new Set(liked.map(l => l.postId))
 
 	return {
-		items: pageItems.map(p => toFeedItem(p, likedIds)),
-		leading: leading.map(p => toFeedItem(p, likedIds)),
+		items: pageItems.map(p => toFeedItem(p, likedIds, today)),
+		leading: leading.map(p => toFeedItem(p, likedIds, today)),
 		nextCursor:
 			rows.length > opts.limit && last
 				? encodeCursor({ at: parseNullableTimestamp(last.publishedAt), id: last.id })
@@ -208,7 +212,9 @@ export async function getCreatorReels(creatorId: string, viewerId: string, limit
 		.select("postId")
 		.all()
 	const likedIds = new Set(liked.map(l => l.postId))
-	return rows.map(p => toFeedItem(p, likedIds))
+	const { programTimezone } = await getProgramSettings()
+	const today = effectiveDateFor(new Date(), programTimezone)
+	return rows.map(p => toFeedItem(p, likedIds, today))
 }
 
 export interface CreatePostInput {
@@ -341,7 +347,8 @@ export async function createPost(input: CreatePostInput): Promise<FeedItem> {
 
 	const [row] = await feedOrdered().where({ id: created.id }).limit(1).all()
 	if (!row) throw new HttpError("NOT_FOUND", "Post not found")
-	return toFeedItem(withAuthor(row), new Set())
+	const { programTimezone } = await getProgramSettings()
+	return toFeedItem(withAuthor(row), new Set(), effectiveDateFor(new Date(), programTimezone))
 }
 
 /**

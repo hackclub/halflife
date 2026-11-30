@@ -44,7 +44,9 @@ export function parseCsvRecords(input: string): CsvRecord[] {
 			}
 			continue
 		}
-		if (c === '"') quoted = true
+		// A quote only opens a quoted field at the start of one. Mid-field it is a literal, which is what an inch
+		// mark in a part name is – treating it as opening a quote swallowed the rest of the file to the next one.
+		if (c === '"' && field === "") quoted = true
 		else if (c === ",") {
 			fields.push(field)
 			field = ""
