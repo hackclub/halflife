@@ -295,13 +295,20 @@ function unlockedIn(gate: TrailGate, id: string): boolean {
 
 	if (self.atHours !== undefined) {
 		// A progress reel is earned by the hours the devlogs carry, tracked time included once the week has been written up (see `reelHours`); Submit and "Keep working" read what the week is worth in total. Only progress reels carry atHours besides those two, so `kind` is the whole distinction.
-		const hours = self.kind === "reel" ? gate.reelHours(week.id) : gate.weekHours(week.id)
+		//
+		// Each prior node is read on its own clock too. A reel is not due while the written devlogs are short of its mark, even if tracked time has taken the week's total past it – so it must not hold Submit shut from the total clock, which is what made a Hackatime-only week unsubmittable: its only way out was to write a devlog the week did not need.
+		const reelHours = gate.reelHours(week.id)
+		const weekHours = gate.weekHours(week.id)
+		const clockFor = (c: Checkpoint) => (c.kind === "reel" ? reelHours : weekHours)
+		const hours = clockFor(self)
 		// Unwritten entries never block a milestone – the clock does. Neither does a milestone that is not due yet: the reel waiting at 30h cannot hold up a Submit that opened at 23.76h.
 		//
 		// "Keep working" rides this rule too, at atHours 0. A reel that has come due is the cadence asking to be paid before the week runs on; letting the fork's other arm open around it would make every progress reel skippable forever.
 		//
 		// Week 1's idea reel is the exception: it is the optional arm of the opening fork, so it never holds the clock's milestones or Submit shut, whichever arm the maker took.
-		const gates = withoutOptionalIdea(list.slice(0, i)).filter(c => c.kind !== "journal" && (c.atHours ?? 0) <= hours)
+		const gates = withoutOptionalIdea(list.slice(0, i)).filter(
+			c => c.kind !== "journal" && (c.atHours ?? 0) <= clockFor(c),
+		)
 		return gates.every(done) && hours >= self.atHours
 	}
 
@@ -344,9 +351,13 @@ function lockReasonIn(gate: TrailGate, id: string): string | null {
 	if (!week || !self) return null
 
 	if (self.atHours !== undefined) {
-		const hours = self.kind === "reel" ? gate.reelHours(week.id) : gate.weekHours(week.id)
+		const reelHours = gate.reelHours(week.id)
+		const weekHours = gate.weekHours(week.id)
+		const clockFor = (c: Checkpoint) => (c.kind === "reel" ? reelHours : weekHours)
+		const hours = clockFor(self)
+		// The same per-node clock `unlockedIn` uses, so the reason names a node that is really the blocker.
 		const owed = withoutOptionalIdea(list.slice(0, i)).find(
-			c => c.kind !== "journal" && (c.atHours ?? 0) <= hours && !done(c),
+			c => c.kind !== "journal" && (c.atHours ?? 0) <= clockFor(c) && !done(c),
 		)
 		if (owed) return firstFinish(owed)
 		const toGo = round2(self.atHours - hours)
