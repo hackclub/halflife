@@ -1,19 +1,21 @@
 "use client"
 
-import type { Route } from "next"
 import Link from "next/link"
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { AdjustableJournal } from "@/components/review/AdjustHours"
 import type { DecisionBody } from "@/components/review/api"
+import { BackLinks } from "@/components/review/BackLinks"
 import { BomSnapshot } from "@/components/review/BomSnapshot"
 import { ClaimTimer } from "@/components/review/ClaimTimer"
-import { EntryReview, type EntrySave } from "@/components/review/EntryReview"
+import { EarlierShips } from "@/components/review/EarlierShips"
+import type { EntrySave } from "@/components/review/EntryReview"
 import { ExperienceCheck } from "@/components/review/ExperienceCheck"
 import { ageTone, formatDollars, formatDuration, formatHours } from "@/components/review/format"
 import { useDraft, useStoredToggle, useStoredWidth } from "@/components/review/hooks"
 import { ImageGallery } from "@/components/review/ImageGallery"
-import { JournalEntryView } from "@/components/review/JournalEntryView"
 import { MarkdownEditor } from "@/components/review/MarkdownEditor"
+import { Notices } from "@/components/review/Notices"
+import { PendingJournal } from "@/components/review/PendingJournal"
 import { ResizeHandle } from "@/components/review/ResizeHandle"
 import { ReviewNotes, shipNoteText } from "@/components/review/ReviewNotes"
 import { useReviewRuntime } from "@/components/review/runtime"
@@ -28,7 +30,7 @@ import { TAB_LABELS, useReviewTab } from "@/components/review/useReviewTab"
 import { HardLink } from "@/components/site/HardLink"
 import { writeStored } from "@/lib/browser-state"
 import { composeJustification, editBeforeTail, mergeEdits } from "@/lib/review-platform/justification"
-import type { ReviewDetail, ReviewEntry, ReviewViewer } from "@/lib/review-platform/types"
+import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 /** The moment an approval is sent, which its justification is stamped with. A call rather than `new Date()` inline, which reads as impure render to the linter even inside a handler. */
 const approvalTime = (): Date => new Date()
@@ -466,130 +468,6 @@ function ShipReviewInner({
 				</aside>
 			</div>
 		</>
-	)
-}
-
-/** The journal as a pending ship shows it, each entry's deflation autosaved while the viewer holds the claim. */
-/** The project's earlier hand-ins and their reviews, led by what the maker says changed since the last one (Fabricate's "Changes since last review"). */
-function EarlierShips({ detail }: { detail: ReviewDetail }) {
-	return (
-		<Paper title="Earlier ships of this project">
-			{detail.ship.changesSinceLast ? (
-				<>
-					<p className="field__label">Changes since last review</p>
-					<p style={{ whiteSpace: "pre-wrap" }}>{detail.ship.changesSinceLast}</p>
-					<p className="field__label" style={{ marginTop: "var(--space-1)" }}>
-						Previous reviews
-					</p>
-				</>
-			) : null}
-			{detail.history.length > 0 ? (
-				<ul className="paper-stack" style={{ gap: "0.75rem" }}>
-					{detail.history.map(item => (
-						<li key={item.id}>
-							<p className="entry__date">
-								<Link href={`/reviews/${item.id}`}>
-									<StatusTag status={item.kind} />
-								</Link>
-								{" · "}
-								<StatusTag status={item.status} />
-								{item.status === "approved" && item.kind === "design" && item.tier !== null ? ` T${item.tier}` : ""}
-								{" · "}
-								{item.reviewerName ?? "—"} · {item.reviewedAt ?? item.submittedAt}
-							</p>
-							{item.feedback ? <p style={{ whiteSpace: "pre-wrap" }}>{item.feedback}</p> : null}
-							{item.reason ? (
-								<p className="field__hint" style={{ whiteSpace: "pre-wrap" }}>
-									Internal: {item.reason}
-								</p>
-							) : null}
-						</li>
-					))}
-				</ul>
-			) : (
-				<p className="field__hint">Nothing here.</p>
-			)}
-		</Paper>
-	)
-}
-
-function PendingJournal({
-	editable,
-	entries,
-	mine,
-	onSaving,
-}: {
-	editable: boolean
-	entries: readonly ReviewEntry[]
-	mine: boolean
-	onSaving(id: string, state: EntrySave): void
-}) {
-	return (
-		<div className="timeline">
-			{entries.map(entry => (
-				<JournalEntryView
-					entry={entry}
-					key={entry.id}
-					reviewer={
-						editable && entry.countsHours ? (
-							<fieldset className="review-lock" disabled={!mine}>
-								<EntryReview entry={entry} onSaving={onSaving} />
-							</fieldset>
-						) : undefined
-					}
-				/>
-			))}
-			{entries.length === 0 ? <p className="field__hint">No journal entries for this phase.</p> : null}
-		</div>
-	)
-}
-
-/** Back to the queue, and to the ship the viewer decided last, for when they remember something after moving on. */
-function BackLinks({ back, last }: { back: Route; last: string | null }) {
-	return (
-		<>
-			<Link href={back}>←</Link> ·
-			{last ? (
-				<>
-					{" "}
-					<Link href={`/reviews/${last}`} title="The ship you decided last">
-						↩ last review
-					</Link>{" "}
-					·
-				</>
-			) : null}
-		</>
-	)
-}
-
-/** The warnings the console raises, as Fabricate's flagged paper. */
-function Notices({ detail }: { detail: ReviewDetail }) {
-	const { breakdown, maker } = detail
-	const notes: string[] = []
-	if (maker.fraudFlagged) notes.push("This account is flagged. Do not approve without an admin.")
-	if (maker.verificationStatus !== null && maker.verificationStatus !== "verified")
-		notes.push(`Identity status is “${maker.verificationStatus}”, not verified.`)
-	if (breakdown.hackatimeStale)
-		notes.push(
-			"Hackatime hours could not be refreshed and may be stale. Approving is refused until they resolve, unless you set an hours override.",
-		)
-	if (breakdown.hackatimeOverlapUnknown)
-		notes.push(
-			"Hackatime overlap with timelapsed entries couldn't be checked, so the Hackatime total may double-count.",
-		)
-	if (!detail.ship.reviewable && detail.ship.status === "pending")
-		notes.push(
-			`This project's ${detail.ship.kind} phase is ${detail.project.phaseStatus.replaceAll("_", " ")}, not in review, so it can't be decided here.`,
-		)
-	if (notes.length === 0) return null
-	return (
-		<Paper variant="flag">
-			<ul className="notes-list">
-				{notes.map(note => (
-					<li key={note}>{note}</li>
-				))}
-			</ul>
-		</Paper>
 	)
 }
 
