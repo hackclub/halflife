@@ -1,5 +1,6 @@
 import "server-only"
 import { z } from "zod"
+import { describeError } from "@/lib/errors"
 import { fetchWithRetry } from "@/lib/fetch-retry"
 import { oauthAccessToken } from "@/lib/oauth-token"
 import { encryptPII, isPiiConfigured } from "@/lib/pii"
@@ -114,7 +115,7 @@ async function resolveHcaEndpoints(): Promise<HcaEndpoints> {
 			userinfoUrl: config.userinfo_endpoint ?? staticEndpoints.userinfoUrl,
 		}
 	} catch (err) {
-		console.warn("[hca] discovery fetch failed; using the built-in endpoints:", err)
+		console.warn(`[hca] discovery fetch failed; using the built-in endpoints: ${describeError(err)}`)
 		return staticEndpoints
 	}
 }
@@ -138,7 +139,7 @@ async function getJson(url: string, accessToken: string): Promise<{ [_: string]:
 		const body: unknown = await res.json()
 		return isRecord(body) ? body : null
 	} catch (err) {
-		console.warn(`[hca] ${url} failed:`, err)
+		console.warn(`[hca] ${url} failed: ${describeError(err)}`)
 		return null
 	}
 }
@@ -364,11 +365,11 @@ export async function syncHcaProfile(userId: string, { profile = false } = {}): 
 		if (identity.slackId)
 			await db.orm.public.User.where({ id: userId })
 				.update({ slackId: identity.slackId })
-				.catch(err => console.warn(`[hca] slack id for ${userId} not stored:`, err))
+				.catch(err => console.warn(`[hca] slack id for ${userId} not stored: ${describeError(err)}`))
 
 		return identity.verificationStatus
 	} catch (err) {
-		console.warn(`[hca] profile sync for ${userId} failed:`, err)
+		console.warn(`[hca] profile sync for ${userId} failed: ${describeError(err)}`)
 		return null
 	}
 }

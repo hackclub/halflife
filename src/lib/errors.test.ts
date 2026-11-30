@@ -1,5 +1,21 @@
 import { describe, expect, test } from "bun:test"
-import { API_ERROR_STATUS, HttpError } from "@/lib/errors"
+import { API_ERROR_STATUS, describeError, HttpError } from "@/lib/errors"
+
+describe("describeError", () => {
+	test("leaves out the name of a plain Error", () => {
+		expect(describeError(new Error("boom"))).toBe("boom")
+	})
+
+	test("keeps the name of a timeout, so it reads apart from a refusal", () => {
+		expect(describeError(new DOMException("The operation timed out.", "TimeoutError"))).toBe(
+			"TimeoutError: The operation timed out.",
+		)
+	})
+
+	test("stringifies a thrown value that is not an Error", () => {
+		expect(describeError("nope")).toBe("nope")
+	})
+})
 
 describe("HttpError", () => {
 	test("carries its code and message", () => {
