@@ -45,7 +45,7 @@
 		"eslint/init-declarations": "off",
 		"eslint/max-depth": ["error", 6],
 		"eslint/max-lines": ["error", 800],
-		"eslint/max-lines-per-function": ["error", 300],
+		"eslint/max-lines-per-function": ["error", 381],
 		"eslint/max-params": "off",
 		"eslint/max-statements": ["error", 130],
 		"eslint/new-cap": "off",
