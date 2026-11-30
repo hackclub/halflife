@@ -1,6 +1,6 @@
 "use client"
 
-import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from "react"
+import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react"
 import { fundingAgreementMissing, partsFunding } from "@/lib/bom-policy"
 import type { BomLine } from "@/lib/bom-schema"
 import { usesStarterDefaultDescription } from "@/lib/config/onboarding"
@@ -13,6 +13,7 @@ import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 import { useStore, useStoreUi } from "@/lib/store"
 import type { Checkpoint, Project, Week } from "@/lib/types"
 import { isWeeksProject, weekName } from "./checkpoint-shared"
+import { useClosingReel } from "./closing-reel"
 import type { UploadedImage } from "./ImageUploads"
 import type { SubmissionReel } from "./SubmissionReelPicker"
 import { useSubmitBom } from "./submit-bom"
@@ -141,29 +142,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	const [acceptsPartialFunding, setAcceptsPartialFunding] = useState(false)
 	// A Displays project can have no microcontroller, and so no firmware to hand in. This is the maker's confirmation of that; the server honours it only when firmware is the one check missing.
 	const [noMicrocontroller, setNoMicrocontroller] = useState(false)
-	const [clip, setClip] = useState<string | null>(null)
-	// The bucket URL of the closing clip, when there is one, so it can be saved and posted elsewhere afterwards.
-	const [clipUrl, setClipUrl] = useState<string | null>(null)
-	// A blob URL for a locally picked clip holds the whole video in memory until it is revoked – the preview is replaced or the sheet closes, not before.
-	useEffect(
-		() => () => {
-			if (clipUrl?.startsWith("blob:")) URL.revokeObjectURL(clipUrl)
-		},
-		[clipUrl],
-	)
-	// The closing reel once it is posted. A hand-in that fails after the reel went up reuses it on the retry rather than posting the same clip twice; a new clip clears it.
-	const [closingPostId, setClosingPostId] = useState<string | null>(null)
-
-	/**
-	 * Stand in a closing reel from an earlier hand-in of this same week, picked back rather than filmed again.
-	 *
-	 * It fills the clip slot so the sheet's own gate is satisfied, and `closingPostId` is what keeps `submit` from posting it a second time – the reel the reviewer already has is the one this hand-in closes with.
-	 */
-	function reuseClosingReel(reel: SubmissionReel | null) {
-		setClip(reel?.objectKey ?? null)
-		setClipUrl(reel?.videoUrl ?? null)
-		setClosingPostId(reel?.id ?? null)
-	}
+	const { clip, clipUrl, closingPostId, reuseClosingReel, setClip, setClipUrl, setClosingPostId } = useClosingReel()
 	// Handed in: the reel that closed the week is offered for posting online.
 	const [works, setWorks] = useState<"yes" | "no" | null>(null)
 	const [writeup, setWriteup] = useState("")
