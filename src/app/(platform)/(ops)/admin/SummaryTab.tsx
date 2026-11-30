@@ -1,0 +1,141 @@
+import Link from "next/link"
+import { ShareDonut } from "@/app/components/admin/ShareCharts"
+import { EmptyState, Panel, Stat, Table } from "@/app/components/ui"
+import { getProgrammeNps } from "@/lib/airtable/nps"
+import type { ReviewResult } from "@/lib/enums"
+import { fmtInt } from "@/lib/numbers"
+import { getAdminCounters, getDailyActiveUsers } from "@/lib/queries/admin-analytics"
+import { countContentReports } from "@/lib/queries/admin-moderation"
+import { getProjectReviewStatuses, getReviewerStats } from "@/lib/queries/admin-reviews"
+
+/** An NPS keeps its sign, so a positive score reads as positive rather than as an unsigned count. */
+const fmtNps = (score: number | null) => (score === null ? "-" : score > 0 ? `+${score}` : String(score))
+
+/** Outcome wording, the same one a maker is told in lib/notifications. */
+const RESULT_LABEL: { [_ in ReviewResult]: string } = {
+	APPROVED: "Approved",
+	REJECTED: "Rejected",
+	RETURNED: "Changes requested",
+}
+
+/** Summary: what needs attention, the headline figures, NPS and reviewer activity. Only its own queries run when this tab is open. */
+export async function SummaryTab() {
+	const [counters, nps, activeUsers, projectReviewStatuses, reviewer, reportCounts] = await Promise.all([
+		getAdminCounters(),
+		getProgrammeNps(),
+		getDailyActiveUsers(),
+		getProjectReviewStatuses(),
+		getReviewerStats(),
+		countContentReports(),
+	])
+
+	return (
+		<>
+			{/* The figures sit beside the work waiting on staff once the summary is wide enough for both; below that they keep their own row. */}
+			<div className="hl-overview-band">
+				<Panel title="Needs attention">
+					<nav aria-label="Work waiting on staff" className="hl-attention">
+						<Link data-zero={counters.pendingOrders === 0 ? "true" : undefined} href="/admin/fulfillment">
+							<strong>{fmtInt(counters.pendingOrders)}</strong>
+							<span>orders to fulfil</span>
+						</Link>
+						<Link data-zero={counters.pendingReviews === 0 ? "true" : undefined} href="/reviews">
+							<strong>{fmtInt(counters.pendingReviews)}</strong>
+							<span>projects awaiting review</span>
+						</Link>
+						<Link data-zero={reportCounts.OPEN === 0 ? "true" : undefined} href="/admin/reports">
+							<strong>{fmtInt(reportCounts.OPEN)}</strong>
+							<span>open reports</span>
+						</Link>
+					</nav>
+				</Panel>
+
+				<div className="hl-row hl-overview-figures">
+					<Stat label="Participants" value={counters.participants} />
+					<Stat label="Active today" value={activeUsers.today} />
+					<Stat label="Printers earned" value={counters.shipped} />
+				</div>
+			</div>
+
+			{/* The two panels sit side by side once the summary is wide enough for both; below that they stack. */}
+			<div className="hl-overview-pair">
+				<div className="hl-overview-pair-cols">
+					<Panel
+						actions={<span className="hl-hint hl-note--inline">from the dashboard prompt</span>}
+						title="Net Promoter Score"
+					>
+						{nps === null ? (
+							<EmptyState>NPS is unavailable: Airtable is not configured or did not answer.</EmptyState>
+						) : nps.responses === 0 ? (
+							<EmptyState>Nobody has answered the NPS question yet.</EmptyState>
+						) : (
+							<div className="flex flex-wrap items-center justify-between gap-6">
+								<ShareDonut
+									centerLabel="responses"
+									colors={["var(--color-teal)", "var(--color-coin)", "var(--color-flame)"]}
+									empty="No NPS answers yet."
+									measure="NPS answers"
+									rows={[
+										{ detail: "9-10", label: "Promoters", value: nps.promoters },
+										{ detail: "7-8", label: "Passives", value: nps.passives },
+										{ detail: "0-6", label: "Detractors", value: nps.detractors },
+									]}
+								/>
+								<Stat label="Net Promoter Score" value={fmtNps(nps.score)} />
+							</div>
+						)}
+						<p className="hl-hint hl-note">
+							Promoters score 9 or 10, passives 7 or 8 and detractors 0 to 6. The score is the promoter share minus the
+							detractor share, so it runs from -100 to 100, and everyone who has answered counts once. Read from the
+							same Signups table the dashboard&apos;s prompt writes to, cached for a minute.
+						</p>
+					</Panel>
+
+					{/* The wrapper is the container the figures' stacking reads, since a panel cannot take a class here; see `.hl-overview-reviewer`. */}
+					<div className="hl-overview-reviewer">
+						<Panel
+							actions={
+								<span className="hl-hint hl-note--inline">each project counted once, in the state its card shows</span>
+							}
+							title="Reviewer activity"
+						>
+							<div className="flex flex-wrap items-center justify-between gap-6">
+								<ShareDonut
+									centerLabel="submitted"
+									colors={["var(--color-teal)", "var(--color-coin)", "var(--color-flame)", "var(--color-accent)"]}
+									empty="No projects with a review state yet."
+									measure="Project review status"
+									rows={projectReviewStatuses.map(s => ({ label: s.label, value: s.value }))}
+								/>
+								{/* A column beside the donut, and a row once the donut pushes it onto its own line: the figures' own width decides, see `.hl-figure-stack`. */}
+								<div className="hl-figure-stack">
+									<div className="hl-figure-stack-list">
+										<Stat label="Reviewed today" value={reviewer.reviewedToday} />
+										<Stat label="Projects reviewed" value={reviewer.reviewedTotal} />
+									</div>
+								</div>
+							</div>
+							<Table head={["Outcome", "Today", "All time"]}>
+								{reviewer.byResult.map(row => (
+									<tr key={row.result}>
+										<td>{RESULT_LABEL[row.result]}</td>
+										<td className="hl-mono">{fmtInt(row.today)}</td>
+										<td className="hl-mono">{fmtInt(row.total)}</td>
+									</tr>
+								))}
+							</Table>
+							<p className="hl-hint hl-note">
+								Each project is counted once, in the one state it is in now: rejected if either phase was rejected,
+								needs changes if either phase is waiting on the maker, pending if either phase is in review, otherwise
+								approved. It is the same state the project&apos;s card shows, so a design approved while its build is
+								still in review reads as pending rather than as two slices, and a resubmission does not leave a second
+								copy of the project behind. Projects that have never been submitted are left out. Console decisions are
+								included.
+							</p>
+						</Panel>
+					</div>
+				</div>
+			</div>
+		</>
+	)
+}
