@@ -104,7 +104,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	// Where each approved design's money stands (queued, awaiting funding, funded), read the same way the maker's own pages read it.
 	const fundingByProject = await designFundingStates(user.themeProjects)
 	// A theme's design and build share one row, so ordering the rows by the design week reads 1 & 6, 2 & 7, … with a warm-up (week 0) first.
-	const projectsByWeek = [...user.themeProjects].sort(
+	const projectsByWeek = user.themeProjects.toSorted(
 		(a, b) => scheduledWeekFor(a.theme, Phase.DESIGN) - scheduledWeekFor(b.theme, Phase.DESIGN),
 	)
 	// Airtable is the old payer; under HCB a manual top-up would be a second way to pay the same project.
