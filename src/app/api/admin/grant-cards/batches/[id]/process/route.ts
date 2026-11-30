@@ -1,5 +1,5 @@
 import { ok, parseBody } from "@/lib/api"
-import { processCardGrantBatch } from "@/lib/grant-cards"
+import { processCardGrantBatch } from "@/lib/grant-card-process"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 import { grantCardProcessSchema } from "@/lib/schemas/admin"
