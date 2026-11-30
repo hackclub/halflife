@@ -12,6 +12,23 @@ interface Params {
 }
 
 /**
+ * Write one region's price. Create-then-update rather than read-then-create: two saves racing on a region with no
+ * override yet would both create, and the loser's unique violation used to surface as a 500.
+ */
+async function writeRegionPrice(shopItemId: string, regionId: string, priceCredits: number | null): Promise<void> {
+	if (priceCredits === null) {
+		await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId }).deleteAndCount()
+		return
+	}
+	try {
+		await db.orm.public.ShopItemRegionPrice.create({ priceCredits, regionId, shopItemId })
+	} catch (err) {
+		if (!isUniqueViolation(err)) throw err
+		await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId }).update({ priceCredits })
+	}
+}
+
+/**
  * Set (or clear, with null) one region's coin price for one shop item. Absent means base pricing, so clearing restores the base price rather than deleting history – orders snapshot the price they were charged.
  */
 export const PUT = withWritePermission(
@@ -34,18 +51,7 @@ export const PUT = withWritePermission(
 			.select("priceCredits")
 			.first()
 
-		if (priceCredits === null)
-			await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).deleteAndCount()
-		else {
-			// Create-then-update rather than read-then-create: two saves racing on a region with no override yet
-			// would both create, and the loser's unique violation used to surface as a 500.
-			try {
-				await db.orm.public.ShopItemRegionPrice.create({ priceCredits, regionId, shopItemId: id })
-			} catch (err) {
-				if (!isUniqueViolation(err)) throw err
-				await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).update({ priceCredits })
-			}
-		}
+		await writeRegionPrice(id, regionId, priceCredits)
 
 		await logAudit({
 			action: AuditAction.ADMIN_SET_REGION_PRICE,
