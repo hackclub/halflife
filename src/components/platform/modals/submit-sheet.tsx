@@ -14,11 +14,11 @@ import { useStore, useStoreUi } from "@/lib/store"
 import type { Checkpoint, Project, Week } from "@/lib/types"
 import { isWeeksProject, weekName } from "./checkpoint-shared"
 import { useClosingReel } from "./closing-reel"
+import { useFundingDecline } from "./funding-decline"
 import type { UploadedImage } from "./ImageUploads"
 import type { SubmissionReel } from "./SubmissionReelPicker"
 import { useSubmitBom } from "./submit-bom"
 import { canAdvance as canAdvanceFrom, nextBlocker as nextBlockerFor, type SubmitGates } from "./submit-gates"
-import { useConfirm } from "./useConfirm"
 
 export interface SubmitSheet {
 	acknowledgedAll: boolean
@@ -298,30 +298,12 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		else setOpenCheckpoint(null)
 	}
 
-	// Declining funding is the one choice in this sheet that an edit cannot quietly undo – once handed in without it there is no grant to order – so the box asks once more, following the repo's window.confirm precedent for irreversible choices.
-	const { confirm, dialog: confirmDialog } = useConfirm()
-
-	async function askDeclinedFunding(): Promise<void> {
-		if (declinedFunding) {
-			setDeclinedFunding(false)
-			return
-		}
-		const answer = await confirm({
-			confirmLabel: "Submit without funding",
-			message: bomEmpty
-				? "No parts funding will be ordered for this project. You can still change your mind before you submit."
-				: "Your parts list stays on the project for the reviewer to see, but approving it orders no grant. You can still change your mind before you submit.",
-			title: bomEmpty ? "Submit with an empty parts list?" : "Submit without any parts funding?",
-			tone: "danger",
-		})
-		if (answer === null) return
-		setDeclinedFunding(true)
-		setAcceptsPartialFunding(false)
-	}
-
-	function toggleDeclinedFunding(): void {
-		void askDeclinedFunding()
-	}
+	const { confirmDialog, toggleDeclinedFunding } = useFundingDecline(
+		bomEmpty,
+		declinedFunding,
+		setAcceptsPartialFunding,
+		setDeclinedFunding,
+	)
 
 	return {
 		acknowledgedAll,
