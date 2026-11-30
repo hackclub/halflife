@@ -935,11 +935,12 @@ export async function processCardGrantBatch(input: ProcessGrantCardBatchInput): 
 			continue
 		}
 
+		// Either mark, the same as the preview and the un-approval path: a top-up HCB answered for but whose audit write then failed carries only its transaction id, and it is still money that moved.
 		const paid = await db.orm.public.HcbGrantTopUp.where({
 			phase: Phase.DESIGN,
 			themeProjectId: project.id,
 		})
-			.where(topUp => topUp.sentAt.isNotNull())
+			.where(topUp => or(topUp.sentAt.isNotNull(), topUp.transactionId.isNotNull()))
 			.first()
 		if (paid) {
 			await markSkipped(candidate.id, "Already paid by HCB top-up")
