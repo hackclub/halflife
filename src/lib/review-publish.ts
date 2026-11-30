@@ -1,8 +1,9 @@
 import "server-only"
-import { mirrorReviewDecision, reviewStatusForResult } from "@/lib/airtable/sync"
+import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
+import { reviewStatusForResult } from "@/lib/airtable/sync-labels"
 import { ReviewResult } from "@/lib/enums"
 import { notifyReviewOutcome } from "@/lib/notifications"
-import type { FinalizeOutcome } from "@/lib/review"
+import type { FinalizeOutcome } from "@/lib/review-finalize"
 import { isRobertConfigured, submitToRobert } from "@/lib/telescreen"
 
 /** What a decision carries past the review itself: the Airtable row, the maker's notice and the Robert resend. */

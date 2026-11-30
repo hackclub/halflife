@@ -8,7 +8,7 @@ import {
 	withRateLimitRetry,
 } from "@/lib/airtable/client"
 import { type FieldDef, fieldKey, YSWS_PENDING_REVIEW, YSWS_SUBMISSION } from "@/lib/airtable/schema"
-import { projectWeekLabel } from "@/lib/airtable/sync"
+import { projectWeekLabel } from "@/lib/airtable/sync-labels"
 import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { AuditAction, logAuditTx } from "@/lib/audit"
 import { MAX_WARMUP_PROJECTS, WARMUP_WEEK_ID } from "@/lib/config/program"

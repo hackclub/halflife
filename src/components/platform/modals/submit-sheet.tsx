@@ -1,8 +1,7 @@
 "use client"
 
-import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useMemo, useState } from "react"
-import { errorMessage, refusalMessage } from "@/lib/api-error"
-import { bomTotalUsd, fundingAgreementMissing, partsFunding } from "@/lib/bom-policy"
+import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react"
+import { fundingAgreementMissing, partsFunding } from "@/lib/bom-policy"
 import type { BomLine } from "@/lib/bom-schema"
 import { usesStarterDefaultDescription } from "@/lib/config/onboarding"
 import { type PrinterGoal, paceTarget, printerById, submitFloorFor } from "@/lib/config/printers"
@@ -13,11 +12,13 @@ import type { RepoCheckResult } from "@/lib/repo-checks"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 import { useStore, useStoreUi } from "@/lib/store"
 import type { Checkpoint, Project, Week } from "@/lib/types"
-import { BomResponseSchema, isWeeksProject, weekName } from "./checkpoint-shared"
+import { isWeeksProject, weekName } from "./checkpoint-shared"
+import { useClosingReel } from "./closing-reel"
+import { useFundingDecline } from "./funding-decline"
 import type { UploadedImage } from "./ImageUploads"
 import type { SubmissionReel } from "./SubmissionReelPicker"
+import { useSubmitBom } from "./submit-bom"
 import { canAdvance as canAdvanceFrom, nextBlocker as nextBlockerFor, type SubmitGates } from "./submit-gates"
-import { useConfirm } from "./useConfirm"
 
 export interface SubmitSheet {
 	acknowledgedAll: boolean
@@ -141,29 +142,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	const [acceptsPartialFunding, setAcceptsPartialFunding] = useState(false)
 	// A Displays project can have no microcontroller, and so no firmware to hand in. This is the maker's confirmation of that; the server honours it only when firmware is the one check missing.
 	const [noMicrocontroller, setNoMicrocontroller] = useState(false)
-	const [clip, setClip] = useState<string | null>(null)
-	// The bucket URL of the closing clip, when there is one, so it can be saved and posted elsewhere afterwards.
-	const [clipUrl, setClipUrl] = useState<string | null>(null)
-	// A blob URL for a locally picked clip holds the whole video in memory until it is revoked – the preview is replaced or the sheet closes, not before.
-	useEffect(
-		() => () => {
-			if (clipUrl?.startsWith("blob:")) URL.revokeObjectURL(clipUrl)
-		},
-		[clipUrl],
-	)
-	// The closing reel once it is posted. A hand-in that fails after the reel went up reuses it on the retry rather than posting the same clip twice; a new clip clears it.
-	const [closingPostId, setClosingPostId] = useState<string | null>(null)
-
-	/**
-	 * Stand in a closing reel from an earlier hand-in of this same week, picked back rather than filmed again.
-	 *
-	 * It fills the clip slot so the sheet's own gate is satisfied, and `closingPostId` is what keeps `submit` from posting it a second time – the reel the reviewer already has is the one this hand-in closes with.
-	 */
-	function reuseClosingReel(reel: SubmissionReel | null) {
-		setClip(reel?.objectKey ?? null)
-		setClipUrl(reel?.videoUrl ?? null)
-		setClosingPostId(reel?.id ?? null)
-	}
+	const { clip, clipUrl, closingPostId, reuseClosingReel, setClip, setClipUrl, setClosingPostId } = useClosingReel()
 	// Handed in: the reel that closed the week is offered for posting online.
 	const [works, setWorks] = useState<"yes" | "no" | null>(null)
 	const [writeup, setWriteup] = useState("")
@@ -188,31 +167,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	const buildNotes = works === "no" && writeup.trim() ? writeup.trim() : undefined
 
 	const total = isBuild ? 2 : 3
-	// The project's own parts list, as kept on its page – read fresh when the sheet opens, because it is edited there and this is the moment it is handed in. Null while it loads; the cart total reads zero until then.
-	const [bom, setBom] = useState<{ items: BomLine[]; taxShippingUsd: number } | null>(null)
-	const [bomError, setBomError] = useState<string | null>(null)
-	const projectId = project?.id
-	useEffect(() => {
-		if (isBuild || !projectId) return
-		let live = true
-		void (async () => {
-			try {
-				const res = await fetch(`/api/projects/${projectId}/bom`, { cache: "no-store" })
-				const payload: unknown = await res.json().catch(() => null)
-				if (!res.ok) throw new Error(errorMessage(payload, refusalMessage(res.status, "Could not load the parts list")))
-				const parsed = BomResponseSchema.safeParse(payload)
-				if (!parsed.success) throw new Error("The parts list came back unreadable. Try again.")
-				if (live) setBom({ items: parsed.data.items, taxShippingUsd: parsed.data.taxShippingUsd })
-			} catch (err) {
-				if (live) setBomError(err instanceof Error ? err.message : String(err))
-			}
-		})()
-		return () => {
-			live = false
-		}
-	}, [isBuild, projectId]) // the id is the input
-	// The same arithmetic the submit gate reads (lib/bom-policy), so the total on screen is the total being held to.
-	const bomTotal = useMemo(() => bomTotalUsd(bom?.items ?? [], bom?.taxShippingUsd), [bom])
+	const { bom, bomError, bomTotal } = useSubmitBom(isBuild, project?.id)
 
 	/**
 	 * A tier is a claim about hours as much as about money: its funded block has to be covered, and everything past it earns. Tier 2 funds thirteen hours, so thirteen hours pay for the project and the fourteenth already earns – which is why the tier cannot be raised at the last moment on hours that were only ever enough for a smaller one.
@@ -343,30 +298,12 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		else setOpenCheckpoint(null)
 	}
 
-	// Declining funding is the one choice in this sheet that an edit cannot quietly undo – once handed in without it there is no grant to order – so the box asks once more, following the repo's window.confirm precedent for irreversible choices.
-	const { confirm, dialog: confirmDialog } = useConfirm()
-
-	async function askDeclinedFunding(): Promise<void> {
-		if (declinedFunding) {
-			setDeclinedFunding(false)
-			return
-		}
-		const answer = await confirm({
-			confirmLabel: "Submit without funding",
-			message: bomEmpty
-				? "No parts funding will be ordered for this project. You can still change your mind before you submit."
-				: "Your parts list stays on the project for the reviewer to see, but approving it orders no grant. You can still change your mind before you submit.",
-			title: bomEmpty ? "Submit with an empty parts list?" : "Submit without any parts funding?",
-			tone: "danger",
-		})
-		if (answer === null) return
-		setDeclinedFunding(true)
-		setAcceptsPartialFunding(false)
-	}
-
-	function toggleDeclinedFunding(): void {
-		void askDeclinedFunding()
-	}
+	const { confirmDialog, toggleDeclinedFunding } = useFundingDecline(
+		bomEmpty,
+		declinedFunding,
+		setAcceptsPartialFunding,
+		setDeclinedFunding,
+	)
 
 	return {
 		acknowledgedAll,

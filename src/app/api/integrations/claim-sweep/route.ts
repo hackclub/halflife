@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server"
 import { ok } from "@/lib/api"
 import { wantsDryRun, withIntegrationRoute } from "@/lib/integration-route"
 import db from "@/lib/prisma8"
-import { sweepExpiredClaims } from "@/lib/review"
+import { sweepExpiredClaims } from "@/lib/review-claims"
 import { recordSyncRun } from "@/lib/sync-run-log"
 import { formatDbTimestamp } from "@/lib/time"
 

@@ -1,26 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { IconArrowRight } from "@/components/platform/icons"
 import { Button } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
+import { type Rect, useSpotlightTargets } from "./useSpotlightTargets"
 
-export interface Rect {
-	height: number
-	left: number
-	top: number
-	width: number
-}
-
-function firstVisible(selector: string): HTMLElement | null {
-	if (!selector) return null
-	const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
-	return nodes.find(n => n.getBoundingClientRect().width > 0) ?? null
-}
-
-const same = (a: Rect | null, b: Rect | null) =>
-	a === b
-	|| (a !== null && b !== null && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height)
+export type { Rect } from "./useSpotlightTargets"
 
 /**
  * The line drawn between a step's two targets, from the near edge of one to the near edge of the other. It leaves and arrives horizontally whichever way it is going, so the curve reads as a route across the screen rather than a diagonal someone forgot to straighten.
@@ -73,71 +59,11 @@ export function Spotlight({
 	pad?: number
 	radius?: number
 }) {
-	const [rect, setRect] = useState<Rect | null>(null)
-	const [alsoRect, setAlsoRect] = useState<Rect | null>(null)
+	const { alsoRect, rect } = useSpotlightTargets(selector, also, pad)
 	const [travelling, setTravelling] = useState(false)
 	const [revealed, setRevealed] = useState(false)
-	const raf = useRef(0)
-	const until = useRef(0)
 	const placed = useRef(false)
 	const uid = useId().replaceAll(":", "")
-
-	const measure = useCallback(() => {
-		const el = firstVisible(selector)
-		// Hold the last known position rather than blanking: a step whose target is missing at this breakpoint should not make the highlight disappear and re-enter, it should just stay put.
-		if (el) {
-			const r = el.getBoundingClientRect()
-			const next = {
-				height: Math.round(r.height + pad * 2),
-				left: Math.round(r.left - pad),
-				top: Math.round(r.top - pad),
-				width: Math.round(r.width + pad * 2),
-			}
-			setRect(prev => (same(prev, next) ? prev : next))
-		}
-
-		// The second target is cleared when it goes, unlike the first. It is a panel that can be closed and a rail that disappears with the viewport, so a stale hole would sit over live page rather than over the thing it was cut for.
-		const other = also ? firstVisible(also) : null
-		if (!other) {
-			setAlsoRect(prev => (prev === null ? prev : null))
-			return
-		}
-		const r = other.getBoundingClientRect()
-		const next = {
-			height: Math.round(r.height + pad * 2),
-			left: Math.round(r.left - pad),
-			top: Math.round(r.top - pad),
-			width: Math.round(r.width + pad * 2),
-		}
-		setAlsoRect(prev => (same(prev, next) ? prev : next))
-	}, [selector, also, pad])
-
-	/**
-	 * Follow the target for a bounded window rather than forever. A permanent measure loop re-triggers the CSS transition on every frame, which pins it at time zero and leaves the highlight stranded between two steps.
-	 */
-	const follow = useCallback(() => {
-		until.current = performance.now() + 900
-		if (raf.current) return
-		const loop = (now: number) => {
-			measure()
-			raf.current = now < until.current ? window.requestAnimationFrame(loop) : 0
-		}
-		raf.current = window.requestAnimationFrame(loop)
-	}, [measure])
-
-	useEffect(() => {
-		firstVisible(selector)?.scrollIntoView({ behavior: "smooth", block: "center" })
-		follow()
-		const onMove = () => follow()
-		window.addEventListener("scroll", onMove, true)
-		window.addEventListener("resize", onMove)
-		return () => {
-			window.removeEventListener("scroll", onMove, true)
-			window.removeEventListener("resize", onMove)
-			window.cancelAnimationFrame(raf.current)
-			raf.current = 0
-		}
-	}, [selector, follow])
 
 	// The first position is placed without a transition; every step after that travels from wherever the highlight already is, so the eye can follow it.
 	useEffect(() => {

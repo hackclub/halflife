@@ -8,7 +8,7 @@ import { PhaseStatus, Theme } from "@/lib/enums"
 import { hasPermission, hasRole, Permission, Role } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import { isPhaseDecided } from "@/lib/program"
-import type { ProjectDirectoryDispute, ProjectDirectoryRow, ProjectFilters } from "@/lib/queries/admin"
+import type { ProjectDirectoryDispute, ProjectDirectoryRow, ProjectFilters } from "@/lib/queries/admin-projects"
 
 /** How many projects one page of the admin list holds. */
 export const PROJECT_PAGE_SIZE = 50

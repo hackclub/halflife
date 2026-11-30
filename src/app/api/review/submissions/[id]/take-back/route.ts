@@ -1,10 +1,11 @@
 import { after } from "next/server"
-import { mirrorReviewDecision, reviewStatusFor } from "@/lib/airtable/sync"
+import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
+import { reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { ok } from "@/lib/api"
 import { PhaseStatus } from "@/lib/enums"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
-import { takeBackDecision } from "@/lib/review"
+import { takeBackDecision } from "@/lib/review-reversal"
 
 interface Params {
 	params: Promise<{ id: string }>

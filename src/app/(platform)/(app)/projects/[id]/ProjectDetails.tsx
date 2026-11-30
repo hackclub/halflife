@@ -1,21 +1,20 @@
 "use client"
 
 import { useId, useState } from "react"
-import { IconCheck, IconPencil } from "@/components/platform/icons"
-import { StarterProjectCard } from "@/components/platform/StarterProjectCard"
-import { Button, Chip, OptionRow } from "@/components/platform/ui"
+import { IconPencil } from "@/components/platform/icons"
+import { Button } from "@/components/platform/ui"
 import { getStarterProject, STARTER_PROJECT_TIER, starterProjectsFor } from "@/lib/config/onboarding"
 import { MIN_HOURS_PER_WEEK, printerById, submitFloorFor } from "@/lib/config/printers"
-import { DESIGN_WEEKS, MIN_PROJECT_DESCRIPTION_CHARS, THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
-import { ENTRY_TIER, getTier } from "@/lib/config/tiers"
-import { TIERS } from "@/lib/curriculum"
+import { DESIGN_WEEKS, MIN_PROJECT_DESCRIPTION_CHARS, THEMES } from "@/lib/config/program"
+import { getTier } from "@/lib/config/tiers"
 import { cx } from "@/lib/cx"
 import { ParticipantGoal } from "@/lib/enums"
-import { fmtHours } from "@/lib/projects"
 import { validateRepoField } from "@/lib/repo"
 import { README_GUIDE_URL } from "@/lib/routes"
 import { useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
+import { DetailsStarterPicker } from "./DetailsStarterPicker"
+import { DetailsTierPicker } from "./DetailsTierPicker"
 
 /**
  * The project's own details – name, description, repo and tier – read as the page's heading, and changed together behind one pencil.
@@ -387,144 +386,31 @@ function DetailsForm({
 			</div>
 
 			{showStarterPicker && (
-				<fieldset className="grid gap-2.5">
-					<legend className="label mb-1.5 text-violet-deep">Starter project</legend>
-					<p className="-mt-1 text-[0.82rem] leading-snug text-navy-soft">
-						{takingStarter
-							? "Starter projects are Tier 1. Switch to your own idea to choose a different tier."
-							: "Building from a starter, or your own idea? Picked the wrong one by accident? Change it here."}
-					</p>
-					{takingStarter && hotGoal && selectedStarter?.capped === true && (
-						<p className="hand text-[0.82rem] leading-snug text-coral-deep" role="status">
-							Heads up: {selectedStarter.title} is meant to take about{" "}
-							{fmtHours(submitFloorFor(ENTRY_TIER.fundingHours))} of work, no more. Your {goal.name} needs roughly{" "}
-							{Math.round(goal.paceHours * 5)} coins a design week on top of its parts-funding to stay on pace.
-						</p>
-					)}
-					{starters.map(s => {
-						const chosen = starterId === s.id
-						return (
-							<StarterProjectCard
-								action={
-									chosen ? (
-										<span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-											<Chip tone="teal">
-												<IconCheck className="text-[0.9rem]" /> Building {s.title}
-											</Chip>
-											<button
-												className="hand text-[0.82rem] text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
-												onClick={() => {
-													setStarterId(null)
-													// Back to the tier it had: taking the starter forced tier 1, and dropping it should not bank a tier change nobody asked for.
-													setTier(project.tier)
-												}}
-												type="button"
-											>
-												Use my own idea instead
-											</button>
-										</span>
-									) : (
-										<Button onClick={() => takeStarter(s.id)} size="sm" type="button" variant="outline">
-											Use starter project
-										</Button>
-									)
-								}
-								chosen={chosen}
-								key={s.id}
-								starter={s}
-							/>
-						)
-					})}
-					{/* Your own idea is the default: picked explicitly here so a project that already has a starter can leave it even when no starters are offered anymore. */}
-					{starters.length > 0 ? (
-						<OptionRow
-							onClick={() => {
-								setStarterId(null)
-								setTier(project.tier)
-							}}
-							selected={starterId === null}
-						>
-							<span className="text-[0.95rem] font-bold text-navy">My own idea</span>
-						</OptionRow>
-					) : (
-						project.starterProjectId !== null
-						&& project.starterProjectId !== undefined && (
-							<OptionRow
-								hint={`Leave the ${getStarterProject(project.starterProjectId)?.title ?? "starter project"} starter.`}
-								onClick={() => {
-									setStarterId(null)
-									setTier(project.tier)
-								}}
-								selected={false}
-							>
-								<span className="text-[0.95rem] font-bold text-navy">My own idea</span>
-							</OptionRow>
-						)
-					)}
-				</fieldset>
+				<DetailsStarterPicker
+					goal={goal}
+					hotGoal={hotGoal}
+					project={project}
+					selectedStarter={selectedStarter}
+					setStarterId={setStarterId}
+					setTier={setTier}
+					starterId={starterId}
+					starters={starters}
+					takeStarter={takeStarter}
+					takingStarter={takingStarter}
+				/>
 			)}
 
-			<fieldset className="grid gap-2.5">
-				<legend className="label mb-1.5 text-violet-deep">Tier</legend>
-				{tierEditable ? (
-					<>
-						<p className="text-[0.82rem] leading-snug text-navy-soft">
-							Bigger tiers fund bigger builds, and ask for more design time before you submit. The hours next to each
-							tier are the <span className="font-bold text-navy">minimum</span> a week needs before you can submit, not
-							a cap, and not a suggestion. You have{" "}
-							<span className="font-bold text-navy tabular-nums">{fmtHours(hours)}</span>{" "}
-							{project.weekId === WARMUP_WEEK_ID ? "on this project." : `in week ${project.weekId}.`}
-						</p>
-						{TIERS.map(t => {
-							const floor = submitFloorFor(t.fundingHours)
-							const short = Math.max(0, floor - hours)
-							return (
-								<OptionRow key={t.id} onClick={() => setTier(t.id)} selected={tier === t.id}>
-									<span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-										<span className="text-[0.98rem] font-extrabold text-navy">Tier {t.id}</span>
-										<span className="hand text-[0.86rem] text-teal-ink">${t.grantUsd} for parts</span>
-										<span className="hand text-[0.82rem] text-navy-soft">· {fmtHours(floor)} to submit</span>
-										<span
-											className={cx("hand text-[0.8rem] tabular-nums", short > 0 ? "text-coral-deep" : "text-teal-ink")}
-										>
-											{short > 0 ? `${fmtHours(short)} to go` : "ready to submit"}
-										</span>
-									</span>
-								</OptionRow>
-							)
-						})}
-						{pacingToPrinter && (
-							<p className="text-[0.82rem] leading-snug text-navy-soft">
-								{readyToSubmit ? (
-									<>
-										Congrats, you have the hours for this tier&apos;s funding! Any more work on it earns{" "}
-										<strong className="rounded bg-gold-pale px-1 text-gold-ink">5 coins</strong> per hour, as long as
-										the time doesn&apos;t get deflated.
-									</>
-								) : (
-									<>
-										Every hour past your tier&apos;s parts-funding earns{" "}
-										<strong className="rounded bg-gold-pale px-1 text-gold-ink">5 coins</strong>, which you can spend on
-										your {goal.name} or anything else. If you change your goal later, this doesn&apos;t affect what you
-										earn.
-									</>
-								)}
-							</p>
-						)}
-					</>
-				) : (
-					<p className="flex flex-wrap items-center gap-2 text-[0.82rem] text-navy-soft">
-						<Chip tone="violet">Tier {project.tier}</Chip>
-						<span className="hand">
-							{takingStarter
-								? "starter projects are fixed to tier 1."
-								: project.weekId === WARMUP_WEEK_ID
-									? "the project is approved, so the tier is final."
-									: `week ${project.weekId} is approved, so the tier is final.`}
-						</span>
-					</p>
-				)}
-			</fieldset>
+			<DetailsTierPicker
+				goal={goal}
+				hours={hours}
+				pacingToPrinter={pacingToPrinter}
+				project={project}
+				readyToSubmit={readyToSubmit}
+				setTier={setTier}
+				takingStarter={takingStarter}
+				tier={tier}
+				tierEditable={tierEditable}
+			/>
 
 			{error && (
 				<p className="text-[0.84rem] font-semibold text-coral-deep" role="alert">

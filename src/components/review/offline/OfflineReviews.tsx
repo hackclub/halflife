@@ -1,14 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useConfirm } from "@/app/components/ui/useConfirm"
-import { ReviewApiError } from "@/components/review/api"
+import { DownloadedPaper } from "@/components/review/offline/DownloadedPaper"
+import { DownloadPaper } from "@/components/review/offline/DownloadPaper"
+import { OutboxPaper } from "@/components/review/offline/OutboxPaper"
+import { offlineDetail } from "@/components/review/offline/offlineDetail"
 import { downloadSubmissions, type PackProgress } from "@/components/review/offline/pack"
 import {
 	type OfflinePack,
 	type Outbox,
 	offlineSupported,
-	queuedFor,
 	readDetail,
 	readOutbox,
 	readPacks,
@@ -18,14 +20,14 @@ import {
 	type StoredDetail,
 	storageEstimate,
 	updateOutbox,
-	writeDetail,
 } from "@/components/review/offline/store"
 import { type Conflicts, checkConflicts, sendReview } from "@/components/review/offline/sync"
-import { type ReviewRuntime, ReviewRuntimeProvider } from "@/components/review/runtime"
+import { useOfflineRuntime } from "@/components/review/offline/useOfflineRuntime"
+import { useOnline } from "@/components/review/offline/useOnline"
+import { ReviewRuntimeProvider } from "@/components/review/runtime"
 import { ShipReview } from "@/components/review/ShipReview"
 import { FormErrors, PageHead, Paper } from "@/components/review/ui"
-import { HardLink } from "@/components/site/HardLink"
-import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+import type { ReviewViewer } from "@/lib/review-platform/types"
 
 /**
  * Offline reviews: download submissions while connected, review them with no connection, send the reviews when back online.
@@ -34,20 +36,8 @@ import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
  */
 
 const OPEN_KEY = "halflife:offline-open"
-const NEEDS_CONNECTION = "This needs a connection. Do it once you're back online."
-// Far enough ahead that the screen treats the review as held by you for as long as you're offline. The real claim is taken when the review is sent.
-const OFFLINE_CLAIM_UNTIL = "2999-01-01T00:00:00.000Z"
-
-const formatBytes = (bytes: number): string =>
-	bytes >= 1e9
-		? `${(bytes / 1e9).toFixed(1)} GB`
-		: bytes >= 1e6
-			? `${(bytes / 1e6).toFixed(1)} MB`
-			: `${Math.round(bytes / 1e3)} KB`
 
 const subscribeNever = (): (() => void) => () => undefined
-
-const idFromHref = (href: string): string | null => /^\/reviews\/([^/?#]+)/.exec(href)?.[1] ?? null
 
 const sessionGet = (key: string): string | null => {
 	try {
@@ -63,42 +53,6 @@ const sessionSet = (key: string, value: string | null): void => {
 		else sessionStorage.setItem(key, value)
 	} catch {
 		// Only which submission was open; losing it opens the list instead.
-	}
-}
-
-/** Whether the browser believes it is connected, kept current. */
-function useOnline(): boolean {
-	const [online, setOnline] = useState(true)
-	useEffect(() => {
-		const update = (): void => setOnline(navigator.onLine)
-		update()
-		window.addEventListener("online", update)
-		window.addEventListener("offline", update)
-		return () => {
-			window.removeEventListener("online", update)
-			window.removeEventListener("offline", update)
-		}
-	}, [])
-	return online
-}
-
-/** The downloaded detail as the offline screen shows it: held by you, with "next" being the next downloaded submission you haven't decided. */
-function offlineDetail(detail: ReviewDetail, packs: OfflinePack[], outbox: Outbox): ReviewDetail {
-	const open = packs.filter(pack => pack.status === "ready" && !outbox[pack.id]?.decision)
-	const index = open.findIndex(pack => pack.id === detail.ship.id)
-	const next =
-		open.slice(index + 1).find(pack => pack.id !== detail.ship.id) ?? open.find(pack => pack.id !== detail.ship.id)
-	return {
-		...detail,
-		nextId: next?.id ?? null,
-		// A pack downloaded before "Flags & notes" has no notes.
-		notes: detail.notes ?? [],
-		ship: {
-			...detail.ship,
-			claimExpiresAt: detail.ship.status === "pending" ? OFFLINE_CLAIM_UNTIL : null,
-			claimedByViewer: detail.ship.status === "pending",
-			claimerName: null,
-		},
 	}
 }
 
@@ -179,72 +133,7 @@ export function OfflineReviews() {
 		scrollTo(0, 0)
 	}, [])
 
-	const runtime = useMemo<ReviewRuntime>(() => {
-		const go = (href: string): void => {
-			const id = idFromHref(href)
-			void reload()
-			open(id && packs.some(pack => pack.id === id && pack.status === "ready") ? id : null)
-		}
-		const needsConnection = (): Promise<never> => Promise.reject(new ReviewApiError("OFFLINE", NEEDS_CONNECTION))
-		return {
-			adjustHours: needsConnection,
-			claim: () => Promise.resolve({ expiresAt: OFFLINE_CLAIM_UNTIL }),
-			closeDispute: needsConnection,
-			async decide(submissionId, body) {
-				const detail = await readDetail(submissionId)
-				if (!detail) throw new ReviewApiError("OFFLINE", "This submission isn't downloaded")
-				await updateOutbox(next => {
-					const queued = queuedFor(next, submissionId, detail)
-					queued.decision = body
-					queued.decidedAt = new Date().toISOString()
-					queued.error = null
-				})
-				await reload()
-			},
-			mediaSrc: (url: string) =>
-				/^https?:\/\//.test(url) && new URL(url).origin !== location.origin
-					? `/reviews/offline/media?${new URLSearchParams({ url })}`
-					: url,
-			offline: true,
-			overrideDecision: needsConnection,
-			push: go,
-			refresh: () => {
-				void loadOpen()
-				void reload()
-			},
-			releaseQuietly: () => Promise.resolve(),
-			replace: go,
-			replyToDispute: needsConnection,
-			async saveSessionHours(entry) {
-				const id = openId
-				const detail = id ? await readDetail(id) : null
-				if (!id || !detail) throw new ReviewApiError("OFFLINE", "This submission isn't downloaded")
-				await updateOutbox(next => {
-					const queued = queuedFor(next, id, detail)
-					queued.hours[entry.id] = entry
-					queued.error = null
-				})
-				// The screen reads the entry back from the download, so it shows what was typed after a refresh or a reload.
-				await writeDetail(id, {
-					...detail,
-					detail: {
-						...detail.detail,
-						entries: detail.detail.entries.map(e =>
-							e.id === entry.id
-								? {
-										...e,
-										approvedSeconds: Math.round(entry.hoursApproved * 3600),
-										reviewerNote: entry.comments || null,
-									}
-								: e,
-						),
-					},
-				})
-			},
-			sendDisputeBack: needsConnection,
-			takeBack: needsConnection,
-		}
-	}, [loadOpen, open, openId, packs, reload])
+	const runtime = useOfflineRuntime({ loadOpen, open, openId, packs, reload })
 
 	async function download(ids: string[]): Promise<void> {
 		setErrors([])
@@ -351,8 +240,6 @@ export function OfflineReviews() {
 			</ReviewRuntimeProvider>
 		)
 
-	const queuedIds = Object.keys(outbox)
-
 	return (
 		<>
 			<PageHead
@@ -367,130 +254,26 @@ export function OfflineReviews() {
 			<FormErrors errors={errors} />
 			{dialog}
 
-			{queuedIds.length > 0 ? (
-				<Paper
-					actions={
-						<button className="btn btn--solid btn--sm" disabled={!online} onClick={() => void sendAll()} type="button">
-							Send all
-						</button>
-					}
-					meta={
-						online
-							? "Each is checked against the submission as it is now before it's sent."
-							: "Waiting for a connection."
-					}
-					title={`Outbox (${queuedIds.length})`}
-				>
-					<div className="table-wrap">
-						<table className="table">
-							<thead>
-								<tr>
-									<th>Submission</th>
-									<th>Review</th>
-									<th />
-								</tr>
-							</thead>
-							<tbody>
-								{queuedIds.map(id => {
-									const queued = outbox[id]
-									if (!queued) return null
-									const state = checks[id]
-									const hours = Object.keys(queued.hours).length
-									return (
-										<tr key={id}>
-											<td>{queued.title}</td>
-											<td>
-												{queued.decision ? queued.decision.result.toLowerCase() : "no decision"}
-												{hours > 0 ? ` · ${hours} hours ${hours === 1 ? "edit" : "edits"}` : ""}
-												{queued.error ? <div className="field__error">Last try: {queued.error}</div> : null}
-												{typeof state === "object" ? (
-													<>
-														{state.hard.map(reason => (
-															<div className="field__error" key={reason}>
-																{reason}
-															</div>
-														))}
-														{state.soft.map(reason => (
-															<div className="field__hint" key={reason}>
-																{reason}
-															</div>
-														))}
-													</>
-												) : null}
-											</td>
-											<td>
-												<div className="form__actions">
-													{typeof state === "object" && state.hard.length === 0 && state.soft.length > 0 ? (
-														<button
-															className="btn btn--ink btn--sm"
-															disabled={!online}
-															onClick={() => void send(id, true)}
-															type="button"
-														>
-															Send anyway
-														</button>
-													) : (
-														<button
-															className="btn btn--ink btn--sm"
-															disabled={!online || state === "checking" || state === "sending"}
-															onClick={() => void send(id)}
-															type="button"
-														>
-															{state === "sending" ? "Sending…" : state === "checking" ? "Checking…" : "Send"}
-														</button>
-													)}
-													{packs.some(pack => pack.id === id) ? (
-														<button className="btn btn--ghost btn--sm" onClick={() => open(id)} type="button">
-															Open
-														</button>
-													) : null}
-													<button className="btn btn--ghost btn--sm" onClick={() => void discard(id)} type="button">
-														Discard
-													</button>
-												</div>
-											</td>
-										</tr>
-									)
-								})}
-							</tbody>
-						</table>
-					</div>
-				</Paper>
-			) : null}
+			<OutboxPaper
+				checks={checks}
+				onDiscard={discard}
+				online={online}
+				onOpen={open}
+				onSend={send}
+				onSendAll={sendAll}
+				outbox={outbox}
+				packs={packs}
+			/>
 
-			{pendingIds.length > 0 || progress ? (
-				<Paper title="Download">
-					{progress ? (
-						<p>
-							{progress.label}… <progress max={progress.total} value={progress.done} />
-						</p>
-					) : (
-						<>
-							<p>
-								{pendingIds.length} {pendingIds.length === 1 ? "submission" : "submissions"} from the queue. Downloading
-								takes the review screen, the repository, journal pictures and Airtable preview of each.
-							</p>
-							<div className="form__actions">
-								<label className="field__hint">
-									<input checked={videos} onChange={e => setVideos(e.target.checked)} type="checkbox" /> Include
-									timelapse videos (most of the size)
-								</label>
-								<button
-									className="btn btn--solid btn--sm"
-									disabled={!online}
-									onClick={() => void download(pendingIds)}
-									type="button"
-								>
-									Download
-								</button>
-								<button className="btn btn--ghost btn--sm" onClick={() => setPendingIds([])} type="button">
-									Cancel
-								</button>
-							</div>
-						</>
-					)}
-				</Paper>
-			) : null}
+			<DownloadPaper
+				onCancel={() => setPendingIds([])}
+				onDownload={download}
+				online={online}
+				pendingIds={pendingIds}
+				progress={progress}
+				setVideos={setVideos}
+				videos={videos}
+			/>
 
 			<DownloadedPaper
 				online={online}
@@ -502,99 +285,5 @@ export function OfflineReviews() {
 				storage={storage}
 			/>
 		</>
-	)
-}
-
-/** The downloaded submissions, with what each holds and what can be done with it. */
-function DownloadedPaper({
-	onOpen,
-	onRemove,
-	onRetry,
-	online,
-	outbox,
-	packs,
-	storage,
-}: {
-	onOpen(id: string): void
-	onRemove(id: string): void
-	onRetry(id: string): void
-	online: boolean
-	outbox: Outbox
-	packs: OfflinePack[]
-	storage: { quota: number; usage: number } | null
-}) {
-	const ready = packs.filter(pack => pack.status === "ready")
-	return (
-		<Paper
-			meta={
-				storage
-					? `${formatBytes(storage.usage)} used on this device, of ${formatBytes(storage.quota)} the browser allows.`
-					: undefined
-			}
-			title={`Downloaded (${ready.length})`}
-		>
-			{packs.length === 0 ? (
-				<p className="field__hint">
-					Nothing yet. In the <HardLink href="/reviews">review queue</HardLink>, filter to what you want and use “Save
-					for offline”.
-				</p>
-			) : (
-				<div className="table-wrap">
-					<table className="table">
-						<thead>
-							<tr>
-								<th>Submission</th>
-								<th>Maker</th>
-								<th>Downloaded</th>
-								<th className="num">Size</th>
-								<th />
-							</tr>
-						</thead>
-						<tbody>
-							{packs.map(pack => (
-								<tr key={pack.id}>
-									<td>
-										{pack.title} <span className="field__hint">{pack.kind}</span>
-										{pack.status === "failed" ? <div className="field__error">{pack.error ?? "Failed"}</div> : null}
-										{pack.status === "downloading" ? <div className="field__hint">Downloading…</div> : null}
-										{pack.missing > 0 ? (
-											<div className="field__hint">
-												{pack.missing} {pack.missing === 1 ? "thing" : "things"} couldn&rsquo;t be downloaded (pictures,
-												files or videos)
-											</div>
-										) : null}
-										{outbox[pack.id]?.decision ? (
-											<div className="field__hint">
-												Decision queued: {outbox[pack.id]?.decision?.result.toLowerCase()}
-											</div>
-										) : null}
-									</td>
-									<td>{pack.maker}</td>
-									<td>{new Date(pack.packedAt).toLocaleString()}</td>
-									<td className="num">{formatBytes(pack.bytes)}</td>
-									<td>
-										<div className="form__actions">
-											{pack.status === "ready" ? (
-												<button className="btn btn--ink btn--sm" onClick={() => onOpen(pack.id)} type="button">
-													Review
-												</button>
-											) : null}
-											{pack.status === "failed" && online ? (
-												<button className="btn btn--ghost btn--sm" onClick={() => onRetry(pack.id)} type="button">
-													Retry
-												</button>
-											) : null}
-											<button className="btn btn--ghost btn--sm" onClick={() => onRemove(pack.id)} type="button">
-												Remove
-											</button>
-										</div>
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
-			)}
-		</Paper>
 	)
 }

@@ -3,7 +3,7 @@ import { Fragment } from "react"
 import { flowHeat, flowHeatInk, flowHeatWeight } from "@/app/components/admin/flow-heat"
 import { EmptyState } from "@/app/components/ui"
 import { fmtInt, pctOf } from "@/lib/numbers"
-import type { WeekFlowStep } from "@/lib/queries/admin"
+import type { WeekFlowStep } from "@/lib/queries/admin-journey"
 
 /**
  * The share of the week before that this week is short by. A week that matched or beat the one above lost nothing, so the heat floors at accent rather than treating growth as a negative loss.

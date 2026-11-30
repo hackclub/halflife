@@ -1,0 +1,125 @@
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join, relative } from "node:path"
+import { check } from "./shared"
+
+/* ── 1. Methods ──────────────────────────────────────────────────────────── */
+
+function walk(dir: string): string[] {
+	return readdirSync(dir).flatMap(name => {
+		const full = join(dir, name)
+		return statSync(full).isDirectory() ? walk(full) : full.endsWith(".ts") || full.endsWith(".tsx") ? [full] : []
+	})
+}
+
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
+
+function routeTable(): Map<string, Set<string>> {
+	const table = new Map<string, Set<string>>()
+	for (const file of walk("src/app/api")) {
+		if (!file.endsWith("route.ts")) continue
+		const source = readFileSync(file, "utf8")
+		const found = new Set<string>()
+		// Both forms are in use: `export const POST = withRoute(...)` and `export async function POST(...)`.
+		for (const method of METHODS)
+			if (new RegExp(`export (const|async function) ${method}\\b`).test(source)) found.add(method)
+
+		// Either separator: `relative` hands back backslashes on Windows.
+		const url = `/${relative("src/app", file.replace(/[\\/]route\.ts$/, ""))
+			.split(/[\\/]/)
+			.filter(segment => !segment.startsWith("("))
+			.join("/")}`
+		table.set(url, found)
+	}
+	return table
+}
+
+function clientCalls(): { file: string; path: string; methods: string[] }[] {
+	const calls: { file: string; path: string; methods: string[] }[] = []
+	for (const file of [...walk("src/app"), ...walk("src/lib"), ...walk("src/components")]) {
+		if (file.includes("/app/api/")) continue
+		const source = readFileSync(file, "utf8")
+		for (const match of source.matchAll(/fetch\(\s*(`[^`]*`|"[^"]*"|'[^']*')/g)) {
+			// Group 1 is always there when the regex matched; the fallback keeps the type honest without a non-null assertion.
+			const path = match[1]?.slice(1, -1) ?? ""
+			if (!path.startsWith("/api")) continue
+			// The options object follows the URL. Capturing up to the first `)` used to end inside `JSON.stringify(...)` whenever a body is serialised before `method:` is stated, so every such call read as GET. Scan to the fetch's own closing paren instead.
+			const options = fetchOptions(source, (match.index ?? 0) + match[0].length)
+			// A method can be a literal or a ternary; collect every literal offered.
+			const methods = [...options.matchAll(/method:\s*(?:\w+\s*\?\s*)?"(\w+)"(?:\s*:\s*"(\w+)")?/g)]
+				.flatMap(m => [m[1], m[2]])
+				.filter((m): m is string => Boolean(m))
+			calls.push({ file, methods: methods.length > 0 ? methods : ["GET"], path })
+		}
+	}
+	return calls
+}
+
+/**
+ * The text of a `fetch(url, ...)` call from just after the URL literal through its closing paren, tracking depth past nested calls and skipping string literals, so `method:` is read from the whole options object.
+ */
+function fetchOptions(source: string, from: number): string {
+	let depth = 1 // inside fetch's own paren
+	let i = from
+	let quote: string | null = null
+	while (i < source.length && depth > 0 && i - from < 2000) {
+		const c = source[i]
+		if (quote) {
+			if (c === "\\") i++
+			else if (c === quote) quote = null
+		} else if (c === '"' || c === "'" || c === "`") quote = c
+		else if (c === "(") depth++
+		else if (c === ")") depth--
+		i++
+	}
+	return source.slice(from, i)
+}
+
+/** The store posts through a helper rather than calling fetch directly. */
+// The `[id]` segments below are the route's own shape, written out by hand on purpose: the point of the table is to state what the client is believed to send, and interpolating a real value would check the wrong thing.
+const STORE_CALLS: { path: string; methods: string[] }[] = [
+	{ methods: ["POST"], path: "/api/onboarding" },
+	{ methods: ["PATCH"], path: "/api/projects/[id]" },
+	{ methods: ["POST"], path: "/api/projects/[id]/sessions" },
+	{ methods: ["POST"], path: "/api/projects/[id]/submit" },
+	{ methods: ["POST"], path: "/api/projects/[id]/link-sync-repo" },
+	{ methods: ["POST"], path: "/api/posts" },
+	{ methods: ["PATCH"], path: "/api/goal" },
+]
+
+/**
+ * The repo-sync control selects its method from a variable, so the walker above cannot see which it uses. Stated here instead, which is the point of the script: a method that drifts becomes a 405 the UI cannot explain.
+ */
+const COMPONENT_CALLS: { path: string; methods: string[] }[] = [
+	{ methods: ["GET", "POST", "PUT"], path: "/api/projects/[projectId]/repo-sync" },
+]
+
+const routes = routeTable()
+
+function routeFor(path: string): Set<string> | null {
+	const clean = (path.split("?")[0] ?? "").replaceAll(/\$\{[^}]*\}/g, "X").replace(/\/$/, "")
+	// A static segment beats the variable one it shares a slot with – `bom/import` is its own route, not `bom/[itemId]` – and Next resolves it that way, so a client calling `bom/import` must be checked against the import route. The fewest variables is that rule spelled out; without it the walker could hand back `[itemId]` and report a POST as a 405 that Next would never send.
+	let best: { methods: Set<string>; dynamic: number } | null = null
+	for (const [url, methods] of routes) {
+		if (!new RegExp(`^${url.replaceAll(/\[[^\]]+\]/g, "[^/]+")}$`).test(clean)) continue
+		const dynamic = (url.match(/\[/g) ?? []).length
+		if (!best || dynamic < best.dynamic) best = { dynamic, methods }
+	}
+	return best?.methods ?? null
+}
+
+export function checkRouteMethods(): void {
+	for (const call of [
+		...clientCalls(),
+		...STORE_CALLS.map(c => ({ ...c, file: "src/lib/store.tsx" })),
+		...COMPONENT_CALLS.map(c => ({ ...c, file: "src/components/platform/RepoSyncSettings.tsx" })),
+	]) {
+		const exported = routeFor(call.path)
+		const label = `${call.path} [${call.methods.join("/")}]`
+		if (!exported) {
+			check(label, false, "no route handles this path")
+			continue
+		}
+		const missing = call.methods.filter(m => !exported.has(m))
+		check(label, missing.length === 0, `route exports ${[...exported].toSorted().join("/") || "nothing"}`)
+	}
+}

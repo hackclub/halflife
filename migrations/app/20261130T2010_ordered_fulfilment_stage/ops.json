@@ -1,0 +1,65 @@
+[
+  {
+    "id": "addNativeEnumValue.ShopFulfillmentStage.ORDERED",
+    "label": "Add value \"ORDERED\" to enum type \"ShopFulfillmentStage\"",
+    "summary": "Adds value \"ORDERED\" to enum type \"ShopFulfillmentStage\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ShopFulfillmentStage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"ShopFulfillmentStage\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopFulfillmentStage",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"ShopFulfillmentStage\""
+        }
+      },
+      {
+        "description": "ensure value \"ORDERED\" is absent from enum type \"ShopFulfillmentStage\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopFulfillmentStage",
+          "ORDERED"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"ORDERED\" in enum type \"ShopFulfillmentStage\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"ORDERED\" to enum type \"ShopFulfillmentStage\"",
+        "sql": "ALTER TYPE \"public\".\"ShopFulfillmentStage\" ADD VALUE 'ORDERED'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"ORDERED\" exists on enum type \"ShopFulfillmentStage\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ShopFulfillmentStage",
+          "ORDERED"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"ORDERED\" in enum type \"ShopFulfillmentStage\""
+        }
+      }
+    ]
+  }
+]

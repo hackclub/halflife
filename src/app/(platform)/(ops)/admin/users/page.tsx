@@ -5,7 +5,7 @@ import { Field, FilterBar, PageHeader, Panel, Select, TextInput } from "@/app/co
 import { toDirectoryRows } from "@/lib/directory-rows"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasRole, Permission, Role } from "@/lib/permissions"
-import { listUsers, USER_STATES, type UserState } from "@/lib/queries/admin"
+import { listUsers, USER_STATES, type UserState } from "@/lib/queries/admin-users"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 
 export const metadata: Metadata = {

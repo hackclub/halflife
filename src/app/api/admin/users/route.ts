@@ -5,7 +5,7 @@ import { toDirectoryRows } from "@/lib/directory-rows"
 import { withPermission } from "@/lib/guards"
 import { paginationQuery } from "@/lib/pagination"
 import { hasRole, Permission, Role } from "@/lib/permissions"
-import { listUsers, USER_STATES } from "@/lib/queries/admin"
+import { listUsers, USER_STATES } from "@/lib/queries/admin-users"
 
 export const dynamic = "force-dynamic"
 

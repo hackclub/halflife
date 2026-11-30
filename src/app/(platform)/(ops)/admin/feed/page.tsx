@@ -10,7 +10,7 @@ import {
 	listRecentCommentsForModeration,
 	listRecentPostsForModeration,
 	listRecentPublicReels,
-} from "@/lib/queries/admin"
+} from "@/lib/queries/admin-moderation"
 import { preview } from "@/lib/text"
 import { isTruthy } from "@/lib/truthy"
 

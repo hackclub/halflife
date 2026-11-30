@@ -2,7 +2,8 @@ import "server-only"
 import { getAirtableConfig } from "@/lib/airtable/client"
 import { deflationFor, numberCell } from "@/lib/airtable/deflation"
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
-import { lastRecordId, recordIdsFromSyncEvents, yswsFieldsFor } from "@/lib/airtable/sync"
+import { yswsFieldsFor } from "@/lib/airtable/submission-fields"
+import { lastRecordId, recordIdsFromSyncEvents } from "@/lib/airtable/sync"
 import {
 	hoursCell,
 	isUnifiedFieldKey,

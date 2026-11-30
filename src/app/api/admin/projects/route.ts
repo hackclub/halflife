@@ -5,7 +5,7 @@ import { withPermission } from "@/lib/guards"
 import { paginationQuery } from "@/lib/pagination"
 import { Permission } from "@/lib/permissions"
 import { projectAccessFor, projectFiltersFrom, toProjectRow } from "@/lib/project-directory"
-import { listProjects } from "@/lib/queries/admin"
+import { listProjects } from "@/lib/queries/admin-projects"
 
 export const dynamic = "force-dynamic"
 

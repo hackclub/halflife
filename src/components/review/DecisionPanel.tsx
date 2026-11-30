@@ -1,0 +1,307 @@
+"use client"
+
+import { useState } from "react"
+import type { DecisionBody } from "@/components/review/api"
+import { formatDollars, formatHours } from "@/components/review/format"
+import { MarkdownEditor } from "@/components/review/MarkdownEditor"
+import { useReviewRuntime } from "@/components/review/runtime"
+import { Field, FormErrors, Paper } from "@/components/review/ui"
+import { useDecisionDraft } from "@/components/review/useDecisionDraft"
+import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+
+/** The moment an approval is sent, which its justification is stamped with. A call rather than `new Date()` inline, which reads as impure render to the linter even inside a handler. */
+const approvalTime = (): Date => new Date()
+
+type Action = "approve" | "return" | "reject"
+
+/** A build approval kept until its design is approved: the server answers `{ deferred: true }` instead of a decision. */
+function isDeferredDecision(response: unknown): boolean {
+	return typeof response === "object" && response !== null && "deferred" in response && response.deferred === true
+}
+
+export function DecisionPanel({
+	busy,
+	detail,
+	errors,
+	failedEntry,
+	mine,
+	nextHref,
+	onActing,
+	onErrors,
+	onShowEntry,
+	savingEntries,
+	takenBy,
+	viewer,
+}: {
+	busy: boolean
+	detail: ReviewDetail
+	errors: string[]
+	failedEntry: string | null
+	mine: boolean
+	nextHref: string
+	onActing(acting: boolean): void
+	onErrors(errors: string[]): void
+	onShowEntry(id: string): void
+	savingEntries: number
+	takenBy: string | null
+	viewer: ReviewViewer
+}) {
+	const runtime = useReviewRuntime()
+	const { project, ship, tiers } = detail
+	const design = ship.kind === "design"
+	const {
+		awardUsd,
+		clearFeedback,
+		clearTechnicalFeatures,
+		editJustification,
+		feedback,
+		funded,
+		grant,
+		grantInvalid,
+		grantUsd,
+		hoursInvalid,
+		hoursOverride,
+		hoursValue,
+		justificationAt,
+		justificationBase,
+		picked,
+		reason,
+		revertJustification,
+		setFeedback,
+		setGrant,
+		setHoursOverride,
+		setTechnicalFeatures,
+		setTier,
+		shownAt,
+		signOff,
+		technicalFeatures,
+		tier,
+	} = useDecisionDraft(detail, viewer)
+	// A pasted picture is a placeholder in the message until it lands, so nothing is sent while one is on its way.
+	const [uploadingImage, setUploadingImage] = useState(false)
+	const [savedNote, setSavedNote] = useState<string | null>(null)
+
+	// A reviewer may lower a tier or keep it; raising it past what the maker asked for mints parts money, which is MANAGE_CREDIT's call. The decision route enforces this; the select only stops offering what would be refused.
+	const tierCap = viewer.canSetGrant ? null : project.requestedTier
+	async function act(action: Action): Promise<void> {
+		onErrors([])
+		setSavedNote(null)
+		onActing(true)
+		const body: DecisionBody =
+			action === "approve"
+				? {
+						feedback: feedback.trim(),
+						...(grantUsd !== null && viewer.canSetGrant ? { grantUsdOverride: grantUsd } : {}),
+						...(hoursValue === null ? {} : { hoursOverride: hoursValue }),
+						justification: justificationAt(approvalTime()),
+						...(reason.trim() ? { reason: reason.trim() } : {}),
+						result: "APPROVED",
+						...(technicalFeatures.trim() ? { technicalFeatures: technicalFeatures.trim() } : {}),
+						...(design && picked ? { tier: picked.id } : {}),
+					}
+				: action === "return"
+					? { feedback: feedback.trim(), result: "RETURNED", ...(reason.trim() ? { reason: reason.trim() } : {}) }
+					: { feedback: feedback.trim(), reason: reason.trim(), result: "REJECTED" }
+		try {
+			const response = await runtime.decide(ship.id, body)
+			// Kept until the design is approved, so the hand-in stays where it is and nothing is navigated away from.
+			if (isDeferredDecision(response)) {
+				setSavedNote("Saved. It applies when the design is approved.")
+				return
+			}
+			clearFeedback()
+			clearTechnicalFeatures()
+			revertJustification()
+			runtime.push(nextHref)
+			runtime.refresh()
+		} catch (err) {
+			onErrors([err instanceof Error ? err.message : "Couldn't record this decision"])
+		} finally {
+			onActing(false)
+		}
+	}
+
+	const meta = ship.reviewable
+		? mine
+			? design
+				? ship.fundingDeclined
+					? "The maker declined funding. Approving sets the tier with no grant."
+					: undefined
+				: "Approving a build credits the build and checks whether this project reaches a printer."
+			: takenBy
+				? `${takenBy} is reviewing this ship.`
+				: "Claim this review to start deciding."
+		: "This phase isn't in review on the project, so it can't be decided."
+
+	return (
+		<Paper meta={meta} title="Decision">
+			<FormErrors errors={errors} />
+			{savedNote ? <p className="field__hint">{savedNote}</p> : null}
+			<div className="form">
+				<fieldset className="review-lock review-lock--contents" disabled={!mine || !ship.reviewable}>
+					{design ? (
+						<div className="form__row">
+							<Field
+								hint={
+									picked
+										? `${picked.estimate} · ${formatDollars(picked.grantUsd)} grant`
+										: "Pick the tier that matches the scope."
+								}
+								id="tier"
+								label="Tier"
+							>
+								<select className="field__select" id="tier" onChange={e => setTier(e.target.value)} value={tier}>
+									<option value="">—</option>
+									{tiers.map(t => (
+										<option disabled={tierCap !== null && t.id > tierCap} key={t.id} value={t.id}>
+											{t.name} · {formatDollars(t.grantUsd)}
+											{t.id === project.requestedTier ? " (requested)" : ""}
+										</option>
+									))}
+								</select>
+							</Field>
+							{viewer.canSetGrant && funded ? (
+								<Field
+									error={grantInvalid ? "A whole number of dollars, 0 to 500" : null}
+									hint="Optional. Overrides the tier's grant."
+									id="grant"
+									label="Grant amount (USD)"
+								>
+									<input
+										className="field__input field__input--no-spin"
+										id="grant"
+										inputMode="numeric"
+										min={0}
+										onChange={e => setGrant(e.target.value)}
+										placeholder={picked ? String(picked.grantUsd) : ""}
+										step="1"
+										type="number"
+										value={grant}
+									/>
+								</Field>
+							) : null}
+						</div>
+					) : null}
+					{detail.breakdown.hackatimeStale ? (
+						<Field
+							error={hoursInvalid ? "Hours must be 0 or more" : null}
+							hint={`Hackatime is stale, so the total has to be set by hand. Computed: ${formatHours(detail.breakdown.computedTotal)}.`}
+							id="hours_override"
+							label="Hours override"
+						>
+							<input
+								className="field__input"
+								id="hours_override"
+								min={0}
+								onChange={e => setHoursOverride(e.target.value)}
+								step="0.1"
+								type="number"
+								value={hoursOverride}
+							/>
+						</Field>
+					) : null}
+					<Field
+						hint="Required to return or reject. Shown on the project page and sent to the maker. Rejecting also needs a note on this ship under Flags & notes."
+						id="reason_md"
+						label="Message to the maker"
+					>
+						<MarkdownEditor
+							id="reason_md"
+							onChange={setFeedback}
+							onUploadingChange={setUploadingImage}
+							value={feedback}
+						/>
+					</Field>
+					<Field
+						hint="A quick summary of what the maker actually designed: board, chips, sensors, mechanics. A list or a short sentence both work."
+						id="technical_features"
+						label="Technical features"
+					>
+						<input
+							className="field__input"
+							id="technical_features"
+							onChange={e => setTechnicalFeatures(e.target.value)}
+							value={technicalFeatures}
+						/>
+					</Field>
+				</fieldset>
+				<div className="form__actions">
+					<button
+						className="btn btn--ink btn--approve"
+						disabled={
+							!mine
+							|| !ship.reviewable
+							|| busy
+							|| uploadingImage
+							|| (design && !picked)
+							|| grantInvalid
+							|| hoursInvalid
+							|| (detail.breakdown.hackatimeStale && hoursValue === null)
+						}
+						onClick={() => void act("approve")}
+						type="button"
+					>
+						Approve
+						{design && picked ? ` · Tier ${picked.id}` : ""}
+						{funded && awardUsd !== null ? ` · ${formatDollars(awardUsd)} grant` : ""}
+					</button>
+					<button
+						className="btn btn--ghost btn--return"
+						disabled={!mine || !ship.reviewable || busy || uploadingImage || !feedback.trim()}
+						onClick={() => void act("return")}
+						type="button"
+					>
+						Return for changes
+					</button>
+					<button
+						className="btn btn--ghost btn--reject"
+						disabled={!mine || !ship.reviewable || busy || uploadingImage || !feedback.trim() || !reason.trim()}
+						onClick={() => void act("reject")}
+						type="button"
+					>
+						Reject
+					</button>
+				</div>
+				{failedEntry !== null || savingEntries > 0 ? (
+					<div aria-live="polite" className="form__actions" style={{ flexWrap: "nowrap", whiteSpace: "nowrap" }}>
+						{failedEntry === null ? (
+							<span className="field__hint">Waiting for deflation to save…</span>
+						) : (
+							<>
+								<span className="field__error" role="alert">
+									A deflation didn&rsquo;t save.
+								</span>
+								<button className="btn btn--ghost btn--sm" onClick={() => onShowEntry(failedEntry)} type="button">
+									Show entry
+								</button>
+							</>
+						)}
+					</div>
+				) : null}
+				<fieldset className="review-lock review-lock--contents" disabled={!mine || !ship.reviewable}>
+					<Field
+						className="field--grow"
+						hint={
+							justificationBase ? (
+								<button className="btn btn--ghost btn--sm" onClick={revertJustification} type="button">
+									Revert to generated
+								</button>
+							) : (
+								"Sent to the unified database on approval. Each entry's deflation note is quoted, so say why on the Deflation tab."
+							)
+						}
+						id="justification"
+						label="Justification for the YSWS record"
+					>
+						<textarea
+							className="field__textarea"
+							id="justification"
+							onChange={e => editJustification(e.target)}
+							value={`${justificationAt(shownAt)}${signOff}`}
+						/>
+					</Field>
+				</fieldset>
+			</div>
+		</Paper>
+	)
+}

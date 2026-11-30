@@ -352,6 +352,7 @@ export type ShopFulfillmentMethod = (typeof ShopFulfillmentMethod)[keyof typeof 
 
 export const ShopFulfillmentStage = {
 	CANCELLED: "CANCELLED",
+	ORDERED: "ORDERED",
 	ORDERED_TO_HQ: "ORDERED_TO_HQ",
 	SENT_FOR_DELIVERY: "SENT_FOR_DELIVERY",
 	UNFULFILLED: "UNFULFILLED",

@@ -1480,6 +1480,7 @@ namespace public {
     ORDERED_TO_HQ = "ORDERED_TO_HQ"
     SENT_FOR_DELIVERY = "SENT_FOR_DELIVERY"
     CANCELLED = "CANCELLED"
+    ORDERED = "ORDERED"
   }
 
   native_enum ShopDeliveryPreference {

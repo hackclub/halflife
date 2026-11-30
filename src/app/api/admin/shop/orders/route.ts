@@ -5,7 +5,7 @@ import { ShopOrderStatus } from "@/lib/enums"
 import { withPermission } from "@/lib/guards"
 import { paginationQuery } from "@/lib/pagination"
 import { Permission } from "@/lib/permissions"
-import { listOrders } from "@/lib/queries/admin"
+import { listOrders } from "@/lib/queries/admin-orders"
 
 export const dynamic = "force-dynamic"
 

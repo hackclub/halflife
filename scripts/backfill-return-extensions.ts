@@ -2,7 +2,7 @@ import "../src/lib/auth"
 import { or } from "@prisma/orm-postgres/orm-client"
 import { PhaseStatus } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
-import { returnExtensionUntil } from "../src/lib/review"
+import { returnExtensionUntil } from "../src/lib/review-extension"
 import { formatDbTimestamp, parseDbTimestamp } from "../src/lib/time"
 
 /**

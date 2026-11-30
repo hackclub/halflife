@@ -1,36 +1,37 @@
 import "../src/lib/auth"
 import db from "@/lib/prisma8"
 import {
-	countContentReports,
 	getAdminCounters,
 	getAreaStats,
 	getCountryStats,
 	getDailyActiveUsers,
 	getDailyActivity,
 	getDailyActivityByGoal,
+	getHoursDistribution,
+} from "@/lib/queries/admin-analytics"
+import { listAuditLog } from "@/lib/queries/admin-audit"
+import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+import {
 	getFirstProjectStats,
 	getHoursByWeek,
-	getHoursDistribution,
-	getProjectReviewStatuses,
 	getProjectsByWeek,
-	getReviewerStats,
 	getUserFlowFunnel,
 	getUserFlowWeekly,
-	getVerificationStats,
-	listAuditLog,
+} from "@/lib/queries/admin-journey"
+import {
+	countContentReports,
 	listContentReports,
-	listFulfillmentOrders,
-	listOrders,
-	listPrinterAwards,
-	listProjects,
 	listRecentCommentsForModeration,
 	listRecentPostsForModeration,
 	listRecentPublicReels,
-	listUsers,
-} from "@/lib/queries/admin"
-import { getUserFlowSankey } from "@/lib/queries/admin-flow"
+} from "@/lib/queries/admin-moderation"
+import { listOrders, listPrinterAwards } from "@/lib/queries/admin-orders"
+import { listProjects } from "@/lib/queries/admin-projects"
+import { getProjectReviewStatuses, getReviewerStats, getVerificationStats } from "@/lib/queries/admin-reviews"
+import { listUsers } from "@/lib/queries/admin-users"
 import { getJournalFeed } from "@/lib/queries/community"
 import { listAllEvents, listUpcomingEvents } from "@/lib/queries/events"
+import { listFulfillmentOrders } from "@/lib/queries/fulfillment"
 import { getProfile } from "@/lib/queries/profile"
 import { getMyReels } from "@/lib/queries/reels"
 import { getReviewQueue } from "@/lib/queries/review"

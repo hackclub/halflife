@@ -1,0 +1,129 @@
+"use client"
+
+import { useRef, useState } from "react"
+import { useReviewRuntime } from "@/components/review/runtime"
+import { Paper } from "@/components/review/ui"
+import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import type { ReviewDetail } from "@/lib/review-platform/types"
+
+export function DisputePaper({
+	canSendBack,
+	detail,
+	onError,
+}: {
+	canSendBack: boolean
+	detail: ReviewDetail
+	onError(errors: string[]): void
+}) {
+	const runtime = useReviewRuntime()
+	const { dispute } = detail
+	const [reply, setReply] = useState("")
+	const [busy, setBusy] = useState(false)
+	const replyField = useRef<HTMLTextAreaElement>(null)
+	const { confirm, dialog } = useReviewConfirm()
+	if (!dispute) return null
+	const open = dispute.resolvedAt === null
+
+	/** Asks first, then runs the task: the dispute's two decisive buttons both go through here. */
+	async function confirmThen(question: string, task: () => Promise<unknown>): Promise<void> {
+		if ((await confirm({ message: "This is recorded in the audit log.", title: question, tone: "danger" })) === null)
+			return
+		void run(task)
+	}
+
+	async function run(task: () => Promise<unknown>, done?: () => void): Promise<void> {
+		onError([])
+		setBusy(true)
+		try {
+			await task()
+			done?.()
+			runtime.refresh()
+		} catch (err) {
+			onError([err instanceof Error ? err.message : "Couldn't update the dispute"])
+		} finally {
+			setBusy(false)
+		}
+	}
+
+	return (
+		<Paper
+			meta={
+				open
+					? "Open – the maker is asking for a second look"
+					: `Closed${dispute.outcome ? ` · ${dispute.outcome}` : ""}`
+			}
+			title="Dispute"
+			variant={open ? "flag" : undefined}
+		>
+			<p style={{ whiteSpace: "pre-wrap" }}>{dispute.note}</p>
+			{dispute.messages.length > 0 ? (
+				<ul className="paper-stack" style={{ gap: "0.5rem", marginTop: "var(--space-1)" }}>
+					{dispute.messages.map(message => (
+						<li key={message.id}>
+							<p className="entry__date">
+								{message.fromReviewer ? "Staff" : "Maker"} · {message.author} ·{" "}
+								{new Date(message.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
+							</p>
+							<p style={{ whiteSpace: "pre-wrap" }}>{message.body}</p>
+						</li>
+					))}
+				</ul>
+			) : null}
+			{open ? (
+				<div className="form mt-[var(--space-1)]">
+					<textarea
+						aria-label="Reply to the maker"
+						className="field__textarea"
+						onChange={e => setReply(e.target.value)}
+						placeholder="Reply to the maker"
+						ref={replyField}
+						style={{ minHeight: "4rem" }}
+						value={reply}
+					/>
+					<div className="form__actions">
+						<button
+							className="btn btn--ink btn--sm"
+							disabled={busy || !reply.trim()}
+							onClick={() =>
+								void run(
+									() => runtime.replyToDispute(dispute.id, reply.trim()),
+									() => setReply(""),
+								)
+							}
+							type="button"
+						>
+							Reply
+						</button>
+						<button
+							className="btn btn--ghost btn--sm"
+							disabled={busy}
+							onClick={() =>
+								void confirmThen("Close this dispute and let the decision stand?", () =>
+									runtime.closeDispute(dispute.id),
+								)
+							}
+							type="button"
+						>
+							Close, decision stands
+						</button>
+						{canSendBack ? (
+							<button
+								className="btn btn--ghost btn--sm"
+								disabled={busy}
+								onClick={() =>
+									void confirmThen("Uphold the dispute and send this phase back to the queue?", () =>
+										runtime.sendDisputeBack(dispute.id),
+									)
+								}
+								type="button"
+							>
+								Uphold, send back
+							</button>
+						) : null}
+					</div>
+				</div>
+			) : null}
+			{dialog}
+		</Paper>
+	)
+}
