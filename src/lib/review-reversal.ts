@@ -1,0 +1,333 @@
+import "server-only"
+import { and, or } from "@prisma/orm-postgres/orm-client"
+import { AuditAction, logAudit } from "@/lib/audit"
+import { lockUserCredit, reconcileGrant } from "@/lib/currency"
+import { CoinBucket, HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
+import { HttpError } from "@/lib/errors"
+import { ABANDONED_ATTEMPT_MS } from "@/lib/grants"
+import { phaseStatusUpdate, statusFor } from "@/lib/phase"
+import db from "@/lib/prisma8"
+import { claimSubmission } from "@/lib/review-claims"
+import { extensionUpdate } from "@/lib/review-extension"
+import { formatDbTimestamp } from "@/lib/time"
+
+/**
+ * Reverse an approval.
+ *
+ * Because credit is reconciled to a target, undoing is the same call with `target: 0` – there is no separate reversal code path, so there is no separate reversal code path to get wrong.
+ *
+ * The reversal takes what the maker still has, and only that. A grant they have already spent cannot be taken back, and a negative balance is a state the shop, the admin adjustment route and every display refuse to create – so the pot stops at zero, the row's own note says how much could not be taken, and the audit row says the same. The alternative, refusing the un-approval, would leave a wrongly approved design standing with its grant and its tier, which is the thing this exists to undo.
+ *
+ * `grantExtension` is opt-in because the admin reversal it serves asks the maker to act (the override route notifies them), whereas Ari's own revert calls this on its way back to `in_review` – a state the maker never holds, and one where re-opening their week would be time nobody asked for.
+ */
+export async function unapprovePhase(
+	themeProjectId: string,
+	phase: Phase,
+	adminId: string | null,
+	adminEmail: string | null,
+	reason: string,
+	options: { grantExtension?: boolean } = {},
+): Promise<void> {
+	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).first()
+	if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+
+	const status = statusFor(project, phase)
+	if (status !== PhaseStatus.approved) throw new HttpError("CONFLICT", "That phase is not approved")
+
+	const { unrecovered } = await db.transaction(async tx => {
+		await lockUserCredit(tx, project.userId)
+
+		// Re-read under the lock: the fast check above ran against a read taken before it, and a decision or re-approval can have committed since.
+		const fresh = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+			.select("buildStatus", "designStatus")
+			.first()
+		if (!fresh || statusFor(fresh, phase) !== PhaseStatus.approved)
+			throw new HttpError("CONFLICT", "That phase is no longer approved")
+
+		// A build is only approved, and only paid, on top of an approved design. Un-approving the design under a build that is still in review or approved would leave that build for an un-approved design, so the build has to be taken back first.
+		if (
+			phase === Phase.DESIGN
+			&& (fresh.buildStatus === PhaseStatus.approved || fresh.buildStatus === PhaseStatus.in_review)
+		)
+			throw new HttpError("CONFLICT", "Take the build back before un-approving the design")
+
+		// A grant send holds no credit lock while HCB is called, so a design un-approval must not race it: the money would be sent for an approval that no longer stands, and the sent row would block a later send. `sendGrant` marks the row errored before it throws, which is what lets this same check pass on the retry after the window.
+		if (phase === Phase.DESIGN) {
+			const inFlight = await tx.orm.public.HcbGrantTopUp.where({
+				error: null,
+				phase: Phase.DESIGN,
+				sentAt: null,
+				themeProjectId,
+				userId: project.userId,
+			})
+				.where(topUp => topUp.createdAt.gt(formatDbTimestamp(new Date(Date.now() - ABANDONED_ATTEMPT_MS))))
+				.select("id")
+				.first()
+			if (inFlight)
+				throw new HttpError(
+					"CONFLICT",
+					"A grant send is in flight for this design. Wait for it to finish before un-approving",
+				)
+
+			// A card grant is money that has already moved. Un-approving the design would leave the maker funded for work
+			// that no longer stands, so the refund has to be a deliberate cancellation first.
+			const cardGrant = await tx.orm.public.HcbGrantCard.where({
+				phase: Phase.DESIGN,
+				themeProjectId,
+			})
+				.where(card => card.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]))
+				.select("id")
+				.first()
+			if (cardGrant)
+				throw new HttpError(
+					"CONFLICT",
+					"A card grant has already been issued for this design. Cancel it on the Grant cards page before un-approving",
+				)
+
+			// A sent top-up is money that has moved, and a live CSV row is a card the org may already have created from
+			// the file. Either would leave the maker funded for a design that no longer stands.
+			// Either mark, for the same reason the card batch reads both: a payment HCB answered for is money that moved, even if marking it sent failed afterwards.
+			const paidTopUp = await tx.orm.public.HcbGrantTopUp.where({ phase: Phase.DESIGN, themeProjectId })
+				.where(topUp => or(topUp.sentAt.isNotNull(), topUp.transactionId.isNotNull()))
+				.select("id")
+				.first()
+			if (paidTopUp)
+				throw new HttpError(
+					"CONFLICT",
+					"A top-up has already been sent for this design. Un-approving it would leave the maker paid for work that no longer stands",
+				)
+
+			const liveExport = await tx.orm.public.HcbCardGrantExportRow.where({ themeProjectId })
+				.where(row => row.supersededAt.isNull())
+				.select("id")
+				.first()
+			if (liveExport)
+				throw new HttpError(
+					"CONFLICT",
+					"This design is in a live HCB CSV export. Supersede that row on the Grant cards page before un-approving",
+				)
+		}
+
+		await tx.orm.public.SubmissionReview.where({ invalidated: false })
+			.where(review =>
+				review.submission.some(submission =>
+					and(submission.phase.eq(phase), submission.themeProjectId.eq(themeProjectId)),
+				),
+			)
+			.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
+
+		await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update({
+			...(phase === Phase.DESIGN
+				? {
+						designApprovedHours: null,
+						designApprovedHoursAt: null,
+						designBankedCoins: null,
+						designReviewComments: reason,
+						designSpendableCoins: null,
+						designStatus: PhaseStatus.update_requested,
+						grantEmittedAt: null,
+						grantUsd: null,
+						tier: null,
+					}
+				: {
+						approvedHours: null,
+						approvedHoursAt: null,
+						buildCoins: null,
+						buildReviewComments: reason,
+						buildStatus: PhaseStatus.update_requested,
+					}),
+			...(options.grantExtension ? extensionUpdate(project) : {}),
+		})
+
+		// Each reversal reports what it could not take back, so the audit row can say how much of the grant the maker had already spent. The number is in the ledger row's own note as well.
+		let unrecoveredCoins = 0
+
+		if (phase === Phase.DESIGN) {
+			// Includes the banked half. Forced savings are still savings someone was credited for work that is no longer approved, so they unwind too – otherwise un-approving a design leaves free printer money behind.
+			unrecoveredCoins += (
+				await reconcileGrant(tx, {
+					bucket: CoinBucket.BANKED,
+					createdById: adminId,
+					kind: LedgerKind.DESIGN_BANKED_HOURS,
+					note: `Design un-approved: ${reason}`,
+					target: 0,
+					themeProjectId,
+					userId: project.userId,
+				})
+			).unrecovered
+			unrecoveredCoins += (
+				await reconcileGrant(tx, {
+					createdById: adminId,
+					kind: LedgerKind.DESIGN_EXCESS_HOURS,
+					note: `Design un-approved: ${reason}`,
+					target: 0,
+					themeProjectId,
+					userId: project.userId,
+				})
+			).unrecovered
+		}
+
+		if (phase === Phase.BUILD) {
+			// The banked half unwinds too, for the same reason the design's does: forced savings are still savings credited for work no longer approved.
+			unrecoveredCoins += (
+				await reconcileGrant(tx, {
+					bucket: CoinBucket.BANKED,
+					createdById: adminId,
+					kind: LedgerKind.BUILD_BANKED_HOURS,
+					note: `Build un-approved: ${reason}`,
+					target: 0,
+					themeProjectId,
+					userId: project.userId,
+				})
+			).unrecovered
+			unrecoveredCoins += (
+				await reconcileGrant(tx, {
+					createdById: adminId,
+					kind: LedgerKind.BUILD_HOURS,
+					note: `Build un-approved: ${reason}`,
+					target: 0,
+					themeProjectId,
+					userId: project.userId,
+				})
+			).unrecovered
+			unrecoveredCoins += (
+				await reconcileGrant(tx, {
+					createdById: adminId,
+					kind: LedgerKind.THEME_COMPLETION_BONUS,
+					note: `Build un-approved: ${reason}`,
+					target: 0,
+					themeProjectId,
+					userId: project.userId,
+				})
+			).unrecovered
+		}
+
+		return { unrecovered: unrecoveredCoins }
+	})
+
+	await logAudit({
+		action: AuditAction.ADMIN_UNAPPROVE_PHASE,
+		actorEmail: adminEmail,
+		actorId: adminId,
+		metadata: {
+			before: { status: PhaseStatus.approved },
+			phase,
+			reason,
+			// What the reversal could not take back, because the maker had already spent it. Zero in the ordinary case; a number here is the programme carrying a grant that was withdrawn too late.
+			unrecoveredCoins: unrecovered,
+		},
+		targetId: themeProjectId,
+		targetType: "ThemeProject",
+	})
+}
+
+/** Bring a rejected phase back into play. Rejection is not terminal forever. `grantExtension` is opt-in for the same reason as `unapprovePhase`: Ari's revert is transient and does not ask the maker for anything. */
+export async function reopenPhase(
+	themeProjectId: string,
+	phase: Phase,
+	adminId: string | null,
+	adminEmail: string | null,
+	reason: string,
+	options: { grantExtension?: boolean } = {},
+): Promise<void> {
+	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).first()
+	if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+
+	const status = statusFor(project, phase)
+	if (status !== PhaseStatus.rejected) throw new HttpError("CONFLICT", "That phase is not rejected")
+
+	// Conditional on the status that was read: an admin double-click, or a reopen racing a resubmission, must not overwrite a newer state.
+	const reopened = await db.orm.public.ThemeProject.where({ id: themeProjectId })
+		.where(row =>
+			phase === Phase.DESIGN ? row.designStatus.eq(PhaseStatus.rejected) : row.buildStatus.eq(PhaseStatus.rejected),
+		)
+		.updateAndCount({
+			...(phase === Phase.DESIGN
+				? { designReviewComments: reason, designStatus: PhaseStatus.update_requested }
+				: { buildReviewComments: reason, buildStatus: PhaseStatus.update_requested }),
+			...(options.grantExtension ? extensionUpdate(project) : {}),
+		})
+	if (reopened !== 1) throw new HttpError("CONFLICT", "That phase moved while it was being reopened")
+
+	await logAudit({
+		action: AuditAction.ADMIN_REOPEN_PHASE,
+		actorEmail: adminEmail,
+		actorId: adminId,
+		metadata: { phase, reason },
+		targetId: themeProjectId,
+		targetType: "ThemeProject",
+	})
+}
+
+const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.freeze({
+	[ReviewResult.APPROVED]: PhaseStatus.approved,
+	[ReviewResult.REJECTED]: PhaseStatus.rejected,
+	[ReviewResult.RETURNED]: PhaseStatus.update_requested,
+})
+
+/**
+ * Put a ship a reviewer just decided back into review, claimed by them, so they can change the decision.
+ *
+ * Ari's requeue on a reviewer's own say-so: an approval or rejection is unwound by `unapprovePhase`/`reopenPhase` (with their guards on money that has already moved), then the decision is invalidated and the phase goes back to `in_review`. Only the reviewer's own standing decision on the latest hand-in, while the phase still holds it, and not once T2 has sent it on. The maker has already been told; deciding again tells them again.
+ */
+export async function takeBackDecision(
+	submissionId: string,
+	reviewer: { email: string | null; id: string },
+): Promise<{ feedback: string; phase: Phase; themeProjectId: string }> {
+	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
+		.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
+		.include("themeProject", project => project.select("buildStatus", "designStatus", "id"))
+		.first()
+	if (!submission?.themeProject) throw new HttpError("NOT_FOUND", "Submission not found")
+	const { phase, themeProjectId } = submission
+	const [standing] = submission.reviews
+	if (!submission.resolvedAt || !submission.resolvedResult || !standing)
+		throw new HttpError("CONFLICT", "This ship has no decision to take back")
+	if (standing.reviewerId !== reviewer.id)
+		throw new HttpError("FORBIDDEN", "Only the reviewer who decided can take it back")
+	if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
+	const expected = STATUS_FOR_RESULT[submission.resolvedResult]
+	if (statusFor(submission.themeProject, phase) !== expected)
+		throw new HttpError("CONFLICT", "The project has moved on since this decision")
+	const latest = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
+		.orderBy(row => row.createdAt.desc())
+		.select("id")
+		.first()
+	if (latest?.id !== submissionId) throw new HttpError("CONFLICT", "The maker has handed in again since this decision")
+
+	const reason = "Taken back by its reviewer"
+	if (expected === PhaseStatus.approved)
+		await unapprovePhase(themeProjectId, phase, reviewer.id, reviewer.email, reason)
+	else if (expected === PhaseStatus.rejected)
+		await reopenPhase(themeProjectId, phase, reviewer.id, reviewer.email, reason)
+
+	const nowText = formatDbTimestamp(new Date())
+	await db.transaction(async tx => {
+		// Conditional on the state the steps above leave, so a resubmission or an override in between is not overwritten.
+		const moved = await tx.orm.public.ThemeProject.where({ id: themeProjectId })
+			.where(row =>
+				phase === Phase.DESIGN
+					? row.designStatus.eq(PhaseStatus.update_requested)
+					: row.buildStatus.eq(PhaseStatus.update_requested),
+			)
+			.updateAndCount(phaseStatusUpdate(phase, PhaseStatus.in_review))
+		if (moved !== 1) throw new HttpError("CONFLICT", "The project moved while the decision was being taken back")
+		await tx.orm.public.SubmissionReview.where({ invalidated: false, submissionId }).updateAll({
+			invalidated: true,
+			invalidatedAt: nowText,
+		})
+		await tx.orm.public.PhaseSubmission.where({ id: submissionId }).update({ resolvedAt: null, resolvedResult: null })
+	})
+
+	await logAudit({
+		action: AuditAction.ADMIN_REOPEN_PHASE,
+		actorEmail: reviewer.email,
+		actorId: reviewer.id,
+		metadata: { phase, reason, submissionId, takenBack: submission.resolvedResult },
+		targetId: themeProjectId,
+		targetType: "ThemeProject",
+	})
+
+	await claimSubmission(submissionId, reviewer.id)
+	return { feedback: standing.feedback, phase, themeProjectId }
+}

@@ -19,7 +19,8 @@ function check(label: string, actual: unknown, expected: unknown) {
 }
 
 async function main() {
-	const { finalizeReview, unapprovePhase } = await import("../src/lib/review")
+	const { finalizeReview } = await import("../src/lib/review")
+	const { unapprovePhase } = await import("../src/lib/review-reversal")
 	const { getBalances } = await import("../src/lib/currency")
 	const { getPrinterQualification } = await import("../src/lib/printer")
 	const { buildCoinsFor } = await import("../src/lib/hours")

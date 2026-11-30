@@ -8,7 +8,7 @@ import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { notifyReviewOutcome } from "@/lib/notifications"
 import { Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
-import { reopenPhase, unapprovePhase } from "@/lib/review"
+import { reopenPhase, unapprovePhase } from "@/lib/review-reversal"
 import { sanitize } from "@/lib/sanitize"
 import { overrideSchema } from "@/lib/schemas/review"
 
