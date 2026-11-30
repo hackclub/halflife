@@ -6,13 +6,8 @@ import { Phase } from "@/lib/enums"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { hasPermission, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
-import {
-	deferBuildApproval,
-	type FinalizeInput,
-	type FinalizeOutcome,
-	finalizeReview,
-	isDesignNotApproved,
-} from "@/lib/review"
+import { deferBuildApproval, isDesignNotApproved } from "@/lib/review-deferred"
+import { type FinalizeInput, type FinalizeOutcome, finalizeReview } from "@/lib/review-finalize"
 import { signedJustification } from "@/lib/review-platform/justification"
 import { publishReviewDecision } from "@/lib/review-publish"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"

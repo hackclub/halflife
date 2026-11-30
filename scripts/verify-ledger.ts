@@ -19,7 +19,7 @@ function check(label: string, actual: unknown, expected: unknown) {
 }
 
 async function main() {
-	const { finalizeReview } = await import("../src/lib/review")
+	const { finalizeReview } = await import("../src/lib/review-finalize")
 	const { unapprovePhase } = await import("../src/lib/review-reversal")
 	const { getBalances } = await import("../src/lib/currency")
 	const { getPrinterQualification } = await import("../src/lib/printer")

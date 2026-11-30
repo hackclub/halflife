@@ -7,7 +7,6 @@ import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewPass, ReviewResult, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown } from "@/lib/hours"
-import type { JsonObject } from "@/lib/json"
 import { assertPayoutAllowed } from "@/lib/moderation"
 import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
@@ -16,8 +15,6 @@ import { extensionUpdate } from "@/lib/review-extension"
 import { type PublishedDecision, publishReviewDecision } from "@/lib/review-publish"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
-
-// ─── Decisions ───────────────────────────────────────────────────────────────
 
 export interface FinalizeInput {
 	/** Ari's `review.justification.deflation_reason`: why fewer hours were approved than claimed. */
@@ -456,11 +453,6 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 	return outcome
 }
 
-/** Whether a build approval was refused only because its design is not approved yet. */
-export function isDesignNotApproved(err: unknown): boolean {
-	return err instanceof HttpError && err.code === "DESIGN_NOT_APPROVED"
-}
-
 /** What a kept decision holds: the decision as finalized, and what publishing it needs. */
 interface DeferredDecision {
 	input: FinalizeInput
@@ -470,43 +462,6 @@ interface DeferredDecision {
 /** Checks the shape a kept decision was written in. Its fields are only as sound as the writer that stored them. */
 function isDeferredDecision(value: unknown): value is DeferredDecision {
 	return isRecord(value) && isRecord(value.input) && isRecord(value.published)
-}
-
-/**
- * Keep a build approval the reviewer made before its design was approved, to be applied once the design is.
- *
- * Only the state checks a decision makes now are repeated here; the rest is checked when it is applied. Replaces an earlier kept decision for the same hand-in.
- */
-export async function deferBuildApproval(input: FinalizeInput, published: PublishedDecision): Promise<void> {
-	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: input.submissionId })
-		.include("themeProject", proj => proj.include("user", user => user.select("id")))
-		.first()
-	const project = submission?.themeProject
-	if (!submission || !project?.user) throw new HttpError("NOT_FOUND", "Submission not found")
-	if (submission.phase !== Phase.BUILD)
-		throw new HttpError("VALIDATION_FAILED", "Only a build approval can wait for its design")
-	if (project.userId === input.reviewerId) throw new HttpError("FORBIDDEN", "You cannot review your own submission")
-	if (submission.resolvedAt) throw new HttpError("ALREADY_RESOLVED", "This submission has already been decided")
-	if (statusFor(project, Phase.BUILD) !== PhaseStatus.in_review)
-		throw new HttpError("PHASE_LOCKED", "This phase is not awaiting a review")
-
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- every field is plain JSON (strings, numbers, booleans, null), and the reader checks the shape again
-	const decision = structuredClone({ input, published }) as unknown as JsonObject
-	await db.transaction(async tx => {
-		await tx.orm.public.DeferredBuildApproval.where({ submissionId: input.submissionId }).deleteAndCount()
-		await tx.orm.public.DeferredBuildApproval.create({
-			decision,
-			submissionId: input.submissionId,
-		})
-	})
-	await logAudit({
-		action: AuditAction.REVIEW_APPROVE,
-		actorEmail: input.reviewerEmail,
-		actorId: input.reviewerId,
-		metadata: { deferred: true, phase: Phase.BUILD },
-		targetId: project.id,
-		targetType: "ThemeProject",
-	})
 }
 
 /**
