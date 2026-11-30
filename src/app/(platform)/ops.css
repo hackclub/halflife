@@ -1880,20 +1880,26 @@ html:has(.hl-admin) {
 	flex-wrap: wrap;
 	gap: 0.75rem 1rem;
 }
+/* A group that is wider than its line wraps its own fields, so a row of four selects becomes two rows of two rather than running past the panel. */
 .hl-filter-group {
-	display: grid;
+	display: flex;
 	flex: 0 1 auto;
-	/* One column per field in the group, whatever the group's own width works out to, so the pair stays a pair and the trio a trio. */
-	grid-auto-columns: minmax(11rem, 13rem);
-	grid-auto-flow: column;
+	flex-wrap: wrap;
 	gap: 0.75rem 1rem;
+	min-width: 0;
+}
+/* Each field keeps a fixed width rather than the group squeezing its fields to fit, so the wrap happens between whole fields. */
+.hl-filter-group > * {
+	flex: 0 0 11rem;
+	min-width: 0;
 }
 @media (max-width: 40rem) {
 	/* Below the width a pair of fields fits, each group stacks its fields one per line. */
 	.hl-filter-group {
-		grid-auto-columns: auto;
-		grid-auto-flow: row;
 		width: 100%;
+	}
+	.hl-filter-group > * {
+		flex-basis: 100%;
 	}
 }
 /* A number is a short value – hours, days, cents – so it takes a field's own width rather than the whole form's, the way a select in the console does. */
