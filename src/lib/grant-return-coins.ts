@@ -152,19 +152,27 @@ export async function syncGrantReturnCoins(input: {
 		const target = grantReturnCoins(capUsd, spentCents)
 		const userId = group[0]?.userId
 		if (userId === undefined) continue
-		if (!input.dryRun)
-			await db.transaction(async tx => {
-				await lockUserCredit(tx, userId)
-				await reconcileGrant(tx, {
-					kind: LedgerKind.GRANT_RETURN_COINS,
-					note: `Unspent grant for ${project.title} paid as coins: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent`,
-					target,
-					themeProjectId: project.id,
-					userId,
-				})
+		if (input.dryRun) {
+			// A preview has no row to read, so it reports what a live run would pay.
+			result.projectsPaid += 1
+			result.coinsWritten += target
+			continue
+		}
+		const { entry } = await db.transaction(async tx => {
+			await lockUserCredit(tx, userId)
+			return reconcileGrant(tx, {
+				kind: LedgerKind.GRANT_RETURN_COINS,
+				note: `Unspent grant for ${project.title} paid as coins: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent`,
+				target,
+				themeProjectId: project.id,
+				userId,
 			})
-		result.projectsPaid += 1
-		result.coinsWritten += target
+		})
+		// Reconciling is convergent: a later run that finds the balance already at its target writes nothing. Reporting the target again would claim coins the run did not pay.
+		if (entry) {
+			result.projectsPaid += 1
+			result.coinsWritten += entry.amount
+		}
 	}
 	return result
 }
