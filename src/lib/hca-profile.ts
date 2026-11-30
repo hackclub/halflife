@@ -256,6 +256,9 @@ export function encryptedFieldsFrom(identity: HcaIdentity): { [_: string]: strin
 		out.encryptedAddressCountry = null
 	}
 	if (identity.birthdate) out.encryptedBirthday = encryptPII(identity.birthdate)
+	// HCA answered without a number, so one removed from the account is cleared too. An outage leaves the stored copy alone, as it does for the address.
+	if (identity.phone) out.encryptedPhone = encryptPII(identity.phone)
+	else if (identity.sub) out.encryptedPhone = null
 	return out
 }
 
