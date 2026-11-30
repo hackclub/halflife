@@ -446,6 +446,14 @@ export async function purchase(
 	return db.transaction(async tx => {
 		await lockUserCredit(tx, userId)
 
+		// The same per-user lock serializes two requests sharing a key, so the loser always sees the winner's row.
+		// Read before the gates below, exactly as the replay outside the transaction is: a retry of a purchase that
+		// already went through must hand back that order even if the shop has since closed or a qualification lapsed.
+		if (idempotencyKey) {
+			const replay = await replayPurchase(tx, userId, idempotencyKey)
+			if (replay) return replay
+		}
+
 		// Re-checked inside the transaction: a flag set between the pre-check and the lock must still stop the purchase.
 		const freshBuyer = await tx.orm.public.User.whereUnique({ id: userId }).select("fraudFlagged").first()
 		if (freshBuyer?.fraudFlagged) throw new HttpError("FORBIDDEN", "Your account is under review. Reach out in Slack.")
@@ -465,12 +473,6 @@ export async function purchase(
 				: await tx.orm.public.ShopItemRegionPrice.where({ regionId: buyerRegionId, shopItemId })
 						.select("priceCredits")
 						.first()
-		// A retried request – double-tap, proxy retry, two tabs sharing one key – resolves to the order it already made rather than charging again. The same per-user lock serializes the two, so the loser always sees the winner's row.
-		if (idempotencyKey) {
-			const replay = await replayPurchase(tx, userId, idempotencyKey)
-			if (replay) return replay
-		}
-
 		// Re-read stock inside the transaction; the catalogue page may be stale.
 		const fresh = await tx.orm.public.ShopItem.whereUnique({ id: shopItemId }).first()
 		// A printer is hidden from the shop, so it is as good as not there: a request for one by id is refused the same way a retired item is.
