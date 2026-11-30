@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "Review queue" }
 interface Props {
 	searchParams: Promise<{
 		cursor?: string
+		flagged?: string
 		kind?: string
 		mine?: string
 		starter?: string
@@ -25,9 +26,13 @@ export default async function ReviewQueuePage({ searchParams }: Props) {
 	const params = await searchParams
 	const status = isReviewStatus(params.status) ? params.status : "pending"
 	const mine = params.mine === "1"
-	const { kind, ...facets } = queueFiltersFrom(params)
-	const queue = await getQueue({ cursor: params.cursor, facets, kind, mine, status, viewer })
+	const { flagged, kind, ...facets } = queueFiltersFrom(params)
+	const queue = await getQueue({ cursor: params.cursor, facets, flagged, kind, mine, status, viewer })
 	return (
-		<QueueView canReviewUnified={viewer.canReviewUnified} filters={{ ...facets, kind, mine, status }} queue={queue} />
+		<QueueView
+			canReviewUnified={viewer.canReviewUnified}
+			filters={{ ...facets, flagged, kind, mine, status }}
+			queue={queue}
+		/>
 	)
 }

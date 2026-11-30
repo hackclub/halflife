@@ -20,9 +20,15 @@ interface Props {
 export default async function ReviewPage({ params, searchParams }: Props) {
 	const viewer = reviewViewerFor(await requirePermissionPage(Permission.REVIEW_SUBMISSIONS))
 	const { id } = await params
-	const { kind, starter, tier, week } = await searchParams
+	const { flagged, kind, starter, tier, week } = await searchParams
 	// The queue's filters ride along on the address, so "next ship" stays within them.
-	const filters = queueFiltersFrom({ kind: one(kind), starter: one(starter), tier: one(tier), week: one(week) })
+	const filters = queueFiltersFrom({
+		flagged: one(flagged),
+		kind: one(kind),
+		starter: one(starter),
+		tier: one(tier),
+		week: one(week),
+	})
 	const detail = await getReviewDetail(id, viewer, filters)
 	if (!detail) notFound()
 	return <ShipReview detail={detail} queueQuery={queueFilterParams(filters).toString()} viewer={viewer} />

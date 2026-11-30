@@ -301,6 +301,7 @@ function facetOptions(rows: FacetRow[], facets: QueueFacets): ReviewFacets {
 export async function getQueue(opts: {
 	cursor?: string
 	facets: QueueFacets
+	flagged: QueueFilters["flagged"]
 	kind: "" | "design" | "build"
 	mine: boolean
 	status: ReviewStatus
@@ -326,6 +327,20 @@ export async function getQueue(opts: {
 					if (starter === "any") projectConditions.push(project.starterProjectId.isNotNull())
 					else if (starter === "none") projectConditions.push(project.starterProjectId.isNull())
 					else if (starter) projectConditions.push(project.starterProjectId.eq(starter))
+					if (opts.flagged) {
+						// Matches the queue's flagged tag: a standing reviewer flag, or a fraud-flagged maker for those who see risk flags.
+						const flag = project.reviewNotes.some(note => and(note.flag.eq(true), note.clearedAt.isNull()))
+						const fraud = project.user.some(maker => maker.fraudFlagged.eq(true))
+						const flagged = viewer.seesRiskFlags ? or(flag, fraud) : flag
+						projectConditions.push(
+							opts.flagged === "yes"
+								? flagged
+								: and(
+										project.reviewNotes.none(note => and(note.flag.eq(true), note.clearedAt.isNull())),
+										...(viewer.seesRiskFlags ? [project.user.some(maker => maker.fraudFlagged.eq(false))] : []),
+									),
+						)
+					}
 					return and(...projectConditions)
 				}),
 				status === "pending" ? submission.resolvedAt.isNull() : submission.resolvedResult.eq(RESULT_FOR[status]),
@@ -404,6 +419,20 @@ async function nextPending(
 					if (starter === "any") projectConditions.push(project.starterProjectId.isNotNull())
 					else if (starter === "none") projectConditions.push(project.starterProjectId.isNull())
 					else if (starter) projectConditions.push(project.starterProjectId.eq(starter))
+					if (filters?.flagged) {
+						// Matches the queue's flagged tag: a standing reviewer flag, or a fraud-flagged maker for those who see risk flags.
+						const flag = project.reviewNotes.some(note => and(note.flag.eq(true), note.clearedAt.isNull()))
+						const fraud = project.user.some(maker => maker.fraudFlagged.eq(true))
+						const flagged = viewer.seesRiskFlags ? or(flag, fraud) : flag
+						projectConditions.push(
+							filters.flagged === "yes"
+								? flagged
+								: and(
+										project.reviewNotes.none(note => and(note.flag.eq(true), note.clearedAt.isNull())),
+										...(viewer.seesRiskFlags ? [project.user.some(maker => maker.fraudFlagged.eq(false))] : []),
+									),
+						)
+					}
 					return and(...projectConditions)
 				}),
 				submission.id.neq(after.id),
