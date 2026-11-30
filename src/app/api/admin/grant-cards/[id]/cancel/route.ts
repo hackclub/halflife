@@ -1,5 +1,5 @@
 import { ok } from "@/lib/api"
-import { cancelGrantCard } from "@/lib/grant-cards"
+import { cancelGrantCard } from "@/lib/grant-card-actions"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 

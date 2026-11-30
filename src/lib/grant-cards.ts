@@ -1,6 +1,6 @@
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
-import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
+import { requestInfo } from "@/lib/audit"
 import { HcbGrantCardStatus, PayoutSource, Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import {
@@ -30,10 +30,9 @@ import {
 	createCardGrant,
 	isHcbConfigured,
 	listOrganizationCardGrants,
-	readCardGrantSpend,
 	reconcileCardGrantIssue,
 } from "@/lib/hcb"
-import { bareGrantId, refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
+import { bareGrantId } from "@/lib/hcb-buffer-topups"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { configuredOrigin } from "@/lib/origin"
@@ -390,129 +389,4 @@ async function remainingCount(batchId: string): Promise<number> {
 		status: HcbGrantCardStatus.PENDING,
 	}).aggregate(a => ({ count: a.count() }))
 	return count
-}
-
-/** Re-read an ambiguous attempt against HCB. A match is marked issued; no match makes it retryable. */
-export async function reconcileGrantCard(
-	id: string,
-	admin: { email: string | null; id: string },
-): Promise<GrantCardOutcome> {
-	const row = await db.orm.public.HcbGrantCard.whereUnique({ id }).first()
-	if (!row) throw new HttpError("NOT_FOUND", "Card grant not found")
-	if (
-		row.status === HcbGrantCardStatus.ISSUED
-		|| row.status === HcbGrantCardStatus.CANCELED
-		|| row.status === HcbGrantCardStatus.RETURNED
-	)
-		return toOutcome(row, row.status, row.error, row.hcbCardGrantId)
-	// A pending row may be in another request's hands right now; reconciling it could race the create and mark it failed
-	// while HCB issues the grant. Only the two states the UI offers can be checked.
-	if (row.status !== HcbGrantCardStatus.AMBIGUOUS && row.status !== HcbGrantCardStatus.FAILED)
-		throw new HttpError("CONFLICT", "Only an ambiguous or failed grant can be checked against HCB")
-
-	const list = await listOrganizationCardGrants()
-	const reconciled = reconcileCardGrantIssue(
-		list,
-		{
-			amountCents: row.amountCents,
-			attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
-			email: row.email,
-			purpose: row.purpose ?? grantCardPurpose(),
-		},
-		await claimedGrantIds(),
-	)
-	if (reconciled.kind === "landed") {
-		const grant = list.kind === "listed" ? list.rows.find(candidate => candidate.id === reconciled.grantId) : undefined
-		if (!grant) throw new HttpError("CONFLICT", "HCB named a grant Half Life could not read")
-		const { ip, userAgent } = await requestInfo()
-		await markIssued(
-			{
-				amountCents: row.amountCents,
-				batchId: row.batchId,
-				id: row.id,
-				projectId: row.themeProjectId,
-				purpose: row.purpose,
-			},
-			{ cardId: grant.cardId, id: grant.id, status: grant.status },
-			admin,
-			{ ip, userAgent },
-		)
-		await refreshBatch(row.batchId)
-		return toOutcome(row, HcbGrantCardStatus.ISSUED, null, grant.id)
-	}
-	if (reconciled.kind === "absent") {
-		await markFailed(row.id, "No matching grant landed. It is safe to retry")
-		await refreshBatch(row.batchId)
-		return toOutcome(row, HcbGrantCardStatus.FAILED, "No matching grant landed. It is safe to retry", null)
-	}
-	await markAmbiguous(row.id, "More than one matching grant, or HCB could not be read. Check HCB before retrying")
-	await refreshBatch(row.batchId)
-	return toOutcome(
-		row,
-		HcbGrantCardStatus.AMBIGUOUS,
-		"More than one matching grant, or HCB could not be read. Check HCB before retrying",
-		null,
-	)
-}
-
-/** Cancel a live grant and record the refund of its remaining balance. */
-export async function cancelGrantCard(
-	id: string,
-	admin: { email: string | null; id: string },
-): Promise<GrantCardOutcome> {
-	const row = await db.orm.public.HcbGrantCard.whereUnique({ id }).first()
-	if (!row) throw new HttpError("NOT_FOUND", "Card grant not found")
-	if (!row.hcbCardGrantId) throw new HttpError("CONFLICT", "This grant has no HCB id to cancel")
-	if (row.status === HcbGrantCardStatus.CANCELED)
-		return toOutcome(row, HcbGrantCardStatus.CANCELED, row.error, row.hcbCardGrantId)
-	// A returned card is already settled: the maker gave the balance back. Writing CANCELED over it would drop the record of that return.
-	if (row.status === HcbGrantCardStatus.RETURNED)
-		throw new HttpError("CONFLICT", "The maker already returned this grant")
-
-	// Read the spend before cancelling: HCB returns the unspent balance to the org on cancel, so afterwards there is
-	// no way to tell how much of the card was used. A number we cannot read means the project would be payable in
-	// full again, so the cancellation is refused rather than recorded blind.
-	//
-	// It is written to the row before HCB is called, and a retry uses what is already there. HCB cannot be un-cancelled, so the pair cannot be made atomic; recording the figure first means a failure between the two leaves a cancelled card whose spend is still known, rather than one that has to be read from a card that is gone.
-	const knownSpent = row.spentCents
-	const spend = knownSpent === null ? await readCardGrantSpend(row.hcbCardGrantId) : null
-	const spentCents =
-		knownSpent
-		?? spend?.spentCents
-		?? (spend?.amountCents !== null && spend?.amountCents !== undefined && spend.balanceCents !== null
-			? Math.max(0, spend.amountCents - spend.balanceCents)
-			: null)
-	if (spentCents === null)
-		throw new HttpError(
-			"CONFLICT",
-			"HCB could not say what this card has spent, so cancelling it would make the project payable in full again. Try again once HCB answers.",
-		)
-	if (knownSpent === null) await db.orm.public.HcbGrantCard.where({ id }).update({ spentCents })
-
-	try {
-		await cancelCardGrant(row.hcbCardGrantId)
-	} catch (err) {
-		await refuseCancelOrRecordReturn(err, "project", id, row.hcbCardGrantId)
-	}
-	const { ip, userAgent } = await requestInfo()
-	await db.transaction(async tx => {
-		await tx.orm.public.HcbGrantCard.where({ id }).update({
-			canceledAt: formatDbTimestamp(new Date()),
-			hcbStatus: "canceled",
-			spentCents,
-			status: HcbGrantCardStatus.CANCELED,
-		})
-		await logAuditTx(tx, {
-			action: AuditAction.ADMIN_CANCEL_GRANT_CARD,
-			actorEmail: admin.email,
-			actorId: admin.id,
-			ip,
-			metadata: { amountCents: row.amountCents, grantId: row.hcbCardGrantId, spentCents },
-			targetId: row.themeProjectId,
-			targetType: "ThemeProject",
-			userAgent,
-		})
-	})
-	await refreshBatch(row.batchId)
-	return toOutcome(row, HcbGrantCardStatus.CANCELED, null, row.hcbCardGrantId)
 }
