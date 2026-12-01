@@ -7,6 +7,7 @@ import { ENTRY_TIER, getTierOrThrow, isTierId, steppedTierForHours, type Tier } 
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewPass, ReviewResult, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { isIdentityVerified } from "@/lib/hca-profile"
 import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
 import { assertPayoutAllowed } from "@/lib/moderation"
 import { statusFor } from "@/lib/phase"
@@ -106,6 +107,13 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 		&& project.designStatus !== PhaseStatus.approved
 	)
 		throw new HttpError("DESIGN_NOT_APPROVED", "Approve this project's design before approving the build")
+
+	// Asked outside the transaction, because `isIdentityVerified` may call HCA and that must not hold the credit lock.
+	if (approving && !(await isIdentityVerified(project.userId)))
+		throw new HttpError(
+			"NOT_VERIFIED",
+			"This maker has not verified their identity. Ask them to verify at auth.hackclub.com before approving.",
+		)
 
 	const tier = tierForDecision(input, project, phase, approving)
 
