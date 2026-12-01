@@ -51,3 +51,36 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * Whether an account joined less than a day ago. The prompt is held back for that long, because it asks for a score before someone has had a chance to use the site. Once a full day has passed it is asked as normal.
  */
 export const isWithinFirstDay = (joinedAt: Date, now: Date): boolean => now.getTime() - joinedAt.getTime() < DAY_MS
+
+/** An NPS round. Round 1 was answered on the Signups table and is only summarised now; the prompt asks the current round. */
+export type NpsRound = 1 | 2
+
+/** The round the dashboard prompt asks now. */
+export const CURRENT_NPS_ROUND: NpsRound = 2
+
+/** The round as the NPS table's `Round` select names it. */
+export const npsRoundLabel = (round: NpsRound): string => `Round ${round}`
+
+/** An answer's key in the NPS table: its round and an id, so each person answers each round once and the app can upsert on it. */
+export const npsRoundKey = (round: NpsRound, id: string): string => `${round}:${id}`
+
+/** The fields of one NPS row the gate reads. Every one may be missing or hold something the table should not, so each is checked. */
+export interface NpsAnswer {
+	howDoingWell: unknown
+	howImprove: unknown
+	score: unknown
+}
+
+/** Whether an answered text is anything at all: whitespace alone is not feedback. */
+const hasText = (value: unknown): boolean => typeof value === "string" && value.trim().length > 0
+
+/**
+ * Where a person stands in the two-step flow, from their row. A row holding a score number – 0 counts – has answered the first step, and a row holding either text has answered the second. No row means nothing answered yet.
+ */
+export function npsStateOf(answer: NpsAnswer | null): { score: number | null; textsDone: boolean } {
+	if (!answer) return { score: null, textsDone: false }
+	return {
+		score: typeof answer.score === "number" ? answer.score : null,
+		textsDone: hasText(answer.howDoingWell) || hasText(answer.howImprove),
+	}
+}

@@ -75,7 +75,6 @@ export function NpsGate() {
 	const [textsScore, setTextsScore] = useState<number | null>(null)
 	const [doingWell, setDoingWell] = useState("")
 	const [improve, setImprove] = useState("")
-	const [hear, setHear] = useState("")
 	const [savingTexts, setSavingTexts] = useState(false)
 	const [textsError, setTextsError] = useState<string | null>(null)
 
@@ -109,7 +108,7 @@ export function NpsGate() {
 	const needsScore = loaded && !skipped && score === null
 	const showFollowUp = loaded && !skipped && score !== null && !textsDone
 	const selectedTextsScore = textsScore ?? score
-	const hasTexts = Boolean(doingWell.trim() || improve.trim() || hear.trim())
+	const hasTexts = Boolean(doingWell.trim() || improve.trim())
 
 	// The prompt owns the screen from the moment it mounts until it has nothing left to ask, so nothing else opens on top of it or sits under it.
 	const promptActive = !loaded || needsScore || showFollowUp
@@ -150,7 +149,6 @@ export function NpsGate() {
 				body: JSON.stringify({
 					...(selectedTextsScore === null ? {} : { howLikelyRecommend: selectedTextsScore }),
 					...(doingWell.trim() ? { howDoingWell: doingWell.trim() } : {}),
-					...(hear.trim() ? { howHear: hear.trim() } : {}),
 					...(improve.trim() ? { howImprove: improve.trim() } : {}),
 				}),
 				headers: { "content-type": "application/json" },
@@ -265,21 +263,6 @@ export function NpsGate() {
 									placeholder="Be honest – this is what it's for."
 									rows={3}
 									value={improve}
-								/>
-							</Field>
-
-							<Field
-								hint="A friend, Slack, an email, social media…"
-								id="nps-hear"
-								label="How did you hear about Half Life?"
-							>
-								<TextArea
-									id="nps-hear"
-									maxLength={2000}
-									onChange={e => setHear(e.target.value)}
-									placeholder="Where did you first hear about us?"
-									rows={2}
-									value={hear}
 								/>
 							</Field>
 						</div>
