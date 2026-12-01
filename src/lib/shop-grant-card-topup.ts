@@ -8,7 +8,7 @@ import { isIdentityVerified } from "@/lib/hca-profile"
 import {
 	isHcbConfigured,
 	listOrganizationCardGrants,
-	readCardGrantOwner,
+	readCardGrantAddressee,
 	readCardGrantSpend,
 	readOrganizationBalanceCents,
 	topUpCardGrant,
@@ -377,7 +377,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 
 	let owner: string | null
 	try {
-		owner = (await readCardGrantOwner(fullGrantId(item.grantHashid))).email
+		owner = await readCardGrantAddressee(fullGrantId(item.grantHashid))
 	} catch (err) {
 		const error = `HCB could not name the owner before paying: ${messageOf(err)}`
 		await failTopUp(rowId, error)
