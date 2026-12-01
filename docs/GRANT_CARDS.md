@@ -544,7 +544,7 @@ A card is topped up only when all of these hold: the card is `ISSUED`; its order
 4. refuses before sending anything if the batch is more than HCB holds;
 5. sends at most 10 top-ups, each claimed first, re-read against HCB, owner-checked, and read back if its response is lost.
 
-A top-up that HCB refused, or that did not land, is marked failed and retried on the next run. One whose outcome cannot be read back stays in flight and blocks its card until someone checks HCB: there is no automatic retry for it.
+A top-up that HCB refused, or that did not land, is marked failed and retried on the next run. One whose outcome cannot be read back, because HCB's amount matches neither before nor after, stays in flight and blocks its card. It is listed in the top-up panel with HCB's current figure, and an admin settles it there as landed or not landed, with an audit row. Top-ups are planned from HCB's granted amount, so a wrong answer leads to a top-up on the next run, never to more than the coins the order spent.
 
 Every top-up writes `HcbShopGrantTopUp` (one row per attempt) and an `ADMIN_TOP_UP_SHOP_GRANT_CARD` audit row. Every lock change writes `ADMIN_UPDATE_GRANT_CARD_LOCK`. The buffer sync counts these top-ups as Half Life payments, so they are not recorded as hand-made buffer top-ups.
 
