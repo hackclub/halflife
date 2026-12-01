@@ -1,6 +1,6 @@
 import "server-only"
 import { AuditAction, logAudit, logAuditTx, requestInfo } from "@/lib/audit"
-import { HcbGrantCardStatus } from "@/lib/enums"
+import { HcbGrantCardStatus, PayoutSource } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
@@ -17,6 +17,7 @@ import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db, { isUniqueViolation } from "@/lib/prisma8"
+import { getProgramSettings } from "@/lib/program"
 import {
 	sameEmail,
 	shopCardTargetCents,
@@ -87,6 +88,11 @@ interface Actor {
 	id: string
 }
 
+/**
+ * The id HCB reads a grant's spend and balance by. Those reads take the full `cdg_` id, as the shop cancel and the return-coins sync already do. The owner read and the top-up take the bare hashid, so they keep it.
+ */
+const fullGrantId = (hashid: string): string => `cdg_${hashid}`
+
 /** Every card with an attempt still in flight, so the plan leaves it alone rather than racing it. */
 async function cardsWithTopUpInFlight(): Promise<Set<string>> {
 	const rows = await db.orm.public.HcbShopGrantTopUp.where(row => row.sentAt.isNull())
@@ -102,6 +108,10 @@ async function cardsWithTopUpInFlight(): Promise<Set<string>> {
  * Reads HCB once for the whole organisation, then the database for the cards, their orders, the items' current allowlists and the buyers. It is a read: nothing is written and no money moves.
  */
 export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
+	// Same gate as issuing a card: a top-up is money from HCB, so it only runs once payouts are on HCB.
+	const settings = await getProgramSettings()
+	if (settings.payoutSource !== PayoutSource.HCB)
+		throw new HttpError("CONFLICT", "Payouts are not set to HCB card grants")
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 	const list = await listOrganizationCardGrants()
 	if (list.kind === "unreadable")
@@ -217,7 +227,7 @@ async function settleAbandonedTopUps(): Promise<void> {
 		.where(row => row.createdAt.lt(cutoff))
 		.all()
 	for (const row of stale) {
-		const read = await readCardGrantSpend(row.grantHashid).catch(() => null)
+		const read = await readCardGrantSpend(fullGrantId(row.grantHashid)).catch(() => null)
 		if (!read || read.amountCents === null) continue
 		if (read.amountCents >= row.fromCents + row.amountCents) {
 			// The transaction id was never recorded, so the audit row says so rather than inventing one.
@@ -289,7 +299,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 
 	let fresh: Awaited<ReturnType<typeof readCardGrantSpend>>
 	try {
-		fresh = await readCardGrantSpend(item.grantHashid)
+		fresh = await readCardGrantSpend(fullGrantId(item.grantHashid))
 	} catch (err) {
 		const error = `HCB could not be read before paying: ${messageOf(err)}`
 		await failTopUp(rowId, error)
@@ -320,7 +330,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 		answered = await topUpCardGrant(item.grantHashid, item.amountCents)
 	} catch (err) {
 		// A refusal or a lost response: either way HCB is read back before anything is recorded as failed or sent.
-		const after = await readCardGrantSpend(item.grantHashid).catch(() => null)
+		const after = await readCardGrantSpend(fullGrantId(item.grantHashid)).catch(() => null)
 		if (!after || after.amountCents === null) {
 			// Unknown outcome. The row stays in flight, so no retry happens until someone has checked HCB.
 			return outcome(`${messageOf(err)}. HCB could not be read afterwards, so check the grant before retrying`, false)
