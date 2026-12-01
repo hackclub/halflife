@@ -61,3 +61,6 @@ Do not wait for the first scheduled fire to discover a typo. Most routes accept 
 ## CLI quirk
 
 `orchard job get <name>` and `--project <slug>` both return a 500 (`project "…" not found by slug or id`). Pass UUIDs, not names or slugs. The UUIDs in this directory are the ones these jobs were created against.
+## Ready, not scheduled: `shop-grant-topup`
+
+`jobs/steps/shop-grant-topup.json` tops live prize cards up to the coins their orders spent, and replaces their merchant locks when an item's list changes. It is not created yet. Run `?dryRun=true` first and check the plan, then create it with `orchard job create` as above, on whatever cron the team agrees. It has no retries, because each run re-plans from HCB and a second run would only repeat what the first one decided.
