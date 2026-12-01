@@ -141,6 +141,7 @@ async function SeasonTab() {
 				<ProgramSettingsForm
 					initial={{
 						airtableSyncEnabled: settings.airtableSyncEnabled,
+						designSubmissionsLastDay: settings.designSubmissionsLastDay,
 						payoutSource: settings.payoutSource,
 						programTimezone: settings.programTimezone,
 						repoSyncEnabled: settings.repoSyncEnabled,

@@ -5,7 +5,6 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import {
 	DEFAULT_EVENT_START_DATE,
 	DEFAULT_PROGRAM_TIMEZONE,
-	DESIGN_SUBMISSION_LAST_DAY,
 	DESIGN_WEEKS,
 	scheduledWeekFor,
 	TOTAL_WEEKS,
@@ -29,6 +28,7 @@ import {
 /** The program settings row, with timestamps as Dates. Parsed from the PostgreSQL text Prisma 8 returns. */
 export interface ProgramSettings {
 	airtableSyncEnabled: boolean
+	designSubmissionsLastDay: string | null
 	eventStartDate: Date
 	id: string
 	payoutSource: PayoutSource
@@ -46,6 +46,7 @@ export interface ProgramSettings {
 function toProgramSettings(row: Models.public_ProgramSettings): ProgramSettings {
 	return {
 		airtableSyncEnabled: row.airtableSyncEnabled,
+		designSubmissionsLastDay: row.designSubmissionsLastDay ?? null,
 		eventStartDate: parseDbTimestamp(row.eventStartDate),
 		id: row.id,
 		payoutSource: row.payoutSource,
@@ -146,13 +147,20 @@ export function weekClosesAt(
 }
 
 /**
- * The moment design phases stop taking hand-ins: 11:59 PM on DESIGN_SUBMISSION_LAST_DAY in the programme's timezone, the same minute a week closes.
+ * The moment design phases stop taking hand-ins: 11:59 PM on the day the admins set, in the programme's timezone, the same minute a week closes. Null when no deadline is set.
  *
  * It sits over every extension. A design handed in at or after this is refused, whatever access the maker otherwise holds.
  */
-export function designSubmissionsCloseAt(timeZone: string): Date {
-	const [year, month, day] = DESIGN_SUBMISSION_LAST_DAY.split("-")
-	const nextMidnight = zonedWallTime(Date.UTC(Number(year), Number(month) - 1, Number(day) + 1), timeZone)
+export function designSubmissionsCloseAt(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+): Date | null {
+	const day = settings.designSubmissionsLastDay
+	if (!day) return null
+	const [year, month, date] = day.split("-")
+	const nextMidnight = zonedWallTime(
+		Date.UTC(Number(year), Number(month) - 1, Number(date) + 1),
+		settings.programTimezone,
+	)
 	return new Date(nextMidnight.getTime() - CLOSE_BEFORE_MIDNIGHT_MS)
 }
 
@@ -161,12 +169,12 @@ export function designSubmissionsCloseAt(timeZone: string): Date {
  */
 export async function assertDesignDeadline(phase: Phase): Promise<void> {
 	if (phase !== Phase.DESIGN) return
-	const { programTimezone } = await getProgramSettings()
-	const closesAt = designSubmissionsCloseAt(programTimezone)
-	if (new Date() < closesAt) return
+	const settings = await getProgramSettings()
+	const closesAt = designSubmissionsCloseAt(settings)
+	if (!closesAt || new Date() < closesAt) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
-		`Design submissions closed at the end of ${formatProgramDate(closesAt, programTimezone)}. No extension moves that deadline.`,
+		`Design submissions closed at the end of ${formatProgramDate(closesAt, settings.programTimezone)}. No extension moves that deadline.`,
 	)
 }
 

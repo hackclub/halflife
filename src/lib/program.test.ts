@@ -56,25 +56,43 @@ describe("workedDayFor", () => {
 	})
 })
 
+/** The close, in epoch ms, for a set day; null when no deadline is set. */
+const closesAt = (day: string | null, programTimezone = "America/New_York"): number | null =>
+	designSubmissionsCloseAt({ designSubmissionsLastDay: day, programTimezone })?.getTime() ?? null
+
+/** Whether a design can still be handed in at `now` under a set day. */
+const isOpenAt = (now: string, day: string | null): boolean => {
+	const closes = closesAt(day)
+	return closes !== null && Date.parse(now) < closes
+}
+
 describe("designSubmissionsCloseAt", () => {
-	test("closes at 11:59 PM on the last day, in the programme's timezone", () => {
+	test("closes at 11:59 PM on the set day, in the programme's timezone", () => {
 		// 11:59 PM on 20 December is 4:59 AM UTC on the 21st in New York (EST, UTC-5).
-		expect(designSubmissionsCloseAt("America/New_York").toISOString()).toBe("2026-12-21T04:59:00.000Z")
-		expect(designSubmissionsCloseAt("UTC").toISOString()).toBe("2026-12-20T23:59:00.000Z")
+		expect(closesAt("2026-12-20")).toBe(Date.parse("2026-12-21T04:59:00.000Z"))
+		expect(closesAt("2026-12-20", "UTC")).toBe(Date.parse("2026-12-20T23:59:00.000Z"))
 	})
 
 	test("holds a design open until the deadline and refuses it from the minute it closes", () => {
-		const closesAt = designSubmissionsCloseAt("America/New_York")
-		expect(new Date("2026-12-21T04:58:59.000Z") < closesAt).toBe(true)
-		expect(new Date("2026-12-21T04:59:00.000Z") < closesAt).toBe(false)
+		expect(isOpenAt("2026-12-21T04:58:59.000Z", "2026-12-20")).toBe(true)
+		expect(isOpenAt("2026-12-21T04:59:00.000Z", "2026-12-20")).toBe(false)
+	})
+
+	test("moves with the day an admin sets", () => {
+		expect(isOpenAt("2026-12-21T04:58:59.000Z", "2026-12-21")).toBe(true)
+		expect(isOpenAt("2026-12-22T04:59:00.000Z", "2026-12-21")).toBe(false)
+	})
+
+	test("has no deadline when none is set", () => {
+		expect(closesAt(null)).toBeNull()
+		expect(isOpenAt("2030-01-01T00:00:00.000Z", null)).toBe(false)
 	})
 
 	test("a return on the 19th still stops at the deadline, not a week on", () => {
 		// A return on 19 December earns a week (to the 26th) on the project. The hard deadline is the 20th, so from the 21st it is refused.
 		const returnUntil = returnExtensionUntil(null, new Date("2026-12-19T12:00:00.000Z"))
-		const closesAt = designSubmissionsCloseAt("America/New_York")
-		expect(returnUntil > closesAt).toBe(true)
-		expect(new Date("2026-12-21T05:00:00.000Z") < closesAt).toBe(false)
+		expect(returnUntil.getTime() > (closesAt("2026-12-20") ?? 0)).toBe(true)
+		expect(isOpenAt("2026-12-21T05:00:00.000Z", "2026-12-20")).toBe(false)
 	})
 })
 

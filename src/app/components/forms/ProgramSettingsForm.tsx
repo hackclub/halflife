@@ -14,6 +14,7 @@ export function ProgramSettingsForm({
 		programTimezone: string
 		submissionsOpen: boolean
 		submissionsCloseAt: string | null
+		designSubmissionsLastDay: string | null
 		shopOpen: boolean
 		shopClosesAt: string | null
 		shopGraceDays: number
@@ -37,6 +38,7 @@ export function ProgramSettingsForm({
 					// The start date has its own form (ProgramStartForm): moving it moves every week's lock, so it is not something to change in passing.
 					body: {
 						airtableSyncEnabled: form.airtableSyncEnabled,
+						designSubmissionsLastDay: form.designSubmissionsLastDay,
 						payoutSource: form.payoutSource,
 						programTimezone: form.programTimezone,
 						repoSyncEnabled: form.repoSyncEnabled,
@@ -79,6 +81,17 @@ export function ProgramSettingsForm({
 					onChange={e => setForm({ ...form, submissionsCloseAt: e.target.value || null })}
 					type="datetime-local"
 					value={form.submissionsCloseAt ?? ""}
+				/>
+			</Field>
+
+			<Field
+				hint="Design hand-ins close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank removes the deadline."
+				label="Design deadline (optional)"
+			>
+				<TextInput
+					onChange={e => setForm({ ...form, designSubmissionsLastDay: e.target.value || null })}
+					type="date"
+					value={form.designSubmissionsLastDay ?? ""}
 				/>
 			</Field>
 

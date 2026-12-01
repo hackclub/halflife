@@ -363,6 +363,18 @@ export const programEventUpdateSchema = z
 export const programSettingsSchema = z
 	.object({
 		airtableSyncEnabled: z.boolean().optional(),
+		/**
+		 * The last day a design can be handed in, as a calendar day in the programme's timezone. Null removes the deadline. A day that does not exist (30 February) is refused rather than rolled over into March.
+		 */
+		designSubmissionsLastDay: z
+			.string()
+			.regex(/^\d{4}-\d{2}-\d{2}$/, "Use a day, e.g. 2026-12-20")
+			.refine(day => {
+				const parsed = new Date(`${day}T00:00:00Z`)
+				return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day
+			}, "That is not a real day")
+			.nullable()
+			.optional(),
 		eventStartDate: z.coerce.date().optional(),
 		payoutSource: z.enum(PayoutSource).optional(),
 		/**
