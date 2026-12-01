@@ -124,7 +124,7 @@ interface Actor {
 }
 
 /**
- * The id HCB reads a grant's spend and balance by. Those reads take the full `cdg_` id, as the shop cancel and the return-coins sync already do. The owner read and the top-up take the bare hashid, so they keep it.
+ * The id HCB addresses a card grant by. The spend, owner and top-up calls all take the full `cdg_…` public id, as the HCB spec gives it. The bare hashid returned 404 on the owner read in production.
  */
 const fullGrantId = (hashid: string): string => `cdg_${hashid}`
 
@@ -377,7 +377,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 
 	let owner: string | null
 	try {
-		owner = (await readCardGrantOwner(item.grantHashid)).email
+		owner = (await readCardGrantOwner(fullGrantId(item.grantHashid))).email
 	} catch (err) {
 		const error = `HCB could not name the owner before paying: ${messageOf(err)}`
 		await failTopUp(rowId, error)
@@ -391,7 +391,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 
 	let answered: { ownerEmail: string | null; transactionId: string | null }
 	try {
-		answered = await topUpCardGrant(item.grantHashid, item.amountCents)
+		answered = await topUpCardGrant(fullGrantId(item.grantHashid), item.amountCents)
 	} catch (err) {
 		// A refusal or a lost response: either way HCB is read back before anything is recorded as failed or sent.
 		const after = await readCardGrantSpend(fullGrantId(item.grantHashid)).catch(() => null)
