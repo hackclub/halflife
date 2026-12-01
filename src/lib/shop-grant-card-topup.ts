@@ -523,6 +523,10 @@ async function applyLockUpdate(update: ShopLockUpdate, actor: Actor | null): Pro
 export async function runShopGrantCardTopUps(input: {
 	actor: Actor | null
 	dryRun: boolean
+	/** How many lock updates this run makes, at most the cap. Zero makes none. */
+	lockLimit?: number
+	/** How many top-ups this run sends, at most the cap. Zero sends none. */
+	topUpLimit?: number
 }): Promise<ShopTopUpResult> {
 	if (input.dryRun) {
 		const plan = await planShopGrantCardTopUps()
@@ -537,11 +541,11 @@ export async function runShopGrantCardTopUps(input: {
 	await settleAbandonedTopUps()
 	const firstPlan = await planShopGrantCardTopUps()
 	const lockOutcomes: ShopLockOutcome[] = []
-	for (const update of firstPlan.lockUpdates.slice(0, SHOP_LOCK_UPDATE_RUN_CAP))
+	for (const update of firstPlan.lockUpdates.slice(0, input.lockLimit ?? SHOP_LOCK_UPDATE_RUN_CAP))
 		lockOutcomes.push(await applyLockUpdate(update, input.actor))
 	const plan = lockOutcomes.some(o => o.applied) ? await planShopGrantCardTopUps() : firstPlan
 
-	const batch = plan.items.slice(0, SHOP_TOP_UP_RUN_CAP)
+	const batch = plan.items.slice(0, input.topUpLimit ?? SHOP_TOP_UP_RUN_CAP)
 	const batchCents = batch.reduce((sum, item) => sum + item.amountCents, 0)
 	if (batchCents > plan.balanceCents)
 		throw new HttpError(
