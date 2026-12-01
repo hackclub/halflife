@@ -667,10 +667,34 @@ namespace public {
     spentCents     Int?
     createdAt      TimestampString(3)          @default(now())
     shopOrder      ShopOrder                   @relation(fields: [shopOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+    topUps         HcbShopGrantTopUp[]
 
     @@index([shopOrderId], name: "hcb_shop_grant_card_shopOrderId_live_key", unique: true, where: sql`("status" IN ('PENDING'::"HcbGrantCardStatus", 'ISSUED'::"HcbGrantCardStatus", 'AMBIGUOUS'::"HcbGrantCardStatus"))`)
     @@index([hcbCardGrantId], map: "hcb_shop_grant_card_hcbCardGrantId_key", unique: true)
     @@map("hcb_shop_grant_card")
+  }
+
+  /// One top-up Half Life sent into a prize card to bring it up to the coins its order spent. One row per attempt. At most one attempt is in flight per card, and a failed attempt is retried only after HCB's own amount has been read back.
+  model HcbShopGrantTopUp {
+    id              String           @id @onCreate(cuid(2))
+    shopGrantCardId String
+    grantHashid     String
+    /// The coins the order spent, in cents: what the card should hold.
+    targetCents     Int
+    /// What HCB had granted the card when the top-up was decided, in cents.
+    fromCents       Int
+    /// The top-up sent: targetCents less fromCents.
+    amountCents     Int
+    transactionId   String?
+    sentAt          TimestampString(3)?
+    error           String?
+    createdAt       TimestampString(3)  @default(now())
+    createdById     String?
+    shopGrantCard   HcbShopGrantCard    @relation(fields: [shopGrantCardId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+
+    @@index([shopGrantCardId], name: "hcb_shop_grant_topup_inFlight_key", unique: true, where: sql`("sentAt" IS NULL AND "error" IS NULL)`)
+    @@index([grantHashid], map: "hcb_shop_grant_topup_grantHashid_idx")
+    @@map("hcb_shop_grant_topup")
   }
 
   /// One Slack DM from the admin fulfilment tab. A buyer's DM lists each of their orders that was placed before the delivery choice existed; a test DM goes to an arbitrary Slack ID and lists no orders. Every send is kept here, sent or failed, so the tab can show who was messaged.
@@ -1613,6 +1637,8 @@ namespace public {
     ADMIN_RESTORE_COMMENT = "ADMIN_RESTORE_COMMENT"
     ADMIN_SYNC_BOM = "ADMIN_SYNC_BOM"
     ADMIN_UNDO_BOM_SYNC = "ADMIN_UNDO_BOM_SYNC"
+    ADMIN_TOP_UP_SHOP_GRANT_CARD = "ADMIN_TOP_UP_SHOP_GRANT_CARD"
+    ADMIN_UPDATE_GRANT_CARD_LOCK = "ADMIN_UPDATE_GRANT_CARD_LOCK"
   }
 
   native_enum ReviewDisputeOutcome {

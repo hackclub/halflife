@@ -330,9 +330,15 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	if (list.kind === "unreadable")
 		throw new HttpError("INTERNAL", "HCB's card grant list could not be read, so nothing was synced")
 
-	const sitePayments = await db.orm.public.HcbGrantTopUp.where(topUp => topUp.sentAt.isNotNull())
-		.select("amountCents", "grantHashid", "transactionId")
-		.all()
+	// Half Life's own top-ups, into project cards and into prize cards. Anything else on a grant is a buffer top-up.
+	const sitePayments = [
+		...(await db.orm.public.HcbGrantTopUp.where(topUp => topUp.sentAt.isNotNull())
+			.select("amountCents", "grantHashid", "transactionId")
+			.all()),
+		...(await db.orm.public.HcbShopGrantTopUp.where(topUp => topUp.sentAt.isNotNull())
+			.select("amountCents", "grantHashid", "transactionId")
+			.all()),
+	]
 	const known = new Set(
 		(await db.orm.public.HcbBufferTopUp.where({}).select("disbursementKey").all()).map(row => row.disbursementKey),
 	)

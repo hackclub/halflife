@@ -530,6 +530,36 @@ export async function readOrganizationBalanceCents(): Promise<number> {
 	return data.balance_cents
 }
 
+/**
+ * Replace a card grant's merchant lock. The amount, owner and balance are untouched.
+ *
+ * Sent comma-joined, the form `createCardGrant` sends, because that is the one HCB's strong parameters have been seen to accept. The lock HCB answers with is returned for the caller to check rather than trusted.
+ */
+export async function updateCardGrantMerchantLock(
+	grantId: string,
+	merchantIds: readonly string[],
+): Promise<HcbCardGrantSummary> {
+	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantId)}?expand=user`, {
+		body: JSON.stringify({ merchant_lock: normalizeMerchantIds(merchantIds).join(",") }),
+		headers: { "content-type": "application/json" },
+		method: "PATCH",
+		timeoutMs: 20_000,
+	})
+	if (!res.ok) {
+		const body = await res.text().catch(() => "")
+		throw new HttpError("INTERNAL", `HCB refused the merchant lock (${res.status})`, {
+			detail: body.slice(0, 300),
+			hcbStatus: res.status,
+		})
+	}
+	const parsed = ListedCardGrantBody.safeParse(await res.json().catch(() => null))
+	if (!parsed.success)
+		throw new HttpError("INTERNAL", "HCB returned a card grant Half Life could not read", {
+			detail: z.treeifyError(parsed.error),
+		})
+	return toCardGrantSummary(parsed.data)
+}
+
 /** Cancel a grant, returning its remaining balance to the organisation. */
 export async function cancelCardGrant(grantId: string): Promise<void> {
 	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantId)}/cancel`, {

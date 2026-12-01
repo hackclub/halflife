@@ -520,10 +520,31 @@ The amount is the order's, not a BOM, so shop cards do not appear in the project
 
 Every order still goes through the single-order Issue, one after another, with the panel's allowlist passed as the attempt's lock. That keeps the claim, the HCB check, the audit row and the order's move to fulfilled per order, and one failure leaves the rest of the run alone while its order stays on the page with HCB's reason. The allowlist is stored on the attempt, so a later reconcile checks the lock the card was issued with rather than the one snapshotted at purchase.
 
-An item can carry `grantCardMerchantIds` from the shop item editor. The list is snapshotted onto the order at purchase and onto the card attempt, then sent as HCB's comma-separated `merchant_lock`; an empty list creates an unrestricted card. HCB returns both the card's own lock and the effective allowlist (`merchant_lock` and `allowed_merchants`), and issue verifies both before recording the card. A mismatch cancels the grant and marks the row ambiguous. `Check HCB` matches on the same lock, so a grant with a different allowlist cannot settle the attempt.
+An item can carry `grantCardMerchantIds` from the shop item editor. The list is snapshotted onto the order at purchase and onto the card attempt, then sent as HCB's comma-separated `merchant_lock`. After issue the card follows its item: see **Prize card top-ups** below. An empty list creates an unrestricted card. HCB returns both the card's own lock and the effective allowlist (`merchant_lock` and `allowed_merchants`), and issue verifies both before recording the card. A mismatch cancels the grant and marks the row ambiguous. `Check HCB` matches on the same lock, so a grant with a different allowlist cannot settle the attempt.
 
 The allowlist is an OR with HCB's category and keyword locks: setting those on the same card widens it rather than narrowing it, so shop cards send only `merchant_lock`. An organisation-wide merchant setting is unioned into every card and cannot be narrowed per card, so keep it empty when different items need different vendors. A merchant lock restricts where the card can spend, not what it buys; it also does not cover a courier that bills shipping separately unless that courier's ID is in the list.
 
 A refund is refused while the order has a live card, whether the buyer cancels or staff reject it. Refunding would leave the buyer with the coins and the card. A cancelled card only allows a refund when it spent nothing: one that was used keeps the refund blocked, because the buyer already had that value.
 
 Shipping is refused while a card is live, so an order is paid either by card or by post, never both. Card issue, cancel and refund all take the buyer's credit lock, the same one shipping and refunds take.
+
+### Prize card top-ups
+
+A shop card is sized at the item's cost to us, but the buyer paid coins, and a coin is a dollar. `src/lib/shop-grant-card-topup.ts` tops each live prize card up to the coins its order spent (`ShopOrder.totalCredits`), by the difference between that and what HCB has granted the card. HCB's granted amount is `amount_cents`, which includes any top-up made on HCB by hand, so nothing is paid twice, and a card that has been partly spent is still topped up by the full difference. A card is never reduced: one already at or above its coins is listed and left alone.
+
+A card is topped up only when all of these hold: the card is `ISSUED`; its order is `FULFILLED`; HCB shows the grant open, owned by the buyer; the buyer is verified and not blocked; the item has a merchant list; and the card's HCB `merchant_lock` matches that list. An item with no list never tops up, because extra money on an unrestricted card could be spent anywhere.
+
+**Merchant locks follow the item.** When an item's list changes, every live prize card on it is updated on HCB with `PATCH /api/v4/card_grants/{cdg_id}`, in the same run, before any top-up is planned. The lock HCB answers with is checked against the list asked for, and the card's record changes only once they match. A lock is set outright, so a refused or lost request is retried on the next run, and one retry is made straight away. An item with no list never pushes an empty lock out, and a card HCB reports no lock for is left alone.
+
+**Runs.** `POST /api/integrations/shop-grant-topup` (scheduled) and `POST /api/admin/shop/grant-cards/top-up` (admin, from the fulfilment batch tab) share one code path. `?dryRun=true` returns the plan and writes nothing; the admin panel shows that preview before its send button is enabled. A live run:
+
+1. settles any top-up whose request stopped before its outcome was recorded, by reading HCB back;
+2. replaces the locks that differ, at most 25 per run;
+3. plans again, so each top-up is judged on the lock HCB now holds;
+4. refuses before sending anything if the batch is more than HCB holds;
+5. sends at most 10 top-ups, each claimed first, re-read against HCB, owner-checked, and read back if its response is lost.
+
+A top-up that HCB refused, or that did not land, is marked failed and retried on the next run. One whose outcome cannot be read back, because HCB's amount matches neither before nor after, stays in flight and blocks its card. It is listed in the top-up panel with HCB's current figure, and an admin settles it there as landed or not landed, with an audit row. Top-ups are planned from HCB's granted amount, so a wrong answer leads to a top-up on the next run, never to more than the coins the order spent.
+
+Every top-up writes `HcbShopGrantTopUp` (one row per attempt) and an `ADMIN_TOP_UP_SHOP_GRANT_CARD` audit row. Every lock change writes `ADMIN_UPDATE_GRANT_CARD_LOCK`. The buffer sync counts these top-ups as Half Life payments, so they are not recorded as hand-made buffer top-ups.
+
