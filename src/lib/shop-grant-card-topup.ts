@@ -2,6 +2,7 @@ import "server-only"
 import { AuditAction, logAudit, logAuditTx, requestInfo } from "@/lib/audit"
 import { HcbGrantCardStatus, PayoutSource } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
+import { merchantIdsEqual } from "@/lib/grant-card-policy"
 import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import {
@@ -11,6 +12,7 @@ import {
 	readCardGrantSpend,
 	readOrganizationBalanceCents,
 	topUpCardGrant,
+	updateCardGrantMerchantLock,
 } from "@/lib/hcb"
 import { bareGrantId } from "@/lib/hcb-buffer-topups"
 import { lockKey } from "@/lib/locks"
@@ -19,6 +21,7 @@ import { formatUsd } from "@/lib/money"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import {
+	lockUpdateDue,
 	sameEmail,
 	shopCardTargetCents,
 	shopTopUpSkipReason,
@@ -59,9 +62,29 @@ export interface ShopTopUpSkip {
 	reason: string
 }
 
+/** A card whose HCB merchant lock should be replaced with its item's current list. */
+export interface ShopLockUpdate {
+	cardId: string
+	/** The lock HCB holds now. */
+	fromLock: string[]
+	grantHashid: string
+	orderId: string
+	/** The item's current allowlist, which the card should carry. */
+	toLock: string[]
+}
+
+export interface ShopLockOutcome {
+	applied: boolean
+	cardId: string
+	error: string | null
+	orderId: string
+}
+
 export interface ShopTopUpPlan {
 	balanceCents: number
 	items: ShopTopUpItem[]
+	/** Cards whose lock is replaced before any top-up is planned. */
+	lockUpdates: ShopLockUpdate[]
 	skipped: ShopTopUpSkip[]
 	totalCents: number
 }
@@ -79,6 +102,7 @@ export interface ShopTopUpResult {
 	/** Items beyond the run cap, which the next run picks up. */
 	deferred: number
 	dryRun: boolean
+	lockOutcomes: ShopLockOutcome[]
 	outcomes: ShopTopUpOutcome[]
 	plan: ShopTopUpPlan
 }
@@ -160,6 +184,7 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 
 	const planned: ShopTopUpItem[] = []
 	const skipped: ShopTopUpSkip[] = []
+	const lockUpdates: ShopLockUpdate[] = []
 	for (const card of cards) {
 		const order = orderById.get(card.shopOrderId)
 		const item = order ? itemById.get(order.shopItemId) : undefined
@@ -177,6 +202,24 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 			leaveOut("HCB has no grant for this card")
 			continue
 		}
+		// A lock that differs from the item is replaced first; the card is then planned again on the next pass, so it is left out of this one.
+		if (
+			lockUpdateDue({
+				cardEmail: card.email,
+				cardStatus: HcbGrantCardStatus.ISSUED,
+				grantEmail: grant.email,
+				grantStatus: grant.status,
+				hcbMerchantLock: grant.merchantLock,
+				itemMerchantIds: item.grantCardMerchantIds,
+			})
+		)
+			lockUpdates.push({
+				cardId: card.id,
+				fromLock: [...(grant.merchantLock ?? [])],
+				grantHashid,
+				orderId: card.shopOrderId,
+				toLock: [...item.grantCardMerchantIds],
+			})
 		if (inFlight.has(card.id)) {
 			leaveOut("A top-up for this card is already in progress")
 			continue
@@ -211,8 +254,9 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 	}
 
 	planned.sort((a, b) => a.cardId.localeCompare(b.cardId))
+	lockUpdates.sort((a, b) => a.cardId.localeCompare(b.cardId))
 	const totalCents = planned.reduce((sum, item) => sum + item.amountCents, 0)
-	return { balanceCents, items: planned, skipped, totalCents }
+	return { balanceCents, items: planned, lockUpdates, skipped, totalCents }
 }
 
 /**
@@ -389,10 +433,62 @@ async function markSent(
 	})
 }
 
+/** Most lock updates one run makes. Each is one HCB call, and setting the same list again changes nothing, so a run that stops early loses nothing. */
+export const SHOP_LOCK_UPDATE_RUN_CAP = 25
+
+/** Record a card's new lock, and the audit row for it, in one transaction. */
+async function recordLockApplied(update: ShopLockUpdate, actor: Actor | null): Promise<void> {
+	const { ip, userAgent } = await requestInfo()
+	await db.transaction(async tx => {
+		await tx.orm.public.HcbShopGrantCard.where({ id: update.cardId }).update({ grantCardMerchantIds: update.toLock })
+		await logAuditTx(tx, {
+			action: AuditAction.ADMIN_UPDATE_GRANT_CARD_LOCK,
+			actorEmail: actor?.email ?? null,
+			actorId: actor?.id ?? null,
+			ip,
+			metadata: {
+				cardId: update.cardId,
+				fromLock: update.fromLock,
+				grantId: update.grantHashid,
+				orderId: update.orderId,
+				scheduled: actor === null,
+				toLock: update.toLock,
+			},
+			targetId: update.orderId,
+			targetType: "ShopOrder",
+			userAgent,
+		})
+	})
+}
+
 /**
- * Plan the top-ups and, unless this is a dry run, send up to the run cap.
+ * Replace one card's HCB lock with its item's current list.
  *
- * A live run refuses before sending anything when the capped batch is more than HCB holds, and it re-checks the balance as it goes. A card with nothing to add is never reduced, and every reason a card was left out comes back in the plan.
+ * Setting the list outright is idempotent, so a refusal or a lost response is simply tried again on the next run. The lock HCB answers with is compared to the list asked for, and the card's record only changes once they match.
+ */
+async function applyLockUpdate(update: ShopLockUpdate, actor: Actor | null): Promise<ShopLockOutcome> {
+	const outcome = (applied: boolean, error: string | null): ShopLockOutcome => ({
+		applied,
+		cardId: update.cardId,
+		error,
+		orderId: update.orderId,
+	})
+	let answered: Awaited<ReturnType<typeof updateCardGrantMerchantLock>>
+	try {
+		answered = await updateCardGrantMerchantLock(fullGrantId(update.grantHashid), update.toLock)
+	} catch (err) {
+		return outcome(false, `${messageOf(err)}. The lock is set again on the next run`)
+	}
+	if (answered.merchantLock === null || !merchantIdsEqual(answered.merchantLock, update.toLock))
+		return outcome(false, "HCB answered without the new lock, so the card was not updated")
+	await recordLockApplied(update, actor)
+	return outcome(true, null)
+}
+
+/**
+ * Plan the top-ups and, unless this is a dry run, update locks and send up to the run cap.
+ *
+ * A live run first replaces any card lock that differs from its item's list, then plans again so each top-up is judged on the lock HCB now holds. It refuses before sending anything when the capped batch is more than HCB holds, and it re-checks the balance as it goes. A card with nothing to add is never reduced, and every reason a card was left out comes back in the plan.
  */
 export async function runShopGrantCardTopUps(input: {
 	actor: Actor | null
@@ -400,10 +496,21 @@ export async function runShopGrantCardTopUps(input: {
 }): Promise<ShopTopUpResult> {
 	if (input.dryRun) {
 		const plan = await planShopGrantCardTopUps()
-		return { deferred: Math.max(0, plan.items.length - SHOP_TOP_UP_RUN_CAP), dryRun: true, outcomes: [], plan }
+		return {
+			deferred: Math.max(0, plan.items.length - SHOP_TOP_UP_RUN_CAP),
+			dryRun: true,
+			lockOutcomes: [],
+			outcomes: [],
+			plan,
+		}
 	}
 	await settleAbandonedTopUps()
-	const plan = await planShopGrantCardTopUps()
+	const firstPlan = await planShopGrantCardTopUps()
+	const lockOutcomes: ShopLockOutcome[] = []
+	for (const update of firstPlan.lockUpdates.slice(0, SHOP_LOCK_UPDATE_RUN_CAP))
+		lockOutcomes.push(await applyLockUpdate(update, input.actor))
+	const plan = lockOutcomes.some(o => o.applied) ? await planShopGrantCardTopUps() : firstPlan
+
 	const batch = plan.items.slice(0, SHOP_TOP_UP_RUN_CAP)
 	const batchCents = batch.reduce((sum, item) => sum + item.amountCents, 0)
 	if (batchCents > plan.balanceCents)
@@ -443,13 +550,15 @@ export async function runShopGrantCardTopUps(input: {
 		outcomes.push(outcome)
 	}
 
-	// Every run that sends something says so in the app log too, since a scheduled run's output is not kept anywhere else.
+	// Every run that changes anything says so in the app log too, since a scheduled run's output is not kept anywhere else.
 	await logAudit({
 		action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
 		actorEmail: input.actor?.email ?? null,
 		actorId: input.actor?.id ?? null,
 		metadata: {
 			deferred: plan.items.length - batch.length,
+			locksApplied: lockOutcomes.filter(o => o.applied).length,
+			locksDeferred: firstPlan.lockUpdates.length - lockOutcomes.length,
 			sent: outcomes.filter(o => o.sent).length,
 			skipped: plan.skipped.length,
 			summary: true,
@@ -457,5 +566,11 @@ export async function runShopGrantCardTopUps(input: {
 		targetType: "ShopGrantCardTopUpRun",
 	})
 
-	return { deferred: plan.items.length - batch.length, dryRun: false, outcomes, plan }
+	return {
+		deferred: plan.items.length - batch.length,
+		dryRun: false,
+		lockOutcomes,
+		outcomes,
+		plan,
+	}
 }
