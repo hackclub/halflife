@@ -2,16 +2,16 @@ import { describe, expect, test } from "bun:test"
 import { HcbGrantCardStatus, ShopOrderStatus } from "@/lib/enums"
 import {
 	isClosedGrantStatus,
+	type ShopTopUpCandidate,
 	shopCardTargetCents,
 	shopTopUpSkipReason,
-	type ShopTopUpCandidate,
 	topUpShortfallCents,
 } from "@/lib/shop-grant-card-topup-policy"
 
 const ready = (overrides: Partial<ShopTopUpCandidate> = {}): ShopTopUpCandidate => ({
 	cardStatus: HcbGrantCardStatus.ISSUED,
-	grantStatus: "active",
 	grantedCents: 1850,
+	grantStatus: "active",
 	hcbMerchantLock: ["m1", "m2"],
 	itemMerchantIds: ["m1", "m2"],
 	orderStatus: ShopOrderStatus.FULFILLED,
@@ -80,9 +80,7 @@ describe("shopTopUpSkipReason", () => {
 	})
 
 	test("a payout block and an unverified buyer are left alone", () => {
-		expect(shopTopUpSkipReason(ready({ payoutBlock: "The account is suspended" }))).toBe(
-			"The account is suspended",
-		)
+		expect(shopTopUpSkipReason(ready({ payoutBlock: "The account is suspended" }))).toBe("The account is suspended")
 		expect(shopTopUpSkipReason(ready({ verified: false }))).toBe("The buyer's identity is not verified")
 	})
 
@@ -91,15 +89,13 @@ describe("shopTopUpSkipReason", () => {
 	})
 
 	test("an item with no merchant list is left alone, so extra money is never unrestricted", () => {
-		expect(shopTopUpSkipReason(ready({ itemMerchantIds: [], hcbMerchantLock: [] }))).toBe(
+		expect(shopTopUpSkipReason(ready({ hcbMerchantLock: [], itemMerchantIds: [] }))).toBe(
 			"The item has no merchant list, so extra money would be unrestricted",
 		)
 	})
 
 	test("a card whose HCB lock is unknown is left alone", () => {
-		expect(shopTopUpSkipReason(ready({ hcbMerchantLock: null }))).toBe(
-			"HCB did not report the card's merchant lock",
-		)
+		expect(shopTopUpSkipReason(ready({ hcbMerchantLock: null }))).toBe("HCB did not report the card's merchant lock")
 	})
 
 	test("a card whose lock differs from the item's list is left alone", () => {

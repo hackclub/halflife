@@ -24,10 +24,10 @@ export function isClosedGrantStatus(status: string): boolean {
 
 export interface ShopTopUpCandidate {
 	cardStatus: HcbGrantCardStatus
-	/** HCB's status for the grant, or null when HCB did not say. */
-	grantStatus: string | null
 	/** What HCB says the card has been granted in total, including every top-up, in cents. */
 	grantedCents: number
+	/** HCB's status for the grant, or null when HCB did not say. */
+	grantStatus: string | null
 	/** The merchant lock HCB reports on the card, or null when HCB did not say. */
 	hcbMerchantLock: readonly string[] | null
 	/** The item's current merchant allowlist. The card's lock must match it. */
@@ -53,7 +53,8 @@ export function shopTopUpSkipReason(candidate: ShopTopUpCandidate): string | nul
 	if (candidate.payoutBlock) return candidate.payoutBlock
 	if (!candidate.verified) return "The buyer's identity is not verified"
 	if (candidate.targetCents === null) return "The order has no coin amount"
-	if (candidate.itemMerchantIds.length === 0) return "The item has no merchant list, so extra money would be unrestricted"
+	if (candidate.itemMerchantIds.length === 0)
+		return "The item has no merchant list, so extra money would be unrestricted"
 	if (candidate.hcbMerchantLock === null) return "HCB did not report the card's merchant lock"
 	if (!merchantIdsEqual(candidate.itemMerchantIds, candidate.hcbMerchantLock))
 		return "The card's merchant lock differs from the item's list"
