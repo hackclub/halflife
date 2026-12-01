@@ -129,17 +129,17 @@ describe("shopTopUpSkipReason", () => {
 	})
 })
 
-describe("lockUpdateDue", () => {
-	const lock = (overrides: Partial<LockUpdateCandidate> = {}): LockUpdateCandidate => ({
-		cardEmail: "maker@example.com",
-		cardStatus: HcbGrantCardStatus.ISSUED,
-		grantEmail: "maker@example.com",
-		grantStatus: "active",
-		hcbMerchantLock: ["m1"],
-		itemMerchantIds: ["m1", "m2"],
-		...overrides,
-	})
+const lock = (overrides: Partial<LockUpdateCandidate> = {}): LockUpdateCandidate => ({
+	cardEmail: "maker@example.com",
+	cardStatus: HcbGrantCardStatus.ISSUED,
+	grantEmail: "maker@example.com",
+	grantStatus: "active",
+	hcbMerchantLock: ["m1"],
+	itemMerchantIds: ["m1", "m2"],
+	...overrides,
+})
 
+describe("lockUpdateDue", () => {
 	test("an issued card whose lock differs from its item's list is due an update", () => {
 		expect(lockUpdateDue(lock())).toBe(true)
 	})

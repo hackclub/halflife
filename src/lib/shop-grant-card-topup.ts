@@ -309,11 +309,11 @@ async function settleAbandonedTopUps(): Promise<void> {
 			})
 			continue
 		}
-		if (read.amountCents === row.fromCents) {
+		if (read.amountCents === row.fromCents)
 			await db.orm.public.HcbShopGrantTopUp.where({ id: row.id }).update({
 				error: "The top-up did not land on HCB. It is safe to retry",
 			})
-		}
+
 		// Any other amount means HCB changed the grant some other way. Leave the row in flight for a person.
 	}
 }
@@ -395,10 +395,10 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 	} catch (err) {
 		// A refusal or a lost response: either way HCB is read back before anything is recorded as failed or sent.
 		const after = await readCardGrantSpend(fullGrantId(item.grantHashid)).catch(() => null)
-		if (!after || after.amountCents === null) {
+		if (!after || after.amountCents === null)
 			// Unknown outcome. The row stays in flight, so no retry happens until someone has checked HCB.
 			return outcome(`${messageOf(err)}. HCB could not be read afterwards, so check the grant before retrying`, false)
-		}
+
 		if (after.amountCents >= item.grantedCents + item.amountCents) {
 			await markSent(item, rowId, null, actor, "Landed although HCB's response was lost")
 			return outcome(null, true, null)
@@ -493,13 +493,13 @@ async function applyLockUpdate(update: ShopLockUpdate, actor: Actor | null): Pro
 	// One retry covers a lost response: the lock may already have changed, and setting it again answers with the same list.
 	let answered: Awaited<ReturnType<typeof updateCardGrantMerchantLock>> | null = null
 	let failure = ""
-	for (let attempt = 0; attempt < 2 && answered === null; attempt++) {
+	for (let attempt = 0; attempt < 2 && answered === null; attempt++)
 		try {
 			answered = await updateCardGrantMerchantLock(fullGrantId(update.grantHashid), update.toLock)
 		} catch (err) {
 			failure = messageOf(err)
 		}
-	}
+
 	if (answered === null) return outcome(false, `${failure}. The lock is set again on the next run`)
 	if (answered.merchantLock === null || !merchantIdsEqual(answered.merchantLock, update.toLock))
 		return outcome(false, "HCB answered without the new lock, so the card was not updated")
