@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { HcbGrantCardStatus, ShopOrderStatus } from "@/lib/enums"
 import {
 	isClosedGrantStatus,
+	type LockUpdateCandidate,
+	lockUpdateDue,
 	type ShopTopUpCandidate,
 	shopCardTargetCents,
 	shopTopUpSkipReason,
@@ -124,5 +126,42 @@ describe("shopTopUpSkipReason", () => {
 	test("a card already at or above the coins spent is left alone and listed", () => {
 		expect(shopTopUpSkipReason(ready({ grantedCents: 4000 }))).toBe("Already at or above the coins spent")
 		expect(shopTopUpSkipReason(ready({ grantedCents: 5000 }))).toBe("Already at or above the coins spent")
+	})
+})
+
+describe("lockUpdateDue", () => {
+	const lock = (overrides: Partial<LockUpdateCandidate> = {}): LockUpdateCandidate => ({
+		cardEmail: "maker@example.com",
+		cardStatus: HcbGrantCardStatus.ISSUED,
+		grantEmail: "maker@example.com",
+		grantStatus: "active",
+		hcbMerchantLock: ["m1"],
+		itemMerchantIds: ["m1", "m2"],
+		...overrides,
+	})
+
+	test("an issued card whose lock differs from its item's list is due an update", () => {
+		expect(lockUpdateDue(lock())).toBe(true)
+	})
+
+	test("a card whose lock already matches is not due", () => {
+		expect(lockUpdateDue(lock({ hcbMerchantLock: ["m2", "m1"] }))).toBe(false)
+	})
+
+	test("an item with no list is never pushed out, so no card is made unrestricted", () => {
+		expect(lockUpdateDue(lock({ itemMerchantIds: [] }))).toBe(false)
+	})
+
+	test("a card HCB reports no lock for is left alone", () => {
+		expect(lockUpdateDue(lock({ hcbMerchantLock: null }))).toBe(false)
+	})
+
+	test("a closed grant, or one with another owner, is left alone", () => {
+		expect(lockUpdateDue(lock({ grantStatus: "canceled" }))).toBe(false)
+		expect(lockUpdateDue(lock({ grantEmail: "someone@example.com" }))).toBe(false)
+	})
+
+	test("a card that is not issued is left alone", () => {
+		expect(lockUpdateDue(lock({ cardStatus: HcbGrantCardStatus.AMBIGUOUS }))).toBe(false)
 	})
 })

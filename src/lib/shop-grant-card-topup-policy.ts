@@ -71,3 +71,27 @@ export function shopTopUpSkipReason(candidate: ShopTopUpCandidate): string | nul
 	if (candidate.targetCents <= candidate.grantedCents) return "Already at or above the coins spent"
 	return null
 }
+
+export interface LockUpdateCandidate {
+	cardEmail: string
+	cardStatus: HcbGrantCardStatus
+	grantEmail: string | null
+	grantStatus: string | null
+	/** The card's lock as HCB reports it, or null when HCB did not say. */
+	hcbMerchantLock: readonly string[] | null
+	/** The item's current merchant allowlist. */
+	itemMerchantIds: readonly string[]
+}
+
+/**
+ * Whether a card's HCB lock should be replaced with its item's current list.
+ *
+ * Only an issued card on an open grant, whose owner HCB confirms, is touched. An item with no list is never pushed out, because that would leave every card on it unrestricted. A lock HCB did not report is left alone rather than overwritten blind. Restricting a card is never a payout, so a blocked buyer's card is still updated.
+ */
+export function lockUpdateDue(candidate: LockUpdateCandidate): boolean {
+	if (candidate.cardStatus !== HcbGrantCardStatus.ISSUED) return false
+	if (candidate.grantStatus === null || isClosedGrantStatus(candidate.grantStatus)) return false
+	if (candidate.grantEmail === null || !sameEmail(candidate.grantEmail, candidate.cardEmail)) return false
+	if (candidate.itemMerchantIds.length === 0 || candidate.hcbMerchantLock === null) return false
+	return !merchantIdsEqual(candidate.itemMerchantIds, candidate.hcbMerchantLock)
+}
