@@ -434,9 +434,10 @@ export type HcbCardGrantList = { kind: "listed"; rows: HcbCardGrantSummary[] } |
  * This is the only way to find out whether a create whose response was lost actually landed, so an unreadable payload fails closed: “I could not read the list” must never be treated as “there is no match”.
  */
 export async function listOrganizationCardGrants(): Promise<HcbCardGrantList> {
-	const res = await hcbFetch(
-		`/api/v4/organizations/${encodeURIComponent(orgSlug())}/card_grants?expand=disbursements,user`,
-	)
+	// Only the owner is expanded. Each grant's disbursements are read one grant at a time where they are needed, so expanding them here made every list roughly 2 MB and slow enough to hit the client timeout. The whole list takes about 14 seconds, so it gets a longer timeout than a single-grant read.
+	const res = await hcbFetch(`/api/v4/organizations/${encodeURIComponent(orgSlug())}/card_grants?expand=user`, {
+		timeoutMs: 45_000,
+	})
 	if (!res.ok) {
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to list card grants (${res.status})`, { detail: body.slice(0, 300) })
