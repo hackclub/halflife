@@ -59,6 +59,23 @@ export function returnHcbStatus(input: {
 /** The status a grant's row takes when HCB cancelled it before its card was activated, so nothing was ever spent. */
 export const PRE_ACTIVATION_STATUS = "canceled before activation"
 
+/**
+ * Whether a return is the balance of a grant cancelled before its card was activated. Such a grant had nothing spent, so its
+ * whole cap is unspent and it is paid. Two returns count: HCB's funds-return memo, which its weekly sweep uses, and a cancel
+ * by anyone but HCB's system account. The cancel names who asked, so an admin's cancel is a hand-back. A return from the
+ * system account is held: a conversion to a reimbursement can cancel a grant that was never activated, and so can a burn.
+ */
+export function preActivationReturn(input: {
+	cardId: string | null
+	found: GrantReturn | null
+	grantStatus: string | null
+}): boolean {
+	const { found } = input
+	if (input.cardId !== null || input.grantStatus !== "canceled" || found === null || found.expired) return false
+	if (found.disbursement.memo?.startsWith(GRANT_FUNDS_RETURN_MEMO_PREFIX)) return true
+	return found.disbursement.senderId !== HCB_SYSTEM_USER_ID
+}
+
 /** The disbursement that returned a grant's balance under HCB's funds-return memo, or null when there is none. */
 export function fundsReturn(disbursements: readonly GrantDisbursement[]): GrantDisbursement | null {
 	return (
@@ -398,15 +415,14 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 				"INTERNAL",
 				`HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read, so nothing was synced`,
 			)
-		// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance under
-		// its own memo, which a hand-back and a conversion never use.
-		const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
+		// HCB's funds-return memo can be the only return a grant has, so it is read as a return too.
+		const funds = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
 		const found: GrantReturn | null =
-			grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
+			grantReturn(read.rows) ?? (funds === null ? null : { disbursement: funds, expired: false })
 		const hcbStatus = returnHcbStatus({
 			grantStatus: grant.status,
 			makerRequested: found !== null && !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
-			preActivation: beforeActivation !== null && found?.disbursement === beforeActivation,
+			preActivation: preActivationReturn({ cardId: grant.cardId, found, grantStatus: grant.status }),
 		})
 		if (found?.disbursement.createdAt)
 			returnsSeen.push({

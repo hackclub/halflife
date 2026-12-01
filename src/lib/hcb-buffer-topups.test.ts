@@ -9,6 +9,7 @@ import {
 	HCB_SYSTEM_USER_ID,
 	MAKER_RETURN_STATUS,
 	memoKind,
+	preActivationReturn,
 	returnedBy,
 	returnedById,
 	returnedByMaker,
@@ -209,5 +210,43 @@ describe("spentFromReturn", () => {
 
 	test("a return larger than what was granted is not a spend figure", () => {
 		expect(spentFromReturn(1000, 1200)).toBeNull()
+	})
+})
+
+describe("preActivationReturn", () => {
+	const cancel = (senderId: string | null) => ({
+		disbursement: disbursement({ memo: "Returning canceled grant to Ellie", senderId }),
+		expired: false,
+	})
+	const base = { cardId: null, found: cancel("usr_admin"), grantStatus: "canceled" }
+
+	test("a grant cancelled before activation, by an admin, is paid: the admin's cancel is a hand-back", () => {
+		expect(preActivationReturn(base)).toBe(true)
+	})
+
+	test("the grantee's own cancel before activation is paid too", () => {
+		expect(preActivationReturn({ ...base, found: cancel("usr_maker") })).toBe(true)
+	})
+
+	test("a return from HCB's system account is held, since a conversion or a burn comes from there", () => {
+		expect(preActivationReturn({ ...base, found: cancel(HCB_SYSTEM_USER_ID) })).toBe(false)
+	})
+
+	test("HCB's funds-return memo is paid as before, whoever sent it", () => {
+		const found = {
+			disbursement: disbursement({ memo: "Return of funds from grant to Ellie", senderId: HCB_SYSTEM_USER_ID }),
+			expired: false,
+		}
+		expect(preActivationReturn({ ...base, found })).toBe(true)
+	})
+
+	test("a grant that was activated, or is not cancelled, is not pre-activation", () => {
+		expect(preActivationReturn({ ...base, cardId: "card_1" })).toBe(false)
+		expect(preActivationReturn({ ...base, grantStatus: "expired" })).toBe(false)
+	})
+
+	test("an expiry is not a cancel, and a grant with no return is not paid", () => {
+		expect(preActivationReturn({ ...base, found: { ...cancel("usr_admin"), expired: true } })).toBe(false)
+		expect(preActivationReturn({ ...base, found: null })).toBe(false)
 	})
 })
