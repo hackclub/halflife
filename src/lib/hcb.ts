@@ -257,6 +257,21 @@ export async function readCardGrantOwner(grantHashid: string): Promise<CardGrant
 	return { email: readOwnerEmail(parsed.success ? parsed.data.user : null) }
 }
 
+/**
+ * The email a card grant was addressed to, from the grant itself.
+ *
+ * `user.email` is only rendered to a token allowed to see that account, and the organisation's token is not, so a shop top-up cannot check the buyer through it. The grant's own `email` is the address it was issued to and is returned to the token. Null when HCB did not say.
+ */
+export async function readCardGrantAddressee(grantHashid: string): Promise<string | null> {
+	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}`)
+	if (!res.ok) {
+		const body = await res.text().catch(() => "")
+		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
+	}
+	const parsed = CardGrantBody.safeParse(await res.json().catch(() => null))
+	return parsed.success ? readOwnerEmail({ email: parsed.data.email }) : null
+}
+
 export interface CardGrantSpend {
 	/** What the grant was issued for, in cents. */
 	amountCents: number | null
