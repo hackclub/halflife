@@ -937,6 +937,7 @@ namespace public {
     programTimezone       String                @default("America/New_York")
     submissionsOpen       Boolean               @default(true)
     submissionsCloseAt    TimestampString(3)?
+    designSubmissionsLastDay String?           @default("2026-12-20")
     shopOpen              Boolean               @default(false)
     shopClosesAt          TimestampString(3)?
     shopGraceDays         Int                   @default(7)
