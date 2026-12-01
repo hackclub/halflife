@@ -6,9 +6,10 @@ import { merchantIdsEqual } from "@/lib/grant-card-policy"
 import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import {
+	type CardGrantOwnership,
 	isHcbConfigured,
 	listOrganizationCardGrants,
-	readCardGrantAddressee,
+	readCardGrantOwnership,
 	readCardGrantSpend,
 	readOrganizationBalanceCents,
 	topUpCardGrant,
@@ -22,6 +23,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { SHOP_LOCK_UPDATE_RUN_CAP, SHOP_TOP_UP_RUN_CAP } from "@/lib/shop-grant-card-topup-limits"
 import {
+	buyerOwnerVerdict,
 	lockUpdateDue,
 	sameEmail,
 	shopCardTargetCents,
@@ -349,7 +351,7 @@ async function failTopUp(rowId: string, error: string): Promise<void> {
 /**
  * Send one top-up, and record what happened.
  *
- * Before any money moves, HCB is read again: the granted amount must still be the one planned, and the owner must still be the buyer. A lost response is read back the same way, so a top-up that landed is recorded as sent and one that did not is marked failed, and never sent twice.
+ * Before any money moves, HCB is read again: the granted amount must still be the one planned, and the owner must still be the buyer, by HCB's account id where one is stored and by the email the grant is addressed to. A lost response is read back the same way, so a top-up that landed is recorded as sent and one that did not is marked failed, and never sent twice.
  */
 async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | null): Promise<ShopTopUpOutcome> {
 	const outcome = (error: string | null, sent: boolean, transactionId: string | null = null): ShopTopUpOutcome => ({
@@ -375,21 +377,30 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 		return outcome(error, false)
 	}
 
-	let owner: string | null
+	let ownership: CardGrantOwnership
 	try {
-		owner = await readCardGrantAddressee(fullGrantId(item.grantHashid))
+		ownership = await readCardGrantOwnership(fullGrantId(item.grantHashid))
 	} catch (err) {
 		const error = `HCB could not name the owner before paying: ${messageOf(err)}`
 		await failTopUp(rowId, error)
 		return outcome(error, false)
 	}
-	if (owner === null || !sameEmail(owner, item.cardEmail)) {
-		const error = "HCB does not name the buyer as this grant's owner, so nothing was sent"
-		await failTopUp(rowId, error)
-		return outcome(error, false)
+	const stored = await db.orm.public.HcbShopGrantCard.where({ id: item.cardId }).select("hcbOwnerId").firstOrThrow()
+	const verdict = buyerOwnerVerdict({
+		addresseeEmail: ownership.addresseeEmail,
+		buyerEmail: item.cardEmail,
+		ownerId: ownership.ownerId,
+		storedOwnerId: stored.hcbOwnerId,
+	})
+	if (!verdict.ok) {
+		await failTopUp(rowId, verdict.reason)
+		return outcome(verdict.reason, false)
 	}
+	if (verdict.recordOwnerId !== null)
+		await db.orm.public.HcbShopGrantCard.where({ id: item.cardId }).update({ hcbOwnerId: verdict.recordOwnerId })
+	const expectedOwnerId = verdict.recordOwnerId ?? stored.hcbOwnerId
 
-	let answered: { ownerEmail: string | null; transactionId: string | null }
+	let answered: { ownerEmail: string | null; ownerId: string | null; transactionId: string | null }
 	try {
 		answered = await topUpCardGrant(fullGrantId(item.grantHashid), item.amountCents)
 	} catch (err) {
@@ -408,10 +419,10 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 		return outcome(error, false)
 	}
 
-	const note =
-		answered.ownerEmail && !sameEmail(answered.ownerEmail, item.cardEmail)
-			? "HCB now reports a different owner for this grant. Check it on HCB"
-			: null
+	const ownerChanged =
+		(answered.ownerEmail !== null && !sameEmail(answered.ownerEmail, item.cardEmail))
+		|| (expectedOwnerId !== null && answered.ownerId !== null && answered.ownerId !== expectedOwnerId)
+	const note = ownerChanged ? "HCB now reports a different owner for this grant. Check it on HCB" : null
 	await markSent(item, rowId, answered.transactionId, actor, note)
 	return outcome(note, true, answered.transactionId)
 }

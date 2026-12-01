@@ -26,6 +26,31 @@ export function isClosedGrantStatus(status: string): boolean {
 export const sameEmail = (left: string, right: string): boolean =>
 	left.trim().toLowerCase() === right.trim().toLowerCase()
 
+/** What the buyer check decided before any money moves. `recordOwnerId` is the HCB id to store when the grant had none yet. */
+export type BuyerOwnerVerdict = { ok: true; recordOwnerId: string | null } | { ok: false; reason: string }
+
+/**
+ * Whether HCB's grant still belongs to the buyer.
+ *
+ * HCB's owner id is the primary signal, since it stays the same when an email changes. The email the grant is addressed to is checked every time as a second signal, and must match the buyer. Once a grant has a stored id, the current id must equal it. A grant with no stored id yet is accepted on the email alone, and the id HCB reports is recorded, so any later change of owner is caught.
+ */
+export function buyerOwnerVerdict(input: {
+	addresseeEmail: string | null
+	buyerEmail: string
+	ownerId: string | null
+	storedOwnerId: string | null
+}): BuyerOwnerVerdict {
+	if (input.addresseeEmail === null || !sameEmail(input.addresseeEmail, input.buyerEmail))
+		return { ok: false, reason: "HCB does not name the buyer as this grant's owner, so nothing was sent" }
+	if (input.storedOwnerId === null) return { ok: true, recordOwnerId: input.ownerId }
+	if (input.ownerId !== input.storedOwnerId)
+		return {
+			ok: false,
+			reason: "HCB's owner for this grant is no longer the account it was issued to, so nothing was sent",
+		}
+	return { ok: true, recordOwnerId: null }
+}
+
 export interface ShopTopUpCandidate {
 	/** The buyer's email as the card was issued to it. */
 	cardEmail: string

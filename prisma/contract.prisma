@@ -655,6 +655,8 @@ namespace public {
     grantCardMerchantIds String[]               @default([])
     status         pg.enum(HcbGrantCardStatus) @default("PENDING")
     hcbCardGrantId String?
+    /// HCB's id for the account the grant was issued to. Set when the grant is issued, or on the first top-up that finds it with the buyer's email, and checked on every top-up after. Null until then.
+    hcbOwnerId     String?
     hcbStatus      String?
     cardId         String?
     disbursementId String?
