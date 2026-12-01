@@ -88,8 +88,8 @@ export const GET = withSession(async (req: NextRequest, { params, gate }: Params
 	const last = items.at(-1)
 	return ok({
 		// Reviewer anonymity: `reviewedById` names the (often teen) reviewer who approved the entry, and nothing on the maker's side reads it – the page shows decisions, never deciders. The sibling GET in projects/[id]/route.ts strips the same column; keep the two in step.
-		items: items.map(({ reviewedById: _reviewer, ...s }) => {
-			return withFields(parseSessionDates(s), {
+		items: items.map(({ reviewedById: _reviewer, ...s }) =>
+			withFields(parseSessionDates(s), {
 				media: s.media.map(m =>
 					withFields(m, {
 						createdAt: parseDbTimestamp(m.createdAt),
@@ -102,8 +102,8 @@ export const GET = withSession(async (req: NextRequest, { params, gate }: Params
 						recordedAt: parseNullableTimestamp(t.recordedAt),
 					}),
 				),
-			})
-		}),
+			}),
+		),
 		nextCursor:
 			rows.length > query.data.limit && last
 				? encodeCursor({ at: parseDbTimestamp(last.createdAt), id: last.id })
