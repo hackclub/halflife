@@ -91,17 +91,18 @@ export function returnedById(senderId: string | null, ownerId: string | null): R
 }
 
 /**
- * HCB's own system account. When a maker returns a grant through HCB, HCB sends the balance back under this account, so a
- * return it sends counts as the maker's. Matched by id: the name "HCB" is not something an account can be trusted to keep.
+ * HCB's own system account. HCB sends a return under this account whenever a cancel names no user: a conversion to a
+ * reimbursement, a card burned by its cardholder, and the weekly sweep of a cancelled grant's leftover balance. The same
+ * account therefore cannot show that the maker asked for the return, so its returns are held. Matched by id: the name
+ * "HCB" is not something an account can be trusted to keep.
  */
 export const HCB_SYSTEM_USER_ID = "usr_ZBtVvG"
 
 /**
- * Whether a return counts as the maker's: sent from the grant's own account, or from HCB's system account. An admin's own
- * account is neither, so an admin cancel stays held.
+ * Whether a return counts as the maker's: only one sent from the grant's own account. A return from HCB's system account
+ * is held, and so is an admin's own account.
  */
 export function returnedByMaker(senderId: string | null, ownerId: string | null): boolean {
-	if (senderId === HCB_SYSTEM_USER_ID) return true
 	return returnedById(senderId, ownerId) === "maker"
 }
 
