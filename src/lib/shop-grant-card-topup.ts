@@ -76,12 +76,27 @@ export interface ShopLockOutcome {
 	orderId: string
 }
 
+/** An attempt with no recorded outcome. It blocks its card until a read back, or a person, settles it. */
+export interface ShopStuckTopUp {
+	amountCents: number
+	cardId: string
+	createdAt: string
+	/** What HCB had granted before the attempt. */
+	fromCents: number
+	grantHashid: string
+	/** What HCB grants the card now, or null when it did not say. */
+	hcbGrantedCents: number | null
+	id: string
+}
+
 export interface ShopTopUpPlan {
 	balanceCents: number
 	items: ShopTopUpItem[]
 	/** Cards whose lock is replaced before any top-up is planned. */
 	lockUpdates: ShopLockUpdate[]
 	skipped: ShopTopUpSkip[]
+	/** Attempts with no outcome, waiting for a read back or a person. */
+	stuck: ShopStuckTopUp[]
 	totalCents: number
 }
 
@@ -113,13 +128,12 @@ interface Actor {
  */
 const fullGrantId = (hashid: string): string => `cdg_${hashid}`
 
-/** Every card with an attempt still in flight, so the plan leaves it alone rather than racing it. */
-async function cardsWithTopUpInFlight(): Promise<Set<string>> {
-	const rows = await db.orm.public.HcbShopGrantTopUp.where(row => row.sentAt.isNull())
+/** Every attempt still in flight: no outcome recorded. Each one blocks its card until it is settled, by a read back or by a person. */
+function inFlightTopUps() {
+	return db.orm.public.HcbShopGrantTopUp.where(row => row.sentAt.isNull())
 		.where(row => row.error.isNull())
-		.select("shopGrantCardId")
+		.select("amountCents", "createdAt", "fromCents", "grantHashid", "id", "shopGrantCardId")
 		.all()
-	return new Set(rows.map(row => row.shopGrantCardId))
 }
 
 /**
@@ -167,7 +181,8 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 					.select("bannedAt", "fraudFlagged", "id", "suspendedUntil")
 					.all()
 	const userById = new Map(users.map(user => [user.id, user] as const))
-	const inFlight = await cardsWithTopUpInFlight()
+	const inFlightRows = await inFlightTopUps()
+	const inFlight = new Set(inFlightRows.map(row => row.shopGrantCardId))
 
 	const verified = new Map<string, boolean>()
 	const verifiedFor = async (userId: string): Promise<boolean> => {
@@ -252,7 +267,16 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 	planned.sort((a, b) => a.cardId.localeCompare(b.cardId))
 	lockUpdates.sort((a, b) => a.cardId.localeCompare(b.cardId))
 	const totalCents = planned.reduce((sum, item) => sum + item.amountCents, 0)
-	return { balanceCents, items: planned, lockUpdates, skipped, totalCents }
+	const stuck: ShopStuckTopUp[] = inFlightRows.map(row => ({
+		amountCents: row.amountCents,
+		cardId: row.shopGrantCardId,
+		createdAt: row.createdAt,
+		fromCents: row.fromCents,
+		grantHashid: row.grantHashid,
+		hcbGrantedCents: grants.get(row.grantHashid)?.amountCents ?? null,
+		id: row.id,
+	}))
+	return { balanceCents, items: planned, lockUpdates, skipped, stuck, totalCents }
 }
 
 /**
@@ -579,4 +603,50 @@ export async function runShopGrantCardTopUps(input: {
 		outcomes,
 		plan,
 	}
+}
+
+/**
+ * Settle an attempt that has no recorded outcome, on a person's word.
+ *
+ * Used when HCB's granted amount matches neither the amount before the attempt nor the amount after it, so the read back cannot say whether the top-up landed. The admin says which it was, and the answer is written with an audit row. It only acts on a row still in flight, so a row settled meanwhile is left as it is.
+ */
+export async function settleStuckTopUp(id: string, landed: boolean, actor: Actor): Promise<void> {
+	const { ip, userAgent } = await requestInfo()
+	const now = formatDbTimestamp(new Date())
+	const updated = await db.transaction(async tx => {
+		const count = await tx.orm.public.HcbShopGrantTopUp.where({ id })
+			.where(row => row.sentAt.isNull())
+			.where(row => row.error.isNull())
+			.updateAndCount(
+				landed
+					? {
+							error: "Confirmed by an admin: the top-up landed on HCB. Its transaction id was not recorded",
+							sentAt: now,
+						}
+					: { error: "Confirmed by an admin: the top-up did not land on HCB. It is safe to retry" },
+			)
+		if (count !== 1) return 0
+		const settled = await tx.orm.public.HcbShopGrantTopUp.whereUnique({ id })
+			.select("shopGrantCardId", "grantHashid", "amountCents", "fromCents")
+			.first()
+		await logAuditTx(tx, {
+			action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
+			actorEmail: actor.email,
+			actorId: actor.id,
+			ip,
+			metadata: {
+				amountCents: settled?.amountCents ?? null,
+				cardId: settled?.shopGrantCardId ?? null,
+				fromCents: settled?.fromCents ?? null,
+				grantId: settled?.grantHashid ?? null,
+				landed,
+				resolved: true,
+			},
+			targetId: id,
+			targetType: "HcbShopGrantTopUp",
+			userAgent,
+		})
+		return count
+	})
+	if (updated !== 1) throw new HttpError("CONFLICT", "That top-up is no longer waiting for a check")
 }
