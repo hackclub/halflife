@@ -473,15 +473,28 @@ async function applyLockUpdate(update: ShopLockUpdate, actor: Actor | null): Pro
 		error,
 		orderId: update.orderId,
 	})
-	let answered: Awaited<ReturnType<typeof updateCardGrantMerchantLock>>
-	try {
-		answered = await updateCardGrantMerchantLock(fullGrantId(update.grantHashid), update.toLock)
-	} catch (err) {
-		return outcome(false, `${messageOf(err)}. The lock is set again on the next run`)
+	// One retry covers a lost response: the lock may already have changed, and setting it again answers with the same list.
+	let answered: Awaited<ReturnType<typeof updateCardGrantMerchantLock>> | null = null
+	let failure = ""
+	for (let attempt = 0; attempt < 2 && answered === null; attempt++) {
+		try {
+			answered = await updateCardGrantMerchantLock(fullGrantId(update.grantHashid), update.toLock)
+		} catch (err) {
+			failure = messageOf(err)
+		}
 	}
+	if (answered === null) return outcome(false, `${failure}. The lock is set again on the next run`)
 	if (answered.merchantLock === null || !merchantIdsEqual(answered.merchantLock, update.toLock))
 		return outcome(false, "HCB answered without the new lock, so the card was not updated")
-	await recordLockApplied(update, actor)
+	// HCB has changed the lock, so the batch carries on whatever happens to the record. A record that cannot be written is logged in full, so the change can be traced by hand.
+	try {
+		await recordLockApplied(update, actor)
+	} catch (err) {
+		console.error(
+			`[shop-grant-card-topup] lock changed on HCB but not recorded ${JSON.stringify({ ...update, error: messageOf(err) })}`,
+		)
+		return outcome(true, "HCB changed the lock, but the record could not be written. See the app log")
+	}
 	return outcome(true, null)
 }
 
