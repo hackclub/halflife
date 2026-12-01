@@ -104,11 +104,9 @@ export const GET = withSession(async (_req: Request, { params, gate }: Params & 
 	// Reviewer anonymity: the IDs below name the (often teen) reviewer who decided a phase or entry. Nothing on the maker's side reads them – the page shows decisions, never deciders – so they are stripped before responding.
 	const safeProject = withoutReviewerIds(project)
 	const safeSessions = safeProject.workSessions.map(({ reviewedById: _sessionReviewer, ...session }) => {
-		 _sessionReviewer
 		return session
 	})
 	const safeLinks = safeProject.hackatimeLinks.map(({ reviewedById: _linkReviewer, ...link }) => {
-		 _linkReviewer
 		return link
 	})
 
@@ -133,8 +131,6 @@ function withoutReviewerIds<T extends { buildReviewedById: string | null; design
 	project: T,
 ): Omit<T, "buildReviewedById" | "designReviewedById"> {
 	const { buildReviewedById: _buildReviewer, designReviewedById: _designReviewer, ...safe } = project
-	 _buildReviewer
-	 _designReviewer
 	return safe
 }
 

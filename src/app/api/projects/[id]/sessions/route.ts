@@ -89,7 +89,6 @@ export const GET = withSession(async (req: NextRequest, { params, gate }: Params
 	return ok({
 		// Reviewer anonymity: `reviewedById` names the (often teen) reviewer who approved the entry, and nothing on the maker's side reads it – the page shows decisions, never deciders. The sibling GET in projects/[id]/route.ts strips the same column; keep the two in step.
 		items: items.map(({ reviewedById: _reviewer, ...s }) => {
-			 _reviewer
 			return withFields(parseSessionDates(s), {
 				media: s.media.map(m =>
 					withFields(m, {
