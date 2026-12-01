@@ -20,6 +20,7 @@ import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { SHOP_LOCK_UPDATE_RUN_CAP, SHOP_TOP_UP_RUN_CAP } from "@/lib/shop-grant-card-topup-limits"
 import {
 	lockUpdateDue,
 	sameEmail,
@@ -36,11 +37,6 @@ import { formatDbTimestamp } from "@/lib/time"
  *
  * Money moves only in `runShopGrantCardTopUps` with `dryRun: false`. The plan is the same code either way, so a dry run shows exactly what a live run would send.
  */
-
-/**
- * Most top-ups one run sends. The rest wait for the next run, so one bad run cannot move the whole balance. Ten keeps an admin-triggered run inside Cloudflare's 100-second ceiling: each send is several HCB calls.
- */
-export const SHOP_TOP_UP_RUN_CAP = 10
 
 export interface ShopTopUpItem {
 	/** The top-up to send, in cents: the target less what HCB had granted. */
@@ -432,9 +428,6 @@ async function markSent(
 		})
 	})
 }
-
-/** Most lock updates one run makes. Each is one HCB call, and setting the same list again changes nothing, so a run that stops early loses nothing. */
-export const SHOP_LOCK_UPDATE_RUN_CAP = 25
 
 /** Record a card's new lock, and the audit row for it, in one transaction. */
 async function recordLockApplied(update: ShopLockUpdate, actor: Actor | null): Promise<void> {
