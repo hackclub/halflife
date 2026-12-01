@@ -1,0 +1,652 @@
+import "server-only"
+import { AuditAction, logAudit, logAuditTx, requestInfo } from "@/lib/audit"
+import { HcbGrantCardStatus, PayoutSource } from "@/lib/enums"
+import { HttpError, messageOf } from "@/lib/errors"
+import { merchantIdsEqual } from "@/lib/grant-card-policy"
+import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
+import { isIdentityVerified } from "@/lib/hca-profile"
+import {
+	isHcbConfigured,
+	listOrganizationCardGrants,
+	readCardGrantOwner,
+	readCardGrantSpend,
+	readOrganizationBalanceCents,
+	topUpCardGrant,
+	updateCardGrantMerchantLock,
+} from "@/lib/hcb"
+import { bareGrantId } from "@/lib/hcb-buffer-topups"
+import { lockKey } from "@/lib/locks"
+import { payoutBlockReason } from "@/lib/moderation"
+import { formatUsd } from "@/lib/money"
+import db, { isUniqueViolation } from "@/lib/prisma8"
+import { getProgramSettings } from "@/lib/program"
+import { SHOP_LOCK_UPDATE_RUN_CAP, SHOP_TOP_UP_RUN_CAP } from "@/lib/shop-grant-card-topup-limits"
+import {
+	lockUpdateDue,
+	sameEmail,
+	shopCardTargetCents,
+	shopTopUpSkipReason,
+	topUpShortfallCents,
+} from "@/lib/shop-grant-card-topup-policy"
+import { formatDbTimestamp } from "@/lib/time"
+
+/**
+ * Top prize cards up to the coins their orders spent.
+ *
+ * A prize card is sized at the item's cost to us, but the buyer paid coins, and a coin is a dollar. Each live prize card is topped up by the difference, `target − what HCB has granted`, so a top-up never reduces a card and never pays money the card already holds. The granted figure is HCB's own `amount_cents`, which already includes any top-up made by hand on HCB, so nothing is paid twice.
+ *
+ * Money moves only in `runShopGrantCardTopUps` with `dryRun: false`. The plan is the same code either way, so a dry run shows exactly what a live run would send.
+ */
+
+export interface ShopTopUpItem {
+	/** The top-up to send, in cents: the target less what HCB had granted. */
+	amountCents: number
+	cardEmail: string
+	cardId: string
+	/** What HCB had granted the card when the plan was made. */
+	grantedCents: number
+	/** The HCB grant id without its `cdg_` prefix, which is how the top-up endpoint is addressed. */
+	grantHashid: string
+	orderId: string
+	/** What the card should hold: the coins the order spent, in cents. */
+	targetCents: number
+}
+
+export interface ShopTopUpSkip {
+	cardId: string
+	orderId: string
+	reason: string
+}
+
+/** A card whose HCB merchant lock should be replaced with its item's current list. */
+export interface ShopLockUpdate {
+	cardId: string
+	/** The lock HCB holds now. */
+	fromLock: string[]
+	grantHashid: string
+	orderId: string
+	/** The item's current allowlist, which the card should carry. */
+	toLock: string[]
+}
+
+export interface ShopLockOutcome {
+	applied: boolean
+	cardId: string
+	error: string | null
+	orderId: string
+}
+
+/** An attempt with no recorded outcome. It blocks its card until a read back, or a person, settles it. */
+export interface ShopStuckTopUp {
+	amountCents: number
+	cardId: string
+	createdAt: string
+	/** What HCB had granted before the attempt. */
+	fromCents: number
+	grantHashid: string
+	/** What HCB grants the card now, or null when it did not say. */
+	hcbGrantedCents: number | null
+	id: string
+}
+
+export interface ShopTopUpPlan {
+	balanceCents: number
+	items: ShopTopUpItem[]
+	/** Cards whose lock is replaced before any top-up is planned. */
+	lockUpdates: ShopLockUpdate[]
+	skipped: ShopTopUpSkip[]
+	/** Attempts with no outcome, waiting for a read back or a person. */
+	stuck: ShopStuckTopUp[]
+	totalCents: number
+}
+
+export interface ShopTopUpOutcome {
+	amountCents: number
+	cardId: string
+	error: string | null
+	orderId: string
+	sent: boolean
+	transactionId: string | null
+}
+
+export interface ShopTopUpResult {
+	/** Items beyond the run cap, which the next run picks up. */
+	deferred: number
+	dryRun: boolean
+	lockOutcomes: ShopLockOutcome[]
+	outcomes: ShopTopUpOutcome[]
+	plan: ShopTopUpPlan
+}
+
+interface Actor {
+	email: string | null
+	id: string
+}
+
+/**
+ * The id HCB reads a grant's spend and balance by. Those reads take the full `cdg_` id, as the shop cancel and the return-coins sync already do. The owner read and the top-up take the bare hashid, so they keep it.
+ */
+const fullGrantId = (hashid: string): string => `cdg_${hashid}`
+
+/** Every attempt still in flight: no outcome recorded. Each one blocks its card until it is settled, by a read back or by a person. */
+function inFlightTopUps() {
+	return db.orm.public.HcbShopGrantTopUp.where(row => row.sentAt.isNull())
+		.where(row => row.error.isNull())
+		.select("amountCents", "createdAt", "fromCents", "grantHashid", "id", "shopGrantCardId")
+		.all()
+}
+
+/**
+ * What each live prize card should get, and why the rest are left out.
+ *
+ * Reads HCB once for the whole organisation, then the database for the cards, their orders, the items' current allowlists and the buyers. It is a read: nothing is written and no money moves.
+ */
+export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
+	// Same gate as issuing a card: a top-up is money from HCB, so it only runs once payouts are on HCB.
+	const settings = await getProgramSettings()
+	if (settings.payoutSource !== PayoutSource.HCB)
+		throw new HttpError("CONFLICT", "Payouts are not set to HCB card grants")
+	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
+	const list = await listOrganizationCardGrants()
+	if (list.kind === "unreadable")
+		throw new HttpError("INTERNAL", "HCB's card grant list could not be read, so nothing was planned")
+	const balanceCents = await readOrganizationBalanceCents()
+	const grants = new Map(list.rows.map(grant => [bareGrantId(grant.id), grant] as const))
+
+	const cards = await db.orm.public.HcbShopGrantCard.where({ status: HcbGrantCardStatus.ISSUED })
+		.where(card => card.hcbCardGrantId.isNotNull())
+		.select("email", "hcbCardGrantId", "id", "shopOrderId")
+		.all()
+	const orderIds = [...new Set(cards.map(card => card.shopOrderId))]
+	const orders =
+		orderIds.length === 0
+			? []
+			: await db.orm.public.ShopOrder.where(order => order.id.in(orderIds))
+					.select("id", "shopItemId", "status", "totalCredits", "userId")
+					.all()
+	const orderById = new Map(orders.map(order => [order.id, order] as const))
+	const itemIds = [...new Set(orders.map(order => order.shopItemId))]
+	const items =
+		itemIds.length === 0
+			? []
+			: await db.orm.public.ShopItem.where(item => item.id.in(itemIds))
+					.select("grantCardMerchantIds", "id")
+					.all()
+	const itemById = new Map(items.map(item => [item.id, item] as const))
+	const userIds = [...new Set(orders.map(order => order.userId))]
+	const users =
+		userIds.length === 0
+			? []
+			: await db.orm.public.User.where(user => user.id.in(userIds))
+					.select("bannedAt", "fraudFlagged", "id", "suspendedUntil")
+					.all()
+	const userById = new Map(users.map(user => [user.id, user] as const))
+	const inFlightRows = await inFlightTopUps()
+	const inFlight = new Set(inFlightRows.map(row => row.shopGrantCardId))
+
+	const verified = new Map<string, boolean>()
+	const verifiedFor = async (userId: string): Promise<boolean> => {
+		const known = verified.get(userId)
+		if (known !== undefined) return known
+		const answer = await isIdentityVerified(userId)
+		verified.set(userId, answer)
+		return answer
+	}
+
+	const planned: ShopTopUpItem[] = []
+	const skipped: ShopTopUpSkip[] = []
+	const lockUpdates: ShopLockUpdate[] = []
+	for (const card of cards) {
+		const order = orderById.get(card.shopOrderId)
+		const item = order ? itemById.get(order.shopItemId) : undefined
+		const user = order ? userById.get(order.userId) : undefined
+		const grantHashid = bareGrantId(card.hcbCardGrantId ?? "")
+		const grant = grants.get(grantHashid)
+		const leaveOut = (why: string): void => {
+			skipped.push({ cardId: card.id, orderId: card.shopOrderId, reason: why })
+		}
+		if (!order || !item || !user) {
+			leaveOut("The order, its item or its buyer no longer exists")
+			continue
+		}
+		if (!grant) {
+			leaveOut("HCB has no grant for this card")
+			continue
+		}
+		// A lock that differs from the item is replaced first; the card is then planned again on the next pass, so it is left out of this one.
+		if (
+			lockUpdateDue({
+				cardEmail: card.email,
+				cardStatus: HcbGrantCardStatus.ISSUED,
+				grantEmail: grant.email,
+				grantStatus: grant.status,
+				hcbMerchantLock: grant.merchantLock,
+				itemMerchantIds: item.grantCardMerchantIds,
+			})
+		)
+			lockUpdates.push({
+				cardId: card.id,
+				fromLock: [...(grant.merchantLock ?? [])],
+				grantHashid,
+				orderId: card.shopOrderId,
+				toLock: [...item.grantCardMerchantIds],
+			})
+		if (inFlight.has(card.id)) {
+			leaveOut("A top-up for this card is already in progress")
+			continue
+		}
+		const targetCents = shopCardTargetCents(order.totalCredits)
+		const reason = shopTopUpSkipReason({
+			cardEmail: card.email,
+			cardStatus: HcbGrantCardStatus.ISSUED,
+			grantEmail: grant.email,
+			grantedCents: grant.amountCents,
+			grantStatus: grant.status,
+			hcbMerchantLock: grant.merchantLock,
+			itemMerchantIds: item.grantCardMerchantIds,
+			orderStatus: order.status,
+			payoutBlock: payoutBlockReason(user),
+			targetCents,
+			verified: await verifiedFor(order.userId),
+		})
+		if (reason || targetCents === null) {
+			leaveOut(reason ?? "The order has no coin amount")
+			continue
+		}
+		planned.push({
+			amountCents: topUpShortfallCents(targetCents, grant.amountCents),
+			cardEmail: card.email,
+			cardId: card.id,
+			grantedCents: grant.amountCents,
+			grantHashid,
+			orderId: card.shopOrderId,
+			targetCents,
+		})
+	}
+
+	planned.sort((a, b) => a.cardId.localeCompare(b.cardId))
+	lockUpdates.sort((a, b) => a.cardId.localeCompare(b.cardId))
+	const totalCents = planned.reduce((sum, item) => sum + item.amountCents, 0)
+	const stuck: ShopStuckTopUp[] = inFlightRows.map(row => ({
+		amountCents: row.amountCents,
+		cardId: row.shopGrantCardId,
+		createdAt: row.createdAt,
+		fromCents: row.fromCents,
+		grantHashid: row.grantHashid,
+		hcbGrantedCents: grants.get(row.grantHashid)?.amountCents ?? null,
+		id: row.id,
+	}))
+	return { balanceCents, items: planned, lockUpdates, skipped, stuck, totalCents }
+}
+
+/**
+ * Settle top-ups whose request stopped before the outcome was recorded.
+ *
+ * An attempt older than the abandoned window with no outcome is read back from HCB. If HCB holds the top-up, it is recorded as sent. If HCB shows the grant unchanged, nothing landed and the row is marked failed, so the next run may retry it. Anything else is left in flight for a person to check.
+ */
+async function settleAbandonedTopUps(): Promise<void> {
+	const cutoff = formatDbTimestamp(new Date(Date.now() - ABANDONED_CARD_ATTEMPT_MS))
+	const stale = await db.orm.public.HcbShopGrantTopUp.where(row => row.sentAt.isNull())
+		.where(row => row.error.isNull())
+		.where(row => row.createdAt.lt(cutoff))
+		.all()
+	for (const row of stale) {
+		const read = await readCardGrantSpend(fullGrantId(row.grantHashid)).catch(() => null)
+		if (!read || read.amountCents === null) continue
+		if (read.amountCents >= row.fromCents + row.amountCents) {
+			// The transaction id was never recorded, so the audit row says so rather than inventing one.
+			await db.orm.public.HcbShopGrantTopUp.where({ id: row.id }).update({ sentAt: formatDbTimestamp(new Date()) })
+			await logAudit({
+				action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
+				metadata: {
+					cardId: row.shopGrantCardId,
+					grantId: row.grantHashid,
+					note: "Found on HCB after the attempt stopped. Its transaction id was not recorded",
+					reconciled: true,
+				},
+				targetId: row.id,
+				targetType: "HcbShopGrantTopUp",
+			})
+			continue
+		}
+		if (read.amountCents === row.fromCents)
+			await db.orm.public.HcbShopGrantTopUp.where({ id: row.id }).update({
+				error: "The top-up did not land on HCB. It is safe to retry",
+			})
+
+		// Any other amount means HCB changed the grant some other way. Leave the row in flight for a person.
+	}
+}
+
+/** Claim one card for a top-up. A second claim for the same card fails on the in-flight index. */
+async function claimTopUp(item: ShopTopUpItem, actor: Actor | null): Promise<string | null> {
+	try {
+		const row = await db.transaction(async tx => {
+			await lockKey(tx, `shop-grant-topup:${item.cardId}`)
+			return tx.orm.public.HcbShopGrantTopUp.create({
+				amountCents: item.amountCents,
+				createdById: actor?.id ?? null,
+				fromCents: item.grantedCents,
+				grantHashid: item.grantHashid,
+				shopGrantCardId: item.cardId,
+				targetCents: item.targetCents,
+			})
+		})
+		return row.id
+	} catch (err) {
+		if (isUniqueViolation(err)) return null
+		throw err
+	}
+}
+
+/** Record an attempt's error, but only while it has no outcome, so a row HCB has answered for is never reported as failed. */
+async function failTopUp(rowId: string, error: string): Promise<void> {
+	await db.orm.public.HcbShopGrantTopUp.where({ id: rowId })
+		.where(row => row.sentAt.isNull())
+		.update({ error })
+}
+
+/**
+ * Send one top-up, and record what happened.
+ *
+ * Before any money moves, HCB is read again: the granted amount must still be the one planned, and the owner must still be the buyer. A lost response is read back the same way, so a top-up that landed is recorded as sent and one that did not is marked failed, and never sent twice.
+ */
+async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | null): Promise<ShopTopUpOutcome> {
+	const outcome = (error: string | null, sent: boolean, transactionId: string | null = null): ShopTopUpOutcome => ({
+		amountCents: item.amountCents,
+		cardId: item.cardId,
+		error,
+		orderId: item.orderId,
+		sent,
+		transactionId,
+	})
+
+	let fresh: Awaited<ReturnType<typeof readCardGrantSpend>>
+	try {
+		fresh = await readCardGrantSpend(fullGrantId(item.grantHashid))
+	} catch (err) {
+		const error = `HCB could not be read before paying: ${messageOf(err)}`
+		await failTopUp(rowId, error)
+		return outcome(error, false)
+	}
+	if (fresh.amountCents !== item.grantedCents) {
+		const error = "HCB's granted amount changed since the plan was made. Plan again before topping up"
+		await failTopUp(rowId, error)
+		return outcome(error, false)
+	}
+
+	let owner: string | null
+	try {
+		owner = (await readCardGrantOwner(item.grantHashid)).email
+	} catch (err) {
+		const error = `HCB could not name the owner before paying: ${messageOf(err)}`
+		await failTopUp(rowId, error)
+		return outcome(error, false)
+	}
+	if (owner === null || !sameEmail(owner, item.cardEmail)) {
+		const error = "HCB does not name the buyer as this grant's owner, so nothing was sent"
+		await failTopUp(rowId, error)
+		return outcome(error, false)
+	}
+
+	let answered: { ownerEmail: string | null; transactionId: string | null }
+	try {
+		answered = await topUpCardGrant(item.grantHashid, item.amountCents)
+	} catch (err) {
+		// A refusal or a lost response: either way HCB is read back before anything is recorded as failed or sent.
+		const after = await readCardGrantSpend(fullGrantId(item.grantHashid)).catch(() => null)
+		if (!after || after.amountCents === null)
+			// Unknown outcome. The row stays in flight, so no retry happens until someone has checked HCB.
+			return outcome(`${messageOf(err)}. HCB could not be read afterwards, so check the grant before retrying`, false)
+
+		if (after.amountCents >= item.grantedCents + item.amountCents) {
+			await markSent(item, rowId, null, actor, "Landed although HCB's response was lost")
+			return outcome(null, true, null)
+		}
+		const error = `${messageOf(err)}. No top-up landed, so it is safe to retry`
+		await failTopUp(rowId, error)
+		return outcome(error, false)
+	}
+
+	const note =
+		answered.ownerEmail && !sameEmail(answered.ownerEmail, item.cardEmail)
+			? "HCB now reports a different owner for this grant. Check it on HCB"
+			: null
+	await markSent(item, rowId, answered.transactionId, actor, note)
+	return outcome(note, true, answered.transactionId)
+}
+
+/** Record a sent top-up and its audit row in one transaction, so a sent top-up always has its trail. */
+async function markSent(
+	item: ShopTopUpItem,
+	rowId: string,
+	transactionId: string | null,
+	actor: Actor | null,
+	note: string | null,
+): Promise<void> {
+	const { ip, userAgent } = await requestInfo()
+	await db.transaction(async tx => {
+		await tx.orm.public.HcbShopGrantTopUp.where({ id: rowId }).update({
+			sentAt: formatDbTimestamp(new Date()),
+			transactionId,
+		})
+		await logAuditTx(tx, {
+			action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
+			actorEmail: actor?.email ?? null,
+			actorId: actor?.id ?? null,
+			ip,
+			metadata: {
+				amountCents: item.amountCents,
+				cardId: item.cardId,
+				fromCents: item.grantedCents,
+				grantId: item.grantHashid,
+				note,
+				orderId: item.orderId,
+				scheduled: actor === null,
+				targetCents: item.targetCents,
+				transactionId,
+			},
+			targetId: item.orderId,
+			targetType: "ShopOrder",
+			userAgent,
+		})
+	})
+}
+
+/** Record a card's new lock, and the audit row for it, in one transaction. */
+async function recordLockApplied(update: ShopLockUpdate, actor: Actor | null): Promise<void> {
+	const { ip, userAgent } = await requestInfo()
+	await db.transaction(async tx => {
+		await tx.orm.public.HcbShopGrantCard.where({ id: update.cardId }).update({ grantCardMerchantIds: update.toLock })
+		await logAuditTx(tx, {
+			action: AuditAction.ADMIN_UPDATE_GRANT_CARD_LOCK,
+			actorEmail: actor?.email ?? null,
+			actorId: actor?.id ?? null,
+			ip,
+			metadata: {
+				cardId: update.cardId,
+				fromLock: update.fromLock,
+				grantId: update.grantHashid,
+				orderId: update.orderId,
+				scheduled: actor === null,
+				toLock: update.toLock,
+			},
+			targetId: update.orderId,
+			targetType: "ShopOrder",
+			userAgent,
+		})
+	})
+}
+
+/**
+ * Replace one card's HCB lock with its item's current list.
+ *
+ * Setting the list outright is idempotent, so a refusal or a lost response is simply tried again on the next run. The lock HCB answers with is compared to the list asked for, and the card's record only changes once they match.
+ */
+async function applyLockUpdate(update: ShopLockUpdate, actor: Actor | null): Promise<ShopLockOutcome> {
+	const outcome = (applied: boolean, error: string | null): ShopLockOutcome => ({
+		applied,
+		cardId: update.cardId,
+		error,
+		orderId: update.orderId,
+	})
+	// One retry covers a lost response: the lock may already have changed, and setting it again answers with the same list.
+	let answered: Awaited<ReturnType<typeof updateCardGrantMerchantLock>> | null = null
+	let failure = ""
+	for (let attempt = 0; attempt < 2 && answered === null; attempt++)
+		try {
+			answered = await updateCardGrantMerchantLock(fullGrantId(update.grantHashid), update.toLock)
+		} catch (err) {
+			failure = messageOf(err)
+		}
+
+	if (answered === null) return outcome(false, `${failure}. The lock is set again on the next run`)
+	if (answered.merchantLock === null || !merchantIdsEqual(answered.merchantLock, update.toLock))
+		return outcome(false, "HCB answered without the new lock, so the card was not updated")
+	// HCB has changed the lock, so the batch carries on whatever happens to the record. A record that cannot be written is logged in full, so the change can be traced by hand.
+	try {
+		await recordLockApplied(update, actor)
+	} catch (err) {
+		console.error(
+			`[shop-grant-card-topup] lock changed on HCB but not recorded ${JSON.stringify({ ...update, error: messageOf(err) })}`,
+		)
+		return outcome(true, "HCB changed the lock, but the record could not be written. See the app log")
+	}
+	return outcome(true, null)
+}
+
+/**
+ * Plan the top-ups and, unless this is a dry run, update locks and send up to the run cap.
+ *
+ * A live run first replaces any card lock that differs from its item's list, then plans again so each top-up is judged on the lock HCB now holds. It refuses before sending anything when the capped batch is more than HCB holds, and it re-checks the balance as it goes. A card with nothing to add is never reduced, and every reason a card was left out comes back in the plan.
+ */
+export async function runShopGrantCardTopUps(input: {
+	actor: Actor | null
+	dryRun: boolean
+}): Promise<ShopTopUpResult> {
+	if (input.dryRun) {
+		const plan = await planShopGrantCardTopUps()
+		return {
+			deferred: Math.max(0, plan.items.length - SHOP_TOP_UP_RUN_CAP),
+			dryRun: true,
+			lockOutcomes: [],
+			outcomes: [],
+			plan,
+		}
+	}
+	await settleAbandonedTopUps()
+	const firstPlan = await planShopGrantCardTopUps()
+	const lockOutcomes: ShopLockOutcome[] = []
+	for (const update of firstPlan.lockUpdates.slice(0, SHOP_LOCK_UPDATE_RUN_CAP))
+		lockOutcomes.push(await applyLockUpdate(update, input.actor))
+	const plan = lockOutcomes.some(o => o.applied) ? await planShopGrantCardTopUps() : firstPlan
+
+	const batch = plan.items.slice(0, SHOP_TOP_UP_RUN_CAP)
+	const batchCents = batch.reduce((sum, item) => sum + item.amountCents, 0)
+	if (batchCents > plan.balanceCents)
+		throw new HttpError(
+			"CONFLICT",
+			`HCB holds ${formatUsd(plan.balanceCents / 100)}, less than the ${formatUsd(batchCents / 100)} to top up. Nothing was sent`,
+		)
+
+	const outcomes: ShopTopUpOutcome[] = []
+	let remaining = plan.balanceCents
+	for (const item of batch) {
+		if (item.amountCents > remaining) {
+			outcomes.push({
+				amountCents: item.amountCents,
+				cardId: item.cardId,
+				error: "HCB no longer holds enough for this top-up",
+				orderId: item.orderId,
+				sent: false,
+				transactionId: null,
+			})
+			continue
+		}
+		const rowId = await claimTopUp(item, input.actor)
+		if (!rowId) {
+			outcomes.push({
+				amountCents: item.amountCents,
+				cardId: item.cardId,
+				error: "A top-up for this card is already in progress",
+				orderId: item.orderId,
+				sent: false,
+				transactionId: null,
+			})
+			continue
+		}
+		const outcome = await sendOneTopUp(item, rowId, input.actor)
+		if (outcome.sent) remaining -= item.amountCents
+		outcomes.push(outcome)
+	}
+
+	// Every run that changes anything says so in the app log too, since a scheduled run's output is not kept anywhere else.
+	await logAudit({
+		action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
+		actorEmail: input.actor?.email ?? null,
+		actorId: input.actor?.id ?? null,
+		metadata: {
+			deferred: plan.items.length - batch.length,
+			locksApplied: lockOutcomes.filter(o => o.applied).length,
+			locksDeferred: firstPlan.lockUpdates.length - lockOutcomes.length,
+			sent: outcomes.filter(o => o.sent).length,
+			skipped: plan.skipped.length,
+			summary: true,
+		},
+		targetType: "ShopGrantCardTopUpRun",
+	})
+
+	return {
+		deferred: plan.items.length - batch.length,
+		dryRun: false,
+		lockOutcomes,
+		outcomes,
+		plan,
+	}
+}
+
+/**
+ * Settle an attempt that has no recorded outcome, on a person's word.
+ *
+ * Used when HCB's granted amount matches neither the amount before the attempt nor the amount after it, so the read back cannot say whether the top-up landed. The admin says which it was, and the answer is written with an audit row. It only acts on a row still in flight, so a row settled meanwhile is left as it is.
+ */
+export async function settleStuckTopUp(id: string, landed: boolean, actor: Actor): Promise<void> {
+	const { ip, userAgent } = await requestInfo()
+	const now = formatDbTimestamp(new Date())
+	const updated = await db.transaction(async tx => {
+		const count = await tx.orm.public.HcbShopGrantTopUp.where({ id })
+			.where(row => row.sentAt.isNull())
+			.where(row => row.error.isNull())
+			.updateAndCount(
+				landed
+					? {
+							error: "Confirmed by an admin: the top-up landed on HCB. Its transaction id was not recorded",
+							sentAt: now,
+						}
+					: { error: "Confirmed by an admin: the top-up did not land on HCB. It is safe to retry" },
+			)
+		if (count !== 1) return 0
+		const settled = await tx.orm.public.HcbShopGrantTopUp.whereUnique({ id })
+			.select("shopGrantCardId", "grantHashid", "amountCents", "fromCents")
+			.first()
+		await logAuditTx(tx, {
+			action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
+			actorEmail: actor.email,
+			actorId: actor.id,
+			ip,
+			metadata: {
+				amountCents: settled?.amountCents ?? null,
+				cardId: settled?.shopGrantCardId ?? null,
+				fromCents: settled?.fromCents ?? null,
+				grantId: settled?.grantHashid ?? null,
+				landed,
+				resolved: true,
+			},
+			targetId: id,
+			targetType: "HcbShopGrantTopUp",
+			userAgent,
+		})
+		return count
+	})
+	if (updated !== 1) throw new HttpError("CONFLICT", "That top-up is no longer waiting for a check")
+}

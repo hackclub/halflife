@@ -18,6 +18,7 @@ import { listShopGrantCardBatch } from "@/lib/shop-grant-card-batch"
 import { CardBatch } from "./CardBatch"
 import { FulfillmentList } from "./FulfillmentList"
 import { LegacyDmPanel } from "./LegacyDmPanel"
+import { TopUpPanel } from "./TopUpPanel"
 
 export const metadata: Metadata = {
 	title: "Fulfillment",
@@ -214,7 +215,12 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 				</>
 			) : null}
 
-			{batch ? <CardBatch blocked={batch.blocked} groups={batch.groups} /> : null}
+			{batch ? (
+				<>
+					<TopUpPanel />
+					<CardBatch blocked={batch.blocked} groups={batch.groups} />
+				</>
+			) : null}
 
 			{dms ? <LegacyDmPanel preview={dms} /> : null}
 
