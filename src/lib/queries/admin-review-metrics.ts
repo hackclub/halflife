@@ -157,6 +157,12 @@ export interface ReviewerMetrics {
 	total: number
 }
 
+/** The row a reviewer's email counts under: lower-cased, with the automated decisions and rows without an address pooled as Ari. */
+const keyOf = (email: string | null | undefined): string => {
+	const key = email?.trim().toLowerCase()
+	return !key || key === SYSTEM_ARI ? ANONYMOUS_ARI : key
+}
+
 /**
  * Every reviewer's output and decision mix, busiest this week first.
  *
@@ -187,11 +193,6 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 					.all()
 		).map(user => [user.id, user]),
 	)
-
-	const keyOf = (email: string | null | undefined): string => {
-		const key = email?.trim().toLowerCase()
-		return !key || key === SYSTEM_ARI ? ANONYMOUS_ARI : key
-	}
 
 	const today = startOfDay(now, programTimezone).getTime()
 	const rows = new Map<string, ReviewerMetrics & { turnarounds: number[] }>()
