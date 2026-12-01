@@ -178,9 +178,9 @@ describe("returnedById", () => {
 })
 
 describe("returnedByMaker", () => {
-	test("the maker's own account and HCB's system account both count as the maker, and another admin account does not", () => {
+	test("only the maker's own account counts as the maker. HCB's system account, which also sends conversions and card burns, does not", () => {
 		expect(returnedByMaker("user_1", "user_1")).toBe(true)
-		expect(returnedByMaker(HCB_SYSTEM_USER_ID, "user_1")).toBe(true)
+		expect(returnedByMaker(HCB_SYSTEM_USER_ID, "user_1")).toBe(false)
 		expect(returnedByMaker("user_2", "user_1")).toBe(false)
 		expect(returnedByMaker(null, "user_1")).toBe(false)
 	})
