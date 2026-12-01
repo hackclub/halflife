@@ -3,6 +3,7 @@ import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { EmptyState, Panel, Stat, Table } from "@/app/components/ui"
 import { getProgrammeNps } from "@/lib/airtable/nps"
 import type { ReviewResult } from "@/lib/enums"
+import { CURRENT_NPS_ROUND, npsRoundLabel } from "@/lib/nps"
 import { fmtInt } from "@/lib/numbers"
 import { getAdminCounters, getDailyActiveUsers } from "@/lib/queries/admin-analytics"
 import { countContentReports } from "@/lib/queries/admin-moderation"
@@ -20,9 +21,10 @@ const RESULT_LABEL: { [_ in ReviewResult]: string } = {
 
 /** Summary: what needs attention, the headline figures, NPS and reviewer activity. Only its own queries run when this tab is open. */
 export async function SummaryTab() {
-	const [counters, nps, activeUsers, projectReviewStatuses, reviewer, reportCounts] = await Promise.all([
+	const [counters, nps, round1, activeUsers, projectReviewStatuses, reviewer, reportCounts] = await Promise.all([
 		getAdminCounters(),
-		getProgrammeNps(),
+		getProgrammeNps(CURRENT_NPS_ROUND),
+		getProgrammeNps(1),
 		getDailyActiveUsers(),
 		getProjectReviewStatuses(),
 		getReviewerStats(),
@@ -62,12 +64,12 @@ export async function SummaryTab() {
 				<div className="hl-overview-pair-cols">
 					<Panel
 						actions={<span className="hl-hint hl-note--inline">from the dashboard prompt</span>}
-						title="Net Promoter Score"
+						title={`Net Promoter Score, ${npsRoundLabel(CURRENT_NPS_ROUND)}`}
 					>
 						{nps === null ? (
 							<EmptyState>NPS is unavailable: Airtable is not configured or did not answer.</EmptyState>
 						) : nps.responses === 0 ? (
-							<EmptyState>Nobody has answered the NPS question yet.</EmptyState>
+							<EmptyState>Nobody has answered {npsRoundLabel(CURRENT_NPS_ROUND)} yet.</EmptyState>
 						) : (
 							<div className="flex flex-wrap items-center justify-between gap-6">
 								<ShareDonut
@@ -81,13 +83,17 @@ export async function SummaryTab() {
 										{ detail: "0-6", label: "Detractors", value: nps.detractors },
 									]}
 								/>
-								<Stat label="Net Promoter Score" value={fmtNps(nps.score)} />
+								<div className="grid gap-4">
+									<Stat label="Net Promoter Score" value={fmtNps(nps.score)} />
+									<Stat label={`${npsRoundLabel(1)} for comparison`} value={fmtNps(round1?.score ?? null)} />
+								</div>
 							</div>
 						)}
 						<p className="hl-hint hl-note">
 							Promoters score 9 or 10, passives 7 or 8 and detractors 0 to 6. The score is the promoter share minus the
-							detractor share, so it runs from -100 to 100, and everyone who has answered counts once. Read from the
-							same Signups table the dashboard&apos;s prompt writes to, cached for a minute.
+							detractor share, so it runs from -100 to 100, and everyone who has answered counts once. Read from the NPS
+							Responses table the dashboard&apos;s prompt writes to, cached for a minute. Round 1 answers were copied
+							from the Signups table and are kept apart from this round.
 						</p>
 					</Panel>
 
