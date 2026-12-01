@@ -1,4 +1,5 @@
 // oxlint-disable eslint/max-classes-per-file -- the two errors are the one distinction a caller makes: the server refused, or its answer was unusable. Splitting them would put a one-line class in its own file for no reader's benefit.
+// biome-ignore-all lint/style/noExcessiveClassesPerFile: the same reason as the oxlint directive above. The two error classes are the one distinction a caller makes, and splitting them would put a one-line class in its own file.
 import { z } from "zod"
 import { messageOf } from "@/lib/errors"
 import { isRecord } from "@/lib/unknown"
