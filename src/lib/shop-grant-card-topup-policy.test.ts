@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { HcbGrantCardStatus, ShopOrderStatus } from "@/lib/enums"
 import {
+	buyerOwnerVerdict,
 	isClosedGrantStatus,
 	type LockUpdateCandidate,
 	lockUpdateDue,
@@ -163,5 +164,48 @@ describe("lockUpdateDue", () => {
 
 	test("a card that is not issued is left alone", () => {
 		expect(lockUpdateDue(lock({ cardStatus: HcbGrantCardStatus.AMBIGUOUS }))).toBe(false)
+	})
+})
+
+describe("buyerOwnerVerdict", () => {
+	const base = {
+		addresseeEmail: "maker@example.com",
+		buyerEmail: "Maker@Example.com",
+		ownerId: "usr_1",
+		storedOwnerId: "usr_1",
+	}
+
+	test("a stored owner id that still matches, with the email matching, is paid and records nothing new", () => {
+		expect(buyerOwnerVerdict(base)).toEqual({ ok: true, recordOwnerId: null })
+	})
+
+	test("a grant addressed to someone else is refused, even when the owner id matches", () => {
+		expect(buyerOwnerVerdict({ ...base, addresseeEmail: "other@example.com" }).ok).toBe(false)
+	})
+
+	test("a grant HCB names no addressee for is refused", () => {
+		expect(buyerOwnerVerdict({ ...base, addresseeEmail: null }).ok).toBe(false)
+	})
+
+	test("a stored owner id that HCB now reports differently is refused, even with the email matching", () => {
+		expect(buyerOwnerVerdict({ ...base, ownerId: "usr_2" }).ok).toBe(false)
+	})
+
+	test("a stored owner id that HCB no longer reports at all is refused", () => {
+		expect(buyerOwnerVerdict({ ...base, ownerId: null })).toEqual({
+			ok: false,
+			reason: "HCB's owner for this grant is no longer the account it was issued to, so nothing was sent",
+		})
+	})
+
+	test("a grant with no stored id is accepted on the email, and records the id HCB reports", () => {
+		expect(buyerOwnerVerdict({ ...base, storedOwnerId: null })).toEqual({ ok: true, recordOwnerId: "usr_1" })
+	})
+
+	test("a grant with no stored id and no id from HCB is accepted on the email alone, recording nothing", () => {
+		expect(buyerOwnerVerdict({ ...base, ownerId: null, storedOwnerId: null })).toEqual({
+			ok: true,
+			recordOwnerId: null,
+		})
 	})
 })
