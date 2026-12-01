@@ -7,7 +7,7 @@ import { Button, Callout, Panel, Table } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
 import { formatUsd } from "@/lib/money"
 import { SHOP_TOP_UP_RUN_CAP } from "@/lib/shop-grant-card-topup-limits"
-import { sendJsonParsed } from "@/lib/use-action"
+import { sendJson, sendJsonParsed } from "@/lib/use-action"
 
 const itemSchema = z.object({
 	amountCents: z.number(),
@@ -27,6 +27,16 @@ const lockUpdateSchema = z.object({
 })
 
 const skipSchema = z.object({ cardId: z.string(), orderId: z.string(), reason: z.string() })
+
+const stuckSchema = z.object({
+	amountCents: z.number(),
+	cardId: z.string(),
+	createdAt: z.string(),
+	fromCents: z.number(),
+	grantHashid: z.string(),
+	hcbGrantedCents: z.number().nullable(),
+	id: z.string(),
+})
 
 const runSchema = z.object({
 	deferred: z.number(),
@@ -49,11 +59,13 @@ const runSchema = z.object({
 		items: z.array(itemSchema),
 		lockUpdates: z.array(lockUpdateSchema),
 		skipped: z.array(skipSchema),
+		stuck: z.array(stuckSchema),
 		totalCents: z.number(),
 	}),
 })
 
 type RunResult = z.infer<typeof runSchema>
+type StuckAttempt = z.infer<typeof stuckSchema>
 
 const cardWord = (n: number) => (n === 1 ? "card" : "cards")
 
@@ -87,6 +99,28 @@ export function TopUpPanel() {
 		setResult(answer.data)
 		setPreview(null)
 		router.refresh()
+	}
+
+	/** Record whether an attempt with no outcome landed. The preview is read again afterwards, so the card's state is current. */
+	async function settle(attempt: StuckAttempt, landed: boolean): Promise<void> {
+		const answer = await confirm({
+			confirmLabel: landed ? "It landed" : "It did not land",
+			message: landed
+				? `Confirm only if HCB shows the ${formatUsd(attempt.amountCents / 100)} top-up on this grant. Top-ups are planned from what HCB grants, so a card HCB does not show as topped up is topped up again on the next run.`
+				: `Confirm that the ${formatUsd(attempt.amountCents / 100)} top-up on this card did not land on HCB. The card is then topped up again on the next run.`,
+			title: "Settle a top-up",
+			tone: landed ? "default" : "danger",
+		})
+		if (answer === null) return
+		setBusy("send")
+		setError(null)
+		const sent = await sendJson(`/api/admin/shop/grant-cards/top-ups/${attempt.id}/settle`, { body: { landed } })
+		setBusy(null)
+		if (!sent.ok) {
+			setError(sent.message)
+			return
+		}
+		await run(true)
 	}
 
 	async function sendNow(): Promise<void> {
@@ -207,6 +241,39 @@ export function TopUpPanel() {
 								</tr>
 							))}
 						</Table>
+					) : null}
+
+					{plan.stuck.length > 0 ? (
+						<>
+							<Callout tone="warning">
+								{plan.stuck.length} {plan.stuck.length === 1 ? "top-up has" : "top-ups have"} no recorded outcome, and{" "}
+								{plan.stuck.length === 1 ? "its card is" : "their cards are"} left alone until someone settles{" "}
+								{plan.stuck.length === 1 ? "it" : "them"}. Check each grant on HCB first.
+							</Callout>
+							<Table head={["Card", "Granted before", "HCB grants now", "Top-up", "Started", ""]}>
+								{plan.stuck.map(attempt => (
+									<tr key={attempt.id}>
+										<td>{attempt.cardId}</td>
+										<td className="oc-num">{formatUsd(attempt.fromCents / 100)}</td>
+										<td className="oc-num">
+											{attempt.hcbGrantedCents === null ? "not reported" : formatUsd(attempt.hcbGrantedCents / 100)}
+										</td>
+										<td className="oc-num">{formatUsd(attempt.amountCents / 100)}</td>
+										<td>{attempt.createdAt}</td>
+										<td>
+											<div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+												<Button disabled={busy !== null} onClick={() => void settle(attempt, true)} type="button">
+													It landed
+												</Button>
+												<Button disabled={busy !== null} onClick={() => void settle(attempt, false)} type="button">
+													It did not land
+												</Button>
+											</div>
+										</td>
+									</tr>
+								))}
+							</Table>
+						</>
 					) : null}
 
 					{plan.skipped.length > 0 ? (
