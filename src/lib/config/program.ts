@@ -50,6 +50,11 @@ export const TOTAL_WEEKS = 10
 export const DESIGN_WEEKS = 5
 
 /**
+ * The last day a design phase can be handed in, in the programme's timezone. A hard deadline: no extension moves it, whether an admin granted it to the user, the project or the week, or a return earned it.
+ */
+export const DESIGN_SUBMISSION_LAST_DAY = "2026-12-20"
+
+/**
  * The trail's first node, the setup questionnaire. The server marks it done from onboardingCompletedAt and the client marks it done the moment setup is finished; both have to name the same node.
  */
 export const ONBOARDING_CHECKPOINT_ID = "w1-onboard"

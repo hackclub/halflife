@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { PhaseStatus } from "@/lib/enums"
 import {
 	changedProjectKeys,
+	designSubmissionsCloseAt,
 	journalWindow,
 	projectDescriptionLockReason,
 	projectEditLockReason,
 	workedDayFor,
 } from "@/lib/program"
+import { returnExtensionUntil } from "@/lib/review-extension"
 
 const project = (designStatus: PhaseStatus, buildStatus: PhaseStatus) => ({ buildStatus, designStatus })
 
@@ -51,6 +53,28 @@ describe("workedDayFor", () => {
 
 	test("refuses a day in an earlier program week", () => {
 		expect(() => workedDayFor(settings, "2026-09-06", now)).toThrow("started on 2026-09-07")
+	})
+})
+
+describe("designSubmissionsCloseAt", () => {
+	test("closes at 11:59 PM on the last day, in the programme's timezone", () => {
+		// 11:59 PM on 20 December is 4:59 AM UTC on the 21st in New York (EST, UTC-5).
+		expect(designSubmissionsCloseAt("America/New_York").toISOString()).toBe("2026-12-21T04:59:00.000Z")
+		expect(designSubmissionsCloseAt("UTC").toISOString()).toBe("2026-12-20T23:59:00.000Z")
+	})
+
+	test("holds a design open until the deadline and refuses it from the minute it closes", () => {
+		const closesAt = designSubmissionsCloseAt("America/New_York")
+		expect(new Date("2026-12-21T04:58:59.000Z") < closesAt).toBe(true)
+		expect(new Date("2026-12-21T04:59:00.000Z") < closesAt).toBe(false)
+	})
+
+	test("a return on the 19th still stops at the deadline, not a week on", () => {
+		// A return on 19 December earns a week (to the 26th) on the project. The hard deadline is the 20th, so from the 21st it is refused.
+		const returnUntil = returnExtensionUntil(null, new Date("2026-12-19T12:00:00.000Z"))
+		const closesAt = designSubmissionsCloseAt("America/New_York")
+		expect(returnUntil > closesAt).toBe(true)
+		expect(new Date("2026-12-21T05:00:00.000Z") < closesAt).toBe(false)
 	})
 })
 

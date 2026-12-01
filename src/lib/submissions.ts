@@ -17,6 +17,7 @@ import { round2 } from "@/lib/money"
 import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import {
+	assertDesignDeadline,
 	assertWeekStarted,
 	effectiveDateFor,
 	getProgramSettings,
@@ -149,6 +150,7 @@ export async function submitPhase(
 	if (!options.force) {
 		const access = await getSubmissionAccess(userId, themeProjectId)
 		if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
+		await assertDesignDeadline(phase)
 		await assertWeekStarted(scheduledWeekFor(project.theme, phase), userId)
 	}
 
@@ -298,6 +300,7 @@ export async function submitPhase(
 			)
 			if (!stillOpen && !(await ignoresSchedule(userId)))
 				throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
+			await assertDesignDeadline(phase)
 			await assertWeekStarted(scheduledWeekFor(project.theme, phase), userId)
 		}
 

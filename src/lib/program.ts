@@ -5,6 +5,7 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import {
 	DEFAULT_EVENT_START_DATE,
 	DEFAULT_PROGRAM_TIMEZONE,
+	DESIGN_SUBMISSION_LAST_DAY,
 	DESIGN_WEEKS,
 	scheduledWeekFor,
 	TOTAL_WEEKS,
@@ -142,6 +143,31 @@ export function weekClosesAt(
 ): Date {
 	const lastDay = week > DESIGN_WEEKS && week <= TOTAL_WEEKS ? TOTAL_WEEKS : week
 	return new Date(midnightAfterWeek(settings, lastDay).getTime() - CLOSE_BEFORE_MIDNIGHT_MS)
+}
+
+/**
+ * The moment design phases stop taking hand-ins: 11:59 PM on DESIGN_SUBMISSION_LAST_DAY in the programme's timezone, the same minute a week closes.
+ *
+ * It sits over every extension. A design handed in at or after this is refused, whatever access the maker otherwise holds.
+ */
+export function designSubmissionsCloseAt(timeZone: string): Date {
+	const [year, month, day] = DESIGN_SUBMISSION_LAST_DAY.split("-")
+	const nextMidnight = zonedWallTime(Date.UTC(Number(year), Number(month) - 1, Number(day) + 1), timeZone)
+	return new Date(nextMidnight.getTime() - CLOSE_BEFORE_MIDNIGHT_MS)
+}
+
+/**
+ * Refuse a design hand-in once the hard deadline has passed. A build is not affected. An admin's forced submit skips this with the other timing gates (see `submitPhase`).
+ */
+export async function assertDesignDeadline(phase: Phase): Promise<void> {
+	if (phase !== Phase.DESIGN) return
+	const { programTimezone } = await getProgramSettings()
+	const closesAt = designSubmissionsCloseAt(programTimezone)
+	if (new Date() < closesAt) return
+	throw new HttpError(
+		"SUBMISSIONS_CLOSED",
+		`Design submissions closed at the end of ${formatProgramDate(closesAt, programTimezone)}. No extension moves that deadline.`,
+	)
 }
 
 /**
