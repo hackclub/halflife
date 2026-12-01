@@ -165,16 +165,28 @@ export function designSubmissionsCloseAt(
 }
 
 /**
- * Refuse a design hand-in once the hard deadline has passed. A build is not affected. An admin's forced submit skips this with the other timing gates (see `submitPhase`).
+ * Whether the design deadline has closed a week for everyone. Only the design weeks are held, and admins are held too: the deadline is hard, so no extension and no staff override reopens a design once it has passed.
  */
-export async function assertDesignDeadline(phase: Phase): Promise<void> {
-	if (phase !== Phase.DESIGN) return
+export function designDeadlinePassed(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	week: number,
+	now: Date = new Date(),
+): boolean {
+	if (week < 1 || week > DESIGN_WEEKS) return false
+	const closesAt = designSubmissionsCloseAt(settings)
+	return closesAt !== null && now >= closesAt
+}
+
+/**
+ * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
+ */
+export async function assertDesignOpen(): Promise<void> {
 	const settings = await getProgramSettings()
 	const closesAt = designSubmissionsCloseAt(settings)
 	if (!closesAt || new Date() < closesAt) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
-		`Design submissions closed at the end of ${formatProgramDate(closesAt, settings.programTimezone)}. No extension moves that deadline.`,
+		`The design deadline was the end of ${formatProgramDate(closesAt, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
 	)
 }
 
@@ -221,6 +233,22 @@ export function effectiveWeekClose(closesAt: Date, ...extensions: (Date | null |
 	return extensions.reduce<Date>((latest, ext) => (ext && ext > latest ? ext : latest), closesAt)
 }
 
+/**
+ * When a week closes for one participant, with the design deadline over the design weeks: an extension can reach as far as it likes, but a design week never stays open past the deadline.
+ *
+ * Every place that reads a week's close goes through this (the journal and hours gate, the trail's countdown and hours clipping), so they all agree on the same instant.
+ */
+export function weekCloseFor(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "eventStartDate" | "programTimezone">,
+	week: number,
+	...extensions: (Date | null | undefined)[]
+): Date {
+	const close = effectiveWeekClose(weekClosesAt(settings, week), ...extensions)
+	const deadline = designSubmissionsCloseAt(settings)
+	if (!deadline || week < 1 || week > DESIGN_WEEKS || close <= deadline) return close
+	return deadline
+}
+
 export const WEEK_CLOSED_MESSAGE =
 	"This week has passed! Submit what you have. If you need more time, ask in the Slack channel."
 
@@ -228,15 +256,18 @@ export const WEEK_CLOSED_MESSAGE =
  * Whether work can still be logged against a project's week. Passed weeks can still be submitted – that is the whole point of closing them – but not added to, edited or trimmed.
  */
 export async function isWeekOpen(userId: string, themeProjectId: string, week: number): Promise<boolean> {
+	const settings = await getProgramSettings()
+	// The design deadline comes before the admin waiver, so a design week is shut for staff too once the deadline has passed.
+	if (designDeadlinePassed(settings, week)) return false
 	if (await ignoresSchedule(userId)) return true
-	const [settings, user, project, weekExtension] = await Promise.all([
-		getProgramSettings(),
+	const [user, project, weekExtension] = await Promise.all([
 		db.orm.public.User.whereUnique({ id: userId }).select("submissionExtensionUntil").first(),
 		db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("submissionExtensionUntil").first(),
 		db.orm.public.WeekExtension.whereUnique({ userId, week }).select("submissionExtensionUntil").first(),
 	])
-	const closesAt = effectiveWeekClose(
-		weekClosesAt(settings, week),
+	const closesAt = weekCloseFor(
+		settings,
+		week,
 		user?.submissionExtensionUntil ? parseDbTimestamp(user.submissionExtensionUntil) : null,
 		project?.submissionExtensionUntil ? parseDbTimestamp(project.submissionExtensionUntil) : null,
 		weekExtension?.submissionExtensionUntil ? parseDbTimestamp(weekExtension.submissionExtensionUntil) : null,

@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test"
 import { PhaseStatus } from "@/lib/enums"
 import {
 	changedProjectKeys,
+	designDeadlinePassed,
 	designSubmissionsCloseAt,
 	journalWindow,
 	projectDescriptionLockReason,
 	projectEditLockReason,
+	weekCloseFor,
 	workedDayFor,
 } from "@/lib/program"
 import { returnExtensionUntil } from "@/lib/review-extension"
@@ -93,6 +95,35 @@ describe("designSubmissionsCloseAt", () => {
 		const returnUntil = returnExtensionUntil(null, new Date("2026-12-19T12:00:00.000Z"))
 		expect(returnUntil.getTime() > (closesAt("2026-12-20") ?? 0)).toBe(true)
 		expect(isOpenAt("2026-12-21T05:00:00.000Z", "2026-12-20")).toBe(false)
+	})
+})
+
+describe("design deadline over the week closes", () => {
+	const withDeadline = { designSubmissionsLastDay: "2026-12-20", ...settings }
+	const withoutDeadline = { designSubmissionsLastDay: null, ...settings }
+	/** A return on the 19th earns a week, to the 26th. */
+	const reach = new Date("2026-12-26T12:00:00.000Z")
+
+	test("a design week's extension stops at the deadline", () => {
+		expect(weekCloseFor(withDeadline, 2, reach).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+		expect(weekCloseFor(withDeadline, 5, reach).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+	})
+
+	test("a build week and the warm-up keep their extension", () => {
+		expect(weekCloseFor(withDeadline, 6, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+		expect(weekCloseFor(withDeadline, 0, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+	})
+
+	test("with no deadline set, nothing is capped", () => {
+		expect(weekCloseFor(withoutDeadline, 2, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+	})
+
+	test("the design deadline holds design weeks for admins too, and only design weeks", () => {
+		const after = new Date("2026-12-21T05:00:00.000Z")
+		expect(designDeadlinePassed(withDeadline, 2, after)).toBe(true)
+		expect(designDeadlinePassed(withDeadline, 6, after)).toBe(false)
+		expect(designDeadlinePassed(withDeadline, 2, new Date("2026-12-20T12:00:00.000Z"))).toBe(false)
+		expect(designDeadlinePassed(withoutDeadline, 2, after)).toBe(false)
 	})
 })
 
