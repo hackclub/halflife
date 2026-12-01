@@ -9,7 +9,9 @@ import {
 } from "@/lib/shop-grant-card-topup-policy"
 
 const ready = (overrides: Partial<ShopTopUpCandidate> = {}): ShopTopUpCandidate => ({
+	cardEmail: "maker@example.com",
 	cardStatus: HcbGrantCardStatus.ISSUED,
+	grantEmail: "maker@example.com",
 	grantedCents: 1850,
 	grantStatus: "active",
 	hcbMerchantLock: ["m1", "m2"],
@@ -73,6 +75,17 @@ describe("shopTopUpSkipReason", () => {
 		expect(shopTopUpSkipReason(ready({ grantStatus: "canceled by maker" }))).toBe(
 			"HCB shows the grant as canceled by maker",
 		)
+	})
+
+	test("a grant whose owner HCB does not report, or reports as someone else, is left alone", () => {
+		expect(shopTopUpSkipReason(ready({ grantEmail: null }))).toBe("HCB did not report the grant's owner")
+		expect(shopTopUpSkipReason(ready({ grantEmail: "someone@example.com" }))).toBe(
+			"HCB reports a different owner for the grant",
+		)
+	})
+
+	test("the owner check ignores case and stray spaces", () => {
+		expect(shopTopUpSkipReason(ready({ grantEmail: " Maker@Example.com " }))).toBeNull()
 	})
 
 	test("a grant with no reported status is left alone", () => {

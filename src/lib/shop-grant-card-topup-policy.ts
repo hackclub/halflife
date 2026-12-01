@@ -22,8 +22,16 @@ export function isClosedGrantStatus(status: string): boolean {
 	return /cancel|return|expire/i.test(status)
 }
 
+/** Whether two emails name the same account. HCB and the site differ only in case and stray spaces. */
+export const sameEmail = (left: string, right: string): boolean =>
+	left.trim().toLowerCase() === right.trim().toLowerCase()
+
 export interface ShopTopUpCandidate {
+	/** The buyer's email as the card was issued to it. */
+	cardEmail: string
 	cardStatus: HcbGrantCardStatus
+	/** The owner's email HCB reports for the grant, or null when HCB did not say. */
+	grantEmail: string | null
 	/** What HCB says the card has been granted in total, including every top-up, in cents. */
 	grantedCents: number
 	/** HCB's status for the grant, or null when HCB did not say. */
@@ -50,6 +58,8 @@ export function shopTopUpSkipReason(candidate: ShopTopUpCandidate): string | nul
 	if (candidate.orderStatus !== ShopOrderStatus.FULFILLED) return "The order is not fulfilled"
 	if (candidate.grantStatus === null) return "HCB did not report the grant's status"
 	if (isClosedGrantStatus(candidate.grantStatus)) return `HCB shows the grant as ${candidate.grantStatus}`
+	if (candidate.grantEmail === null) return "HCB did not report the grant's owner"
+	if (!sameEmail(candidate.grantEmail, candidate.cardEmail)) return "HCB reports a different owner for the grant"
 	if (candidate.payoutBlock) return candidate.payoutBlock
 	if (!candidate.verified) return "The buyer's identity is not verified"
 	if (candidate.targetCents === null) return "The order has no coin amount"
