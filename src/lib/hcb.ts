@@ -204,6 +204,8 @@ export interface TopUpResult {
 	 * The email of the account that owns the card grant, as HCB reported it. Null when HCB did not render one.
 	 */
 	ownerEmail: string | null
+	/** HCB's id for the account that owns the card grant. Null when HCB did not say. */
+	ownerId: string | null
 	transactionId: string | null
 }
 
@@ -233,6 +235,7 @@ export async function topUpCardGrant(grantHashid: string, amountCents: number): 
 	const data = CardGrantBody.parse(await res.json())
 	return {
 		ownerEmail: readOwnerEmail(data.user),
+		ownerId: data.user?.id ?? null,
 		transactionId: data.disbursements?.[0]?.transaction_id ?? null,
 	}
 }
@@ -262,14 +265,28 @@ export async function readCardGrantOwner(grantHashid: string): Promise<CardGrant
  *
  * `user.email` is only rendered to a token allowed to see that account, and the organisation's token is not, so a shop top-up cannot check the buyer through it. The grant's own `email` is the address it was issued to and is returned to the token. Null when HCB did not say.
  */
-export async function readCardGrantAddressee(grantHashid: string): Promise<string | null> {
-	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}`)
+/**
+ * Who a card grant was addressed to, and who owns it now, read in one call so both describe the same state of the grant.
+ *
+ * The addressee email is the one the grant was issued to, and the owner id is HCB's id for the account, which does not change when the email does. Both are null when HCB did not say.
+ */
+export interface CardGrantOwnership {
+	addresseeEmail: string | null
+	ownerId: string | null
+}
+
+export async function readCardGrantOwnership(grantHashid: string): Promise<CardGrantOwnership> {
+	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}?expand=user`)
 	if (!res.ok) {
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
 	const parsed = CardGrantBody.safeParse(await res.json().catch(() => null))
-	return parsed.success ? readOwnerEmail({ email: parsed.data.email }) : null
+	if (!parsed.success) return { addresseeEmail: null, ownerId: null }
+	return {
+		addresseeEmail: readOwnerEmail({ email: parsed.data.email }),
+		ownerId: parsed.data.user?.id ?? null,
+	}
 }
 
 export interface CardGrantSpend {
