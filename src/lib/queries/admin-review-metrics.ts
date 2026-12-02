@@ -1,0 +1,279 @@
+import "server-only"
+import { displayName } from "@/lib/display-name"
+import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
+import db from "@/lib/prisma8"
+import { getProgramSettings, startOfDay } from "@/lib/program"
+import { ANONYMOUS_ARI, SYSTEM_ARI } from "@/lib/site/review-store"
+import { calendarDay, DAY_MS, eachDayBetween, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
+
+/** The middle value, or null for none. */
+function median(values: number[]): number | null {
+	if (values.length === 0) return null
+	const sorted = values.toSorted((a, b) => a - b)
+	const mid = Math.floor(sorted.length / 2)
+	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+}
+
+export interface QueuePhaseMetrics {
+	/** Open hand-ins by how long they have waited: under a day, 1-3 days, 3-7 days, a week or more. */
+	ages: [number, number, number, number]
+	/** Open hand-ins a reviewer holds a live claim on. */
+	claimed: number
+	medianWaitMs: number | null
+	oldestWaitMs: number | null
+	open: number
+	phase: Phase
+}
+
+export interface ThroughputWindow {
+	approved: number
+	days: number
+	medianTurnaroundMs: number | null
+	rejected: number
+	resolved: number
+	returned: number
+	submitted: number
+}
+
+export interface ThroughputDay {
+	approved: number
+	day: string
+	rejected: number
+	resolved: number
+	returned: number
+	submitted: number
+}
+
+export interface ReviewQueueMetrics {
+	daily: ThroughputDay[]
+	openDisputes: number
+	openFlags: number
+	phases: QueuePhaseMetrics[]
+	windows: ThroughputWindow[]
+}
+
+/**
+ * The review queues as they stand, and how fast they are moving.
+ *
+ * "Open" is the same set the /reviews queue lists: hand-ins with no resolution on projects that still exist. Turnaround is a resolved hand-in's submit-to-resolve time, so a resubmission is timed from its own hand-in rather than the project's first.
+ */
+export async function getReviewQueueMetrics(now: Date = new Date()): Promise<ReviewQueueMetrics> {
+	const nowMs = now.getTime()
+	const since30 = formatDbTimestamp(new Date(nowMs - 30 * DAY_MS))
+	const [{ programTimezone }, open, resolved, submitted, disputes, flags] = await Promise.all([
+		getProgramSettings(),
+		db.orm.public.PhaseSubmission.where({ resolvedAt: null })
+			.where(submission => submission.themeProject.some(project => project.deletedAt.isNull()))
+			.select("createdAt", "phase")
+			.include("claim", claim => claim.select("expiresAt"))
+			.all(),
+		db.orm.public.PhaseSubmission.where(submission => submission.resolvedAt.gte(since30))
+			.select("createdAt", "resolvedAt", "resolvedResult")
+			.all(),
+		db.orm.public.PhaseSubmission.where(submission => submission.createdAt.gte(since30))
+			.select("createdAt")
+			.all(),
+		db.orm.public.ReviewDispute.where({ resolvedAt: null }).aggregate(a => ({ count: a.count() })),
+		db.orm.public.ReviewNote.where({ clearedAt: null, flag: true }).aggregate(a => ({ count: a.count() })),
+	])
+
+	const phases = [Phase.DESIGN, Phase.BUILD].map(phase => {
+		const rows = open.filter(row => row.phase === phase)
+		const waits = rows.map(row => nowMs - parseDbTimestamp(row.createdAt).getTime())
+		const ages: [number, number, number, number] = [0, 0, 0, 0]
+		for (const wait of waits) ages[wait < DAY_MS ? 0 : wait < 3 * DAY_MS ? 1 : wait < 7 * DAY_MS ? 2 : 3] += 1
+		return {
+			ages,
+			claimed: rows.filter(row => row.claim && parseDbTimestamp(row.claim.expiresAt).getTime() > nowMs).length,
+			medianWaitMs: median(waits),
+			oldestWaitMs: waits.length === 0 ? null : Math.max(...waits),
+			open: rows.length,
+			phase,
+		}
+	})
+
+	const resolvedRows = resolved.flatMap(row =>
+		row.resolvedAt
+			? [{ at: parseDbTimestamp(row.resolvedAt), from: parseDbTimestamp(row.createdAt), result: row.resolvedResult }]
+			: [],
+	)
+	const submittedAt = submitted.map(row => parseDbTimestamp(row.createdAt))
+
+	const windows = [1, 7, 30].map(days => {
+		const from = days === 1 ? startOfDay(now, programTimezone).getTime() : nowMs - days * DAY_MS
+		const inWindow = resolvedRows.filter(row => row.at.getTime() >= from)
+		return {
+			approved: inWindow.filter(row => row.result === ReviewResult.APPROVED).length,
+			days,
+			medianTurnaroundMs: median(inWindow.map(row => row.at.getTime() - row.from.getTime())),
+			rejected: inWindow.filter(row => row.result === ReviewResult.REJECTED).length,
+			resolved: inWindow.length,
+			returned: inWindow.filter(row => row.result === ReviewResult.RETURNED).length,
+			submitted: submittedAt.filter(at => at.getTime() >= from).length,
+		}
+	})
+
+	// The last 28 program-timezone days, oldest first and today included, so a quiet day reads as a zero rather than a gap. 28 rather than 30 so the first day starts inside the 30-day fetch and is never half-counted.
+	const dayKeys = eachDayBetween(
+		calendarDay(new Date(nowMs - 27 * DAY_MS), programTimezone),
+		calendarDay(now, programTimezone),
+	)
+	const tally = (dates: Date[]) => {
+		const counts = new Map<string, number>()
+		for (const at of dates) {
+			const day = calendarDay(at, programTimezone)
+			counts.set(day, (counts.get(day) ?? 0) + 1)
+		}
+		return counts
+	}
+	const submittedByDay = tally(submittedAt)
+	const resolvedByDay = tally(resolvedRows.map(row => row.at))
+	const resultByDay = (result: ReviewResult) =>
+		tally(resolvedRows.filter(row => row.result === result).map(row => row.at))
+	const approvedByDay = resultByDay(ReviewResult.APPROVED)
+	const returnedByDay = resultByDay(ReviewResult.RETURNED)
+	const rejectedByDay = resultByDay(ReviewResult.REJECTED)
+
+	return {
+		daily: dayKeys.map(day => ({
+			approved: approvedByDay.get(day) ?? 0,
+			day,
+			rejected: rejectedByDay.get(day) ?? 0,
+			resolved: resolvedByDay.get(day) ?? 0,
+			returned: returnedByDay.get(day) ?? 0,
+			submitted: submittedByDay.get(day) ?? 0,
+		})),
+		openDisputes: disputes.count,
+		openFlags: flags.count,
+		phases,
+		windows,
+	}
+}
+
+export interface ReviewerMetrics {
+	approved: number
+	/** Ari's automated decisions, which the leaderboard lists but does not rank. */
+	automated: boolean
+	/** Live claims this reviewer holds right now. */
+	claims: number
+	/** Live decisions per program-timezone day over the last 14, oldest first. */
+	daily: number[]
+	/** A stable key: the reviewer's email, or `ari` for Ari's automated decisions. */
+	key: string
+	last7: number
+	last30: number
+	lastReviewAt: Date | null
+	medianTurnaroundMs: number | null
+	name: string
+	rejected: number
+	returned: number
+	/** Decisions later invalidated: un-approved by an admin or reverted in Ari. */
+	reverted: number
+	today: number
+	/** Live decisions, all time. */
+	total: number
+}
+
+/** The row a reviewer's email counts under: lower-cased, with the automated decisions and rows without an address pooled as Ari. */
+const keyOf = (email: string | null | undefined): string => {
+	const key = email?.trim().toLowerCase()
+	return !key || key === SYSTEM_ARI ? ANONYMOUS_ARI : key
+}
+
+/**
+ * Every reviewer's output and decision mix, busiest this week first.
+ *
+ * Counted over FINAL passes, the only ones that move a status. A reviewer is keyed by email the way the review leaderboard keys them (lib/site/review-store), so a console review and an Ari decision by the same person land on one row; Ari's automated decisions and rows with no address are one "Ari" row. Turnaround is the hand-in's submit time to the decision.
+ */
+export async function getReviewerMetrics(now: Date = new Date()): Promise<ReviewerMetrics[]> {
+	const nowMs = now.getTime()
+	const [{ programTimezone }, reviews, claims] = await Promise.all([
+		getProgramSettings(),
+		db.orm.public.SubmissionReview.where({ pass: ReviewPass.FINAL })
+			.select("createdAt", "invalidated", "result", "reviewerEmail", "reviewerId", "reviewerName")
+			.include("submission", submission => submission.select("createdAt"))
+			.all(),
+		db.orm.public.ReviewClaim.where(claim => claim.expiresAt.gt(formatDbTimestamp(now)))
+			.where(claim => claim.submission.some(submission => submission.resolvedAt.isNull()))
+			.select("reviewerId")
+			.all(),
+	])
+
+	const reviewerIds = [
+		...new Set([...reviews.flatMap(r => (r.reviewerId ? [r.reviewerId] : [])), ...claims.map(c => c.reviewerId)]),
+	]
+	const users = new Map(
+		(reviewerIds.length === 0
+			? []
+			: await db.orm.public.User.where(user => user.id.in(reviewerIds))
+					.select("displayName", "email", "id", "name")
+					.all()
+		).map(user => [user.id, user]),
+	)
+
+	const today = startOfDay(now, programTimezone).getTime()
+	const dayIndex = new Map(
+		eachDayBetween(calendarDay(new Date(nowMs - 13 * DAY_MS), programTimezone), calendarDay(now, programTimezone)).map(
+			(day, i) => [day, i],
+		),
+	)
+	const rows = new Map<string, ReviewerMetrics & { turnarounds: number[] }>()
+	const rowFor = (key: string, name: string | null): ReviewerMetrics & { turnarounds: number[] } => {
+		const existing = rows.get(key)
+		if (existing) {
+			if (existing.name === existing.key && name) existing.name = name
+			return existing
+		}
+		const row = {
+			approved: 0,
+			automated: key === ANONYMOUS_ARI,
+			claims: 0,
+			daily: Array.from({ length: dayIndex.size }, () => 0),
+			key,
+			last7: 0,
+			last30: 0,
+			lastReviewAt: null,
+			medianTurnaroundMs: null,
+			name: key === ANONYMOUS_ARI ? "Ari (automated)" : (name ?? key),
+			rejected: 0,
+			returned: 0,
+			reverted: 0,
+			today: 0,
+			total: 0,
+			turnarounds: [],
+		}
+		rows.set(key, row)
+		return row
+	}
+
+	for (const review of reviews) {
+		const user = review.reviewerId ? users.get(review.reviewerId) : undefined
+		const row = rowFor(keyOf(user?.email ?? review.reviewerEmail), displayName(user) ?? review.reviewerName)
+		if (review.invalidated) {
+			row.reverted += 1
+			continue
+		}
+		const at = parseDbTimestamp(review.createdAt)
+		const ms = at.getTime()
+		row.total += 1
+		if (ms >= today) row.today += 1
+		if (ms >= nowMs - 7 * DAY_MS) row.last7 += 1
+		if (ms >= nowMs - 30 * DAY_MS) row.last30 += 1
+		const slot = dayIndex.get(calendarDay(at, programTimezone))
+		if (slot !== undefined) row.daily[slot] = (row.daily[slot] ?? 0) + 1
+		if (review.result === ReviewResult.APPROVED) row.approved += 1
+		else if (review.result === ReviewResult.RETURNED) row.returned += 1
+		else row.rejected += 1
+		if (!row.lastReviewAt || at > row.lastReviewAt) row.lastReviewAt = at
+		if (review.submission) row.turnarounds.push(ms - parseDbTimestamp(review.submission.createdAt).getTime())
+	}
+
+	for (const claim of claims) {
+		const user = users.get(claim.reviewerId)
+		rowFor(keyOf(user?.email), displayName(user)).claims += 1
+	}
+
+	return [...rows.values()]
+		.map(({ turnarounds, ...row }) => ({ ...row, medianTurnaroundMs: median(turnarounds) }))
+		.toSorted((a, b) => b.last7 - a.last7 || b.total - a.total || a.name.localeCompare(b.name))
+}

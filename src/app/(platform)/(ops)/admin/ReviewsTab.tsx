@@ -1,0 +1,123 @@
+import Link from "next/link"
+import { AGE_BUCKETS, AgeBar, Legend, OUTCOME_COLOR, ReviewFlowChart } from "@/app/components/admin/ReviewCharts"
+import { ReviewLeaderboard } from "@/app/components/admin/ReviewLeaderboard"
+import { ShareDonut } from "@/app/components/admin/ShareCharts"
+import { Panel, Stat, Table } from "@/app/components/ui"
+import type { Phase } from "@/lib/enums"
+import { fmtInt } from "@/lib/numbers"
+import { getReviewerMetrics, getReviewQueueMetrics } from "@/lib/queries/admin-review-metrics"
+import { DAY_MS } from "@/lib/time"
+
+const HOUR_MS = 60 * 60 * 1000
+
+/** A wait in the coarsest unit that still reads: minutes, hours, then days. */
+const fmtDuration = (ms: number | null): string => {
+	if (ms === null) return "—"
+	if (ms < HOUR_MS) return `${Math.max(0, Math.round(ms / 60_000))}m`
+	if (ms < DAY_MS) return `${(ms / HOUR_MS).toFixed(1)}h`
+	return `${(ms / DAY_MS).toFixed(1)}d`
+}
+
+const PHASE_LABEL: { [_ in Phase]: string } = { BUILD: "Build", DESIGN: "Design" }
+
+const windowLabel = (days: number) => (days === 1 ? "Today" : `Last ${days} days`)
+
+/** Reviews: who is reviewing, how fast the queues move, and what is waiting. */
+export async function ReviewsTab() {
+	const now = Date.now()
+	const [queues, reviewers] = await Promise.all([getReviewQueueMetrics(), getReviewerMetrics()])
+	const open = queues.phases.reduce((sum, p) => sum + p.open, 0)
+	const claimed = queues.phases.reduce((sum, p) => sum + p.claimed, 0)
+	const week = queues.windows.find(w => w.days === 7)
+	const month = queues.windows.find(w => w.days === 30)
+
+	return (
+		<>
+			<div className="hl-row">
+				<Stat label="Open hand-ins" value={fmtInt(open)} />
+				<Stat label="Claimed now" value={fmtInt(claimed)} />
+				<Stat label="Resolved, 7 days" value={fmtInt(week?.resolved ?? 0)} />
+				<Stat label="Median turnaround, 7 days" value={fmtDuration(week?.medianTurnaroundMs ?? null)} />
+				<Stat label="Open disputes" value={fmtInt(queues.openDisputes)} />
+				<Stat label="Open flags" value={fmtInt(queues.openFlags)} />
+			</div>
+
+			<Panel title="Leaderboard">
+				<ReviewLeaderboard
+					rows={reviewers.map(({ lastReviewAt, medianTurnaroundMs, ...r }) => ({
+						...r,
+						lastReview: lastReviewAt ? `${fmtDuration(now - lastReviewAt.getTime())} ago` : "never",
+						turnaround: fmtDuration(medianTurnaroundMs),
+					}))}
+				/>
+				<p className="hl-hint hl-note">
+					Final-pass decisions only; first passes move nothing and are left out. Counts and shares are over live
+					decisions; reverted is decisions later un-approved or reverted in Ari. Reviewers are keyed by email, so
+					console and Ari decisions by one person share a row. Turnaround is hand-in to decision. Claims are live claims
+					on open hand-ins.
+				</p>
+			</Panel>
+
+			<Panel title="Last 28 days">
+				<ReviewFlowChart days={queues.daily} />
+				<Table
+					head={["Window", "Submitted", "Resolved", "Approved", "Changes requested", "Rejected", "Median turnaround"]}
+				>
+					{queues.windows.map(w => (
+						<tr key={w.days}>
+							<td>{windowLabel(w.days)}</td>
+							<td className="hl-mono">{fmtInt(w.submitted)}</td>
+							<td className="hl-mono">{fmtInt(w.resolved)}</td>
+							<td className="hl-mono">{fmtInt(w.approved)}</td>
+							<td className="hl-mono">{fmtInt(w.returned)}</td>
+							<td className="hl-mono">{fmtInt(w.rejected)}</td>
+							<td className="hl-mono">{fmtDuration(w.medianTurnaroundMs)}</td>
+						</tr>
+					))}
+				</Table>
+				<p className="hl-hint hl-note">
+					Bars are hand-ins resolved that day by outcome; the dark tick is hand-ins submitted, resubmissions included. A
+					tick above its bar is a day the queue grew. Days are the program timezone&apos;s; hover a day for its counts.
+				</p>
+			</Panel>
+
+			<div className="hl-overview-pair">
+				<div className="hl-overview-pair-cols">
+					<Panel actions={<Link href="/reviews">Open the queue</Link>} title="Queues">
+						<Legend items={AGE_BUCKETS.map(b => ({ color: b.color, label: b.label }))} />
+						{queues.phases.map(p => (
+							<div className="flex flex-col gap-[0.4rem] py-2" key={p.phase}>
+								<div className="flex items-baseline justify-between gap-3">
+									<span className="font-extrabold">{PHASE_LABEL[p.phase]}</span>
+									<span className="text-[0.78rem] text-(--color-ink-muted) tabular-nums">
+										<b className="text-(--color-ink-strong)">{fmtInt(p.open)}</b> open · {fmtInt(p.claimed)} claimed ·
+										median {fmtDuration(p.medianWaitMs)} · oldest {fmtDuration(p.oldestWaitMs)}
+									</span>
+								</div>
+								<AgeBar ages={p.ages} />
+							</div>
+						))}
+						<p className="hl-hint hl-note">
+							Open is every hand-in the /reviews queue lists: unresolved, on a project that still exists. Waits run from
+							the hand-in to now; claimed counts live claims only. Hover a segment for its count.
+						</p>
+					</Panel>
+
+					<Panel title="Decisions, 30 days">
+						<ShareDonut
+							centerLabel="resolved"
+							colors={[OUTCOME_COLOR.approved, OUTCOME_COLOR.returned, OUTCOME_COLOR.rejected]}
+							empty="No decisions in the last 30 days."
+							measure="Hand-ins resolved in the last 30 days by outcome"
+							rows={[
+								{ label: "Approved", value: month?.approved ?? 0 },
+								{ label: "Changes requested", value: month?.returned ?? 0 },
+								{ label: "Rejected", value: month?.rejected ?? 0 },
+							]}
+						/>
+					</Panel>
+				</div>
+			</div>
+		</>
+	)
+}
