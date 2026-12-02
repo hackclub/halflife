@@ -39,6 +39,15 @@ test("a participant cannot reach staff pages", async ({ participant }) => {
 	}
 })
 
+test("a participant gets the app's own 404 at /reviews", async ({ participant }) => {
+	for (const path of ["/reviews", "/reviews/abc"]) {
+		const response = await participant.goto(path)
+		expect(response?.status()).toBe(404)
+		await expect(participant.getByRole("heading", { level: 1, name: "this page isn’t on the map" })).toHaveCount(1)
+		await expect(participant.getByText("could not be found")).toHaveCount(0)
+	}
+})
+
 test("an admin sees the admin overview", async ({ admin }) => {
 	const response = await admin.goto("/admin")
 
