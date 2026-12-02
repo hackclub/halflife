@@ -4,8 +4,11 @@ import { Button, Callout, Field, Select, TextInput } from "@/app/components/ui"
 import { sendJson, useAction } from "@/lib/use-action"
 
 const ACTIONS = ["FULFILL", "REJECT", "HOLD"] as const
+type DecisionAction = (typeof ACTIONS)[number]
+
 export function OrderDecision({ orderId }: Readonly<{ orderId: string }>) {
-	const [action, setAction] = useState<"FULFILL" | "REJECT" | "HOLD">("FULFILL")
+	// Nothing is picked until staff choose, so Apply cannot fulfil an order by default.
+	const [action, setAction] = useState<DecisionAction | "">("")
 	const [tracking, setTracking] = useState("")
 	const [carrier, setCarrier] = useState("")
 	const [reason, setReason] = useState("")
@@ -13,6 +16,7 @@ export function OrderDecision({ orderId }: Readonly<{ orderId: string }>) {
 
 	function submit(e: React.SubmitEvent) {
 		e.preventDefault()
+		if (action === "") return
 		const body =
 			action === "FULFILL"
 				? { action, trackingCarrier: carrier || undefined, trackingNumber: tracking || undefined }
@@ -26,10 +30,11 @@ export function OrderDecision({ orderId }: Readonly<{ orderId: string }>) {
 			<Select
 				onChange={e => {
 					const next = ACTIONS.find(candidate => candidate === e.target.value)
-					if (next) setAction(next)
+					setAction(next ?? "")
 				}}
 				value={action}
 			>
+				<option value="">Choose a decision</option>
 				<option value="FULFILL">Fulfil</option>
 				<option value="REJECT">Reject and refund</option>
 				<option value="HOLD">Put on hold</option>
@@ -43,13 +48,15 @@ export function OrderDecision({ orderId }: Readonly<{ orderId: string }>) {
 						<TextInput onChange={e => setTracking(e.target.value)} value={tracking} />
 					</Field>
 				</>
-			) : (
+			) : null}
+			{action !== "" && action !== "FULFILL" ? (
 				<Field hint="Shown to the participant." label="Reason">
 					<TextInput onChange={e => setReason(e.target.value)} required value={reason} />
 				</Field>
-			)}
+			) : null}
+			<p className="hl-hint">Nothing changes until you press Apply.</p>
 			<div>
-				<Button disabled={busy !== null} type="submit">
+				<Button disabled={busy !== null || action === ""} type="submit">
 					{busy ? "Working…" : "Apply"}
 				</Button>
 			</div>
