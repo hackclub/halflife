@@ -36,8 +36,11 @@ export interface ThroughputWindow {
 }
 
 export interface ThroughputDay {
+	approved: number
 	day: string
+	rejected: number
 	resolved: number
+	returned: number
 	submitted: number
 }
 
@@ -110,9 +113,9 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 		}
 	})
 
-	// The last 14 program-timezone days, today included, so a quiet day reads as a zero rather than a gap.
+	// The last 28 program-timezone days, oldest first and today included, so a quiet day reads as a zero rather than a gap. 28 rather than 30 so the first day starts inside the 30-day fetch and is never half-counted.
 	const dayKeys = eachDayBetween(
-		calendarDay(new Date(nowMs - 13 * DAY_MS), programTimezone),
+		calendarDay(new Date(nowMs - 27 * DAY_MS), programTimezone),
 		calendarDay(now, programTimezone),
 	)
 	const tally = (dates: Date[]) => {
@@ -125,11 +128,21 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 	}
 	const submittedByDay = tally(submittedAt)
 	const resolvedByDay = tally(resolvedRows.map(row => row.at))
+	const resultByDay = (result: ReviewResult) =>
+		tally(resolvedRows.filter(row => row.result === result).map(row => row.at))
+	const approvedByDay = resultByDay(ReviewResult.APPROVED)
+	const returnedByDay = resultByDay(ReviewResult.RETURNED)
+	const rejectedByDay = resultByDay(ReviewResult.REJECTED)
 
 	return {
-		daily: dayKeys
-			.toReversed()
-			.map(day => ({ day, resolved: resolvedByDay.get(day) ?? 0, submitted: submittedByDay.get(day) ?? 0 })),
+		daily: dayKeys.map(day => ({
+			approved: approvedByDay.get(day) ?? 0,
+			day,
+			rejected: rejectedByDay.get(day) ?? 0,
+			resolved: resolvedByDay.get(day) ?? 0,
+			returned: returnedByDay.get(day) ?? 0,
+			submitted: submittedByDay.get(day) ?? 0,
+		})),
 		openDisputes: disputes.count,
 		openFlags: flags.count,
 		phases,
@@ -139,8 +152,12 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 
 export interface ReviewerMetrics {
 	approved: number
+	/** Ari's automated decisions, which the leaderboard lists but does not rank. */
+	automated: boolean
 	/** Live claims this reviewer holds right now. */
 	claims: number
+	/** Live decisions per program-timezone day over the last 14, oldest first. */
+	daily: number[]
 	/** A stable key: the reviewer's email, or `ari` for Ari's automated decisions. */
 	key: string
 	last7: number
@@ -195,6 +212,11 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 	)
 
 	const today = startOfDay(now, programTimezone).getTime()
+	const dayIndex = new Map(
+		eachDayBetween(calendarDay(new Date(nowMs - 13 * DAY_MS), programTimezone), calendarDay(now, programTimezone)).map(
+			(day, i) => [day, i],
+		),
+	)
 	const rows = new Map<string, ReviewerMetrics & { turnarounds: number[] }>()
 	const rowFor = (key: string, name: string | null): ReviewerMetrics & { turnarounds: number[] } => {
 		const existing = rows.get(key)
@@ -204,7 +226,9 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 		}
 		const row = {
 			approved: 0,
+			automated: key === ANONYMOUS_ARI,
 			claims: 0,
+			daily: Array.from({ length: dayIndex.size }, () => 0),
 			key,
 			last7: 0,
 			last30: 0,
@@ -235,6 +259,8 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 		if (ms >= today) row.today += 1
 		if (ms >= nowMs - 7 * DAY_MS) row.last7 += 1
 		if (ms >= nowMs - 30 * DAY_MS) row.last30 += 1
+		const slot = dayIndex.get(calendarDay(at, programTimezone))
+		if (slot !== undefined) row.daily[slot] = (row.daily[slot] ?? 0) + 1
 		if (review.result === ReviewResult.APPROVED) row.approved += 1
 		else if (review.result === ReviewResult.RETURNED) row.returned += 1
 		else row.rejected += 1
