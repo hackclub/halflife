@@ -28,8 +28,10 @@ export function DecisionPanel({
 	mine,
 	nextHref,
 	onActing,
+	onCancelReplace,
 	onErrors,
 	onShowEntry,
+	replacing = false,
 	savingEntries,
 	takenBy,
 	viewer,
@@ -41,8 +43,11 @@ export function DecisionPanel({
 	mine: boolean
 	nextHref: string
 	onActing(acting: boolean): void
+	onCancelReplace?(): void
 	onErrors(errors: string[]): void
 	onShowEntry(id: string): void
+	/** Replacing the viewer's own standing decision: sent with `takeBack`, which undoes the old one in the same request. */
+	replacing?: boolean
 	savingEntries: number
 	takenBy: string | null
 	viewer: ReviewViewer
@@ -50,6 +55,7 @@ export function DecisionPanel({
 	const runtime = useReviewRuntime()
 	const { project, ship, tiers } = detail
 	const design = ship.kind === "design"
+	const open = ship.reviewable || replacing
 	const {
 		awardUsd,
 		clearFeedback,
@@ -88,6 +94,8 @@ export function DecisionPanel({
 	const { confirm: confirmReject, dialog: rejectDialog } = useReviewConfirm()
 	// With no journal cut, the reviewer has to say why the hours stand as claimed.
 	const hoursJustificationMissing = !deflated && !hoursJustification.trim()
+	// A changed decision tells the maker why, approval included: the message is all they get to explain it.
+	const messageMissing = replacing && !feedback.trim()
 
 	// A reviewer may lower a tier or keep it; raising it past what the maker asked for mints parts money, which is MANAGE_CREDIT's call. The decision route enforces this; the select only stops offering what would be refused.
 	const tierCap = viewer.canSetGrant ? null : project.requestedTier
@@ -106,7 +114,7 @@ export function DecisionPanel({
 		onErrors([])
 		setSavedNote(null)
 		onActing(true)
-		const body: DecisionBody =
+		const decision: DecisionBody =
 			action === "approve"
 				? {
 						feedback: feedback.trim(),
@@ -121,6 +129,7 @@ export function DecisionPanel({
 				: action === "return"
 					? { feedback: feedback.trim(), result: "RETURNED", ...(reason.trim() ? { reason: reason.trim() } : {}) }
 					: { feedback: feedback.trim(), reason: justification ?? "", result: "REJECTED" }
+		const body: DecisionBody = replacing ? { ...decision, takeBack: true } : decision
 		try {
 			const response = await runtime.decide(ship.id, body)
 			// Kept until the design is approved, so the hand-in stays where it is and nothing is navigated away from.
@@ -136,22 +145,26 @@ export function DecisionPanel({
 			runtime.refresh()
 		} catch (err) {
 			onErrors([err instanceof Error ? err.message : "Couldn't record this decision"])
+			// The old decision may have been taken back before the new one was refused, which leaves the ship in review and claimed by this reviewer: show that state rather than the decided one.
+			if (replacing) runtime.refresh()
 		} finally {
 			onActing(false)
 		}
 	}
 
-	const meta = ship.reviewable
-		? mine
-			? design
-				? ship.fundingDeclined
-					? "The maker declined funding. Approving sets the tier with no grant."
-					: undefined
-				: "Approving a build credits the build and checks whether this project reaches a printer."
-			: takenBy
-				? `${takenBy} is reviewing this ship.`
-				: "Claim this review to start deciding."
-		: "This phase isn't in review on the project, so it can't be decided."
+	const meta = replacing
+		? `Replacing your ${ship.status === "returned" ? "return" : ship.status === "rejected" ? "rejection" : "approval"}. Nothing changes until you send the new decision. The maker is told what it replaces, and your message is their reason.`
+		: ship.reviewable
+			? mine
+				? design
+					? ship.fundingDeclined
+						? "The maker declined funding. Approving sets the tier with no grant."
+						: undefined
+					: "Approving a build credits the build and checks whether this project reaches a printer."
+				: takenBy
+					? `${takenBy} is reviewing this ship.`
+					: "Claim this review to start deciding."
+			: "This phase isn't in review on the project, so it can't be decided."
 
 	return (
 		<Paper meta={meta} title="Decision">
@@ -159,7 +172,7 @@ export function DecisionPanel({
 			<FormErrors errors={errors} />
 			{savedNote ? <p className="field__hint">{savedNote}</p> : null}
 			<div className="form">
-				<fieldset className="review-lock review-lock--contents" disabled={!mine || !ship.reviewable}>
+				<fieldset className="review-lock review-lock--contents" disabled={!mine || !open}>
 					{design ? (
 						<div className="form__row">
 							<Field
@@ -222,7 +235,11 @@ export function DecisionPanel({
 						</Field>
 					) : null}
 					<Field
-						hint="Required to return or reject. Shown on the project page and sent to the maker."
+						hint={
+							replacing
+								? "Required. Why you're changing your decision. Shown on the project page and sent to the maker."
+								: "Required to return or reject. Shown on the project page and sent to the maker."
+						}
 						id="reason_md"
 						label="Message to the maker"
 					>
@@ -267,9 +284,10 @@ export function DecisionPanel({
 						className="btn btn--ink btn--approve"
 						disabled={
 							!mine
-							|| !ship.reviewable
+							|| !open
 							|| busy
 							|| uploadingImage
+							|| messageMissing
 							|| (design && !picked)
 							|| grantInvalid
 							|| hoursInvalid
@@ -285,7 +303,7 @@ export function DecisionPanel({
 					</button>
 					<button
 						className="btn btn--ghost btn--return"
-						disabled={!mine || !ship.reviewable || busy || uploadingImage || !feedback.trim()}
+						disabled={!mine || !open || busy || uploadingImage || !feedback.trim()}
 						onClick={() => void act("return")}
 						type="button"
 					>
@@ -293,12 +311,17 @@ export function DecisionPanel({
 					</button>
 					<button
 						className="btn btn--ghost btn--reject"
-						disabled={!mine || !ship.reviewable || busy || uploadingImage || !feedback.trim()}
+						disabled={!mine || !open || busy || uploadingImage || !feedback.trim()}
 						onClick={() => void act("reject")}
 						type="button"
 					>
 						Reject
 					</button>
+					{replacing ? (
+						<button className="btn btn--ghost" disabled={busy} onClick={onCancelReplace} type="button">
+							Cancel
+						</button>
+					) : null}
 				</div>
 				{failedEntry !== null || savingEntries > 0 ? (
 					<div aria-live="polite" className="form__actions" style={{ flexWrap: "nowrap", whiteSpace: "nowrap" }}>
@@ -316,7 +339,7 @@ export function DecisionPanel({
 						)}
 					</div>
 				) : null}
-				<fieldset className="review-lock review-lock--contents" disabled={!mine || !ship.reviewable}>
+				<fieldset className="review-lock review-lock--contents" disabled={!mine || !open}>
 					<Field
 						className="field--grow"
 						hint={

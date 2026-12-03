@@ -2,7 +2,7 @@ import { after } from "next/server"
 import { fail, ok, parseBody } from "@/lib/api"
 import { ENTRY_TIER } from "@/lib/config/tiers"
 import { displayName } from "@/lib/display-name"
-import { Phase } from "@/lib/enums"
+import { Phase, ReviewResult } from "@/lib/enums"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { hasPermission, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
@@ -10,6 +10,7 @@ import { deferBuildApproval, isDesignNotApproved } from "@/lib/review-deferred"
 import { type FinalizeInput, type FinalizeOutcome, finalizeReview } from "@/lib/review-finalize"
 import { signedJustification } from "@/lib/review-platform/justification"
 import { publishReviewDecision } from "@/lib/review-publish"
+import { takeBackDecision } from "@/lib/review-reversal"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { decisionSchema } from "@/lib/schemas/review"
 
@@ -59,7 +60,14 @@ export const POST = withWritePermission(
 				)
 		}
 
-		const feedback = sanitize(body.feedback ?? "")
+		const message = sanitize(body.feedback ?? "")
+		let feedback = message
+		// Changing a decision is one step for the reviewer: the old one is taken back only here, on the way to the new one, so a ship never sits back in the queue with its coins gone and no word why. The maker is told what the new decision replaces, and the reviewer's message is the reason.
+		if ("takeBack" in body && body.takeBack) {
+			if (!message.trim()) return fail("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
+			const taken = await takeBackDecision(id, gate.user)
+			feedback = `${replacedNote(taken.phase, taken.takenBack, body.result)}\n\n${message}`
+		}
 		// The reviewer's internal note, which is the console's equivalent of Ari's "Justification notes".
 		const reason = "reason" in body ? sanitizeOptional(body.reason) : null
 		// Ari's `justification.deflation_reason`: why the hours came down, kept out of the internal note so the deflation column says only that. The review screen no longer sends one – its justification quotes each entry's own note – but a page opened before that change still may.
@@ -104,3 +112,23 @@ export const POST = withWritePermission(
 		return ok({ outcome })
 	},
 )
+
+const EARLIER: { readonly [_ in ReviewResult]: string } = Object.freeze({
+	[ReviewResult.APPROVED]: "approval",
+	[ReviewResult.REJECTED]: "rejection",
+	[ReviewResult.RETURNED]: "request for changes",
+})
+
+/** What the maker reads above the reviewer's message when a decision replaces an earlier one: which decision it replaces, and what happened to the coins that one paid. */
+function replacedNote(phase: Phase, earlier: ReviewResult, now: ReviewResult): string {
+	const what = phase === Phase.DESIGN ? "design" : "build"
+	const credit = phase === Phase.DESIGN ? "coins and parts grant" : "coins"
+	const head = `Your reviewer has changed their decision. This replaces the earlier ${EARLIER[earlier]} of your ${what}.`
+	const money =
+		earlier === ReviewResult.APPROVED
+			? now === ReviewResult.APPROVED
+				? ` The ${credit} from that approval have been worked out again from this one.`
+				: ` The ${credit} from that approval have been taken back.`
+			: ""
+	return `${head}${money} Their reason is below.`
+}

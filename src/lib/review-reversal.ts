@@ -314,16 +314,16 @@ const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.
 })
 
 /**
- * Put a ship a reviewer just decided back into review, claimed by them, so they can change the decision.
+ * Put a ship a reviewer decided back into review, claimed by them, as the first step of changing the decision.
  *
- * Ari's requeue on a reviewer's own say-so: an approval or rejection is unwound by `unapprovePhase`/`reopenPhase` (with their guards on money that has already moved), then the decision is invalidated and the phase goes back to `in_review`. Only the reviewer's own standing decision on the latest hand-in, while the phase still holds it, and not once T2 has sent it on. The maker has already been told; deciding again tells them again.
+ * Only the decision route calls this, right before it records the new decision, so a take-back never leaves a ship sitting in the queue on its own. Ari's requeue on a reviewer's own say-so: an approval or rejection is unwound by `unapprovePhase`/`reopenPhase` (with their guards on money that has already moved), then the decision is invalidated and the phase goes back to `in_review`. Only the reviewer's own standing decision on the latest hand-in, while the phase still holds it, and not once T2 has sent it on. The maker has already been told; the new decision tells them again.
  *
  * The checks, the reversal and the status move all run in one transaction, so a step that refuses leaves the decision standing as it was. The audit rows and the claim follow the commit: a failed audit write should not undo a reversal that has already been applied.
  */
 export async function takeBackDecision(
 	submissionId: string,
 	reviewer: { email: string | null; id: string },
-): Promise<{ feedback: string; phase: Phase; themeProjectId: string }> {
+): Promise<{ feedback: string; phase: Phase; takenBack: ReviewResult; themeProjectId: string }> {
 	const reason = "Taken back by its reviewer"
 	const taken = await db.transaction(async tx => {
 		const submission = await tx.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
@@ -395,5 +395,10 @@ export async function takeBackDecision(
 	})
 
 	await claimSubmission(submissionId, reviewer.id)
-	return { feedback: taken.feedback, phase: taken.phase, themeProjectId: taken.themeProjectId }
+	return {
+		feedback: taken.feedback,
+		phase: taken.phase,
+		takenBack: taken.takenBack,
+		themeProjectId: taken.themeProjectId,
+	}
 }
