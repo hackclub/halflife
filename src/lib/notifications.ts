@@ -351,7 +351,7 @@ export async function notifyStaffDispute(input: {
 /**
  * Tell the maker a reviewer has answered their dispute.
  *
- * Slack only, and best-effort: the thread on the project page is the record, the DM is the nudge, and there is no Airtable column for a dispute (Loops carries decisions, not conversations). Quiet in the same way as a review notice: a failure becomes a `NOTIFICATION_FAILURE` row rather than an error, because a reply that has already been written must not fail over a Slack outage.
+ * Slack only, and best-effort: the thread on the project page is the record, the DM is the nudge. A dispute's state is mirrored to `Dispute - Status` on the row (see `mirrorDisputeToYsws`), never to a Loops column, so opening or closing one emails nobody and the conversation stays in Half Life. Quiet in the same way as a review notice: a failure becomes a `NOTIFICATION_FAILURE` row rather than an error, because a reply that has already been written must not fail over a Slack outage.
  */
 export async function notifyDisputeReply(input: { body: string; phase: Phase; themeProjectId: string }): Promise<void> {
 	try {

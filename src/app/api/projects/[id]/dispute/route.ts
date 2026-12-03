@@ -1,3 +1,4 @@
+import { mirrorDisputeToYsws } from "@/lib/airtable/dispute-sync"
 import { fail, ok, parseBody } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { projectDisplayTitle } from "@/lib/config/program"
@@ -70,6 +71,8 @@ export const POST = withWriteSession(async (req: Request, { params, gate }: Para
 		targetId: id,
 		targetType: "ThemeProject",
 	})
+
+	await mirrorDisputeToYsws(id, phase)
 
 	await notifyStaffDispute({
 		note,
