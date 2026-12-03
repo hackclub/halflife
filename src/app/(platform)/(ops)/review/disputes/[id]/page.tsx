@@ -8,7 +8,7 @@ import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
 import type { Phase } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
-import { hasPermission, Permission } from "@/lib/permissions"
+import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
 import { getSubmissionDetail } from "@/lib/queries/review"
 
@@ -34,6 +34,7 @@ const PHASE_LABEL: { [_ in Phase]: string } = {
  */
 export default async function AdminDisputePage({ params }: Props) {
 	const { user, roles } = await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
+	const isAdmin = roles.includes(Role.ADMIN)
 	const { id } = await params
 
 	const detail = await getSubmissionDetail(id, user.id)
@@ -54,6 +55,11 @@ export default async function AdminDisputePage({ params }: Props) {
 			<PageHeader
 				actions={
 					<div className="hl-row">
+						{isAdmin ? (
+							<Link className="hl-btn" href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>
+								Open in admin panel
+							</Link>
+						) : null}
 						{earlier ? (
 							<Link className="hl-btn" href={`/review/disputes/${earlier.submissionId}`}>
 								← Earlier in queue
