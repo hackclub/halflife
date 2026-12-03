@@ -8,6 +8,24 @@ import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
 
 /**
+ * What each hard deadline stops. The plate names the action rather than the deadline, because "build" also means a project's build week, which stays open for new projects after the design deadline. The label, the pill and the consequence line all say the same thing, so the two plates read differently at a glance and in a screen reader.
+ */
+const DEADLINE_COPY = {
+	build: {
+		label: "Build work closes in",
+		note: "Build work stops for every project after this.",
+		pill: "build work closes",
+		words: "left for build work",
+	},
+	design: {
+		label: "Designs close in",
+		note: "No new designs or hand-ins after this.",
+		pill: "designs close",
+		words: "left to hand in designs",
+	},
+} as const
+
+/**
  * The ms left to a moment, null until mounted, refreshed each second. The server render and the first paint both see null, so the figures are placeholders until an effect has run.
  */
 function useRemaining(closesAt: number): number | null {
@@ -22,7 +40,7 @@ function useRemaining(closesAt: number): number | null {
 }
 
 /**
- * A countdown plate on the trail: the figures on the week's accent, a label above them and the deadline in a pill below. The ongoing week's countdown and the build deadline that closes each build week both draw it, so the two read as the same kind of object.
+ * A countdown plate on the trail: the figures on the week's accent, a label above them, a line under them saying what the deadline stops, and the deadline in a pill below. The ongoing week's countdown and the build deadline that closes each build week both draw it, so the two read as the same kind of object.
  *
  * The figures are split into units rather than printed as one string so each is its own column with its label beneath, the figure-leads/words-follow shape the site's countdown uses. They are hidden from a screen reader, which gets the same count in words plus the deadline itself rather than four numbers changing every second.
  *
@@ -33,6 +51,7 @@ export function DeadlinePlate({
 	closesAt,
 	deadline,
 	label,
+	note,
 	pill: pillText,
 	words,
 }: Readonly<{
@@ -41,6 +60,8 @@ export function DeadlinePlate({
 	/** The deadline as people read it, or null when there is none to name. */
 	deadline: string | null
 	label: string
+	/** What the deadline stops, in a line under the figures. Omitted for a plate that is not a hard deadline. */
+	note?: string
 	/** The word that sits before the deadline in the pill, e.g. "closes". */
 	pill: string
 	/** The count in words, for a screen reader; `parts` is null until the first tick. */
@@ -82,6 +103,7 @@ export function DeadlinePlate({
 						))}
 					</div>
 					<p className="sr-only">{words(parts)}</p>
+					{note && <p className="mt-2 text-[0.82rem] font-semibold">{note}</p>}
 					{deadline && (
 						<p className="label mt-2 rounded-[999px] p-[0.3rem_0.9rem]" style={{ background: pill }}>
 							{pillText} {deadline}
@@ -113,31 +135,23 @@ export function WeekCountdown({ week }: { week: Week }) {
 	if (!ongoing || closesAt === null) return null
 
 	const deadline = weekDeadline(week.id)
+	const hard =
+		extension === "deadline" || extension === "build"
+			? DEADLINE_COPY[extension === "deadline" ? "design" : "build"]
+			: null
 	const label =
-		extension === "deadline"
-			? "Design deadline in"
-			: extension === "build"
-				? "Build deadline in"
-				: extension === "project" || extension === "week"
-					? `Week ${week.id} extension ends in`
-					: extension === "account"
-						? "Your extension ends in"
-						: `Week ${week.id} closes in`
-	const pill =
-		extension === null
-			? "closes"
-			: extension === "deadline"
-				? "design closes"
-				: extension === "build"
-					? "build closes"
-					: "extension ends"
+		hard?.label
+		?? (extension === "project" || extension === "week"
+			? `Week ${week.id} extension ends in`
+			: extension === "account"
+				? "Your extension ends in"
+				: `Week ${week.id} closes in`)
+	const pill = hard?.pill ?? (extension === null ? "closes" : "extension ends")
 	const words = (parts: CountdownParts | null): string => {
-		if (extension === "deadline" || extension === "build")
+		if (hard)
 			return parts === null
-				? `The ${extension} deadline is ${deadline ?? "this week"}.`
-				: extension === "deadline"
-					? `${parts.days} days and ${parts.hours} hours left to hand in the design, which closes ${deadline ?? "this week"}.`
-					: `${parts.days} days and ${parts.hours} hours left to build, which closes ${deadline ?? "this week"}.`
+				? `${hard.label.replace(" in", "")} ${deadline ?? "this week"}.`
+				: `${parts.days} days and ${parts.hours} hours ${hard.words}, which closes ${deadline ?? "this week"}.`
 		if (extension === null)
 			return parts === null
 				? `Week ${week.id} closes ${deadline ?? "this week"}.`
@@ -153,6 +167,7 @@ export function WeekCountdown({ week }: { week: Week }) {
 			closesAt={closesAt}
 			deadline={deadline}
 			label={label}
+			note={hard?.note}
 			pill={pill}
 			words={words}
 		/>
@@ -170,17 +185,19 @@ export function BuildDeadlineLine({ week }: { week: Week }) {
 	const deadline = weekDeadline(week.id)
 	if (ongoing || closesAt === null || deadline === null) return null
 
+	const copy = DEADLINE_COPY.build
 	return (
 		<DeadlinePlate
 			accent={week.accent}
 			closesAt={closesAt}
 			deadline={deadline}
-			label="Build deadline in"
-			pill="build closes"
+			label={copy.label}
+			note={copy.note}
+			pill={copy.pill}
 			words={parts =>
 				parts === null
-					? `The build deadline is ${deadline}.`
-					: `${parts.days} days and ${parts.hours} hours left to build, which closes ${deadline}.`
+					? `${copy.label.replace(" in", "")} ${deadline}.`
+					: `${parts.days} days and ${parts.hours} hours ${copy.words}, which closes ${deadline}.`
 			}
 		/>
 	)
