@@ -150,6 +150,8 @@ export async function yswsFieldsFor(
 		// The parts are funded once, at design. A build asks for no new money, so its row says $0 rather than repeating the design's request.
 		// Under HCB the base is evidence rather than the payer: a zero here keeps the base from showing a payable figure for a project Half Life has already funded by card grant.
 		requestedFunding: phase === Phase.DESIGN && settings.payoutSource === PayoutSource.AIRTABLE ? bomTotal : 0,
+		// The reviewer's note from the decision that was returned. A re-submission puts the phase back in review, so the status goes back to Pending and the note must go with it: left behind, the row shows the old return's words beside a status that says nobody has reviewed it yet.
+		reviewerNotes: phaseStatus === PhaseStatus.in_review ? "" : undefined,
 		reviewStatus: reviewStatusFor(phaseStatus),
 		slackId: user.slackId ?? "",
 		specificTechnicalFeatures:
