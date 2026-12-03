@@ -1946,11 +1946,10 @@ html:has(.hl-admin) {
 .hl-shell .hl-input[type="datetime-local"] {
 	width: min(100%, 18rem);
 }
-/* Dates that belong together sit in tiles: as many across the form as fit, each the width a date needs, and they wrap onto the next row rather than stretching across it. */
+/* Dates that belong together sit in tiles: as many across the form as fit, and the tiles share the row's width, so each one's hint text runs the full width of its tile. The inputs keep their own fixed widths, so the dates stay the same size whichever tile they sit in. */
 .hl-date-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(0, 18rem));
-	justify-content: start;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
 	gap: 1rem 1.25rem;
 	align-items: start;
 }
