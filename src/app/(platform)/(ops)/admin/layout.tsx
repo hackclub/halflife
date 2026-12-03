@@ -84,7 +84,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
 	const groups = sections.filter(group => group.items.length > 0)
 
 	return (
-		<AdminFrame email={user.email} groups={groups}>
+		<AdminFrame brand="Half-Life admin" email={user.email} groups={groups}>
 			{children}
 		</AdminFrame>
 	)

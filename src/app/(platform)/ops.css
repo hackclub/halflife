@@ -2014,9 +2014,9 @@ html:has(.hl-admin) {
 }
 
 /*
- * The console's dark mode, switched by the store in `lib/admin-theme.ts` on the html element. The `:has(...)` keeps it on the pages that carry the toggle, the admin frame and the ops shell (marked `hl-theme-scope`), so a dark page always has a way back to light. Every override is a token, so the `.hl-*` classes and the charts' inline `var()` fills follow without a second stylesheet.
+ * The console's dark mode, switched by the store in `lib/admin-theme.ts` on the html element. The `:has(.hl-admin)` keeps it on the pages that carry the toggle: the admin frame, which the review console shares, so a dark page always has a way back to light. Every override is a token, so the `.hl-*` classes and the charts' inline `var()` fills follow without a second stylesheet.
  */
-html[data-theme="dark"] .ops-root:has(.hl-admin, .hl-theme-scope) {
+html[data-theme="dark"] .ops-root:has(.hl-admin) {
 	--color-surface: #000000; /* the ground: pure black, with the raised cards still a step above it */
 	--color-surface-raised: #1d1929; /* cards, one step up from the ground */
 	--color-surface-sunken: #241f33; /* hover fills, a step up again */
@@ -2046,23 +2046,23 @@ html[data-theme="dark"] .ops-root:has(.hl-admin, .hl-theme-scope) {
 /*
  * Callout copy in the dark console takes a step of white beyond its ink. The badge inks are sized for a word on a chip; read as a paragraph on a washed panel, the same value sits a touch dimmer than it should. Light mode's inks already read right on their panels.
  */
-html[data-theme="dark"] .ops-root:has(.hl-admin, .hl-theme-scope) .hl-callout {
+html[data-theme="dark"] .ops-root:has(.hl-admin) .hl-callout {
 	color: color-mix(in srgb, var(--color-ink) 85%, white);
 }
-html[data-theme="dark"] .ops-root:has(.hl-admin, .hl-theme-scope) .hl-callout--danger {
+html[data-theme="dark"] .ops-root:has(.hl-admin) .hl-callout--danger {
 	color: color-mix(in srgb, var(--color-danger-ink) 85%, white);
 }
-html[data-theme="dark"] .ops-root:has(.hl-admin, .hl-theme-scope) .hl-callout--warning {
+html[data-theme="dark"] .ops-root:has(.hl-admin) .hl-callout--warning {
 	color: color-mix(in srgb, var(--color-warning-ink) 85%, white);
 }
-html[data-theme="dark"] .ops-root:has(.hl-admin, .hl-theme-scope) .hl-callout--info {
+html[data-theme="dark"] .ops-root:has(.hl-admin) .hl-callout--info {
 	color: color-mix(in srgb, var(--color-success-ink) 85%, white);
 }
 
 /*
  * The paired links under a name ("Public project", "view on HCB") take the accent ink, which is the light-mode navy. On the dark card that reads at about 1.1:1, so the dark console takes the info ink, which clears about 9.6:1 on the card.
  */
-html[data-theme="dark"] .ops-root:has(.hl-admin, .hl-theme-scope) .hl-entity-links a {
+html[data-theme="dark"] .ops-root:has(.hl-admin) .hl-entity-links a {
 	color: var(--color-info-ink);
 }
 
