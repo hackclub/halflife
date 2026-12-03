@@ -3,61 +3,52 @@
 import { useEffect, useState } from "react"
 import { IconClock } from "@/components/platform/icons"
 import { onAccent } from "@/components/platform/ui"
-import { COUNTDOWN_UNITS, countdownParts, pad2 } from "@/lib/site/countdown"
+import { COUNTDOWN_UNITS, type CountdownParts, countdownParts, pad2 } from "@/lib/site/countdown"
 import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
 
 /**
- * How long is left in the week being lived, as the biggest figure on the trail.
- *
- * It sits under that week's last node, where the eye already goes looking for how the week ends, and it wears the week's own accent – the banner's ground a few hundred pixels up – so it reads as part of the week rather than as a widget dropped onto the page.
- *
- * Only the ongoing week draws it. A week that has not opened is greyed out and a week past its Sunday is history, so an early or a late countdown is worse than none: it would name a deadline that is not the one anybody is racing.
- *
- * Two things it has to get right, both about the seam the platform's client components live on:
- *
- * - **No hydration mismatch.** The server render and the browser's first paint have to agree, and the server's clock is not the browser's, so the figures are placeholders until an effect has run. `--` holds the width a real figure takes, so nothing on the trail jumps when the count lands.
- *
- * - **Ends cleanly.** At zero the store's own week timer flips `weekPassed` (store.tsx re-arms its clock for the next boundary), the gate above closes and the plate goes away – rather than counting up into negative days, which is what a tab left open overnight would otherwise show.
- *
- * - **Says whose deadline it is.** A week can be open past its own Sunday because of an extension, and the extension's target week is not always the week the plate sits under: an account-wide extension reaches every week, so a later week's plate would otherwise name a day that is not its own Sunday. When the deadline is an extension the plate says so – the week's own project's or the week's own by name, the account's as "your extension" – rather than claiming the week closes then.
- *
- * The figures are split into units rather than printed as one string so each is its own column with its label beneath, the figure-leads/words-follow shape the site's countdown uses. They are hidden from a screen reader, which gets the same count in words plus the deadline itself rather than four numbers changing every second.
+ * The ms left to a moment, null until mounted, refreshed each second. The server render and the first paint both see null, so the figures are placeholders until an effect has run.
  */
-export function WeekCountdown({ week }: { week: Week }) {
-	const { weekStarted, weekPassed, weekClosesAtMs, weekDeadline, weekExtension } = useStore()
-	const closesAt = weekClosesAtMs(week.id)
-	// Whether this deadline is the week's own Sunday or an extension of it, and whose: the week's own project's, or the account's (which reaches every week, so a later week's plate would otherwise read as that week closing on a day that is not its Sunday).
-	const extension = weekExtension(week.id)
-	const ongoing = weekStarted(week.id) && !weekPassed(week.id) && closesAt !== null
-
-	// Null until mounted, then the ms to the close, refreshed on the tick.
+function useRemaining(closesAt: number): number | null {
 	const [remaining, setRemaining] = useState<number | null>(null)
 	useEffect(() => {
-		if (!ongoing) return
-		const closes = closesAt
-		const tick = () => setRemaining(closes - Date.now())
+		const tick = () => setRemaining(closesAt - Date.now())
 		tick()
 		const timer = setInterval(tick, 1000)
 		return () => clearInterval(timer)
-	}, [ongoing, closesAt])
+	}, [closesAt])
+	return remaining
+}
 
-	if (!ongoing) return null
-
+/**
+ * A countdown plate on the trail: the figures on the week's accent, a label above them and the deadline in a pill below. The ongoing week's countdown and the build deadline that closes each build week both draw it, so the two read as the same kind of object.
+ *
+ * The figures are split into units rather than printed as one string so each is its own column with its label beneath, the figure-leads/words-follow shape the site's countdown uses. They are hidden from a screen reader, which gets the same count in words plus the deadline itself rather than four numbers changing every second.
+ *
+ * The plate draws nothing for the placeholder's width: `--` holds the width a real figure takes, so nothing on the trail jumps when the count lands.
+ */
+export function DeadlinePlate({
+	accent,
+	closesAt,
+	deadline,
+	label,
+	pill: pillText,
+	words,
+}: Readonly<{
+	accent: string
+	closesAt: number
+	/** The deadline as people read it, or null when there is none to name. */
+	deadline: string | null
+	label: string
+	/** The word that sits before the deadline in the pill, e.g. "closes". */
+	pill: string
+	/** The count in words, for a screen reader; `parts` is null until the first tick. */
+	words(parts: CountdownParts | null): string
+}>) {
+	const remaining = useRemaining(closesAt)
 	const parts = remaining === null ? null : countdownParts(remaining)
-	const deadline = weekDeadline(week.id)
-	const { text, pill } = onAccent(week.accent)
-
-	const label =
-		extension === "deadline"
-			? "Design deadline in"
-			: extension === "build"
-				? "Build deadline in"
-				: extension === "project" || extension === "week"
-					? `Week ${week.id} extension ends in`
-					: extension === "account"
-						? "Your extension ends in"
-						: `Week ${week.id} closes in`
+	const { text, pill } = onAccent(accent)
 
 	return (
 		<div className="mt-8 flex justify-center px-1">
@@ -67,7 +58,7 @@ export function WeekCountdown({ week }: { week: Week }) {
 				<div
 					aria-hidden="true"
 					className="torn absolute inset-0 rounded [box-shadow:0_3px_6px_rgba(28,26,89,.12),_0_16px_34px_-18px_rgba(28,26,89,.5)]"
-					style={{ background: week.accent }}
+					style={{ background: accent }}
 				/>
 				<div className="relative">
 					<p className="label flex items-center justify-center gap-1.5">
@@ -90,32 +81,10 @@ export function WeekCountdown({ week }: { week: Week }) {
 							</span>
 						))}
 					</div>
-					{/* The count in words, and the moment it is counting to: a screen reader gets both, and neither is four changing figures. */}
-					<p className="sr-only">
-						{extension === "deadline" || extension === "build"
-							? parts === null
-								? `The ${extension} deadline is ${deadline ?? "this week"}.`
-								: extension === "deadline"
-									? `${parts.days} days and ${parts.hours} hours left to hand in the design, which closes ${deadline ?? "this week"}.`
-									: `${parts.days} days and ${parts.hours} hours left to build, which closes ${deadline ?? "this week"}.`
-							: extension === null
-								? parts === null
-									? `Week ${week.id} closes ${deadline ?? "this week"}.`
-									: `${parts.days} days and ${parts.hours} hours left in week ${week.id}, which closes ${deadline ?? "this week"}.`
-								: parts === null
-									? `${extension === "project" ? `Week ${week.id}'s` : "Your"} extension ends ${deadline ?? "this week"}.`
-									: `${parts.days} days and ${parts.hours} hours left on ${extension === "project" ? `week ${week.id}'s` : "your"} extension, which ends ${deadline ?? "this week"}.`}
-					</p>
+					<p className="sr-only">{words(parts)}</p>
 					{deadline && (
 						<p className="label mt-2 rounded-[999px] p-[0.3rem_0.9rem]" style={{ background: pill }}>
-							{extension === null
-								? "closes"
-								: extension === "deadline"
-									? "design closes"
-									: extension === "build"
-										? "build closes"
-										: "extension ends"}{" "}
-							{deadline}
+							{pillText} {deadline}
 						</p>
 					)}
 				</div>
@@ -125,13 +94,94 @@ export function WeekCountdown({ week }: { week: Week }) {
 }
 
 /**
- * The build deadline, at the end of every build week whose countdown is not running. The build weeks all close on one day, so each week's end names it. The week that is running already has its countdown plate, which names the same deadline, so this stays out of its way there.
+ * How long is left in the week being lived, as the biggest figure on the trail.
+ *
+ * It sits under that week's last node, where the eye already goes looking for how the week ends, and it wears the week's own accent – the banner's ground a few hundred pixels up – so it reads as part of the week rather than as a widget dropped onto the page.
+ *
+ * Only the ongoing week draws it. A week that has not opened is greyed out and a week past its Sunday is history, so an early or a late countdown is worse than none: it would name a deadline that is not the one anybody is racing.
+ *
+ * - **Ends cleanly.** At zero the store's own week timer flips `weekPassed` (store.tsx re-arms its clock for the next boundary), the gate above closes and the plate goes away – rather than counting up into negative days, which is what a tab left open overnight would otherwise show.
+ *
+ * - **Says whose deadline it is.** A week can be open past its own Sunday because of an extension, and the extension's target week is not always the week the plate sits under: an account-wide extension reaches every week, so a later week's plate would otherwise name a day that is not its own Sunday. When the deadline is an extension the plate says so – the week's own project's or the week's own by name, the account's as "your extension" – rather than claiming the week closes then.
+ */
+export function WeekCountdown({ week }: { week: Week }) {
+	const { weekStarted, weekPassed, weekClosesAtMs, weekDeadline, weekExtension } = useStore()
+	const closesAt = weekClosesAtMs(week.id)
+	// Whether this deadline is the week's own Sunday or an extension of it, and whose: the week's own project's, or the account's (which reaches every week, so a later week's plate would otherwise read as that week closing on a day that is not its Sunday).
+	const extension = weekExtension(week.id)
+	const ongoing = weekStarted(week.id) && !weekPassed(week.id) && closesAt !== null
+	if (!ongoing || closesAt === null) return null
+
+	const deadline = weekDeadline(week.id)
+	const label =
+		extension === "deadline"
+			? "Design deadline in"
+			: extension === "build"
+				? "Build deadline in"
+				: extension === "project" || extension === "week"
+					? `Week ${week.id} extension ends in`
+					: extension === "account"
+						? "Your extension ends in"
+						: `Week ${week.id} closes in`
+	const pill =
+		extension === null
+			? "closes"
+			: extension === "deadline"
+				? "design closes"
+				: extension === "build"
+					? "build closes"
+					: "extension ends"
+	const words = (parts: CountdownParts | null): string => {
+		if (extension === "deadline" || extension === "build")
+			return parts === null
+				? `The ${extension} deadline is ${deadline ?? "this week"}.`
+				: extension === "deadline"
+					? `${parts.days} days and ${parts.hours} hours left to hand in the design, which closes ${deadline ?? "this week"}.`
+					: `${parts.days} days and ${parts.hours} hours left to build, which closes ${deadline ?? "this week"}.`
+		if (extension === null)
+			return parts === null
+				? `Week ${week.id} closes ${deadline ?? "this week"}.`
+				: `${parts.days} days and ${parts.hours} hours left in week ${week.id}, which closes ${deadline ?? "this week"}.`
+		return parts === null
+			? `${extension === "project" ? `Week ${week.id}'s` : "Your"} extension ends ${deadline ?? "this week"}.`
+			: `${parts.days} days and ${parts.hours} hours left on ${extension === "project" ? `week ${week.id}'s` : "your"} extension, which ends ${deadline ?? "this week"}.`
+	}
+
+	return (
+		<DeadlinePlate
+			accent={week.accent}
+			closesAt={closesAt}
+			deadline={deadline}
+			label={label}
+			pill={pill}
+			words={words}
+		/>
+	)
+}
+
+/**
+ * The build deadline, at the end of every build week whose countdown is not running, drawn as a countdown plate in the same style as the design sections'. The build weeks all close on one day, so each week's end counts down to it. The week that is running already has its own plate, which counts to the same deadline, so this stays out of its way there.
  */
 export function BuildDeadlineLine({ week }: { week: Week }) {
 	const { weekStarted, weekPassed, weekClosesAtMs, weekDeadline } = useStore()
 	if (week.phase !== "build") return null
-	const ongoing = weekStarted(week.id) && !weekPassed(week.id) && weekClosesAtMs(week.id) !== null
+	const closesAt = weekClosesAtMs(week.id)
+	const ongoing = weekStarted(week.id) && !weekPassed(week.id) && closesAt !== null
 	const deadline = weekDeadline(week.id)
-	if (ongoing || deadline === null) return null
-	return <p className="label mt-6 text-center opacity-75">Build closes {deadline}</p>
+	if (ongoing || closesAt === null || deadline === null) return null
+
+	return (
+		<DeadlinePlate
+			accent={week.accent}
+			closesAt={closesAt}
+			deadline={deadline}
+			label="Build deadline in"
+			pill="build closes"
+			words={parts =>
+				parts === null
+					? `The build deadline is ${deadline}.`
+					: `${parts.days} days and ${parts.hours} hours left to build, which closes ${deadline}.`
+			}
+		/>
+	)
 }
