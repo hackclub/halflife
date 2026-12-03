@@ -574,6 +574,29 @@
 	.hl-admin-dashboard:hover {
 		text-decoration: underline;
 	}
+	/* The review console's sections, in the header where the admin console keeps its sidebar. The current section is underlined in the accent, as the sidebar's current page is. */
+	.hl-admin-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		min-width: 0;
+	}
+	.hl-admin-links a {
+		padding: 0.15rem 0;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--color-ink);
+		text-decoration: none;
+		border-bottom: 2px solid transparent;
+	}
+	.hl-admin-links a:hover {
+		color: var(--color-ink-strong);
+		border-bottom-color: var(--color-border);
+	}
+	.hl-admin-links a[aria-current="page"] {
+		color: var(--color-ink-strong);
+		border-bottom-color: var(--color-accent);
+	}
 	.hl-admin-email {
 		min-width: 0;
 		margin-left: auto;
