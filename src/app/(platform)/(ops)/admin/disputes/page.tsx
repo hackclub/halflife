@@ -1,0 +1,171 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import {
+	Badge,
+	type BadgeTone,
+	EmptyState,
+	Field,
+	FilterBar,
+	PageHeader,
+	Panel,
+	Select,
+	Stat,
+	Table,
+	TextInput,
+} from "@/app/components/ui"
+import { formatUtcDateTime } from "@/lib/deadline"
+import { Phase } from "@/lib/enums"
+import { fmtInt } from "@/lib/numbers"
+import { requirePermissionPage } from "@/lib/page-guards"
+import { Permission } from "@/lib/permissions"
+import { type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
+import { firstValues, type SearchParamValue } from "@/lib/search-params"
+import { DAY_MS } from "@/lib/time"
+
+export const metadata: Metadata = {
+	title: "Disputes",
+}
+
+export const dynamic = "force-dynamic"
+
+interface Search {
+	phase?: SearchParamValue
+	q?: SearchParamValue
+	state?: SearchParamValue
+}
+
+interface Props {
+	searchParams: Promise<Search>
+}
+
+const STATES: readonly DisputeState[] = ["open", "closed", "all"]
+
+const STATE_LABEL: { [_ in DisputeState]: string } = {
+	all: "All disputes",
+	closed: "Closed",
+	open: "Open",
+}
+
+const PHASE_LABEL: { [_ in Phase]: string } = {
+	BUILD: "Build",
+	DESIGN: "Design",
+}
+
+/** A wait in the coarsest unit that still reads: minutes, hours, then days. */
+const ago = (ms: number): string => {
+	if (ms < 60 * 60 * 1000) return `${Math.max(0, Math.round(ms / 60_000))}m`
+	if (ms < DAY_MS) return `${(ms / (60 * 60 * 1000)).toFixed(1)}h`
+	return `${(ms / DAY_MS).toFixed(1)}d`
+}
+
+/** The status a row's badge names: closed with its outcome, awaiting the staff reply, or awaiting the maker. */
+function statusOf(row: DisputeRow): { label: string; tone: BadgeTone } {
+	if (row.resolvedAt !== null)
+		return { label: row.outcome ? `Closed · ${row.outcome.toLowerCase()}` : "Closed", tone: "muted" }
+	if (row.awaitingStaff) return { label: "Awaiting you", tone: "warning" }
+	return { label: "Awaiting maker", tone: "info" }
+}
+
+/**
+ * The disputes queue: every maker's challenge to a review decision, waiting ones first. The filters take the state, the phase and a search over the project and the participant, and the figures above count the whole queue so they do not move as the list is narrowed.
+ */
+export default async function AdminDisputesPage({ searchParams }: Props) {
+	await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
+	const search = firstValues(await searchParams)
+	const state: DisputeState = STATES.find(value => value === search.state) ?? "open"
+	const phase = Object.values(Phase).find(value => value === search.phase)
+	const query = search.q?.trim() || undefined
+
+	const now = new Date()
+	const { rows, summary } = await listDisputes({ phase, query, state }, now)
+
+	return (
+		<div className="hl-stack hl-page-wide">
+			<PageHeader
+				compact
+				subtitle="Makers' challenges to review decisions. Waiting ones come first, the longest-waiting at the top."
+				title="Disputes"
+			/>
+
+			<div className="hl-row">
+				<Stat label="Open" value={fmtInt(summary.open)} />
+				<Stat label="Awaiting you" value={fmtInt(summary.awaitingStaff)} />
+				<Stat label="Longest waiting" value={summary.oldestAwaitingMs === null ? "-" : ago(summary.oldestAwaitingMs)} />
+				<Stat label="Closed, last 7 days" value={fmtInt(summary.closedThisWeek)} />
+			</div>
+
+			<Panel>
+				<FilterBar
+					footer={<span className="hl-hint">Open shows every dispute still waiting on a decision.</span>}
+					resetHref="/admin/disputes"
+				>
+					<div className="hl-filter-group">
+						<Field label="State">
+							<Select defaultValue={state} name="state">
+								{STATES.map(value => (
+									<option key={value} value={value}>
+										{STATE_LABEL[value]}
+									</option>
+								))}
+							</Select>
+						</Field>
+						<Field label="Phase">
+							<Select defaultValue={phase ?? ""} name="phase">
+								<option value="">Any phase</option>
+								{Object.values(Phase).map(value => (
+									<option key={value} value={value}>
+										{PHASE_LABEL[value]}
+									</option>
+								))}
+							</Select>
+						</Field>
+						<Field label="Search">
+							<TextInput defaultValue={query ?? ""} name="q" placeholder="Project or participant" />
+						</Field>
+					</div>
+				</FilterBar>
+			</Panel>
+
+			<Panel title={`${STATE_LABEL[state]} · ${fmtInt(rows.length)}`}>
+				{rows.length === 0 ? (
+					<EmptyState>
+						{query || phase
+							? "No disputes match these filters."
+							: state === "open"
+								? "Nothing is waiting on a decision."
+								: "No disputes here yet."}
+					</EmptyState>
+				) : (
+					<Table className="hl-table--roomy" head={["Project", "Participant", "Status", "Last activity", "Opened"]}>
+						{rows.map(row => {
+							const status = statusOf(row)
+							return (
+								<tr key={row.id}>
+									<td>
+										<Link href={`/admin/disputes/${row.submissionId}`}>{row.projectTitle}</Link>
+										<div className="hl-hint">
+											{row.themeLabel} · {PHASE_LABEL[row.phase]}
+										</div>
+									</td>
+									<td>
+										<Link href={`/admin/users/${row.participantId}`}>{row.participant}</Link>
+									</td>
+									<td>
+										<Badge tone={status.tone}>{status.label}</Badge>
+									</td>
+									<td className="hl-mono">
+										{ago(now.getTime() - row.lastActivityAt.getTime())} ago
+										<div className="hl-hint">
+											{fmtInt(row.messageCount)} {row.messageCount === 1 ? "reply" : "replies"}
+										</div>
+									</td>
+									<td className="hl-mono">{formatUtcDateTime(row.createdAt)}</td>
+								</tr>
+							)
+						})}
+					</Table>
+				)}
+			</Panel>
+		</div>
+	)
+}
