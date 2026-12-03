@@ -34,12 +34,11 @@ describe("buildFulfillmentOverview", () => {
 				order({ fulfilledAt: ago(1), placedAt: ago(9), status: ShopOrderStatus.FULFILLED }),
 			],
 			NOW,
-			"UTC",
 		)
 		expect(overview.ages).toEqual([1, 1, 1, 1])
 	})
 
-	test("counts only open orders in the delivery choice and the stage split", () => {
+	test("splits fulfilled and open orders by delivery choice, and counts the stage split over open orders", () => {
 		const overview = buildFulfillmentOverview(
 			[
 				order({
@@ -59,9 +58,12 @@ describe("buildFulfillmentOverview", () => {
 				}),
 			],
 			NOW,
-			"UTC",
 		)
-		expect(overview.delivery).toEqual({ grantCard: 1, notChosen: 1, ship: 1 })
+		expect(overview.delivery).toEqual({
+			grantCard: { fulfilled: 1, open: 1 },
+			notChosen: { fulfilled: 0, open: 1 },
+			ship: { fulfilled: 0, open: 1 },
+		})
 		expect(overview.stages.map(s => s.count)).toEqual([1, 1, 0, 1])
 		expect(overview.stages.map(s => s.stage)).toEqual([
 			ShopFulfillmentStage.UNFULFILLED,
@@ -79,7 +81,6 @@ describe("buildFulfillmentOverview", () => {
 				order({ fulfilledAt: ago(1), status: ShopOrderStatus.FULFILLED, unitCostUsd: 100 }),
 			],
 			NOW,
-			"UTC",
 		)
 		expect(overview.openValueUsd).toBe(12)
 	})
@@ -95,7 +96,6 @@ describe("buildFulfillmentOverview", () => {
 				order({ itemName: "Badge" }),
 			],
 			NOW,
-			"UTC",
 		)
 		expect(overview.items.map(i => [i.name, i.open, i.fulfilled])).toEqual([
 			["Stickers", 2, 1],
@@ -108,7 +108,6 @@ describe("buildFulfillmentOverview", () => {
 		const overview = buildFulfillmentOverview(
 			[order({ itemId: "a", itemName: "Sticker" }), order({ itemId: "b", itemName: "Sticker" })],
 			NOW,
-			"UTC",
 		)
 		expect(overview.items.map(i => [i.id, i.open])).toEqual([
 			["a", 1],
@@ -126,7 +125,6 @@ describe("buildFulfillmentOverview", () => {
 				order({ placedAt: new Date("2026-11-26T00:00:00Z") }),
 			],
 			NOW,
-			"UTC",
 		)
 		// Today, yesterday, three and four days ago (both 3-6), and a week ago (7+).
 		expect(overview.ages).toEqual([1, 1, 2, 1])
@@ -140,14 +138,13 @@ describe("buildFulfillmentOverview", () => {
 				order({ fulfilledAt: ago(60), placedAt: ago(100), status: ShopOrderStatus.FULFILLED }),
 			],
 			NOW,
-			"UTC",
 		)
 		// Three days and three days: the two in the window are 3d and 3d, the old one (40d) is left out.
 		expect(overview.medianFulfilMs).toBe(3 * DAY_MS)
 	})
 
 	test("has no median when nothing was fulfilled in the window", () => {
-		expect(buildFulfillmentOverview([order()], NOW, "UTC").medianFulfilMs).toBeNull()
+		expect(buildFulfillmentOverview([order()], NOW).medianFulfilMs).toBeNull()
 	})
 
 	test("lays out the last 28 days oldest first and counts each order on the day it moved", () => {
@@ -159,7 +156,6 @@ describe("buildFulfillmentOverview", () => {
 				order({ fulfilledAt: ago(59), placedAt: ago(60), status: ShopOrderStatus.FULFILLED }),
 			],
 			NOW,
-			"UTC",
 		)
 		expect(overview.daily).toHaveLength(OVERVIEW_DAYS)
 		expect(overview.daily.at(0)?.day).toBe("2026-11-06")
@@ -183,13 +179,12 @@ describe("buildFulfillmentOverview", () => {
 				order({ cancelledAt: ago(1), status: ShopOrderStatus.CANCELLED }),
 			],
 			NOW,
-			"UTC",
 		)
 		expect(overview.totals).toEqual({ cancelled: 1, fulfilled: 1, onHold: 1, pending: 1 })
 	})
 
 	test("is empty rather than failing when there are no orders", () => {
-		const overview = buildFulfillmentOverview([], NOW, "UTC")
+		const overview = buildFulfillmentOverview([], NOW)
 		expect(overview.ages).toEqual([0, 0, 0, 0])
 		expect(overview.items).toEqual([])
 		expect(overview.openValueUsd).toBe(0)

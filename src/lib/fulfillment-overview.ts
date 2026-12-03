@@ -32,6 +32,12 @@ export interface OverviewItem {
 	openValueUsd: number
 }
 
+/** One buyer's choice, split by whether the order has been fulfilled or is still open. */
+export interface DeliverySplit {
+	fulfilled: number
+	open: number
+}
+
 export interface OverviewStage {
 	count: number
 	stage: ShopFulfillmentStage
@@ -59,8 +65,8 @@ export interface FulfillmentOverview {
 	ages: [number, number, number, number]
 	/** The last 28 UTC days, oldest first, today included, so a quiet day reads as a zero. */
 	daily: OverviewDay[]
-	/** Open orders by the buyer's choice. `notChosen` is an order placed before the question was asked. */
-	delivery: { grantCard: number; notChosen: number; ship: number }
+	/** Every order that is fulfilled or still open, by the buyer's choice. `notChosen` is an order placed before the question was asked. Cancelled orders are in neither count. */
+	delivery: { grantCard: DeliverySplit; notChosen: DeliverySplit; ship: DeliverySplit }
 	items: OverviewItem[]
 	/** Median placed-to-fulfilled time for orders fulfilled in the last 30 days, or null for none. */
 	medianFulfilMs: number | null
@@ -72,7 +78,7 @@ export interface FulfillmentOverview {
 
 /** Days of the per-day chart, and the window the median turnaround is read over. */
 export const OVERVIEW_DAYS = 28
-const TURNAROUND_DAYS = 30
+export const TURNAROUND_DAYS = 30
 
 /** The stages an open order can be in, in the order they happen. */
 const OPEN_STAGES = [
@@ -93,6 +99,15 @@ const orderValueUsd = (order: OverviewOrder): number => (order.unitCostUsd ?? 0)
  */
 const ageBucket = (daysAgo: number): 0 | 1 | 2 | 3 => (daysAgo <= 0 ? 0 : daysAgo <= 2 ? 1 : daysAgo <= 6 ? 2 : 3)
 
+/** The fulfilled and open orders with one delivery choice, where `null` is a choice never made. */
+const deliverySplit = (orders: readonly OverviewOrder[], choice: ShopDeliveryPreference | null): DeliverySplit => {
+	const chosen = orders.filter(order => order.deliveryPreference === choice)
+	return {
+		fulfilled: chosen.filter(order => order.status === ShopOrderStatus.FULFILLED).length,
+		open: chosen.filter(isOpen).length,
+	}
+}
+
 /** The middle value, or null for none. */
 function median(values: number[]): number | null {
 	if (values.length === 0) return null
@@ -104,13 +119,9 @@ function median(values: number[]): number | null {
 /**
  * The fulfilment queue as it stands, and how it has been moving: what is waiting and for how long, where it is in fulfilment, how buyers chose to receive it, the per-day flow, and which items the open orders are for.
  *
- * The per-day counts and the age buckets are read in UTC, the same days the Orders filters use. Each order counts on the day it was placed, on the day it was fulfilled and on the day it was cancelled, so one order can appear on up to three days.
+ * Every day here is a UTC day, the same days the Orders filters use, so a count and the link to its orders name the same day. Each order counts on the day it was placed, on the day it was fulfilled and on the day it was cancelled, so one order can appear on up to three days.
  */
-export function buildFulfillmentOverview(
-	orders: readonly OverviewOrder[],
-	now: Date,
-	timeZone: string,
-): FulfillmentOverview {
+export function buildFulfillmentOverview(orders: readonly OverviewOrder[], now: Date): FulfillmentOverview {
 	const nowMs = now.getTime()
 	const open = orders.filter(isOpen)
 	const today = calendarDayNumber(now, "UTC")
@@ -119,14 +130,14 @@ export function buildFulfillmentOverview(
 	for (const order of open) ages[ageBucket(today - calendarDayNumber(order.placedAt, "UTC"))] += 1
 
 	const dayKeys = eachDayBetween(
-		calendarDay(new Date(nowMs - (OVERVIEW_DAYS - 1) * DAY_MS), timeZone),
-		calendarDay(now, timeZone),
+		calendarDay(new Date(nowMs - (OVERVIEW_DAYS - 1) * DAY_MS), "UTC"),
+		calendarDay(now, "UTC"),
 	)
 	const daily: OverviewDay[] = dayKeys.map(day => ({ cancelled: 0, day, fulfilled: 0, placed: 0 }))
 	const byDay = new Map(daily.map(row => [row.day, row]))
 	const count = (at: Date | null, key: "cancelled" | "fulfilled" | "placed") => {
 		if (!at) return
-		const row = byDay.get(calendarDay(at, timeZone))
+		const row = byDay.get(calendarDay(at, "UTC"))
 		if (row) row[key] += 1
 	}
 	for (const order of orders) {
@@ -160,9 +171,9 @@ export function buildFulfillmentOverview(
 		ages,
 		daily,
 		delivery: {
-			grantCard: open.filter(order => order.deliveryPreference === ShopDeliveryPreference.GRANT_CARD).length,
-			notChosen: open.filter(order => order.deliveryPreference === null).length,
-			ship: open.filter(order => order.deliveryPreference === ShopDeliveryPreference.SHIP).length,
+			grantCard: deliverySplit(orders, ShopDeliveryPreference.GRANT_CARD),
+			notChosen: deliverySplit(orders, null),
+			ship: deliverySplit(orders, ShopDeliveryPreference.SHIP),
 		},
 		items,
 		medianFulfilMs: median(turnarounds),

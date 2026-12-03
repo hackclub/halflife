@@ -12,7 +12,6 @@ import { buildFulfillmentOverview, type FulfillmentOverview } from "@/lib/fulfil
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import { safeDecrypt } from "@/lib/pii"
 import db from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -254,24 +253,21 @@ export async function listFulfillmentOrders(
  * The fulfilment queue's overview: every order the sheet lists, read once and reduced by `buildFulfillmentOverview`. The whole set is read rather than a window, since the open queue and its ages reach back as far as the oldest order still waiting.
  */
 export async function getFulfillmentOverview(now: Date = new Date()): Promise<FulfillmentOverview> {
-	const [{ programTimezone }, rows] = await Promise.all([
-		getProgramSettings(),
-		db.orm.public.ShopOrder.where(order => order.status.in(FULFILLMENT_ORDER_STATUSES))
-			.select(
-				"cancelledAt",
-				"deliveryPreference",
-				"fulfilledAt",
-				"fulfillmentStage",
-				"itemNameSnapshot",
-				"placedAt",
-				"quantity",
-				"shopItemId",
-				"status",
-				"unitCostUsd",
-			)
-			.include("shopItem", item => item.select("costUsd"))
-			.all(),
-	])
+	const rows = await db.orm.public.ShopOrder.where(order => order.status.in(FULFILLMENT_ORDER_STATUSES))
+		.select(
+			"cancelledAt",
+			"deliveryPreference",
+			"fulfilledAt",
+			"fulfillmentStage",
+			"itemNameSnapshot",
+			"placedAt",
+			"quantity",
+			"shopItemId",
+			"status",
+			"unitCostUsd",
+		)
+		.include("shopItem", item => item.select("costUsd"))
+		.all()
 	return buildFulfillmentOverview(
 		rows.map(row => ({
 			cancelledAt: parseNullableTimestamp(row.cancelledAt),
@@ -287,6 +283,5 @@ export async function getFulfillmentOverview(now: Date = new Date()): Promise<Fu
 			unitCostUsd: row.unitCostUsd ?? row.shopItem?.costUsd ?? null,
 		})),
 		now,
-		programTimezone,
 	)
 }
