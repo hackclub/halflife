@@ -115,7 +115,7 @@ async function SeasonTab() {
 			</Panel>
 
 			<Panel title="Schedule">
-				<Table head={["Week", "Theme", "Opens", "Closes", ""]}>
+				<Table head={["Week", "Theme", "Opens", "Closes", "Status"]}>
 					{schedule.map(w => (
 						<tr key={w.week}>
 							<td className="hl-mono">{w.week}</td>
