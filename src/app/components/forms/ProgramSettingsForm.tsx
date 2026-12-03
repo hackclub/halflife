@@ -75,39 +75,6 @@ export function ProgramSettingsForm({
 				<span>Submissions open</span>
 			</label>
 
-			<Field
-				hint="Closes submissions at this instant even while the toggle is on. Blank never closes."
-				label="Submissions close (UTC, optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, submissionsCloseAt: e.target.value || null })}
-					type="datetime-local"
-					value={form.submissionsCloseAt ?? ""}
-				/>
-			</Field>
-
-			<Field
-				hint="Build weeks close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank leaves them on the schedule."
-				label="Build deadline (optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, buildSubmissionsLastDay: e.target.value || null })}
-					type="date"
-					value={form.buildSubmissionsLastDay ?? ""}
-				/>
-			</Field>
-
-			<Field
-				hint="Design hand-ins close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank removes the deadline."
-				label="Design deadline (optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, designSubmissionsLastDay: e.target.value || null })}
-					type="date"
-					value={form.designSubmissionsLastDay ?? ""}
-				/>
-			</Field>
-
 			<label className="hl-row" style={{ gap: "0.5rem" }}>
 				<input
 					checked={form.shopOpen}
@@ -117,16 +84,48 @@ export function ProgramSettingsForm({
 				<span>Shop open</span>
 			</label>
 
-			<Field
-				hint="Closes the shop at this instant; the grace window still applies after a review."
-				label="Shop closes (UTC, optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, shopClosesAt: e.target.value || null })}
-					type="datetime-local"
-					value={form.shopClosesAt ?? ""}
-				/>
-			</Field>
+			<div className="hl-date-grid">
+				<Field
+					hint="Closes submissions at this instant even while the toggle is on. Blank never closes."
+					label="Submissions close (UTC, optional)"
+				>
+					<TextInput
+						onChange={e => setForm({ ...form, submissionsCloseAt: e.target.value || null })}
+						type="datetime-local"
+						value={form.submissionsCloseAt ?? ""}
+					/>
+				</Field>
+				<Field
+					hint="Build weeks close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank leaves them on the schedule."
+					label="Build deadline (optional)"
+				>
+					<TextInput
+						onChange={e => setForm({ ...form, buildSubmissionsLastDay: e.target.value || null })}
+						type="date"
+						value={form.buildSubmissionsLastDay ?? ""}
+					/>
+				</Field>
+				<Field
+					hint="Design hand-ins close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank removes the deadline."
+					label="Design deadline (optional)"
+				>
+					<TextInput
+						onChange={e => setForm({ ...form, designSubmissionsLastDay: e.target.value || null })}
+						type="date"
+						value={form.designSubmissionsLastDay ?? ""}
+					/>
+				</Field>
+				<Field
+					hint="Closes the shop at this instant; the grace window still applies after a review."
+					label="Shop closes (UTC, optional)"
+				>
+					<TextInput
+						onChange={e => setForm({ ...form, shopClosesAt: e.target.value || null })}
+						type="datetime-local"
+						value={form.shopClosesAt ?? ""}
+					/>
+				</Field>
+			</div>
 
 			<Field
 				hint="Which path pays grants. Airtable keeps the submission evidence and Loops columns either way; under HCB its Requested funding column is written as zero, so the row never shows a payable figure."

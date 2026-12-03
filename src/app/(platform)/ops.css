@@ -1935,6 +1935,25 @@ html:has(.hl-admin) {
 .hl-shell .hl-input[type="number"] {
 	width: min(100%, 9rem);
 }
+/* A date, or a date with a time, is a short value like a number and a select: it takes its own width up to a limit rather than the whole form's, so every date in the console is the same width whichever form it sits in. */
+.hl-admin-main .hl-input:is([type="date"], [type="datetime-local"]),
+.hl-shell .hl-input:is([type="date"], [type="datetime-local"]) {
+	width: min(100%, 16rem);
+	align-self: flex-start;
+}
+/* A date with a time needs the extra room for its clock. */
+.hl-admin-main .hl-input[type="datetime-local"],
+.hl-shell .hl-input[type="datetime-local"] {
+	width: min(100%, 18rem);
+}
+/* Dates that belong together sit in tiles: as many across the form as fit, each the width a date needs, and they wrap onto the next row rather than stretching across it. */
+.hl-date-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(0, 18rem));
+	justify-content: start;
+	gap: 1rem 1.25rem;
+	align-items: start;
+}
 /* Two short fields beside each other once there is room for both, stacked when there is not. */
 .hl-field-pair {
 	display: grid;
