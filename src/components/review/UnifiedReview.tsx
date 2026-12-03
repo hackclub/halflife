@@ -226,6 +226,38 @@ export function UnifiedReview({ check, detail }: { check: ReactNode; detail: Uni
 	return <UnifiedReviewInner check={check} detail={detail} key={detail.id} />
 }
 
+/** A field the approving reviewer filled at T1. Without `onChange` it is read-only; with one it edits its paragraph of the justification in place. */
+function reviewerNote(
+	key: string,
+	label: string,
+	text: string,
+	span: number,
+	{ onChange, rows }: { onChange?(value: string): void; rows?: number } = {},
+) {
+	const id = `unified-t1-${key}`
+	const props = {
+		id,
+		placeholder: "—",
+		readOnly: !onChange,
+		value: text,
+		...(onChange ? { onChange: (e: { target: { value: string } }) => onChange(e.target.value) } : {}),
+	}
+	return (
+		<div className={`field unified__span-${span}`} key={id}>
+			<div className="unified__label">
+				<label className="field__label" htmlFor={id}>
+					{label}
+				</label>
+			</div>
+			{rows ? (
+				<textarea className="field__textarea" rows={rows} {...props} />
+			) : (
+				<input className="field__input" {...props} />
+			)}
+		</div>
+	)
+}
+
 function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: UnifiedReviewDetail }) {
 	const router = useRouter()
 	const initial = Object.fromEntries(detail.fields.map(column => [column.key, column.value]))
@@ -318,38 +350,6 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 						onChange={e => setField(key, e.target.value)}
 						value={currentValue(key)}
 					/>
-				)}
-			</div>
-		)
-	}
-
-	/** A field the approving reviewer filled at T1. Without `onChange` it is read-only; with one it edits its paragraph of the justification in place. */
-	function reviewerNote(
-		key: string,
-		label: string,
-		text: string,
-		span: number,
-		{ onChange, rows }: { onChange?(value: string): void; rows?: number } = {},
-	) {
-		const id = `unified-t1-${key}`
-		const props = {
-			id,
-			placeholder: "—",
-			readOnly: !onChange,
-			value: text,
-			...(onChange ? { onChange: (e: { target: { value: string } }) => onChange(e.target.value) } : {}),
-		}
-		return (
-			<div className={`field unified__span-${span}`} key={id}>
-				<div className="unified__label">
-					<label className="field__label" htmlFor={id}>
-						{label}
-					</label>
-				</div>
-				{rows ? (
-					<textarea className="field__textarea" rows={rows} {...props} />
-				) : (
-					<input className="field__input" {...props} />
 				)}
 			</div>
 		)
