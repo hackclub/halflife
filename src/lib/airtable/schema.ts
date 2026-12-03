@@ -56,6 +56,10 @@ export const YSWS_SUBMISSION = {
 		// Why a review approved fewer hours than the row's `Hours spent (self reported)` claims, and the number it approved instead. Both are written together and cleared together (see lib/airtable/deflation).
 		deflationJustification: f<string>("fldYswsDeflationJustification", "Justification - Deflation Justification"),
 		description: f<string>("fldYswsDescription", "Description"),
+		// When the newest dispute on this phase was raised, mirrored with `disputeStatus` (see `mirrorDisputeToYsws` in lib/airtable/dispute-sync). Written by name, and never a Loops column: a dispute emails nobody.
+		disputeRaisedAt: f<string>("", "Dispute - Raised at"),
+		// Where the newest dispute on this phase stands (see YSWS_DISPUTE_STATUS). Blank until the phase is first disputed.
+		disputeStatus: f<string>("", "Dispute - Status"),
 		email: f<string>("fldYswsEmail", "Email"),
 		firstName: f<string>("fldYswsFirstName", "First Name"),
 		// Stamped by the pipeline the first time the row reaches the unified base; empty for a row that never has. The only evidence a project is in the unified database, so the grant preview reads it back and only pays those (see `readUnifiedSubmitted` in lib/airtable/ysws).
@@ -146,6 +150,17 @@ export const YSWS_REVIEW_STATUS = {
 export const LOOPS_REVIEW_OVERRIDE = {
 	projectName: "Loops - Override - halfLifeProjectName",
 	projectWeek: "Loops - Override - halfLifeProjectWeek",
+} as const
+
+/**
+ * What `Dispute - Status` can say: the newest dispute on the phase, open while the maker's second look is waiting, then how a reviewer closed it. Blank when the phase was never disputed.
+ *
+ * Written with `typecast: false`, so each string has to already be an option in the base (see YSWS_REVIEW_STATUS).
+ */
+export const YSWS_DISPUTE_STATUS = {
+	open: "Open",
+	stood: "Stood",
+	upheld: "Upheld",
 } as const
 
 /**
