@@ -308,6 +308,8 @@ export interface UnifiedReviewDetail {
 	projectId: string
 	projectName: string
 	reviewedAt: string
+	/** The approving reviewer's message to the maker, shown read-only. "" when left empty. */
+	reviewerMessage: string
 	reviewerName: string
 	screenshotOptions: string[]
 	screenshots: string[]

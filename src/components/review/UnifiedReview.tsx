@@ -2,10 +2,16 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { type DragEvent, type ReactNode, useState } from "react"
+import { type DragEvent, Fragment, type ReactNode, useState } from "react"
 import { saveUnified } from "@/components/review/api"
 import { FormErrors, PageHead, Paper, StatusTag, TierTag } from "@/components/review/ui"
 import { HardLink } from "@/components/site/HardLink"
+import {
+	hoursJustificationIn,
+	technicalFeaturesIn,
+	withHoursJustification,
+	withTechnicalFeatures,
+} from "@/lib/review-platform/justification"
 import type { UnifiedField, UnifiedReviewDetail } from "@/lib/review-platform/types"
 
 interface Layout {
@@ -30,8 +36,12 @@ const REQUIRED: readonly Layout[] = Object.freeze([
 	{ key: "country" },
 	{ key: "overrideHoursSpent" },
 	{ key: "description", rows: 2, span: 3 },
-	{ key: "overrideHoursSpentJustification", rows: 12, span: 4 },
+	{ key: "overrideHoursSpentJustification", rows: 4, span: 4 },
 ])
+
+const JUSTIFICATION_KEY = "overrideHoursSpentJustification"
+/** The justification's height when expanded; collapsed, it takes its layout's `rows`. */
+const EXPANDED_ROWS = 24
 
 const isVideoUrl = (url: string): boolean => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url)
 
@@ -224,6 +234,7 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 	const [busy, setBusy] = useState(false)
 	const [errors, setErrors] = useState<string[]>([])
 	const [saved, setSaved] = useState(false)
+	const [expanded, setExpanded] = useState(false)
 
 	const byKey = new Map(detail.fields.map(column => [column.key, column]))
 	const laidOut = new Set(REQUIRED.map(layout => layout.key))
@@ -270,18 +281,33 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 					<label className="field__label" htmlFor={id}>
 						{labelOf(def)}
 					</label>
-					{edited(key) ? (
-						<button className="unified__reset" onClick={() => setField(key, def.generated)} type="button">
-							reset
-						</button>
-					) : null}
+					<span>
+						{edited(key) ? (
+							<button className="unified__reset" onClick={() => setField(key, def.generated)} type="button">
+								reset
+							</button>
+						) : null}
+						{key === JUSTIFICATION_KEY ? (
+							<>
+								{edited(key) ? " · " : null}
+								<button
+									aria-expanded={expanded}
+									className="unified__reset"
+									onClick={() => setExpanded(open => !open)}
+									type="button"
+								>
+									{expanded ? "collapse" : "expand"}
+								</button>
+							</>
+						) : null}
+					</span>
 				</div>
 				{rows ? (
 					<textarea
 						className="field__textarea"
 						id={id}
 						onChange={e => setField(key, e.target.value)}
-						rows={rows}
+						rows={key === JUSTIFICATION_KEY && expanded ? EXPANDED_ROWS : rows}
 						value={currentValue(key)}
 					/>
 				) : (
@@ -296,6 +322,50 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 			</div>
 		)
 	}
+
+	/** A field the approving reviewer filled at T1. Without `onChange` it is read-only; with one it edits its paragraph of the justification in place. */
+	function reviewerNote(
+		key: string,
+		label: string,
+		text: string,
+		span: number,
+		{ onChange, rows }: { onChange?(value: string): void; rows?: number } = {},
+	) {
+		const id = `unified-t1-${key}`
+		const props = {
+			id,
+			placeholder: "—",
+			readOnly: !onChange,
+			value: text,
+			...(onChange ? { onChange: (e: { target: { value: string } }) => onChange(e.target.value) } : {}),
+		}
+		return (
+			<div className={`field unified__span-${span}`} key={id}>
+				<div className="unified__label">
+					<label className="field__label" htmlFor={id}>
+						{label}
+					</label>
+				</div>
+				{rows ? (
+					<textarea className="field__textarea" rows={rows} {...props} />
+				) : (
+					<input className="field__input" {...props} />
+				)}
+			</div>
+		)
+	}
+
+	const justification = currentValue(JUSTIFICATION_KEY)
+	const reviewerNotes = [
+		reviewerNote("technicalFeatures", "Technical features", technicalFeaturesIn(justification), 4, {
+			onChange: value => setField(JUSTIFICATION_KEY, withTechnicalFeatures(justification, value)),
+		}),
+		reviewerNote("feedback", "Message to the maker (T1)", detail.reviewerMessage, 2, { rows: 4 }),
+		reviewerNote("hoursJustification", "Hours justification", hoursJustificationIn(justification), 2, {
+			onChange: value => setField(JUSTIFICATION_KEY, withHoursJustification(justification, value)),
+			rows: 4,
+		}),
+	]
 
 	return (
 		<>
@@ -371,7 +441,18 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 				}}
 			>
 				<Paper variant="tight">
-					<div className="unified__fields">{REQUIRED.map(fieldInput)}</div>
+					<div className="unified__fields">
+						{REQUIRED.map(layout =>
+							layout.key === JUSTIFICATION_KEY ? (
+								<Fragment key={layout.key}>
+									{reviewerNotes}
+									{fieldInput(layout)}
+								</Fragment>
+							) : (
+								fieldInput(layout)
+							),
+						)}
+					</div>
 					{other.length > 0 ? (
 						<details className="unified__more">
 							<summary>Other Unified fields{otherEdited > 0 ? ` (${otherEdited} edited)` : ""}</summary>
