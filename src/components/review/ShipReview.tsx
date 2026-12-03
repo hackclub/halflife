@@ -40,7 +40,7 @@ export function ShipReview({
 		<ShipReviewInner
 			detail={detail}
 			key={detail.ship.id}
-			links={{ back: queueHref(queueQuery), next: nextShipHref(detail.nextId, queueQuery) }}
+			links={{ back: queueHref(queueQuery), next: nextShipHref(detail.nextId, queueQuery), query: queueQuery }}
 			viewer={viewer}
 		/>
 	)
@@ -48,11 +48,11 @@ export function ShipReview({
 
 function ShipReviewInner({
 	detail,
-	links: { back: backHref, next: nextHref },
+	links: { back: backHref, next: nextHref, query: queueQuery },
 	viewer,
 }: {
 	detail: ReviewDetail
-	links: { back: ReturnType<typeof queueHref>; next: ReturnType<typeof nextShipHref> }
+	links: { back: ReturnType<typeof queueHref>; next: ReturnType<typeof nextShipHref>; query: string }
 	viewer: ReviewViewer
 }) {
 	const runtime = useReviewRuntime()
@@ -189,7 +189,7 @@ function ShipReviewInner({
 
 	return (
 		<>
-			<ShipHead back={backHref} detail={detail} viewer={viewer} />
+			<ShipHead back={backHref} detail={detail} queueQuery={queueQuery} viewer={viewer} />
 
 			<ReviewTabs
 				canClaim={canClaim}
@@ -249,6 +249,7 @@ function ShipReviewInner({
 					mine={mine}
 					offline={runtime.offline}
 					onErrors={setErrors}
+					queueQuery={queueQuery}
 					takenBy={takenBy}
 					viewer={viewer}
 				/>

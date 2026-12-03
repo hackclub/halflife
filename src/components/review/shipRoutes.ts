@@ -15,6 +15,10 @@ export const nextShipHref = (
 ): Route<`/reviews/${string}?claim${string}`> | Route =>
 	nextId ? `/reviews/${nextId}?claim${queueQuery ? `&${queueQuery}` : ""}` : queueHref(queueQuery)
 
+/** A ship on the review screen, carrying the queue filters so skipping or moving on from it stays within them. */
+export const shipHref = (id: string, queueQuery: string): Route<`/reviews/${string}`> =>
+	`/reviews/${id}${queueQuery ? `?${queueQuery}` : ""}`
+
 export const queueHref = (queueQuery: string): Route => (queueQuery ? `/reviews?${queueQuery}` : "/reviews")
 
 /**
