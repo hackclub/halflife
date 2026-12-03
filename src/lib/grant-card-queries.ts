@@ -1,5 +1,5 @@
 import "server-only"
-import { HcbGrantCardStatus } from "@/lib/enums"
+import { HcbGrantCardStatus, PhaseStatus } from "@/lib/enums"
 import { type GrantCardBatchSummary, type GrantCardOutcome, toBatchSummary, toOutcome } from "@/lib/grant-card-state"
 import db from "@/lib/prisma8"
 import { parseNullableTimestamp } from "@/lib/time"
@@ -40,6 +40,8 @@ export async function listGrantCardBatches(limit = 10): Promise<GrantCardBatchSu
 export interface IssuedGrantCardRow {
 	amountCents: number
 	batchId: string
+	/** False for a card kept by an admin's un-approval: the maker still holds it against a design that is not approved. */
+	designApproved: boolean
 	hcbCardGrantId: string | null
 	id: string
 	issuedAt: Date | null
@@ -52,11 +54,12 @@ export async function listIssuedGrantCards(): Promise<IssuedGrantCardRow[]> {
 	const rows = await db.orm.public.HcbGrantCard.where({ status: HcbGrantCardStatus.ISSUED })
 		.orderBy([card => card.issuedAt.desc(), card => card.id.desc()])
 		.select("amountCents", "batchId", "hcbCardGrantId", "id", "issuedAt", "themeProjectId")
-		.include("themeProject", project => project.select("title"))
+		.include("themeProject", project => project.select("designStatus", "title"))
 		.all()
 	return rows.map(card => ({
 		amountCents: card.amountCents,
 		batchId: card.batchId,
+		designApproved: card.themeProject?.designStatus === PhaseStatus.approved,
 		hcbCardGrantId: card.hcbCardGrantId,
 		id: card.id,
 		issuedAt: parseNullableTimestamp(card.issuedAt),

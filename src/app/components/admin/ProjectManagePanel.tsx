@@ -148,6 +148,26 @@ export function ProjectManageSections({
 								url={`/api/admin/theme-projects/${data.id}/override`}
 							/>
 						) : null}
+						{designOverride ? (
+							<ActionButton
+								body={{ action: "unapprove", grant: "keep", phase: "DESIGN" }}
+								confirm={`Un-approve the design but leave its grant with the maker? Only their ${CREDIT_NAME_PLURAL} are taken back, and it can only be re-approved at the same tier and grant unless the grant is cancelled first.`}
+								label="Un-approve, keep grant"
+								reasonPrompt="Why is this design being un-approved?"
+								url={`/api/admin/theme-projects/${data.id}/override`}
+							/>
+						) : null}
+						{designOverride ? (
+							<ActionButton
+								body={{ action: "unapprove", grant: "cancel", phase: "DESIGN" }}
+								confirm={`Un-approve the design and cancel its card grant on HCB? Their ${CREDIT_NAME_PLURAL} are taken back and the card's unspent balance returns to the org.`}
+								label="Un-approve, cancel grant"
+								reasonPrompt="Why is this design being un-approved?"
+								refreshOnError
+								url={`/api/admin/theme-projects/${data.id}/override`}
+								variant="danger"
+							/>
+						) : null}
 						{buildOverride ? (
 							<ActionButton
 								body={{
