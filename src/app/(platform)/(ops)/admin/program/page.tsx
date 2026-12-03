@@ -123,7 +123,7 @@ async function SeasonTab() {
 							<td className="hl-mono">{w.week}</td>
 							<td>{w.theme}</td>
 							<td>{w.phase}</td>
-							<td>{w.opens}</td>
+							<td className="hl-mono">{w.opens}</td>
 							<td className="hl-mono">{w.closes}</td>
 							<td>
 								<Badge tone={w.state === "passed" ? "muted" : w.state === "current" ? "success" : "warning"}>
