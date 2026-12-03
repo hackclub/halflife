@@ -39,9 +39,12 @@ function defaultFeedback(result: ReviewResult): string {
  * Loops triggers off the status column, so restoring a decided row can email the maker the same way a fresh decision does. A row is only rewritten on the review side when its review columns disagree, so a row that differs only in its dispute cells is never re-sent to Loops, and the dispute columns never email anyone. Run this before the Loops workflow is switched on if nobody is to be told about a decision already made.
  *
  * Read-only unless `--commit` is passed. Run with `bun --conditions=react-server scripts/backfill-airtable-review.ts [--commit]`. In production run it where `DATABASE_URL` and the Airtable secrets both point at the live base, not from a dev machine against a local Postgres.
+ *
+ * `--disputes-only` writes just the dispute cells and never touches the review side, so nothing it does can send Loops an email. Use it when the review side should wait.
  */
 
 const commit = process.argv.includes("--commit")
+const disputesOnly = process.argv.includes("--disputes-only")
 
 /** The decision that still holds for a phase, as far as the note and technical-features reconstructions need it. */
 interface StandingReview {
@@ -234,8 +237,10 @@ async function main() {
 			gone++
 			continue
 		}
+		// `--disputes-only` treats the review side as settled, so no review column is written and no Loops status moves.
 		const reviewAligned =
-			row.note === t.note && row.status === t.status && (t.features === null || row.features === t.features)
+			disputesOnly
+			|| (row.note === t.note && row.status === t.status && (t.features === null || row.features === t.features))
 		const disputeOk = disputeAligned(row, t.dispute)
 		if (reviewAligned && disputeOk) {
 			aligned++
