@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic"
 const query = paginationQuery.extend({
 	delivery: z.string().optional(),
 	from: z.string().optional(),
+	item: z.string().optional(),
 	method: z.string().optional(),
 	stage: z.string().optional(),
 	status: z.string().optional(),

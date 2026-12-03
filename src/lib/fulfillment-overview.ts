@@ -89,14 +89,9 @@ const isOpen = (order: OverviewOrder): boolean =>
 const orderValueUsd = (order: OverviewOrder): number => (order.unitCostUsd ?? 0) * order.quantity
 
 /**
- * Which age bucket an order's placed day falls in, as an index into `OVERVIEW_AGE_WINDOWS`. The sheet's dates are UTC, so the days are too.
+ * Which age bucket an order's placed day falls in, as an index into `OVERVIEW_AGE_WINDOWS`. The sheet's dates are UTC, so the days are too. The thresholds are that list's edges, written out so the index is a literal the tuple accepts.
  */
-const ageBucket = (daysAgo: number): number => {
-	const index = OVERVIEW_AGE_WINDOWS.findIndex(
-		window => daysAgo >= window.from && (window.to === null || daysAgo <= window.to),
-	)
-	return index === -1 ? OVERVIEW_AGE_WINDOWS.length - 1 : index
-}
+const ageBucket = (daysAgo: number): 0 | 1 | 2 | 3 => (daysAgo <= 0 ? 0 : daysAgo <= 2 ? 1 : daysAgo <= 6 ? 2 : 3)
 
 /** The middle value, or null for none. */
 function median(values: number[]): number | null {

@@ -30,6 +30,7 @@ export const dynamic = "force-dynamic"
 interface Search {
 	delivery?: SearchParamValue
 	from?: SearchParamValue
+	item?: SearchParamValue
 	method?: SearchParamValue
 	order?: SearchParamValue
 	stage?: SearchParamValue
@@ -56,6 +57,7 @@ const ORDER_STATUS_LABELS: { [_: string]: string } = {
 	CANCELLED: "Cancelled by participant",
 	FULFILLED: "Fulfilled",
 	ON_HOLD: "On hold",
+	OPEN: "Open: pending or on hold",
 	PENDING: "Pending",
 }
 
@@ -93,6 +95,7 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 		Object.entries({
 			delivery: search.delivery,
 			from: search.from,
+			item: search.item,
 			method: search.method,
 			order: search.order,
 			stage: search.stage,
@@ -101,6 +104,11 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 		}).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== ""),
 	)
 	const filterKey = filterParams.toString()
+	// The same filters without the item, so the notice can drop it.
+	const withoutItem = new URLSearchParams(filterParams)
+	withoutItem.delete("item")
+	const clearItemQuery = withoutItem.toString()
+	const clearItemHref = (clearItemQuery ? `/admin/fulfillment?${clearItemQuery}` : "/admin/fulfillment") as Route
 	const listParams = new URLSearchParams(filterParams)
 	listParams.set("limit", String(FULFILLMENT_PAGE_SIZE))
 	// A row's status links to the sheet filtered to its own status, so the address keeps the other filters and the row's status replaces the page's.
@@ -108,6 +116,7 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 		Object.entries({
 			delivery: search.delivery,
 			from: search.from,
+			item: search.item,
 			method: search.method,
 			status: search.status,
 			to: search.to,
@@ -144,6 +153,12 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 			{orders ? (
 				<>
 					<Panel>
+						{search.item ? (
+							<p className="hl-hint">
+								Showing one item{orders.items[0] ? `: ${orders.items[0].itemNameSnapshot}` : ""}.{" "}
+								<Link href={clearItemHref}>Show every item</Link>
+							</p>
+						) : null}
 						<FilterBar
 							footer={
 								<span className="hl-hint">
@@ -153,6 +168,7 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 							}
 							resetHref="/admin/fulfillment"
 						>
+							{search.item ? <input name="item" type="hidden" value={search.item} /> : null}
 							<div className="hl-filter-group">
 								<Field label="Placed from">
 									<TextInput defaultValue={search.from ?? ""} name="from" type="date" />

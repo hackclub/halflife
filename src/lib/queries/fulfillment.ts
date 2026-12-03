@@ -32,6 +32,9 @@ export const fulfillmentStageOf = (order: {
 }): ShopFulfillmentStage =>
 	order.status === ShopOrderStatus.CANCELLED ? ShopFulfillmentStage.CANCELLED : order.fulfillmentStage
 
+/** `"OPEN"` is pending and on hold together: the orders still waiting on staff. */
+export type FulfillmentStatusFilter = ShopOrderStatus | "OPEN"
+
 export interface FulfillmentFilters {
 	/** `"NONE"` is an order whose buyer never chose between shipping and a card (placed before the question was asked). */
 	delivery?: ShopDeliveryPreference | "NONE"
@@ -43,9 +46,11 @@ export interface FulfillmentFilters {
 	placedBefore?: Date
 	/** Inclusive, from the start of this instant. */
 	placedFrom?: Date
+	/** Only orders for this catalogue item, by its ID. */
+	shopItemId?: string
 	stage?: ShopFulfillmentStage
 	/** The order's own status, so pending and fulfilled can be told apart within one stage. */
-	status?: ShopOrderStatus
+	status?: FulfillmentStatusFilter
 }
 
 /** The latest card attempt on an order, if it has one. Older attempts are history; the sheet acts on the newest. */
@@ -153,7 +158,10 @@ export async function listFulfillmentOrders(
 				? or(order.status.eq(ShopOrderStatus.CANCELLED), order.fulfillmentStage.eq(ShopFulfillmentStage.CANCELLED))
 				: and(order.fulfillmentStage.eq(stage), order.status.neq(ShopOrderStatus.CANCELLED)),
 		)
-	if (status) filtered = filtered.where({ status })
+	if (status === "OPEN")
+		filtered = filtered.where(order => order.status.in([ShopOrderStatus.PENDING, ShopOrderStatus.ON_HOLD]))
+	else if (status) filtered = filtered.where({ status })
+	if (filters.shopItemId) filtered = filtered.where({ shopItemId: filters.shopItemId })
 	const position = readCursor(opts.cursor)
 	// The sheet is a page rather than an API, so a cursor that has been hand-edited starts the list again rather than failing: a mistyped link is not a server error.
 	const paged =
