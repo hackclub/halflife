@@ -27,6 +27,7 @@ import {
 	getProgramSettings,
 	isPhaseDecided,
 	journalWindow,
+	scheduledCloseFor,
 	weekCloseFor,
 	weekClosesAt,
 	weekOpensAt,
@@ -299,10 +300,10 @@ function weekWindows(
 	const weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" } = {}
 	for (let week = 1; week <= TOTAL_WEEKS; week += 1) {
 		opens[week] = weekOpensAt(settings, week).getTime()
-		const scheduled = weekClosesAt(settings, week).getTime()
+		const scheduled = scheduledCloseFor(settings, week).getTime()
 		const projectExtension = projectExtensionUntil(week)
 		const weekExtension = weekExtensionUntil(week)
-		// Where the extensions would take the week, and where the design deadline lets it stop. A design week the deadline cuts short is labelled as the deadline, so the trail does not call it the maker's extension.
+		// Where the extensions would take the week, and where the hard deadlines let it stop. A build week always closes on the build deadline, and one the design deadline cuts short is labelled as the deadline, so the trail does not call either the maker's extension.
 		const reached = effectiveWeekClose(
 			new Date(scheduled),
 			userExtensionUntil,
@@ -311,7 +312,8 @@ function weekWindows(
 		).getTime()
 		const close = weekCloseFor(settings, week, userExtensionUntil, projectExtension, weekExtension).getTime()
 		closes[week] = close
-		if (close < reached) weekExtensions[week] = deadlineForWeek(settings, week)?.kind === "build" ? "build" : "deadline"
+		if (deadlineForWeek(settings, week)?.kind === "build") weekExtensions[week] = "build"
+		else if (close < reached) weekExtensions[week] = "deadline"
 		else if (reached > scheduled)
 			if (projectExtension?.getTime() === reached) weekExtensions[week] = "project"
 			else if (weekExtension?.getTime() === reached) weekExtensions[week] = "week"

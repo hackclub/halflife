@@ -16,7 +16,7 @@ import { isTierId, type TierId } from "@/lib/config/tiers"
 import { type HardwareExperience, Phase, PhaseStatus, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import db from "@/lib/prisma8"
-import { getProgramSettings, projectEditLockReason, weekClosesAt, weekNumberForDate } from "@/lib/program"
+import { getProgramSettings, projectEditLockReason, scheduledCloseFor, weekNumberForDate } from "@/lib/program"
 import { ensureThemeProject } from "@/lib/provisioning"
 import { sanitize } from "@/lib/sanitize"
 import { DAY_MS, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -135,7 +135,7 @@ async function grantLateJoinerWindows(
 	for (const phase of [Phase.DESIGN, Phase.BUILD]) {
 		const week = scheduledWeekFor(theme, phase)
 		if (week < 1) continue
-		if (now < weekClosesAt(settings, week)) continue
+		if (now < scheduledCloseFor(settings, week)) continue
 		// Never shorten an extension that is already in the future, including one an admin granted by hand.
 		const existing = await db.orm.public.WeekExtension.whereUnique({ userId, week })
 			.select("submissionExtensionUntil")

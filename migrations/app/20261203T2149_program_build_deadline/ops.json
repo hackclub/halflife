@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.program_settings.buildSubmissionsLastDay",
+    "label": "Add column \"buildSubmissionsLastDay\" to \"program_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "buildSubmissionsLastDay",
+        "table": "program_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"buildSubmissionsLastDay\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "buildSubmissionsLastDay"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"buildSubmissionsLastDay\" on \"program_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"buildSubmissionsLastDay\"",
+        "sql": "ALTER TABLE \"public\".\"program_settings\" ADD COLUMN \"buildSubmissionsLastDay\" text DEFAULT '2027-01-17'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"buildSubmissionsLastDay\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "buildSubmissionsLastDay"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"buildSubmissionsLastDay\" on \"program_settings\""
+        }
+      },
+      {
+        "description": "verify column \"buildSubmissionsLastDay\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "buildSubmissionsLastDay",
+          "text"
+        ]
+      }
+    ]
+  }
+]

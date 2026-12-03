@@ -14,6 +14,7 @@ export function ProgramSettingsForm({
 		programTimezone: string
 		submissionsOpen: boolean
 		submissionsCloseAt: string | null
+		buildSubmissionsLastDay: string | null
 		designSubmissionsLastDay: string | null
 		shopOpen: boolean
 		shopClosesAt: string | null
@@ -38,6 +39,7 @@ export function ProgramSettingsForm({
 					// The start date has its own form (ProgramStartForm): moving it moves every week's lock, so it is not something to change in passing.
 					body: {
 						airtableSyncEnabled: form.airtableSyncEnabled,
+						buildSubmissionsLastDay: form.buildSubmissionsLastDay,
 						designSubmissionsLastDay: form.designSubmissionsLastDay,
 						payoutSource: form.payoutSource,
 						programTimezone: form.programTimezone,
@@ -81,6 +83,17 @@ export function ProgramSettingsForm({
 					onChange={e => setForm({ ...form, submissionsCloseAt: e.target.value || null })}
 					type="datetime-local"
 					value={form.submissionsCloseAt ?? ""}
+				/>
+			</Field>
+
+			<Field
+				hint="Build weeks close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank leaves them on the schedule."
+				label="Build deadline (optional)"
+			>
+				<TextInput
+					onChange={e => setForm({ ...form, buildSubmissionsLastDay: e.target.value || null })}
+					type="date"
+					value={form.buildSubmissionsLastDay ?? ""}
 				/>
 			</Field>
 

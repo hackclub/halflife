@@ -17,7 +17,7 @@ import { formatDeadline, formatUtcDate } from "@/lib/deadline"
 import { Phase } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
-import { currentWeekNumber, getProgramSettings, weekClosesAt, weekOpensAt } from "@/lib/program"
+import { currentWeekNumber, getProgramSettings, scheduledCloseFor, weekOpensAt } from "@/lib/program"
 import { getOpenDisputes } from "@/lib/queries/review"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
@@ -96,7 +96,7 @@ async function SeasonTab() {
 	const schedule = Array.from({ length: TOTAL_WEEKS }, (_, i) => {
 		const n = i + 1
 		const slot = scheduleForWeek(n)
-		const closesAt = weekClosesAt(settings, n)
+		const closesAt = scheduledCloseFor(settings, n)
 		const opensAt = weekOpensAt(settings, n)
 		return {
 			// Both columns print through the same formatter, in the program's own timezone, so the two dates read as one pair: "Mon, Sep 7 at 12:00 AM" and "Sun, Sep 13 at 11:59 PM".
@@ -141,6 +141,7 @@ async function SeasonTab() {
 				<ProgramSettingsForm
 					initial={{
 						airtableSyncEnabled: settings.airtableSyncEnabled,
+						buildSubmissionsLastDay: settings.buildSubmissionsLastDay,
 						designSubmissionsLastDay: settings.designSubmissionsLastDay,
 						payoutSource: settings.payoutSource,
 						programTimezone: settings.programTimezone,

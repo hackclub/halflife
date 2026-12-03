@@ -154,7 +154,12 @@ export interface PhaseWeekExtensions {
  * pushes past. Kept apart so the window rule itself can be pinned without a database.
  */
 export function phaseWeekWindowSeconds(
-	settings: { designSubmissionsLastDay: string | null; eventStartDate: Date; programTimezone: string },
+	settings: {
+		buildSubmissionsLastDay: string | null
+		designSubmissionsLastDay: string | null
+		eventStartDate: Date
+		programTimezone: string
+	},
 	theme: Theme,
 	phase: Phase,
 	extensions: PhaseWeekExtensions,

@@ -3,7 +3,6 @@ import { or } from "@prisma/orm-postgres/orm-client"
 import { cache } from "react"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import {
-	BUILD_SUBMISSIONS_LAST_DAY,
 	DEFAULT_EVENT_START_DATE,
 	DEFAULT_PROGRAM_TIMEZONE,
 	DESIGN_WEEKS,
@@ -29,6 +28,7 @@ import {
 /** The program settings row, with timestamps as Dates. Parsed from the PostgreSQL text Prisma 8 returns. */
 export interface ProgramSettings {
 	airtableSyncEnabled: boolean
+	buildSubmissionsLastDay: string | null
 	designSubmissionsLastDay: string | null
 	eventStartDate: Date
 	id: string
@@ -47,6 +47,7 @@ export interface ProgramSettings {
 function toProgramSettings(row: Models.public_ProgramSettings): ProgramSettings {
 	return {
 		airtableSyncEnabled: row.airtableSyncEnabled,
+		buildSubmissionsLastDay: row.buildSubmissionsLastDay ?? null,
 		designSubmissionsLastDay: row.designSubmissionsLastDay ?? null,
 		eventStartDate: parseDbTimestamp(row.eventStartDate),
 		id: row.id,
@@ -106,11 +107,14 @@ export function weekNumberForDate(start: Date, date: Date, timeZone: string): nu
  * Derived from `weekOpensAt` and `weekClosesAt` rather than counted in elapsed milliseconds from the start date, because those are the instants the server enforces. A range that ended hours before the deadline it describes would tell a client the week closed early, and counting UTC instants drifts by an hour across a daylight-saving change.
  */
 export function weekDateRange(
-	settings: Pick<ProgramSettings, "eventStartDate" | "programTimezone">,
+	settings: Pick<
+		ProgramSettings,
+		"buildSubmissionsLastDay" | "designSubmissionsLastDay" | "eventStartDate" | "programTimezone"
+	>,
 	week: number,
 ): { start: Date; end: Date } | null {
 	if (week < 1 || week > TOTAL_WEEKS) return null
-	return { end: weekClosesAt(settings, week), start: weekOpensAt(settings, week) }
+	return { end: scheduledCloseFor(settings, week), start: weekOpensAt(settings, week) }
 }
 
 /**
@@ -168,16 +172,18 @@ function closeOnDay(day: string | null, timeZone: string): Date | null {
 	return new Date(nextMidnight.getTime() - CLOSE_BEFORE_MIDNIGHT_MS)
 }
 
-/** The moment build weeks stop taking work, from the code constant. Null when none is set. */
-export function buildSubmissionsCloseAt(timeZone: string): Date | null {
-	return closeOnDay(BUILD_SUBMISSIONS_LAST_DAY, timeZone)
+/** The moment build weeks stop taking work. Null when no build deadline is set. */
+export function buildSubmissionsCloseAt(
+	settings: Pick<ProgramSettings, "buildSubmissionsLastDay" | "programTimezone">,
+): Date | null {
+	return closeOnDay(settings.buildSubmissionsLastDay, settings.programTimezone)
 }
 
 /**
  * The hard deadline over one curriculum week, with the kind that names it: the design deadline over the design weeks, the build deadline over the build weeks. Null for a week neither reaches, the warm-up included.
  */
 export function deadlineForWeek(
-	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	settings: Pick<ProgramSettings, "buildSubmissionsLastDay" | "designSubmissionsLastDay" | "programTimezone">,
 	week: number,
 ): { at: Date; kind: "build" | "design" } | null {
 	if (week < 1 || week > TOTAL_WEEKS) return null
@@ -185,15 +191,29 @@ export function deadlineForWeek(
 		const at = designSubmissionsCloseAt(settings)
 		return at && { at, kind: "design" }
 	}
-	const at = buildSubmissionsCloseAt(settings.programTimezone)
+	const at = buildSubmissionsCloseAt(settings)
 	return at && { at, kind: "build" }
+}
+
+/**
+ * When a week closes before anyone's extension: the build deadline for the build weeks, which all close on it, and the schedule for the design weeks and the warm-up. Extensions are added on top of this in `weekCloseFor`.
+ */
+export function scheduledCloseFor(
+	settings: Pick<
+		ProgramSettings,
+		"buildSubmissionsLastDay" | "designSubmissionsLastDay" | "eventStartDate" | "programTimezone"
+	>,
+	week: number,
+): Date {
+	const deadline = deadlineForWeek(settings, week)
+	return deadline?.kind === "build" ? deadline.at : weekClosesAt(settings, week)
 }
 
 /**
  * Whether a hard deadline has closed a week for everyone: the design deadline over the design weeks, the build deadline over the build weeks. Admins are held too, and no extension or staff override reopens a week once its deadline has passed.
  */
 export function deadlinePassedFor(
-	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	settings: Pick<ProgramSettings, "buildSubmissionsLastDay" | "designSubmissionsLastDay" | "programTimezone">,
 	week: number,
 	now: Date = new Date(),
 ): boolean {
@@ -263,11 +283,14 @@ export function effectiveWeekClose(closesAt: Date, ...extensions: (Date | null |
  * Every place that reads a week's close goes through this (the journal and hours gate, the trail's countdown and hours clipping), so they all agree on the same instant.
  */
 export function weekCloseFor(
-	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "eventStartDate" | "programTimezone">,
+	settings: Pick<
+		ProgramSettings,
+		"buildSubmissionsLastDay" | "designSubmissionsLastDay" | "eventStartDate" | "programTimezone"
+	>,
 	week: number,
 	...extensions: (Date | null | undefined)[]
 ): Date {
-	const close = effectiveWeekClose(weekClosesAt(settings, week), ...extensions)
+	const close = effectiveWeekClose(scheduledCloseFor(settings, week), ...extensions)
 	const deadline = deadlineForWeek(settings, week)
 	if (!deadline || close <= deadline.at) return close
 	return deadline.at
