@@ -13,7 +13,6 @@ import {
 	replyToDispute,
 	saveSessionHours,
 	sendDisputeBack,
-	takeBack,
 } from "@/components/review/api"
 import { uncheckedRoute } from "@/lib/routes"
 
@@ -48,7 +47,6 @@ export interface ReviewRuntime {
 		keepalive?: boolean,
 	): Promise<unknown>
 	sendDisputeBack(disputeId: string): Promise<unknown>
-	takeBack(submissionId: string): Promise<{ feedback: string }>
 }
 
 const ReviewRuntimeContext = createContext<ReviewRuntime | null>(null)
@@ -80,7 +78,6 @@ export function useReviewRuntime(): ReviewRuntime {
 				replyToDispute,
 				saveSessionHours,
 				sendDisputeBack,
-				takeBack,
 			}),
 		[router],
 	)

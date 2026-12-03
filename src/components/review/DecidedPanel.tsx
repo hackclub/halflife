@@ -6,18 +6,20 @@ import { formatDollars, formatHours } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
-import { writeStored } from "@/lib/browser-state"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 export function DecidedPanel({
 	detail,
 	errors,
 	onErrors,
+	onRedecide,
 	viewer,
 }: {
 	detail: ReviewDetail
 	errors: string[]
 	onErrors(errors: string[]): void
+	/** Open the decision form to replace this decision. Nothing changes until the new decision is sent. */
+	onRedecide(): void
 	viewer: ReviewViewer
 }) {
 	const runtime = useReviewRuntime()
@@ -57,31 +59,6 @@ export function DecidedPanel({
 			runtime.refresh()
 		} catch (err) {
 			onErrors([err instanceof Error ? err.message : "Couldn't undo this decision"])
-		} finally {
-			setBusy(false)
-		}
-	}
-
-	async function takeBack(): Promise<void> {
-		const sure = await confirm({
-			confirmLabel: "Take back",
-			message:
-				ship.status === "approved"
-					? "The approval's credit is taken back and the ship goes back into review, claimed by you, with your message ready to edit. The maker has already been told; deciding again tells them again."
-					: "The ship goes back into review, claimed by you, with your message ready to edit. The maker has already been told; deciding again tells them again.",
-			title: "Take back this decision?",
-		})
-		// Null on cancel; confirming with no input field gives the empty string.
-		if (sure === null) return
-		onErrors([])
-		setBusy(true)
-		try {
-			const { feedback } = await runtime.takeBack(ship.id)
-			// Into the decision panel's draft (see `useDraft`), so the message only needs the part that was forgotten.
-			writeStored(`halflife:review-draft:submission:${ship.id}:feedback`, feedback || null)
-			runtime.refresh()
-		} catch (err) {
-			onErrors([err instanceof Error ? err.message : "Couldn't take this decision back"])
 		} finally {
 			setBusy(false)
 		}
@@ -162,16 +139,16 @@ export function DecidedPanel({
 					{undo === "unapprove" ? "Undo approval" : "Reopen"}
 				</button>
 			) : null}
-			{ship.canTakeBack ? (
+			{ship.canTakeBack && !runtime.offline ? (
 				<button
 					className="btn btn--outline btn--sm"
 					disabled={busy}
-					onClick={() => void takeBack()}
+					onClick={onRedecide}
 					style={{ marginLeft: undo ? "var(--space-1)" : undefined, marginTop: "var(--space-1)" }}
-					title="Put this ship back into review so you can change your decision"
+					title="Replace this decision with a new one. Nothing changes until you send it."
 					type="button"
 				>
-					Take back decision
+					Change decision
 				</button>
 			) : null}
 		</Paper>

@@ -66,6 +66,9 @@ function ShipReviewInner({
 	const [decisionWidth, setDecisionWidth] = useStoredWidth("halflife:review-decision-width", 416)
 	const [errors, setErrors] = useState<string[]>([])
 	const [acting, setActing] = useState(false)
+	// "Change decision" on a decided ship: the decision form, sent as a replacement. Off again once the ship is pending, which is where a refused replacement leaves it.
+	const [redeciding, setRedeciding] = useState(false)
+	const replacing = redeciding && !pending && ship.canTakeBack
 	const [entrySaves, setEntrySaves] = useState<{ [_: string]: EntrySave }>({})
 
 	const claimLive = ship.claimExpiresAt !== null && Date.parse(ship.claimExpiresAt) > now
@@ -261,15 +264,16 @@ function ShipReviewInner({
 					/>
 				) : null}
 				<aside className="review-layout__aside" hidden={filesView && !decisionOpen}>
-					{pending ? (
+					{pending || replacing ? (
 						<DecisionPanel
 							busy={busy}
 							detail={detail}
 							errors={errors}
 							failedEntry={failedEntry ?? null}
-							mine={mine}
+							mine={mine || replacing}
 							nextHref={nextHref}
 							onActing={setActing}
+							onCancelReplace={() => setRedeciding(false)}
 							onErrors={setErrors}
 							onShowEntry={id => {
 								showTab("deflation")
@@ -279,12 +283,19 @@ function ShipReviewInner({
 									if (input instanceof HTMLElement) input.focus({ preventScroll: true })
 								})
 							}}
+							replacing={replacing}
 							savingEntries={savingEntries.length}
 							takenBy={takenBy}
 							viewer={viewer}
 						/>
 					) : (
-						<DecidedPanel detail={detail} errors={errors} onErrors={setErrors} viewer={viewer} />
+						<DecidedPanel
+							detail={detail}
+							errors={errors}
+							onErrors={setErrors}
+							onRedecide={() => setRedeciding(true)}
+							viewer={viewer}
+						/>
 					)}
 				</aside>
 			</div>

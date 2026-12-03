@@ -28,6 +28,8 @@ export const decisionSchema = z.discriminatedUnion("result", [
 			justification: boundedText(20_000).optional(),
 			reason: boundedText(8000).optional(),
 			result: z.literal(ReviewResult.APPROVED),
+			/** Replace the reviewer's own standing decision on this ship with this one (see `takeBackDecision`). */
+			takeBack: z.literal(true).optional(),
 			/** The reviewer's account of what the maker built, for the Airtable `Justification - Specific Technical Features` column. Ari sends the same thing as `justification.technical_features`. */
 			technicalFeatures: boundedText(2000).optional(),
 			/** Required when approving a design; ignored on a build. */
@@ -39,6 +41,7 @@ export const decisionSchema = z.discriminatedUnion("result", [
 			feedback: boundedText(8000, 1),
 			reason: boundedText(8000).optional(),
 			result: z.literal(ReviewResult.RETURNED),
+			takeBack: z.literal(true).optional(),
 		})
 		.strict(),
 	z
@@ -46,6 +49,7 @@ export const decisionSchema = z.discriminatedUnion("result", [
 			feedback: boundedText(8000, 1),
 			reason: boundedText(8000, 1),
 			result: z.literal(ReviewResult.REJECTED),
+			takeBack: z.literal(true).optional(),
 		})
 		.strict(),
 ])
