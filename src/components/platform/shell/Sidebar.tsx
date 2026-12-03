@@ -84,6 +84,14 @@ export function Sidebar({ className }: { className?: string }) {
 								</HardLink>
 							</li>
 						)}
+						{/* Admins only: the ADMIN role, not staff permissions in general. The console still guards itself server-side. */}
+						{viewer.isAdmin && (
+							<li className="relative">
+								<Link className={navLinkClass(false)} href="/admin">
+									<span className="truncate">Admin</span>
+								</Link>
+							</li>
+						)}
 					</ul>
 				</nav>
 			</Panel>
