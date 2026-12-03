@@ -144,8 +144,6 @@ export async function yswsFieldsFor(
 		halfLifeProjectId: themeProjectId,
 		hoursSelfReported: round2(breakdown.journalHoursClaimed + breakdown.hackatimeHours),
 		journalUrl: journalUrl ?? "",
-		// The same goes for the reviewer: a re-submission puts the row back in review, so the previous decision's Pass 1 reviewer no longer stands. An approved row keeps it, as the refresh must not erase who decided.
-		pass1Reviewer: phaseStatus === PhaseStatus.in_review ? "" : undefined,
 		playableUrl,
 		projectName: project.title,
 		projectWeek: projectWeekLabel(week) ?? undefined,
@@ -160,6 +158,9 @@ export async function yswsFieldsFor(
 		// `starterProjectId` is the one place the choice is kept: set when a starter is taken and cleared when the idea is written over with their own (see lib/onboarding). So the checkbox is `!== null`, derived rather than stored, and a project that left the starter behind reads as `false` here like any other.
 		starterProject: project.starterProjectId !== null,
 		state: pii.state ?? "",
+		// A re-submission puts the row back in review, so the previous decision's T1 and T2 Reviewers no longer stand. An approved row keeps them, as the refresh must not erase who decided.
+		t1Reviewer: phaseStatus === PhaseStatus.in_review ? "" : undefined,
+		t2Reviewer: phaseStatus === PhaseStatus.in_review ? "" : undefined,
 		tier: tier ? `Tier ${tier}` : "",
 		zip: pii.zip ?? "",
 	})
