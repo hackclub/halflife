@@ -93,7 +93,8 @@ export const saveSessionHours = (
 		keepalive,
 	})
 
-export type DecisionBody =
+/** `takeBack` replaces the reviewer's own standing decision with this one, in the same request. */
+export type DecisionBody = (
 	| {
 			feedback: string
 			grantUsdOverride?: number
@@ -107,6 +108,7 @@ export type DecisionBody =
 	  }
 	| { feedback: string; reason?: string; result: "RETURNED" }
 	| { feedback: string; reason: string; result: "REJECTED" }
+) & { takeBack?: true }
 
 export const decide = (submissionId: string, body: DecisionBody): Promise<unknown> =>
 	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/decision`, { body })
@@ -117,10 +119,6 @@ export const adjustHours = (
 	entries: { comments: string; hoursApproved: number; id: string }[],
 ): Promise<{ approvedHours: number; unrecovered: number }> =>
 	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/hours`, { body: { entries } })
-
-/** Take back your own decision: the ship goes back into review, claimed by you. Answers with the message that was sent. */
-export const takeBack = (submissionId: string): Promise<{ feedback: string }> =>
-	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/take-back`)
 
 export const overrideDecision = (
 	projectId: string,
