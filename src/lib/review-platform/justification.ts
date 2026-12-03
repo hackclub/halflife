@@ -75,7 +75,7 @@ function paragraphIn(
 	ends: readonly string[],
 ): { body: [number, number]; start: number } | null {
 	const start = text.indexOf(`\n\n${lead}`)
-	if (start < 0) return null
+	if (start === -1) return null
 	const from = start + 2 + lead.length
 	const to = Math.min(...ends.map(end => text.indexOf(end, from)).filter(at => at >= 0), text.length)
 	return { body: [from, to], start }
