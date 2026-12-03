@@ -123,3 +123,15 @@ export function WeekCountdown({ week }: { week: Week }) {
 		</div>
 	)
 }
+
+/**
+ * The build deadline, at the end of every build week whose countdown is not running. The build weeks all close on one day, so each week's end names it. The week that is running already has its countdown plate, which names the same deadline, so this stays out of its way there.
+ */
+export function BuildDeadlineLine({ week }: { week: Week }) {
+	const { weekStarted, weekPassed, weekClosesAtMs, weekDeadline } = useStore()
+	if (week.phase !== "build") return null
+	const ongoing = weekStarted(week.id) && !weekPassed(week.id) && weekClosesAtMs(week.id) !== null
+	const deadline = weekDeadline(week.id)
+	if (ongoing || deadline === null) return null
+	return <p className="label mt-6 text-center opacity-75">Build closes {deadline}</p>
+}
