@@ -94,7 +94,7 @@ export function ReviewFlowChart({ days }: { days: ThroughputDay[] }) {
 					>
 						{days.map(d => (
 							<div
-								className="relative h-full min-w-0 rounded-[3px] hover:bg-(--color-surface-sunken)"
+								className="relative h-full min-w-0 rounded-[3px] hover:bg-(--color-surface-sunken)/50"
 								key={d.day}
 								title={`${d.day}: ${fmtInt(d.submitted)} submitted, ${fmtInt(d.resolved)} resolved (${fmtInt(d.approved)} approved, ${fmtInt(d.returned)} changes requested, ${fmtInt(d.rejected)} rejected)`}
 							>
