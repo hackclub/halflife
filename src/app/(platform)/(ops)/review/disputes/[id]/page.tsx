@@ -67,6 +67,7 @@ export default async function AdminDisputePage({ params }: Props) {
 						<Badge tone={resolved ? "muted" : "warning"}>{resolved ? "closed" : "open"}</Badge>
 					</div>
 				}
+				compact
 				subtitle={`${participant} · ${PHASE_LABEL[submission.phase]}`}
 				title={`${detail.themeLabel} · dispute`}
 			/>
