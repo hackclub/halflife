@@ -29,6 +29,8 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic"
 
 interface Search {
+	activityBefore?: SearchParamValue
+	openedBefore?: SearchParamValue
 	phase?: SearchParamValue
 	q?: SearchParamValue
 	state?: SearchParamValue
@@ -59,6 +61,13 @@ const ago = (ms: number): string => {
 	return `${(ms / DAY_MS).toFixed(1)}d`
 }
 
+/** A moment from a URL parameter, or undefined when the parameter is missing or is not a date. */
+const momentOf = (value: SearchParamValue): Date | undefined => {
+	if (typeof value !== "string") return undefined
+	const ms = Date.parse(value)
+	return Number.isNaN(ms) ? undefined : new Date(ms)
+}
+
 /**
  * The status a row's badge names, and the queue it narrows to when clicked: closed with its outcome, awaiting the staff reply, or awaiting the maker.
  */
@@ -79,11 +88,22 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 	const phase = Object.values(Phase).find(value => value === search.phase)
 	const query = search.q?.trim() || undefined
 	const statusFilter = search.status === "staff" || search.status === "maker" ? search.status : undefined
+	// A cell's time, as a moment: the queue narrows to what was last touched, or opened, before it.
+	const activityBefore = momentOf(search.activityBefore)
+	const openedBefore = momentOf(search.openedBefore)
 
 	// The queue's address with these filters, keeping the others: a badge changes the state and the status, and the search and the phase stay.
 	const queueHref = (overrides: { [_: string]: string | undefined }): Route => {
 		const params = new URLSearchParams()
-		const merged: { [_: string]: string | undefined } = { phase, q: query, state, status: statusFilter, ...overrides }
+		const merged: { [_: string]: string | undefined } = {
+			activityBefore: activityBefore?.toISOString(),
+			openedBefore: openedBefore?.toISOString(),
+			phase,
+			q: query,
+			state,
+			status: statusFilter,
+			...overrides,
+		}
 		for (const [key, value] of Object.entries(merged)) if (value) params.set(key, value)
 		const text = params.toString()
 		return text ? `/admin/disputes?${text}` : "/admin/disputes"
@@ -94,7 +114,10 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 		badge.waiting === null ? state === "closed" : badge.waiting === statusFilter
 
 	const now = new Date()
-	const { rows, summary } = await listDisputes({ phase, query, state, waiting: statusFilter }, now)
+	const { rows, summary } = await listDisputes(
+		{ activityBefore, openedBefore, phase, query, state, waiting: statusFilter },
+		now,
+	)
 
 	return (
 		<div className="hl-stack hl-page-wide">
@@ -151,6 +174,23 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 			</Panel>
 
 			<Panel title={`${STATE_LABEL[state]} · ${fmtInt(rows.length)}`}>
+				{activityBefore || openedBefore ? (
+					<p className="hl-hint">
+						{activityBefore ? (
+							<>
+								Last activity before {formatUtcDateTime(activityBefore)}.{" "}
+								<Link href={queueHref({ activityBefore: undefined })}>Show all activity</Link>
+							</>
+						) : null}
+						{activityBefore && openedBefore ? " " : null}
+						{openedBefore ? (
+							<>
+								Opened before {formatUtcDateTime(openedBefore)}.{" "}
+								<Link href={queueHref({ openedBefore: undefined })}>Show all dates</Link>
+							</>
+						) : null}
+					</p>
+				) : null}
 				{rows.length === 0 ? (
 					<EmptyState>
 						{query || phase
@@ -194,12 +234,24 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 										</Link>
 									</td>
 									<td className="hl-mono">
-										{ago(now.getTime() - row.lastActivityAt.getTime())} ago
-										<div className="hl-hint">
-											{fmtInt(row.messageCount)} {row.messageCount === 1 ? "reply" : "replies"}
-										</div>
+										<Link
+											href={queueHref({ activityBefore: row.lastActivityAt.toISOString() })}
+											title="Show only disputes last touched before this one"
+										>
+											{ago(now.getTime() - row.lastActivityAt.getTime())} ago
+											<div className="hl-hint">
+												{fmtInt(row.messageCount)} {row.messageCount === 1 ? "reply" : "replies"}
+											</div>
+										</Link>
 									</td>
-									<td className="hl-mono">{formatUtcDateTime(row.createdAt)}</td>
+									<td className="hl-mono">
+										<Link
+											href={queueHref({ openedBefore: row.createdAt.toISOString() })}
+											title="Show only disputes opened before this one"
+										>
+											{formatUtcDateTime(row.createdAt)}
+										</Link>
+									</td>
 								</tr>
 							)
 						})}

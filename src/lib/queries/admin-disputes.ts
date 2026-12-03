@@ -9,6 +9,10 @@ import { DAY_MS, parseDbTimestamp } from "@/lib/time"
 export type DisputeState = "all" | "closed" | "open"
 
 export interface DisputeFilters {
+	/** Only disputes whose last activity is strictly before this instant. */
+	activityBefore?: Date
+	/** Only disputes opened strictly before this instant. */
+	openedBefore?: Date
 	phase?: Phase
 	/** Matched against the project's title, its theme and the participant's name. */
 	query?: string
@@ -125,6 +129,8 @@ export async function listDisputes(
 			if (filters.state === "open" && row.resolvedAt !== null) return false
 			if (filters.state === "closed" && row.resolvedAt === null) return false
 			if (filters.phase && row.phase !== filters.phase) return false
+			if (filters.activityBefore && row.lastActivityAt.getTime() >= filters.activityBefore.getTime()) return false
+			if (filters.openedBefore && row.createdAt.getTime() >= filters.openedBefore.getTime()) return false
 			if (filters.waiting === "staff" && !row.awaitingStaff) return false
 			if (filters.waiting === "maker" && (row.resolvedAt !== null || row.awaitingStaff)) return false
 			if (!query) return true
