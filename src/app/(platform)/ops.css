@@ -597,6 +597,10 @@
 		color: var(--color-ink-strong);
 		border-bottom-color: var(--color-accent);
 	}
+	/* The dashboard link sits in the same row, so it takes the row's hover rule rather than the admin header's underline. */
+	.hl-admin-links .hl-admin-dashboard:hover {
+		text-decoration: none;
+	}
 	.hl-admin-email {
 		min-width: 0;
 		margin-left: auto;

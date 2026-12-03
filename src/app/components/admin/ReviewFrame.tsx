@@ -16,8 +16,9 @@ export function ReviewFrame({
 		<div className="hl-admin">
 			<header className="hl-admin-top">
 				<strong className="hl-admin-brand">Half-Life review</strong>
-				<FrameLinks items={links} />
-				<DashboardLink />
+				<FrameLinks items={links}>
+					<DashboardLink />
+				</FrameLinks>
 				<ThemeToggle />
 				<span className="hl-muted hl-admin-email">{email}</span>
 			</header>

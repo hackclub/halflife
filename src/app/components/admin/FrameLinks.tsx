@@ -2,13 +2,14 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import type { ReactNode } from "react"
 import { HardLink } from "@/components/site/HardLink"
 import { type AdminNavItem, isAdminNavActive } from "./admin-nav"
 
 /**
- * The sections of a console whose header carries them, with the section the page is in marked as the current page. A hard link leaves the router for a full load, as it does in the sidebar.
+ * The sections of a console whose header carries them, with the section the page is in marked as the current page. A hard link leaves the router for a full load, as it does in the sidebar. Anything passed as children sits in the same row, so it takes the same link style.
  */
-export function FrameLinks({ items }: Readonly<{ items: AdminNavItem[] }>) {
+export function FrameLinks({ children, items }: Readonly<{ children?: ReactNode; items: AdminNavItem[] }>) {
 	const pathname = usePathname()
 	return (
 		<nav aria-label="Sections" className="hl-admin-links">
@@ -27,6 +28,7 @@ export function FrameLinks({ items }: Readonly<{ items: AdminNavItem[] }>) {
 					</Link>
 				),
 			)}
+			{children}
 		</nav>
 	)
 }
