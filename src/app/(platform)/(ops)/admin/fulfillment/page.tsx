@@ -12,12 +12,13 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { PRINTER_AWARD_LABELS } from "@/lib/printer-award"
 import { listPrinterAwards } from "@/lib/queries/admin-orders"
-import { listFulfillmentOrders } from "@/lib/queries/fulfillment"
+import { getFulfillmentOverview, listFulfillmentOrders } from "@/lib/queries/fulfillment"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { listShopGrantCardBatch } from "@/lib/shop-grant-card-batch"
 import { CardBatch } from "./CardBatch"
 import { FulfillmentList } from "./FulfillmentList"
 import { LegacyDmPanel } from "./LegacyDmPanel"
+import { FulfillmentOverviewTab } from "./OverviewTab"
 import { TopUpPanel } from "./TopUpPanel"
 
 export const metadata: Metadata = {
@@ -60,6 +61,7 @@ const ORDER_STATUS_LABELS: { [_: string]: string } = {
 
 /** The tabs in the order the chips and the [ and ] keys step through them. */
 const TABS = [
+	{ id: "overview", label: "Overview" },
 	{ id: "orders", label: "Orders" },
 	{ id: "batch", label: "Card batch" },
 	{ id: "dms", label: "Legacy DMs" },
@@ -68,6 +70,7 @@ const TABS = [
 
 type FulfillmentTab = (typeof TABS)[number]["id"]
 
+/** Orders keeps the bare address, which the sheet's filtered links rely on. */
 const tabHref = (id: FulfillmentTab): Route => (id === "orders" ? "/admin/fulfillment" : `/admin/fulfillment?tab=${id}`)
 
 export default async function AdminFulfillmentPage({ searchParams }: Props) {
@@ -77,8 +80,9 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 	const tab: FulfillmentTab = TABS.find(item => item.id === search.tab)?.id ?? "orders"
 
 	const filters = fulfillmentFiltersFrom(search)
-	const [orders, awards, batch, dms] = await Promise.all([
+	const [orders, overview, awards, batch, dms] = await Promise.all([
 		tab === "orders" ? listFulfillmentOrders(filters, { limit: FULFILLMENT_PAGE_SIZE }) : null,
+		tab === "overview" ? getFulfillmentOverview() : null,
 		tab === "printers" ? listPrinterAwards() : null,
 		tab === "batch" ? listShopGrantCardBatch() : null,
 		tab === "dms" ? listLegacyShopPreview() : null,
@@ -134,6 +138,8 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 				title="Fulfillment"
 			/>
 			<TabKeys current={tabHref(tab)} hrefs={TABS.map(item => tabHref(item.id))} />
+
+			{overview ? <FulfillmentOverviewTab overview={overview} /> : null}
 
 			{orders ? (
 				<>
