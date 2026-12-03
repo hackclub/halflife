@@ -255,6 +255,12 @@ bun --conditions=react-server scripts/backfill-airtable-review.ts --commit
 
 It rewrites each decided row's `Justification - Specific Technical Features` with the reviewer's box alone, or an empty cell where none was recorded. It runs against the live base, so the first pass is worth reading carefully before adding `--commit`.
 
+### Dispute columns
+
+`Dispute - Status` (`Open`, `Stood` or `Upheld`) and `Dispute - Raised at` carry the newest dispute on each phase. They are written when a dispute opens, closes with the decision standing, or is sent back (`mirrorDisputeToYsws` in `src/lib/airtable/dispute-sync.ts`). They are deliberately not `Loops - …` columns, so a dispute emails nobody. The status options must exist in the base before a write, because writes use `typecast: false`.
+
+The same backfill fills them for disputes raised before the mirror existed, and clears them where the base says a dispute stands that Postgres does not. It is the same command as above; a row whose only mismatch is in the dispute cells never has its review columns rewritten, so it cannot re-send Loops anything. The dry run lists how many rows differ on each side.
+
 ### Deflation columns
 
 A review may approve fewer hours than the maker's `Hours spent (self reported)`. The approved figure is written to the row so that it matches the decision:

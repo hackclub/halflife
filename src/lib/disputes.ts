@@ -1,5 +1,6 @@
 import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
+import { mirrorDisputeToYsws } from "@/lib/airtable/dispute-sync"
 import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { AuditAction, logAudit } from "@/lib/audit"
@@ -34,7 +35,19 @@ async function assertUninvolved(disputeId: string, deciderId: string): Promise<v
 	if (decided) throw new HttpError("FORBIDDEN", "You cannot settle a dispute about your own decision")
 }
 
-/** Close a dispute with the decision left standing. Changes no state beyond the dispute. */
+/** The phase a dispute is about, and the project it belongs to, for finding its Airtable row. */
+async function disputedPhase(disputeId: string): Promise<{ phase: Phase; themeProjectId: string }> {
+	const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: disputeId })
+		.select("id")
+		.include("submission", submission => submission.select("phase", "themeProjectId"))
+		.first()
+	if (!dispute?.submission) throw new HttpError("NOT_FOUND", "Dispute not found")
+	return dispute.submission
+}
+
+/**
+ * Close a dispute with the decision left standing. Changes no state beyond the dispute and its Airtable mark.
+ */
 export async function closeDispute(disputeId: string, reviewerId: string, reviewerEmail: string | null): Promise<void> {
 	await assertUninvolved(disputeId, reviewerId)
 	const closed = await db.orm.public.ReviewDispute.where({ id: disputeId })
@@ -54,6 +67,9 @@ export async function closeDispute(disputeId: string, reviewerId: string, review
 		targetId: disputeId,
 		targetType: "ReviewDispute",
 	})
+
+	const { phase, themeProjectId } = await disputedPhase(disputeId)
+	await mirrorDisputeToYsws(themeProjectId, phase)
 }
 
 /**
@@ -130,4 +146,5 @@ export async function sendDisputedPhaseBack(
 
 	// The row follows the phase back to review; Loops triggers on decisions, so Pending Review sends nothing. The reviewer's justification is cleared with the decision it belonged to.
 	await mirrorReviewDecision(themeProjectId, phase, reviewStatusFor(PhaseStatus.in_review), null, null, null, null)
+	await mirrorDisputeToYsws(themeProjectId, phase)
 }
