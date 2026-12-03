@@ -202,7 +202,7 @@ interface Ctx {
 	/**
 	 * Whose extension a week's countdown is racing, when it is racing one: `"project"` for the week's own project's, `"week"` for one granted to the week itself, `"account"` for the participant's own – which covers every week at once – or null when the week closes on its own.
 	 */
-	weekExtension(weekId: number): "account" | "project" | "week" | "deadline" | null
+	weekExtension(weekId: number): "account" | "build" | "deadline" | "project" | "week" | null
 	/** Hours logged across every session checkpoint in a week. */
 	weekHours(weekId: number): number
 	weekOf(weekId: number): Week

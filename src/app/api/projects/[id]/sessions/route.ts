@@ -16,7 +16,7 @@ import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import {
 	assertWeekStarted,
-	designDeadlinePassed,
+	deadlinePassedFor,
 	getProgramSettings,
 	getSubmissionAccess,
 	ignoresSchedule,
@@ -222,7 +222,7 @@ export const POST = withWriteSession(async (req: Request, { params, gate }: Para
 		)
 		// The design deadline holds for admins too, so only a week it has not closed can be waived.
 		const closed = new Date() >= closesAt
-		if (designDeadlinePassed(settings, week) || (closed && !(await ignoresSchedule(gate.user.id))))
+		if (deadlinePassedFor(settings, week) || (closed && !(await ignoresSchedule(gate.user.id))))
 			throw new HttpError("WEEK_CLOSED", WEEK_CLOSED_MESSAGE)
 
 		// One person cannot work more than 24 hours in a day. Self-reported (MANUAL) claims are capped per day worked across all of the maker's live projects, so ten 15-hour entries in a minute are refused. Tracked entries are excluded: their time is verified by Hackatime, not self-reported. Counted inside the transaction, so two parallel submits cannot each pass against the same total.

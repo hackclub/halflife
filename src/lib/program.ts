@@ -3,6 +3,7 @@ import { or } from "@prisma/orm-postgres/orm-client"
 import { cache } from "react"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import {
+	BUILD_SUBMISSIONS_LAST_DAY,
 	DEFAULT_EVENT_START_DATE,
 	DEFAULT_PROGRAM_TIMEZONE,
 	DESIGN_WEEKS,
@@ -154,27 +155,50 @@ export function weekClosesAt(
 export function designSubmissionsCloseAt(
 	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
 ): Date | null {
-	const day = settings.designSubmissionsLastDay
-	if (!day) return null
-	const [year, month, date] = day.split("-")
-	const nextMidnight = zonedWallTime(
-		Date.UTC(Number(year), Number(month) - 1, Number(date) + 1),
-		settings.programTimezone,
-	)
-	return new Date(nextMidnight.getTime() - CLOSE_BEFORE_MIDNIGHT_MS)
+	return closeOnDay(settings.designSubmissionsLastDay, settings.programTimezone)
 }
 
 /**
- * Whether the design deadline has closed a week for everyone. Only the design weeks are held, and admins are held too: the deadline is hard, so no extension and no staff override reopens a design once it has passed.
+ * 11:59 PM on a `YYYY-MM-DD` day in the program's timezone, or null for no day. The same minute a week closes.
  */
-export function designDeadlinePassed(
+function closeOnDay(day: string | null, timeZone: string): Date | null {
+	if (!day) return null
+	const [year, month, date] = day.split("-")
+	const nextMidnight = zonedWallTime(Date.UTC(Number(year), Number(month) - 1, Number(date) + 1), timeZone)
+	return new Date(nextMidnight.getTime() - CLOSE_BEFORE_MIDNIGHT_MS)
+}
+
+/** The moment build weeks stop taking work, from the code constant. Null when none is set. */
+export function buildSubmissionsCloseAt(timeZone: string): Date | null {
+	return closeOnDay(BUILD_SUBMISSIONS_LAST_DAY, timeZone)
+}
+
+/**
+ * The hard deadline over one curriculum week, with the kind that names it: the design deadline over the design weeks, the build deadline over the build weeks. Null for a week neither reaches, the warm-up included.
+ */
+export function deadlineForWeek(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	week: number,
+): { at: Date; kind: "build" | "design" } | null {
+	if (week < 1 || week > TOTAL_WEEKS) return null
+	if (week <= DESIGN_WEEKS) {
+		const at = designSubmissionsCloseAt(settings)
+		return at && { at, kind: "design" }
+	}
+	const at = buildSubmissionsCloseAt(settings.programTimezone)
+	return at && { at, kind: "build" }
+}
+
+/**
+ * Whether a hard deadline has closed a week for everyone: the design deadline over the design weeks, the build deadline over the build weeks. Admins are held too, and no extension or staff override reopens a week once its deadline has passed.
+ */
+export function deadlinePassedFor(
 	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
 	week: number,
 	now: Date = new Date(),
 ): boolean {
-	if (week < 1 || week > DESIGN_WEEKS) return false
-	const closesAt = designSubmissionsCloseAt(settings)
-	return closesAt !== null && now >= closesAt
+	const deadline = deadlineForWeek(settings, week)
+	return deadline !== null && now >= deadline.at
 }
 
 /**
@@ -244,9 +268,9 @@ export function weekCloseFor(
 	...extensions: (Date | null | undefined)[]
 ): Date {
 	const close = effectiveWeekClose(weekClosesAt(settings, week), ...extensions)
-	const deadline = designSubmissionsCloseAt(settings)
-	if (!deadline || week < 1 || week > DESIGN_WEEKS || close <= deadline) return close
-	return deadline
+	const deadline = deadlineForWeek(settings, week)
+	if (!deadline || close <= deadline.at) return close
+	return deadline.at
 }
 
 export const WEEK_CLOSED_MESSAGE =
@@ -257,8 +281,8 @@ export const WEEK_CLOSED_MESSAGE =
  */
 export async function isWeekOpen(userId: string, themeProjectId: string, week: number): Promise<boolean> {
 	const settings = await getProgramSettings()
-	// The design deadline comes before the admin waiver, so a design week is shut for staff too once the deadline has passed.
-	if (designDeadlinePassed(settings, week)) return false
+	// The hard deadline comes before the admin waiver, so a design or build week is shut for staff too once its deadline has passed.
+	if (deadlinePassedFor(settings, week)) return false
 	if (await ignoresSchedule(userId)) return true
 	const [user, project, weekExtension] = await Promise.all([
 		db.orm.public.User.whereUnique({ id: userId }).select("submissionExtensionUntil").first(),

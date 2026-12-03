@@ -20,6 +20,7 @@ import { round2 } from "@/lib/money"
 import { getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import {
+	deadlineForWeek,
 	designSubmissionsCloseAt,
 	effectiveDateFor,
 	effectiveWeekClose,
@@ -141,7 +142,7 @@ export interface StoreSnapshot {
 	/**
 	 * Which weeks are racing an extension rather than their own Sunday, and whose: `"project"` when that week's own project carries it, `"week"` when the week itself was granted one before its project existed, `"account"` when the participant's own extension covers it – and that one reaches every week at once, which is exactly what makes a countdown on a later week look like it names the wrong day. Weeks that close on their own are absent.
 	 */
-	weekExtensions: { [_: number]: "account" | "project" | "week" | "deadline" }
+	weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" }
 	/**
 	 * When each trail week starts taking work, epoch ms: midnight at the start of its Monday in the program timezone. Nothing on a week opens before it, the first checkpoint included, and the server refuses the same writes.
 	 */
@@ -291,11 +292,11 @@ function weekWindows(
 ): {
 	closes: { [_: number]: number }
 	opens: { [_: number]: number }
-	weekExtensions: { [_: number]: "account" | "project" | "week" | "deadline" }
+	weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" }
 } {
 	const closes: { [_: number]: number } = {}
 	const opens: { [_: number]: number } = {}
-	const weekExtensions: { [_: number]: "account" | "project" | "week" | "deadline" } = {}
+	const weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" } = {}
 	for (let week = 1; week <= TOTAL_WEEKS; week += 1) {
 		opens[week] = weekOpensAt(settings, week).getTime()
 		const scheduled = weekClosesAt(settings, week).getTime()
@@ -310,7 +311,7 @@ function weekWindows(
 		).getTime()
 		const close = weekCloseFor(settings, week, userExtensionUntil, projectExtension, weekExtension).getTime()
 		closes[week] = close
-		if (close < reached) weekExtensions[week] = "deadline"
+		if (close < reached) weekExtensions[week] = deadlineForWeek(settings, week)?.kind === "build" ? "build" : "deadline"
 		else if (reached > scheduled)
 			if (projectExtension?.getTime() === reached) weekExtensions[week] = "project"
 			else if (weekExtension?.getTime() === reached) weekExtensions[week] = "week"

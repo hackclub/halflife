@@ -51,11 +51,13 @@ export function WeekCountdown({ week }: { week: Week }) {
 	const label =
 		extension === "deadline"
 			? "Design deadline in"
-			: extension === "project" || extension === "week"
-				? `Week ${week.id} extension ends in`
-				: extension === "account"
-					? "Your extension ends in"
-					: `Week ${week.id} closes in`
+			: extension === "build"
+				? "Build deadline in"
+				: extension === "project" || extension === "week"
+					? `Week ${week.id} extension ends in`
+					: extension === "account"
+						? "Your extension ends in"
+						: `Week ${week.id} closes in`
 
 	return (
 		<div className="mt-8 flex justify-center px-1">
@@ -90,10 +92,12 @@ export function WeekCountdown({ week }: { week: Week }) {
 					</div>
 					{/* The count in words, and the moment it is counting to: a screen reader gets both, and neither is four changing figures. */}
 					<p className="sr-only">
-						{extension === "deadline"
+						{extension === "deadline" || extension === "build"
 							? parts === null
-								? `The design deadline is ${deadline ?? "this week"}.`
-								: `${parts.days} days and ${parts.hours} hours left to hand in the design, which closes ${deadline ?? "this week"}.`
+								? `The ${extension} deadline is ${deadline ?? "this week"}.`
+								: extension === "deadline"
+									? `${parts.days} days and ${parts.hours} hours left to hand in the design, which closes ${deadline ?? "this week"}.`
+									: `${parts.days} days and ${parts.hours} hours left to build, which closes ${deadline ?? "this week"}.`
 							: extension === null
 								? parts === null
 									? `Week ${week.id} closes ${deadline ?? "this week"}.`
@@ -104,7 +108,14 @@ export function WeekCountdown({ week }: { week: Week }) {
 					</p>
 					{deadline && (
 						<p className="label mt-2 rounded-[999px] p-[0.3rem_0.9rem]" style={{ background: pill }}>
-							{extension === null ? "closes" : extension === "deadline" ? "design closes" : "extension ends"} {deadline}
+							{extension === null
+								? "closes"
+								: extension === "deadline"
+									? "design closes"
+									: extension === "build"
+										? "build closes"
+										: "extension ends"}{" "}
+							{deadline}
 						</p>
 					)}
 				</div>

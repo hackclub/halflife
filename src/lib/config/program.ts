@@ -50,6 +50,11 @@ export const TOTAL_WEEKS = 10
 export const DESIGN_WEEKS = 5
 
 /**
+ * The last day build weeks take work, as a `YYYY-MM-DD` in the programme's timezone: 11:59 PM that day closes every build week, and no extension moves it. Like the design deadline, it is a hard cut-off, so it holds admins too. Null for none. The design deadline is an admin setting; this one is a code constant, so changing it is a deploy.
+ */
+export const BUILD_SUBMISSIONS_LAST_DAY: string | null = "2027-01-17"
+
+/**
  * The trail's first node, the setup questionnaire. The server marks it done from onboardingCompletedAt and the client marks it done the moment setup is finished; both have to name the same node.
  */
 export const ONBOARDING_CHECKPOINT_ID = "w1-onboard"

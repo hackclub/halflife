@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { PhaseStatus } from "@/lib/enums"
 import {
 	changedProjectKeys,
-	designDeadlinePassed,
+	deadlinePassedFor,
 	designSubmissionsCloseAt,
 	journalWindow,
 	projectDescriptionLockReason,
@@ -98,7 +98,7 @@ describe("designSubmissionsCloseAt", () => {
 	})
 })
 
-describe("design deadline over the week closes", () => {
+describe("hard deadlines over the week closes", () => {
 	const withDeadline = { designSubmissionsLastDay: "2026-12-20", ...settings }
 	const withoutDeadline = { designSubmissionsLastDay: null, ...settings }
 	/** A return on the 19th earns a week, to the 26th. */
@@ -120,10 +120,32 @@ describe("design deadline over the week closes", () => {
 
 	test("the design deadline holds design weeks for admins too, and only design weeks", () => {
 		const after = new Date("2026-12-21T05:00:00.000Z")
-		expect(designDeadlinePassed(withDeadline, 2, after)).toBe(true)
-		expect(designDeadlinePassed(withDeadline, 6, after)).toBe(false)
-		expect(designDeadlinePassed(withDeadline, 2, new Date("2026-12-20T12:00:00.000Z"))).toBe(false)
-		expect(designDeadlinePassed(withoutDeadline, 2, after)).toBe(false)
+		expect(deadlinePassedFor(withDeadline, 2, after)).toBe(true)
+		expect(deadlinePassedFor(withDeadline, 6, after)).toBe(false)
+		expect(deadlinePassedFor(withDeadline, 2, new Date("2026-12-20T12:00:00.000Z"))).toBe(false)
+		expect(deadlinePassedFor(withoutDeadline, 2, after)).toBe(false)
+	})
+})
+
+describe("build deadline over the build weeks", () => {
+	const withoutDesignDeadline = { designSubmissionsLastDay: null, ...settings }
+	/** A late return that would otherwise run past the build deadline. */
+	const reachLate = new Date("2027-01-20T12:00:00.000Z")
+
+	test("every build week is capped at 11:59 PM on the deadline day, whatever the extension", () => {
+		expect(weekCloseFor(withoutDesignDeadline, 6, reachLate).toISOString()).toBe("2027-01-17T23:59:00.000Z")
+		expect(weekCloseFor(withoutDesignDeadline, 10, reachLate).toISOString()).toBe("2027-01-17T23:59:00.000Z")
+	})
+
+	test("the build deadline does not cap design weeks", () => {
+		expect(weekCloseFor(withoutDesignDeadline, 5, reachLate).toISOString()).toBe("2027-01-20T12:00:00.000Z")
+	})
+
+	test("the build deadline holds build weeks for admins too, and only build weeks", () => {
+		const after = new Date("2027-01-18T05:00:00.000Z")
+		expect(deadlinePassedFor(withoutDesignDeadline, 7, after)).toBe(true)
+		expect(deadlinePassedFor(withoutDesignDeadline, 7, new Date("2027-01-17T12:00:00.000Z"))).toBe(false)
+		expect(deadlinePassedFor(withoutDesignDeadline, 2, after)).toBe(false)
 	})
 })
 
