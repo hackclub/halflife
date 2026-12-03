@@ -8,6 +8,7 @@ import {
 	ShopFulfillmentStage,
 	ShopOrderStatus,
 } from "@/lib/enums"
+import { buildFulfillmentOverview, type FulfillmentOverview } from "@/lib/fulfillment-overview"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import { safeDecrypt } from "@/lib/pii"
 import db from "@/lib/prisma8"
@@ -30,6 +31,9 @@ export const fulfillmentStageOf = (order: {
 }): ShopFulfillmentStage =>
 	order.status === ShopOrderStatus.CANCELLED ? ShopFulfillmentStage.CANCELLED : order.fulfillmentStage
 
+/** `"OPEN"` is pending and on hold together: the orders still waiting on staff. */
+export type FulfillmentStatusFilter = ShopOrderStatus | "OPEN"
+
 export interface FulfillmentFilters {
 	/** `"NONE"` is an order whose buyer never chose between shipping and a card (placed before the question was asked). */
 	delivery?: ShopDeliveryPreference | "NONE"
@@ -41,9 +45,11 @@ export interface FulfillmentFilters {
 	placedBefore?: Date
 	/** Inclusive, from the start of this instant. */
 	placedFrom?: Date
+	/** Only orders for this catalogue item, by its ID. */
+	shopItemId?: string
 	stage?: ShopFulfillmentStage
 	/** The order's own status, so pending and fulfilled can be told apart within one stage. */
-	status?: ShopOrderStatus
+	status?: FulfillmentStatusFilter
 }
 
 /** The latest card attempt on an order, if it has one. Older attempts are history; the sheet acts on the newest. */
@@ -151,7 +157,10 @@ export async function listFulfillmentOrders(
 				? or(order.status.eq(ShopOrderStatus.CANCELLED), order.fulfillmentStage.eq(ShopFulfillmentStage.CANCELLED))
 				: and(order.fulfillmentStage.eq(stage), order.status.neq(ShopOrderStatus.CANCELLED)),
 		)
-	if (status) filtered = filtered.where({ status })
+	if (status === "OPEN")
+		filtered = filtered.where(order => order.status.in([ShopOrderStatus.PENDING, ShopOrderStatus.ON_HOLD]))
+	else if (status) filtered = filtered.where({ status })
+	if (filters.shopItemId) filtered = filtered.where({ shopItemId: filters.shopItemId })
 	const position = readCursor(opts.cursor)
 	// The sheet is a page rather than an API, so a cursor that has been hand-edited starts the list again rather than failing: a mistyped link is not a server error.
 	const paged =
@@ -238,4 +247,41 @@ export async function listFulfillmentOrders(
 		items,
 		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.placedAt, id: last.id }) : null,
 	}
+}
+
+/**
+ * The fulfilment queue's overview: every order the sheet lists, read once and reduced by `buildFulfillmentOverview`. The whole set is read rather than a window, since the open queue and its ages reach back as far as the oldest order still waiting.
+ */
+export async function getFulfillmentOverview(now: Date = new Date()): Promise<FulfillmentOverview> {
+	const rows = await db.orm.public.ShopOrder.where(order => order.status.in(FULFILLMENT_ORDER_STATUSES))
+		.select(
+			"cancelledAt",
+			"deliveryPreference",
+			"fulfilledAt",
+			"fulfillmentStage",
+			"itemNameSnapshot",
+			"placedAt",
+			"quantity",
+			"shopItemId",
+			"status",
+			"unitCostUsd",
+		)
+		.include("shopItem", item => item.select("costUsd"))
+		.all()
+	return buildFulfillmentOverview(
+		rows.map(row => ({
+			cancelledAt: parseNullableTimestamp(row.cancelledAt),
+			deliveryPreference: row.deliveryPreference,
+			fulfilledAt: parseNullableTimestamp(row.fulfilledAt),
+			fulfillmentStage: fulfillmentStageOf(row),
+			itemId: row.shopItemId,
+			itemName: row.itemNameSnapshot,
+			placedAt: parseDbTimestamp(row.placedAt),
+			quantity: row.quantity,
+			status: row.status,
+			// Orders from before the item had a cost fall back to today's, as the sheet's totals do.
+			unitCostUsd: row.unitCostUsd ?? row.shopItem?.costUsd ?? null,
+		})),
+		now,
+	)
 }

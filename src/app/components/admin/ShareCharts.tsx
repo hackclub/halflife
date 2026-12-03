@@ -1,3 +1,5 @@
+import type { Route } from "next"
+import Link from "next/link"
 import { EmptyState } from "@/app/components/ui"
 import { fmtInt } from "@/lib/numbers"
 
@@ -159,7 +161,8 @@ export function ShareDonut({
 	colors,
 	centerLabel,
 }: {
-	rows: { label: string; value: number; detail?: string }[]
+	/** A row with an `href` names its label and count as links, so the legend can show the orders behind each share. */
+	rows: { label: string; value: number; detail?: string; href?: Route }[]
 	/** What the ring counts, for the figure's accessible name. */
 	measure: string
 	empty: string
@@ -249,12 +252,26 @@ export function ShareDonut({
 										className="size-[0.7rem] shrink-0 rounded-[2px]"
 										style={{ background: colors?.[i] ?? palette[i % palette.length] }}
 									/>
-									<span className="font-bold">{row.label}</span>
+									{row.href ? (
+										<Link className="font-bold hover:underline" href={row.href}>
+											{row.label}
+										</Link>
+									) : (
+										<span className="font-bold">{row.label}</span>
+									)}
 								</span>
 							</td>
 							{/* A detail, such as a score band, gets a column of its own, so the name reads without its range; the column only exists when some row has one. */}
 							{hasDetail ? <td className="py-[0.2rem] pr-3 pl-0 text-(--color-ink-muted)">{row.detail}</td> : null}
-							<td className="py-[0.2rem] pr-3 pl-0 text-right">{fmtInt(row.value)}</td>
+							<td className="py-[0.2rem] pr-3 pl-0 text-right">
+								{row.href ? (
+									<Link className="hover:underline" href={row.href}>
+										{fmtInt(row.value)}
+									</Link>
+								) : (
+									fmtInt(row.value)
+								)}
+							</td>
 							<td className="py-[0.2rem] text-right">{Math.round((row.value / total) * 100)}%</td>
 						</tr>
 					))}

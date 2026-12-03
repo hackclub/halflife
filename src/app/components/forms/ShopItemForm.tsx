@@ -141,8 +141,17 @@ export function ShopItemForm({
 
 	return (
 		<form className="hl-form-grid" onSubmit={submit} style={{ columnGap: "0.5rem" }}>
-			{error ? <Callout tone="danger">{error}</Callout> : null}
-			{saved ? <Callout>Saved.</Callout> : null}
+			{/* A callout is a grid cell of its own unless it spans the row, so it takes the whole width and pushes nothing into the fields' columns. */}
+			{error ? (
+				<div className="hl-form-wide">
+					<Callout tone="danger">{error}</Callout>
+				</div>
+			) : null}
+			{saved ? (
+				<div className="hl-form-wide">
+					<Callout>Saved.</Callout>
+				</div>
+			) : null}
 			<Field
 				hint={
 					editing

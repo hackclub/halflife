@@ -14,6 +14,8 @@ export const FULFILLMENT_PAGE_SIZE = 50
 export interface FulfillmentSearch {
 	delivery?: string
 	from?: string
+	/** Only one catalogue item's orders, by its ID, so the overview's item rows can link to them. */
+	item?: string
 	method?: string
 	/** One order by its ID, so a link from elsewhere can show just that order. */
 	order?: string
@@ -39,8 +41,9 @@ export function fulfillmentFiltersFrom(s: FulfillmentSearch): FulfillmentFilters
 		// The "to" day is inclusive, so the bound is the midnight after it.
 		placedBefore: to ? new Date(to.getTime() + DAY_MS) : undefined,
 		placedFrom: utcDay(s.from),
+		shopItemId: s.item && s.item.length <= 64 ? s.item : undefined,
 		stage: Object.values(ShopFulfillmentStage).find(x => x === s.stage),
-		status: FULFILLMENT_ORDER_STATUSES.find(x => x === s.status),
+		status: s.status === "OPEN" ? "OPEN" : FULFILLMENT_ORDER_STATUSES.find(x => x === s.status),
 	}
 }
 
