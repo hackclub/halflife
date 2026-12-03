@@ -56,9 +56,14 @@ export default async function AdminDisputePage({ params }: Props) {
 				actions={
 					<div className="hl-row">
 						{isAdmin ? (
-							<Link className="hl-btn" href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>
-								Open in admin panel
-							</Link>
+							<>
+								<Link className="hl-btn" href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>
+									Open project in admin panel
+								</Link>
+								<Link className="hl-btn" href={`/admin/users/${project.userId}`}>
+									Open user in admin panel
+								</Link>
+							</>
 						) : null}
 						{earlier ? (
 							<Link className="hl-btn" href={`/review/disputes/${earlier.submissionId}`}>
@@ -74,7 +79,11 @@ export default async function AdminDisputePage({ params }: Props) {
 					</div>
 				}
 				compact
-				subtitle={`${participant} · ${PHASE_LABEL[submission.phase]}`}
+				subtitle={
+					<>
+						<Link href={`/u/${project.userId}`}>{participant}</Link> · {PHASE_LABEL[submission.phase]}
+					</>
+				}
 				title={`${detail.themeLabel} · dispute`}
 			/>
 
