@@ -10,10 +10,9 @@ import { fieldKey, toFields, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { projectWeekLabel, reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { overrideCells, parseUnifiedOverrides } from "@/lib/airtable/unified-overrides"
 import { projectUrl } from "@/lib/app-url"
-import { bomTotalUsd } from "@/lib/bom-policy"
 import { scheduledWeekFor } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
-import { HoursSource, PayoutSource, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
+import { HoursSource, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
@@ -57,7 +56,6 @@ export async function yswsFieldsFor(
 	const settings = await getProgramSettings()
 
 	const breakdown = await getHoursBreakdown(themeProjectId, phase)
-	const bomTotal = bomTotalUsd(project.bomItems, project.bomTaxShippingUsd)
 
 	// A design is judged from its repo; a build from the video of it working – the closing reel the submit sheet asks for, posted under this week's key.
 	let playableUrl = project.githubRepo ?? ""
@@ -148,8 +146,8 @@ export async function yswsFieldsFor(
 		projectName: project.title,
 		projectWeek: projectWeekLabel(week) ?? undefined,
 		// The parts are funded once, at design. A build asks for no new money, so its row says $0 rather than repeating the design's request.
-		// Under HCB the base is evidence rather than the payer: a zero here keeps the base from showing a payable figure for a project Half Life has already funded by card grant.
-		requestedFunding: phase === Phase.DESIGN && settings.payoutSource === PayoutSource.AIRTABLE ? bomTotal : 0,
+		// Payouts are card grants, so the base is evidence rather than the payer: a zero here keeps it from showing a payable figure for a project Half Life has already funded by card grant.
+		requestedFunding: 0,
 		// The reviewer's note from the decision that was returned. A re-submission puts the phase back in review, so the status goes back to Pending and the note must go with it: left behind, the row shows the old return's words beside a status that says nobody has reviewed it yet.
 		reviewerNotes: phaseStatus === PhaseStatus.in_review ? "" : undefined,
 		reviewStatus: reviewStatusFor(phaseStatus),

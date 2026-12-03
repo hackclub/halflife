@@ -1,6 +1,6 @@
 import "server-only"
 import { AuditAction, logAudit, logAuditTx, requestInfo } from "@/lib/audit"
-import { HcbGrantCardStatus, PayoutSource } from "@/lib/enums"
+import { HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { merchantIdsEqual } from "@/lib/grant-card-policy"
 import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
@@ -20,7 +20,6 @@ import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db, { isUniqueViolation } from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 import { SHOP_LOCK_UPDATE_RUN_CAP, SHOP_TOP_UP_RUN_CAP } from "@/lib/shop-grant-card-topup-limits"
 import {
 	buyerOwnerVerdict,
@@ -144,10 +143,6 @@ function inFlightTopUps() {
  * Reads HCB once for the whole organisation, then the database for the cards, their orders, the items' current allowlists and the buyers. It is a read: nothing is written and no money moves.
  */
 export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
-	// Same gate as issuing a card: a top-up is money from HCB, so it only runs once payouts are on HCB.
-	const settings = await getProgramSettings()
-	if (settings.payoutSource !== PayoutSource.HCB)
-		throw new HttpError("CONFLICT", "Payouts are not set to HCB card grants")
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 	const list = await listOrganizationCardGrants()
 	if (list.kind === "unreadable")

@@ -1,13 +1,12 @@
 import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
-import { PayoutSource, Phase } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { grantCardPurpose } from "@/lib/grant-card-policy"
 import { buildPreview } from "@/lib/grant-card-preview"
 import { isHcbConfigured, readOrganizationBalanceCents } from "@/lib/hcb"
 import { lockKey } from "@/lib/locks"
 import db, { isUniqueViolation } from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 
 /**
  * Issue HCB card grants for approved designs.
@@ -25,9 +24,6 @@ export async function createGrantCardBatch(input: CreateGrantCardBatchInput): Pr
 	batchId: string
 	totalCents: number
 }> {
-	const settings = await getProgramSettings()
-	if (settings.payoutSource !== PayoutSource.HCB)
-		throw new HttpError("CONFLICT", "Payouts are not set to HCB card grants")
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 
 	const current = await buildPreview(db)

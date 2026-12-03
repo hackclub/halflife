@@ -8,7 +8,7 @@ import { IssueGrantCardsForm } from "@/app/components/forms/IssueGrantCardsForm"
 import { Badge, EmptyState, PageHeader, Panel, Stat, Table } from "@/app/components/ui"
 import { themeLabel } from "@/lib/config/program"
 import { formatUtcDateTime } from "@/lib/deadline"
-import { HcbGrantCardBatchStatus, PayoutSource } from "@/lib/enums"
+import { HcbGrantCardBatchStatus } from "@/lib/enums"
 import { listGrantCardExports } from "@/lib/grant-card-export"
 import { previewCardGrants } from "@/lib/grant-card-preview"
 import { listGrantCardBatches, listIssuedGrantCards } from "@/lib/grant-card-queries"
@@ -107,7 +107,6 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 				<Stat label="Ready to issue" value={preview.eligible.length} />
 				<Stat label="Batch total" value={formatUsd(preview.totalCents / 100)} />
 				<Stat label="HCB balance" value={preview.balanceCents === null ? "-" : formatUsd(preview.balanceCents / 100)} />
-				<Stat label="Payout source" value={preview.payoutSource === PayoutSource.HCB ? "HCB" : "Airtable"} />
 				{keptCount > 0 ? (
 					<Link href={tabHref("issued")}>
 						<Stat label="Live on un-approved designs" value={keptCount} />
@@ -117,22 +116,6 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 
 			{tab === "issue" ? (
 				<>
-					<Panel title="Payout source">
-						{preview.payoutSource === PayoutSource.HCB ? (
-							<p className="hl-hint" style={{ margin: 0 }}>
-								HCB pays grants. Airtable rows are still written for review and Loops, with a zero requested funding so
-								the row never shows a payable figure.
-							</p>
-						) : (
-							<p className="hl-hint" style={{ margin: 0 }}>
-								Grants are still set to the Airtable source, so card issuing is locked. Change the source in{" "}
-								<Link href="/admin/program">Program settings</Link> once existing approved rows have been made
-								non-payable.
-							</p>
-						)}
-						{preview.balanceError ? <p className="hl-hint hl-mono">{preview.balanceError}</p> : null}
-					</Panel>
-
 					<Panel title="HCB connection">
 						<p className="hl-hint">
 							Half Life pays from the HCB organisation through an OAuth application. Connecting stores a rotating
@@ -155,7 +138,6 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 								initial={{
 									eligibleCount: preview.eligible.length,
 									fingerprint: preview.fingerprint,
-									payoutSource: preview.payoutSource,
 									totalCents: preview.totalCents,
 								}}
 							/>

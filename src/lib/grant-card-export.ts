@@ -1,13 +1,12 @@
 import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
-import { PayoutSource, Phase } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { grantCardCsv } from "@/lib/grant-card-csv"
 import { buildPreview, type GrantCardProjectRow } from "@/lib/grant-card-preview"
 import { lockKey } from "@/lib/locks"
 import { configuredOrigin } from "@/lib/origin"
 import db, { isUniqueViolation } from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 import { readStarterFundingGiven, setStarterFundingGiven, starterRecordIds } from "@/lib/starter-funding-sheet"
 import { parseDbTimestamp } from "@/lib/time"
 
@@ -36,10 +35,6 @@ export async function createGrantCardExportBatch(input: CreateGrantCardExportInp
 	filename: string
 	totalCents: number
 }> {
-	const settings = await getProgramSettings()
-	if (settings.payoutSource !== PayoutSource.HCB)
-		throw new HttpError("CONFLICT", "Payouts are not set to HCB card grants")
-
 	const current = await buildPreview(db)
 	if (current.eligible.length === 0) throw new HttpError("CONFLICT", "No approved project is ready for a card grant")
 	if (current.fingerprint !== input.fingerprint)

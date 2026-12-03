@@ -16,7 +16,7 @@ import { CREDIT_NAME_PLURAL, scheduledWeekFor, scheduleForWeek, TOTAL_WEEKS, the
 import { projectTierId } from "@/lib/config/tiers"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
-import { PayoutSource, Phase, PhaseStatus } from "@/lib/enums"
+import { Phase, PhaseStatus } from "@/lib/enums"
 import { designFundingStates } from "@/lib/funding-state-queries"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { isHcbConfigured } from "@/lib/hcb"
@@ -25,7 +25,7 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, hasRole, Permission, permissionSummary, Role, readablePermission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
-import { getProgramSettings, isPhaseDecided } from "@/lib/program"
+import { isPhaseDecided } from "@/lib/program"
 import { toManageDisputes } from "@/lib/project-directory"
 import { getUserDetail } from "@/lib/queries/admin-users"
 import { requestTime } from "@/lib/request-time"
@@ -101,16 +101,12 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	const canManageUsers = hasPermission(roles, Permission.MANAGE_USERS)
 	const canOverride = hasPermission(roles, Permission.OVERRIDE_DECISIONS)
 	const canMoveTheme = hasPermission(roles, Permission.MANAGE_PROGRAM)
-	const settings = await getProgramSettings()
 	// Where each approved design's money stands (queued, awaiting funding, funded), read the same way the maker's own pages read it.
 	const fundingByProject = await designFundingStates(user.themeProjects)
 	// A theme's design and build share one row, so ordering the rows by the design week reads 1 & 6, 2 & 7, … with a warm-up (week 0) first.
 	const projectsByWeek = user.themeProjects.toSorted(
 		(a, b) => scheduledWeekFor(a.theme, Phase.DESIGN) - scheduledWeekFor(b.theme, Phase.DESIGN),
 	)
-	// Airtable is the old payer; under HCB a manual top-up would be a second way to pay the same project.
-	const canSendGrant =
-		canManageCredit && isHcbConfigured() && identityVerified && settings.payoutSource === PayoutSource.AIRTABLE
 	// Banning and suspending are the ADMIN seat specifically: the same blast radius as reversing a role grant, reached through the same panel.
 	const isAdmin = hasRole(roles, Role.ADMIN)
 	const penalties = isAdmin
@@ -341,11 +337,8 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 				<Panel title="Themed projects" wide>
 					{canManageCredit && isHcbConfigured() && (
 						<p className="hl-hint" style={{ marginTop: 0 }}>
-							{settings.payoutSource === PayoutSource.HCB
-								? "HCB card grants are issued in bulk from the Grant cards page. A project shows its card grant here once it has been issued."
-								: identityVerified
-									? "Sending a grant tops up the maker's HCB card grant directly. It is the old payout fallback and can only be sent once per project."
-									: "Grants are locked until this maker verifies their identity at auth.hackclub.com."}
+							HCB card grants are issued in bulk from the Grant cards page. A project shows its card grant here once it
+							has been issued.
 						</p>
 					)}
 					<Table
@@ -356,7 +349,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 							"Tier",
 							"Grant",
 							"Hours",
-							canSendGrant || canMoveTheme || canManageUsers || canOverride ? "Actions" : null,
+							canMoveTheme || canManageUsers || canOverride ? "Actions" : null,
 						].filter(Boolean)}
 					>
 						{projectsByWeek.map(project => (
@@ -398,7 +391,6 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 									canExtend: canManageUsers,
 									canMoveTheme,
 									canOverride,
-									canSendGrant,
 									canSyncBom: canMoveTheme,
 								}}
 								key={project.id}

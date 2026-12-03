@@ -4,7 +4,6 @@ import { ProjectControls } from "@/app/components/admin/ProjectControls"
 import { ManageSection } from "@/app/components/admin/ProjectManage"
 import { ActionButton } from "@/app/components/forms/ActionButton"
 import { BomSyncForm } from "@/app/components/forms/BomSyncForm"
-import { GrantForm } from "@/app/components/forms/GrantForm"
 import { JournalHoursEditor, type JournalHoursEntry } from "@/app/components/forms/JournalHoursEditor"
 import { DisputeThread } from "@/components/disputes/DisputeThread"
 import { CREDIT_NAME_PLURAL } from "@/lib/config/program"
@@ -42,7 +41,6 @@ export interface ProjectManageFlags {
 	canExtend: boolean
 	canMoveTheme: boolean
 	canOverride: boolean
-	canSendGrant: boolean
 	/** Pull the parts list from the repo, and put a pull back. */
 	canSyncBom: boolean
 }
@@ -58,7 +56,6 @@ export function hasProjectActions(data: ProjectManageData, flags: ProjectManageF
 		(data.disputes?.length ?? 0) > 0
 		|| flags.canExtend
 		|| flags.canMoveTheme
-		|| (flags.canSendGrant && grantAvailable(data))
 		|| flags.canSyncBom
 		|| (flags.canEditHours && data.journal.length > 0)
 		|| (flags.canOverride && overrideAvailable(data))
@@ -72,10 +69,6 @@ function overrideAvailable(data: ProjectManageData): boolean {
 	)
 }
 
-function grantAvailable(data: ProjectManageData): boolean {
-	return data.designStatus === "approved" && Boolean(data.grantUsd) && !data.grantSent
-}
-
 /**
  * Every section a project's manage panel can show, in one order. The panel is drawn inside a manage row by whichever table the project sits in, so the controls an admin finds are the same wherever a project appears.
  */
@@ -83,7 +76,6 @@ export function ProjectManageSections({
 	data,
 	flags,
 }: Readonly<{ data: ProjectManageData; flags: ProjectManageFlags }>) {
-	const grantAction = flags.canSendGrant && grantAvailable(data)
 	const designOverride = flags.canOverride && data.designStatus === "approved"
 	const buildOverride = flags.canOverride && data.buildStatus === "approved"
 	const hoursAction = flags.canEditHours && data.journal.length > 0
@@ -107,11 +99,6 @@ export function ProjectManageSections({
 							</div>
 						))}
 					</div>
-				</ManageSection>
-			) : null}
-			{grantAction ? (
-				<ManageSection title="Send grant">
-					<GrantForm alreadySent={data.grantSent} amountUsd={data.grantUsd ?? 0} projectId={data.id} />
 				</ManageSection>
 			) : null}
 			<ProjectControls

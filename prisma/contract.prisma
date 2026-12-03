@@ -944,7 +944,6 @@ namespace public {
     shopGraceDays         Int                   @default(7)
     reviewClaimTtlMinutes Int                   @default(45)
     airtableSyncEnabled   Boolean               @default(true)
-    payoutSource          pg.enum(PayoutSource) @default("AIRTABLE")
     repoSyncEnabled       Boolean               @default(true)
     updatedAt             TimestampString(3)    @onCreate(now()) @onUpdate(now())
     updatedById           String?
@@ -1648,11 +1647,6 @@ namespace public {
   native_enum ReviewDisputeOutcome {
     upheld = "upheld"
     stood = "stood"
-  }
-
-  native_enum PayoutSource {
-    AIRTABLE = "AIRTABLE"
-    HCB = "HCB"
   }
 
   native_enum HcbGrantCardStatus {

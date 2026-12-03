@@ -146,7 +146,6 @@ async function SeasonTab() {
 						airtableSyncEnabled: settings.airtableSyncEnabled,
 						buildSubmissionsLastDay: settings.buildSubmissionsLastDay,
 						designSubmissionsLastDay: settings.designSubmissionsLastDay,
-						payoutSource: settings.payoutSource,
 						programTimezone: settings.programTimezone,
 						repoSyncEnabled: settings.repoSyncEnabled,
 						reviewClaimTtlMinutes: settings.reviewClaimTtlMinutes,

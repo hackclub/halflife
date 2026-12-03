@@ -5,12 +5,14 @@ import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { CoinBucket, HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
-import { ABANDONED_ATTEMPT_MS } from "@/lib/grants"
 import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { claimSubmission } from "@/lib/review-claims"
 import { extensionUpdate } from "@/lib/review-extension"
 import { formatDbTimestamp } from "@/lib/time"
+
+/** How long a row with no error is trusted as a live request rather than a crash. */
+const ABANDONED_ATTEMPT_MS = 10 * 60_000
 
 interface ReversalOptions {
 	/**
