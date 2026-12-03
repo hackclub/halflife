@@ -257,6 +257,7 @@ export async function getFulfillmentOverview(now: Date = new Date()): Promise<Fu
 				"itemNameSnapshot",
 				"placedAt",
 				"quantity",
+				"shopItemId",
 				"status",
 				"unitCostUsd",
 			)
@@ -269,6 +270,7 @@ export async function getFulfillmentOverview(now: Date = new Date()): Promise<Fu
 			deliveryPreference: row.deliveryPreference,
 			fulfilledAt: parseNullableTimestamp(row.fulfilledAt),
 			fulfillmentStage: fulfillmentStageOf(row),
+			itemId: row.shopItemId,
 			itemName: row.itemNameSnapshot,
 			placedAt: parseDbTimestamp(row.placedAt),
 			quantity: row.quantity,

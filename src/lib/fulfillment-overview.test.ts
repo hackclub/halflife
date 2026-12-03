@@ -6,18 +6,22 @@ import { DAY_MS } from "@/lib/time"
 const NOW = new Date("2026-12-03T12:00:00Z")
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY_MS)
 
-const order = (overrides: Partial<OverviewOrder> = {}): OverviewOrder => ({
-	cancelledAt: null,
-	deliveryPreference: ShopDeliveryPreference.SHIP,
-	fulfilledAt: null,
-	fulfillmentStage: ShopFulfillmentStage.UNFULFILLED,
-	itemName: "Sticker sheet",
-	placedAt: ago(0.5),
-	quantity: 1,
-	status: ShopOrderStatus.PENDING,
-	unitCostUsd: 4,
-	...overrides,
-})
+const order = (overrides: Partial<OverviewOrder> = {}): OverviewOrder => {
+	const itemName = overrides.itemName ?? "Sticker sheet"
+	return {
+		cancelledAt: null,
+		deliveryPreference: ShopDeliveryPreference.SHIP,
+		fulfilledAt: null,
+		fulfillmentStage: ShopFulfillmentStage.UNFULFILLED,
+		itemId: `item-${itemName}`,
+		itemName,
+		placedAt: ago(0.5),
+		quantity: 1,
+		status: ShopOrderStatus.PENDING,
+		unitCostUsd: 4,
+		...overrides,
+	}
+}
 
 describe("buildFulfillmentOverview", () => {
 	test("buckets open orders by how long they have waited", () => {
@@ -98,6 +102,34 @@ describe("buildFulfillmentOverview", () => {
 			["Badge", 1, 0],
 			["Printer", 0, 2],
 		])
+	})
+
+	test("keeps two items with the same name apart by their ID", () => {
+		const overview = buildFulfillmentOverview(
+			[order({ itemId: "a", itemName: "Sticker" }), order({ itemId: "b", itemName: "Sticker" })],
+			NOW,
+			"UTC",
+		)
+		expect(overview.items.map(i => [i.id, i.open])).toEqual([
+			["a", 1],
+			["b", 1],
+		])
+	})
+
+	test("buckets open orders by whole UTC days back from today", () => {
+		const overview = buildFulfillmentOverview(
+			[
+				order({ placedAt: new Date("2026-12-03T00:01:00Z") }),
+				order({ placedAt: new Date("2026-12-02T23:59:00Z") }),
+				order({ placedAt: new Date("2026-11-30T12:00:00Z") }),
+				order({ placedAt: new Date("2026-11-29T23:59:00Z") }),
+				order({ placedAt: new Date("2026-11-26T00:00:00Z") }),
+			],
+			NOW,
+			"UTC",
+		)
+		// Today, yesterday, three and four days ago (both 3-6), and a week ago (7+).
+		expect(overview.ages).toEqual([1, 1, 2, 1])
 	})
 
 	test("takes the median turnaround of orders fulfilled in the last 30 days only", () => {

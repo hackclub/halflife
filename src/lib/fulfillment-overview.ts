@@ -1,5 +1,5 @@
 import { ShopDeliveryPreference, ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
-import { calendarDay, DAY_MS, eachDayBetween } from "@/lib/time"
+import { calendarDay, calendarDayNumber, DAY_MS, eachDayBetween } from "@/lib/time"
 
 /** The order fields the overview reads, parsed from the database. Orders are the fulfilment sheet's set: rejected ones are left out before this runs. */
 export interface OverviewOrder {
@@ -7,6 +7,8 @@ export interface OverviewOrder {
 	deliveryPreference: ShopDeliveryPreference | null
 	fulfilledAt: Date | null
 	fulfillmentStage: ShopFulfillmentStage
+	/** The catalogue item, so the overview can group by it and link back to its orders. */
+	itemId: string
 	itemName: string
 	placedAt: Date
 	quantity: number
@@ -24,6 +26,7 @@ export interface OverviewDay {
 
 export interface OverviewItem {
 	fulfilled: number
+	id: string
 	name: string
 	open: number
 	openValueUsd: number
@@ -34,10 +37,27 @@ export interface OverviewStage {
 	stage: ShopFulfillmentStage
 }
 
+/**
+ * One age bucket of the open queue, as a range of whole UTC days back from today. `to` is null for the oldest bucket, which has no upper end.
+ *
+ * Days rather than hours so each bucket is a range the Orders filters can name: a bucket's count and its link show the same orders.
+ */
+export interface AgeWindow {
+	from: number
+	to: number | null
+}
+
+export const OVERVIEW_AGE_WINDOWS: readonly AgeWindow[] = [
+	{ from: 0, to: 0 },
+	{ from: 1, to: 2 },
+	{ from: 3, to: 6 },
+	{ from: 7, to: null },
+]
+
 export interface FulfillmentOverview {
-	/** Open orders by how long they have waited since they were placed: under a day, 1-3 days, 3-7 days, a week or more. */
+	/** Open orders by age bucket, in the order of `OVERVIEW_AGE_WINDOWS`: today, 1-2 days, 3-6 days, a week or more. */
 	ages: [number, number, number, number]
-	/** The last 28 program-timezone days, oldest first, today included, so a quiet day reads as a zero. */
+	/** The last 28 UTC days, oldest first, today included, so a quiet day reads as a zero. */
 	daily: OverviewDay[]
 	/** Open orders by the buyer's choice. `notChosen` is an order placed before the question was asked. */
 	delivery: { grantCard: number; notChosen: number; ship: number }
@@ -68,9 +88,15 @@ const isOpen = (order: OverviewOrder): boolean =>
 
 const orderValueUsd = (order: OverviewOrder): number => (order.unitCostUsd ?? 0) * order.quantity
 
-/** Which age bucket a wait falls in, as an index into the four buckets. */
-const ageBucket = (wait: number): 0 | 1 | 2 | 3 =>
-	wait < DAY_MS ? 0 : wait < 3 * DAY_MS ? 1 : wait < 7 * DAY_MS ? 2 : 3
+/**
+ * Which age bucket an order's placed day falls in, as an index into `OVERVIEW_AGE_WINDOWS`. The sheet's dates are UTC, so the days are too.
+ */
+const ageBucket = (daysAgo: number): number => {
+	const index = OVERVIEW_AGE_WINDOWS.findIndex(
+		window => daysAgo >= window.from && (window.to === null || daysAgo <= window.to),
+	)
+	return index === -1 ? OVERVIEW_AGE_WINDOWS.length - 1 : index
+}
 
 /** The middle value, or null for none. */
 function median(values: number[]): number | null {
@@ -83,7 +109,7 @@ function median(values: number[]): number | null {
 /**
  * The fulfilment queue as it stands, and how it has been moving: what is waiting and for how long, where it is in fulfilment, how buyers chose to receive it, the per-day flow, and which items the open orders are for.
  *
- * The per-day counts are read in the program's timezone, so a day here is the same day the review charts show. Each order counts on the day it was placed, on the day it was fulfilled and on the day it was cancelled, so one order can appear on up to three days.
+ * The per-day counts and the age buckets are read in UTC, the same days the Orders filters use. Each order counts on the day it was placed, on the day it was fulfilled and on the day it was cancelled, so one order can appear on up to three days.
  */
 export function buildFulfillmentOverview(
 	orders: readonly OverviewOrder[],
@@ -92,9 +118,10 @@ export function buildFulfillmentOverview(
 ): FulfillmentOverview {
 	const nowMs = now.getTime()
 	const open = orders.filter(isOpen)
+	const today = calendarDayNumber(now, "UTC")
 
 	const ages: [number, number, number, number] = [0, 0, 0, 0]
-	for (const order of open) ages[ageBucket(nowMs - order.placedAt.getTime())] += 1
+	for (const order of open) ages[ageBucket(today - calendarDayNumber(order.placedAt, "UTC"))] += 1
 
 	const dayKeys = eachDayBetween(
 		calendarDay(new Date(nowMs - (OVERVIEW_DAYS - 1) * DAY_MS), timeZone),
@@ -120,18 +147,18 @@ export function buildFulfillmentOverview(
 		turnarounds.push(order.fulfilledAt.getTime() - order.placedAt.getTime())
 	}
 
-	const itemTotals = new Map<string, { fulfilled: number; open: number; openValueUsd: number }>()
+	const itemTotals = new Map<string, { fulfilled: number; name: string; open: number; openValueUsd: number }>()
 	for (const order of orders) {
-		const item = itemTotals.get(order.itemName) ?? { fulfilled: 0, open: 0, openValueUsd: 0 }
+		const item = itemTotals.get(order.itemId) ?? { fulfilled: 0, name: order.itemName, open: 0, openValueUsd: 0 }
 		if (order.status === ShopOrderStatus.FULFILLED) item.fulfilled += 1
 		if (isOpen(order)) {
 			item.open += 1
 			item.openValueUsd += orderValueUsd(order)
 		}
-		itemTotals.set(order.itemName, item)
+		itemTotals.set(order.itemId, item)
 	}
 	const items = [...itemTotals]
-		.map(([name, item]) => ({ name, ...item }))
+		.map(([id, item]) => ({ id, ...item }))
 		.toSorted((a, b) => b.open - a.open || b.fulfilled - a.fulfilled || a.name.localeCompare(b.name))
 
 	return {
