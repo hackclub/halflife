@@ -103,7 +103,9 @@ async function SeasonTab() {
 			closes: formatDeadline(closesAt, settings.programTimezone, "short"),
 			label: slot ? `${themeLabel(slot.theme.id)} · ${slot.phase === Phase.DESIGN ? "design" : "build"}` : "-",
 			opens: formatDeadline(opensAt, settings.programTimezone, "short"),
+			phase: slot ? (slot.phase === Phase.DESIGN ? "design" : "build") : "-",
 			state: now >= closesAt ? "passed" : now >= opensAt ? "current" : "upcoming",
+			theme: slot ? themeLabel(slot.theme.id) : "-",
 			week: n,
 		}
 	})
@@ -115,11 +117,12 @@ async function SeasonTab() {
 			</Panel>
 
 			<Panel title="Schedule">
-				<Table head={["Week", "Theme", "Opens", "Closes", "Status"]}>
+				<Table head={["Week", "Theme", "Phase", "Opens", "Closes", "Status"]}>
 					{schedule.map(w => (
 						<tr key={w.week}>
 							<td className="hl-mono">{w.week}</td>
-							<td>{w.label}</td>
+							<td>{w.theme}</td>
+							<td>{w.phase}</td>
 							<td>{w.opens}</td>
 							<td className="hl-mono">{w.closes}</td>
 							<td>
