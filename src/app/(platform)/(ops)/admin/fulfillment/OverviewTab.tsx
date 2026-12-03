@@ -117,7 +117,7 @@ export function FulfillmentOverviewTab({ overview }: Readonly<{ overview: Fulfil
 								{OVERVIEW_AGE_WINDOWS.map((window, i) => (
 									<li className="list-none" key={AGE_LABELS[i]}>
 										<Link
-											className="inline-flex items-center gap-[0.4rem] hover:underline"
+											className="inline-flex items-center gap-[0.4rem]"
 											href={sheetHref({
 												from: window.to === null ? undefined : shiftDay(today, -window.to),
 												status: "OPEN",
@@ -214,19 +214,13 @@ export function FulfillmentOverviewTab({ overview }: Readonly<{ overview: Fulfil
 							{overview.items.map(item => (
 								<tr key={item.id}>
 									<td>
-										<Link className="hover:underline" href={sheetHref({ item: item.id })}>
-											{item.name}
-										</Link>
+										<Link href={sheetHref({ item: item.id })}>{item.name}</Link>
 									</td>
 									<td className="hl-mono">
-										<Link className="hover:underline" href={sheetHref({ item: item.id, status: "OPEN" })}>
-											{fmtInt(item.open)}
-										</Link>
+										<Link href={sheetHref({ item: item.id, status: "OPEN" })}>{fmtInt(item.open)}</Link>
 									</td>
 									<td className="hl-mono">
-										<Link className="hover:underline" href={sheetHref({ item: item.id, status: "FULFILLED" })}>
-											{fmtInt(item.fulfilled)}
-										</Link>
+										<Link href={sheetHref({ item: item.id, status: "FULFILLED" })}>{fmtInt(item.fulfilled)}</Link>
 									</td>
 									<td className="hl-mono">{formatUsd(item.openValueUsd)}</td>
 								</tr>

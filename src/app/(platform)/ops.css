@@ -744,6 +744,12 @@
 		}
 	}
 
+	/* Every link in the console's content underlines on hover, whether it is in a table cell, a panel or a heading, so none reads differently. Preflight turns underlines off for links, so this is the one place they come back. Links that are controls keep their own hover: buttons, chips and the stat cards. */
+	.hl-admin-main a:hover:not(.hl-btn, .hl-chip, :has(.hl-stat)) {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
 	/* Two related panels sit side by side once the console's content is wide enough for two readable columns; below that they stack. */
 	.hl-grant-pair {
 		display: grid;
