@@ -47,16 +47,86 @@ export interface JustificationInput {
 	technicalFeatures: string
 }
 
+/** What the hours paragraph puts before the reviewer's "Hours justification". */
+const HOURS_JUSTIFICATION_LEAD =
+	"The final reviewer was asked to justify why this ship meets the standards of the Unified DB:\n"
+
+/** What starts the technical features paragraph. */
+const FEATURES_LEAD = "Technical features: "
+
+/** How the sign-off starts, the reviewer's handle after it. */
+const SIGN_OFF_LEAD = "This project was reviewed and approved by @"
+
 /** The contact line every approval ends with. */
 export const REVIEW_CONTACT_EMAIL = "liam@hackclub.com"
 
 /** The sign-off the server appends to a website approval's justification. */
 export const justificationSignOff = (reviewer: string): string =>
-	`This project was reviewed and approved by @${reviewer}.\n\nFor any questions, please reach out to ${REVIEW_CONTACT_EMAIL}`
+	`${SIGN_OFF_LEAD}${reviewer}.\n\nFor any questions, please reach out to ${REVIEW_CONTACT_EMAIL}`
 
 /** The reviewer's text with the sign-off after it, as it is stored and written to the base. */
 export const signedJustification = (text: string, reviewer: string): string =>
 	[text.trim(), justificationSignOff(reviewer)].filter(Boolean).join("\n\n")
+
+/** Where a paragraph's body sits in a justification: from after its lead to the first of `ends` (or the end of the text). Null when the paragraph isn't there. */
+function paragraphIn(
+	text: string,
+	lead: string,
+	ends: readonly string[],
+): { body: [number, number]; start: number } | null {
+	const start = text.indexOf(`\n\n${lead}`)
+	if (start < 0) return null
+	const from = start + 2 + lead.length
+	const to = Math.min(...ends.map(end => text.indexOf(end, from)).filter(at => at >= 0), text.length)
+	return { body: [from, to], start }
+}
+
+/** `text` with a paragraph's body set to `body`: replaced where it is, dropped when `body` is empty, else put before the first of `before` found (or at the end). */
+function withParagraph(
+	text: string,
+	lead: string,
+	ends: readonly string[],
+	before: readonly string[],
+	body: string,
+): string {
+	const found = paragraphIn(text, lead, ends)
+	if (found) {
+		const [from, to] = found.body
+		return body ? text.slice(0, from) + body + text.slice(to) : text.slice(0, found.start) + text.slice(to)
+	}
+	if (!body) return text
+	const at = before.map(marker => text.indexOf(marker)).find(index => index >= 0) ?? text.length
+	return `${text.slice(0, at)}\n\n${lead}${body}${text.slice(at)}`
+}
+
+const SIGN_OFF_START = `\n\n${SIGN_OFF_LEAD}`
+
+/**
+ * The reviewer's technical features and hours justification as a justification holds them, read and written in place, so T2 can edit them without regenerating the rest.
+ *
+ * Reads are not trimmed: the T2 fields are views onto the justification, and a trim would eat the space being typed.
+ */
+export const technicalFeaturesIn = (text: string): string => {
+	const found = paragraphIn(text, FEATURES_LEAD, ["\n\n"])
+	return found ? text.slice(...found.body) : ""
+}
+
+export const withTechnicalFeatures = (text: string, features: string): string =>
+	withParagraph(
+		text,
+		FEATURES_LEAD,
+		["\n\n"],
+		["\n\nSupporting evidence:", "\n\nHours claimed:", SIGN_OFF_START],
+		features.replaceAll(/\s*\n\s*/g, " "),
+	)
+
+export const hoursJustificationIn = (text: string): string => {
+	const found = paragraphIn(text, HOURS_JUSTIFICATION_LEAD, [SIGN_OFF_START])
+	return found ? text.slice(...found.body) : ""
+}
+
+export const withHoursJustification = (text: string, reason: string): string =>
+	withParagraph(text, HOURS_JUSTIFICATION_LEAD, [SIGN_OFF_START], [SIGN_OFF_START], reason)
 
 const shortDate = (iso: string): string =>
 	new Date(iso).toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" })
@@ -121,9 +191,7 @@ function hoursSection(input: JustificationInput): string {
 			? `\nThe approved total was set to ${fromHours(input.approvedHours)}h by the reviewer; the entries and Hackatime come to ${fromHours(fromEntries)}h.`
 			: ""
 	const reason = input.hoursJustification?.trim() ?? ""
-	const justified = reason
-		? `\n\nThe final reviewer was asked to justify why this ship meets the standards of the Unified DB:\n${reason}`
-		: ""
+	const justified = reason ? `\n\n${HOURS_JUSTIFICATION_LEAD}${reason}` : ""
 	return `Hours claimed: ${fromHours(input.claimedHours)}. Hours approved: ${fromHours(input.approvedHours)}.\n${deflation}${byHand}${justified}`
 }
 
@@ -156,7 +224,7 @@ export function composeJustification(input: JustificationInput): string {
 		]
 			.filter(Boolean)
 			.join("\n"),
-		features && `Technical features: ${features}`,
+		features && `${FEATURES_LEAD}${features}`,
 		[
 			"Supporting evidence:",
 			`- Repository: ${context.repoLink ?? ""}`,

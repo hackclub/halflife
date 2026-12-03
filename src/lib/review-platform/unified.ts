@@ -294,6 +294,7 @@ export async function getUnifiedReview(reviewId: string, viewerId: string): Prom
 		projectId: project.id,
 		projectName: projectDisplayTitle(project),
 		reviewedAt: shortStamp(review.createdAt),
+		reviewerMessage: review.feedback.trim(),
 		reviewerName: displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
 		screenshotOptions: [...new Set([...screenshots, ...generated.screenshots, ...options])],
 		screenshots,
