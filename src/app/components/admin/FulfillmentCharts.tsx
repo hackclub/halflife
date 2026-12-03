@@ -63,7 +63,7 @@ export function OrderFlowChart({ days }: { days: OverviewDay[] }) {
 					>
 						{days.map(d => (
 							<div
-								className="relative h-full min-w-0 rounded-[3px] hover:bg-(--color-surface-sunken)"
+								className="relative h-full min-w-0 rounded-[3px] hover:bg-(--color-surface-sunken)/50"
 								key={d.day}
 								title={`${d.day}: ${fmtInt(d.placed)} placed, ${fmtInt(d.fulfilled)} fulfilled, ${fmtInt(d.cancelled)} cancelled`}
 							>
