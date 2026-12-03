@@ -1565,6 +1565,13 @@
 	a.hl-chip:hover {
 		border-color: var(--color-accent);
 	}
+	/* A link tab that is not the selected one takes the badges' treatment: hover tints it with the accent, and pressing deepens the tint. The tint is mixed onto the tab's own surface so the label stays as legible as it was. The selected tab stays a solid fill. */
+	a.hl-chip:hover:not([aria-current="true"]) {
+		background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-raised));
+	}
+	a.hl-chip:active:not([aria-current="true"]) {
+		background: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface-raised));
+	}
 	button.hl-chip:hover:not([aria-pressed="true"]) {
 		background: color-mix(in srgb, var(--color-surface-raised), var(--color-ink) 8%);
 	}
