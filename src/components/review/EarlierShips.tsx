@@ -1,9 +1,10 @@
 import Link from "next/link"
+import { shipHref } from "@/components/review/shipRoutes"
 import { Paper, StatusTag } from "@/components/review/ui"
 import type { ReviewDetail } from "@/lib/review-platform/types"
 
 /** The project's earlier hand-ins and their reviews, led by what the maker says changed since the last one (Fabricate's "Changes since last review"). */
-export function EarlierShips({ detail }: { detail: ReviewDetail }) {
+export function EarlierShips({ detail, queueQuery }: { detail: ReviewDetail; queueQuery: string }) {
 	return (
 		<Paper title="Earlier ships of this project">
 			{detail.ship.changesSinceLast ? (
@@ -20,7 +21,7 @@ export function EarlierShips({ detail }: { detail: ReviewDetail }) {
 					{detail.history.map(item => (
 						<li key={item.id}>
 							<p className="entry__date">
-								<Link href={`/reviews/${item.id}`}>
+								<Link href={shipHref(item.id, queueQuery)}>
 									<StatusTag status={item.kind} />
 								</Link>
 								{" · "}

@@ -13,12 +13,13 @@ export interface CurrentReviewColumns {
 	disputeStatus: string
 	features: string
 	note: string
-	pass1Reviewer: string
 	status: string
+	t1Reviewer: string
+	t2Reviewer: string
 }
 
 /**
- * Every row's current review status, note, first-pass reviewer, technical features and dispute mark, by record id.
+ * Every row's current review status, note, T1 and T2 Reviewers, technical features and dispute mark, by record id.
  *
  * Airtable lists at most a page of rows per request, so the whole table is walked once. The callers compare this against what Postgres holds and write only the rows that disagree, which is why they need the table in one map rather than a request per record.
  *
@@ -27,22 +28,26 @@ export interface CurrentReviewColumns {
 export async function currentReviewColumns(config: AirtableConfig): Promise<Map<string, CurrentReviewColumns>> {
 	const statusKey = fieldKey(YSWS_SUBMISSION.fields.reviewStatus)
 	const notesKey = fieldKey(YSWS_SUBMISSION.fields.reviewerNotes)
-	const pass1Field = YSWS_SUBMISSION.fields.pass1Reviewer
-	const pass1Key = fieldKey(pass1Field)
+	const t1Field = YSWS_SUBMISSION.fields.t1Reviewer
+	const t1Key = fieldKey(t1Field)
+	const t2Field = YSWS_SUBMISSION.fields.t2Reviewer
+	const t2Key = fieldKey(t2Field)
 	const featuresField = YSWS_SUBMISSION.fields.specificTechnicalFeatures
 	const featuresKey = fieldKey(featuresField)
 	const disputeStatusField = YSWS_SUBMISSION.fields.disputeStatus
 	const disputeStatusKey = fieldKey(disputeStatusField)
 	const disputeRaisedField = YSWS_SUBMISSION.fields.disputeRaisedAt
 	const disputeRaisedKey = fieldKey(disputeRaisedField)
-	const hasPass1 = await columnExists(config, YSWS_SUBMISSION.tableId, pass1Field.name)
+	const hasT1 = await columnExists(config, YSWS_SUBMISSION.tableId, t1Field.name)
+	const hasT2 = await columnExists(config, YSWS_SUBMISSION.tableId, t2Field.name)
 	const hasFeatures = await columnExists(config, YSWS_SUBMISSION.tableId, featuresField.name)
 	const hasDisputeStatus = await columnExists(config, YSWS_SUBMISSION.tableId, disputeStatusField.name)
 	const hasDisputeRaised = await columnExists(config, YSWS_SUBMISSION.tableId, disputeRaisedField.name)
 	const fieldsQs = [
 		statusKey,
 		notesKey,
-		...(hasPass1 ? [pass1Key] : []),
+		...(hasT1 ? [t1Key] : []),
+		...(hasT2 ? [t2Key] : []),
 		...(hasFeatures ? [featuresKey] : []),
 		...(hasDisputeStatus ? [disputeStatusKey] : []),
 		...(hasDisputeRaised ? [disputeRaisedKey] : []),
@@ -65,8 +70,9 @@ export async function currentReviewColumns(config: AirtableConfig): Promise<Map<
 				disputeStatus: text(record.fields, disputeStatusKey, hasDisputeStatus),
 				features: text(record.fields, featuresKey, hasFeatures),
 				note: text(record.fields, notesKey, true),
-				pass1Reviewer: text(record.fields, pass1Key, hasPass1),
 				status: text(record.fields, statusKey, true),
+				t1Reviewer: text(record.fields, t1Key, hasT1),
+				t2Reviewer: text(record.fields, t2Key, hasT2),
 			})
 		;({ offset } = page)
 	} while (offset)

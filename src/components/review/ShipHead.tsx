@@ -6,7 +6,17 @@ import { PageHead, StatusTag, TierTag } from "@/components/review/ui"
 import { HardLink } from "@/components/site/HardLink"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
-export function ShipHead({ back, detail, viewer }: { back: Route; detail: ReviewDetail; viewer: ReviewViewer }) {
+export function ShipHead({
+	back,
+	detail,
+	queueQuery,
+	viewer,
+}: {
+	back: Route
+	detail: ReviewDetail
+	queueQuery: string
+	viewer: ReviewViewer
+}) {
 	const { maker, project, ship } = detail
 	const pending = ship.status === "pending"
 	return (
@@ -15,7 +25,7 @@ export function ShipHead({ back, detail, viewer }: { back: Route; detail: Review
 			eyebrow={
 				<>
 					<span style={{ whiteSpace: "nowrap" }}>
-						<BackLinks back={back} last={detail.lastDecisionId} /> {project.theme} ·{" "}
+						<BackLinks back={back} last={detail.lastDecisionId} queueQuery={queueQuery} /> {project.theme} ·{" "}
 						{viewer.isAdmin ? <HardLink href={`/admin/users/${maker.id}`}>{maker.name}</HardLink> : maker.name} ·
 						submitted <span className={pending ? `tone-${ageTone(ship.ageDays)}` : undefined}>{ship.ageDays}d ago</span>{" "}
 						{ship.resubmission ? <StatusTag status="resubmission" /> : null} <StatusTag status={ship.kind} />{" "}

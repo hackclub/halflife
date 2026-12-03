@@ -19,6 +19,7 @@ export function SubmissionTab({
 	mine,
 	offline,
 	onErrors,
+	queueQuery,
 	takenBy,
 	viewer,
 }: {
@@ -28,6 +29,7 @@ export function SubmissionTab({
 	mine: boolean
 	offline: boolean
 	onErrors(errors: string[]): void
+	queueQuery: string
 	takenBy: string | null
 	viewer: ReviewViewer
 }) {
@@ -112,7 +114,7 @@ export function SubmissionTab({
 
 			{detail.dispute ? <DisputePaper canSendBack={viewer.canOverride} detail={detail} onError={onErrors} /> : null}
 
-			<EarlierShips detail={detail} />
+			<EarlierShips detail={detail} queueQuery={queueQuery} />
 
 			<Paper title="Maker">
 				<dl className="dl">
@@ -138,7 +140,7 @@ export function SubmissionTab({
 			{offline ? null : <ExperienceCheck shipId={ship.id} />}
 
 			<Paper title="Other ships by this maker">
-				<ShipTable rows={detail.makerShips} showMaker={false} />
+				<ShipTable queueQuery={queueQuery} rows={detail.makerShips} showMaker={false} />
 			</Paper>
 		</div>
 	)

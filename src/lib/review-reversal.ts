@@ -4,6 +4,7 @@ import { AuditAction, logAudit } from "@/lib/audit"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { CoinBucket, HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
 import { ABANDONED_ATTEMPT_MS } from "@/lib/grants"
 import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db, { type DbOrTx } from "@/lib/prisma8"
@@ -12,6 +13,14 @@ import { extensionUpdate } from "@/lib/review-extension"
 import { formatDbTimestamp } from "@/lib/time"
 
 interface ReversalOptions {
+	/**
+	 * An admin override for a design whose grant has already gone out. Either way the coins are taken back and the tier, grant figure and funded mark stay on the project, so the re-approval can be held to the grant the maker still has (see `assertKeptGrantTerms`).
+	 *
+	 * `keep` leaves the grant with the maker until the design is approved again. Re-approval cannot pay it twice: every send path refuses a project that already holds a live card grant or a sent top-up.
+	 *
+	 * `cancel` is the first half of cancelling it: it refuses, under the same lock as the reversal, a grant this app cannot cancel (a sent top-up, a live CSV row, a card with no HCB id). The caller cancels the cards once this commits.
+	 */
+	grant?: "keep" | "cancel"
 	grantExtension?: boolean
 }
 
@@ -102,43 +111,72 @@ async function unapproveInTransaction(
 				"A grant send is in flight for this design. Wait for it to finish before un-approving",
 			)
 
-		// A card grant is money that has already moved. Un-approving the design would leave the maker funded for work
-		// that no longer stands, so the refund has to be a deliberate cancellation first.
+		// A card the batch has claimed and is issuing right now. Un-approving under it would leave a card issued for a design that no longer stands. A claim older than the window is an abandoned attempt, which the batch reconciles before it retries.
+		const issuing = await tx.orm.public.HcbGrantCard.where({
+			phase: Phase.DESIGN,
+			status: HcbGrantCardStatus.PENDING,
+			themeProjectId,
+		})
+			.where(card => card.claimedAt.gt(formatDbTimestamp(new Date(Date.now() - ABANDONED_CARD_ATTEMPT_MS))))
+			.select("id")
+			.first()
+		if (issuing)
+			throw new HttpError(
+				"CONFLICT",
+				"A card grant is being issued for this design. Wait for the batch to finish before un-approving",
+			)
+
+		// A card grant is money that has already moved.
 		const cardGrant = await tx.orm.public.HcbGrantCard.where({
 			phase: Phase.DESIGN,
 			themeProjectId,
 		})
 			.where(card => card.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]))
-			.select("id")
+			.select("hcbCardGrantId", "id")
 			.first()
-		if (cardGrant)
-			throw new HttpError(
-				"CONFLICT",
-				"A card grant has already been issued for this design. Cancel it on the Grant cards page before un-approving",
-			)
-
-		// A sent top-up is money that has moved, and a live CSV row is a card the org may already have created from
-		// the file. Either would leave the maker funded for a design that no longer stands.
+		// A sent top-up is money that has moved, and a live CSV row is a card the org may already have created from the file.
 		// Either mark, for the same reason the card batch reads both: a payment HCB answered for is money that moved, even if marking it sent failed afterwards.
 		const paidTopUp = await tx.orm.public.HcbGrantTopUp.where({ phase: Phase.DESIGN, themeProjectId })
 			.where(topUp => or(topUp.sentAt.isNotNull(), topUp.transactionId.isNotNull()))
 			.select("id")
 			.first()
-		if (paidTopUp)
-			throw new HttpError(
-				"CONFLICT",
-				"A top-up has already been sent for this design. Un-approving it would leave the maker paid for work that no longer stands",
-			)
-
 		const liveExport = await tx.orm.public.HcbCardGrantExportRow.where({ themeProjectId })
 			.where(row => row.supersededAt.isNull())
 			.select("id")
 			.first()
-		if (liveExport)
-			throw new HttpError(
-				"CONFLICT",
-				"This design is in a live HCB CSV export. Supersede that row on the Grant cards page before un-approving",
-			)
+
+		// Without a grant option, any of them would leave the maker funded for a design that no longer stands, so the admin has to choose what happens to the grant.
+		if (!options.grant) {
+			if (cardGrant)
+				throw new HttpError(
+					"CONFLICT",
+					"A card grant has already been issued for this design. Un-approve and keep or cancel the grant instead",
+				)
+			if (paidTopUp)
+				throw new HttpError(
+					"CONFLICT",
+					"A top-up has already been sent for this design. Un-approve and keep the grant instead",
+				)
+			if (liveExport)
+				throw new HttpError(
+					"CONFLICT",
+					"This design is in a live HCB CSV export. Supersede that row on the Grant cards page, or un-approve and keep the grant",
+				)
+		}
+
+		// Only a card with an HCB id can be cancelled from here. Refused before anything is written, so a "cancel" never leaves a grant standing while saying it took it back.
+		if (options.grant === "cancel") {
+			if (paidTopUp || liveExport)
+				throw new HttpError(
+					"CONFLICT",
+					"This grant went out as a top-up or a CSV row, which can't be cancelled from here. Un-approve and keep the grant instead",
+				)
+			if (cardGrant && !cardGrant.hcbCardGrantId)
+				throw new HttpError(
+					"CONFLICT",
+					"This card grant has no HCB id yet, so it can't be cancelled. Check it on the Grant cards page, or un-approve and keep the grant",
+				)
+		}
 	}
 
 	await tx.orm.public.SubmissionReview.where({ invalidated: false })
@@ -158,9 +196,8 @@ async function unapproveInTransaction(
 					designReviewComments: reason,
 					designSpendableCoins: null,
 					designStatus: PhaseStatus.update_requested,
-					grantEmittedAt: null,
-					grantUsd: null,
-					tier: null,
+					// With a grant option the terms stay: the maker still holds that grant, so the project stays marked as funded, and the re-approval is held to the same tier and figure.
+					...(options.grant ? {} : { grantEmittedAt: null, grantUsd: null, tier: null }),
 				}
 			: {
 					approvedHours: null,

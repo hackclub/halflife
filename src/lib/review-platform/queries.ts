@@ -15,6 +15,7 @@ import { getProgramSettings } from "@/lib/program"
 import { approvalStamp, type JustificationContext, justificationSignOff } from "@/lib/review-platform/justification"
 import { renderReviewMarkdown } from "@/lib/review-platform/markdown"
 import type { QueueFacets, QueueFilters } from "@/lib/review-platform/queue-filters"
+import { searchCondition } from "@/lib/review-platform/queue-search"
 import { githubRepoFrom } from "@/lib/review-platform/repo"
 import type {
 	ReviewDetail,
@@ -304,6 +305,7 @@ export async function getQueue(opts: {
 	flagged: QueueFilters["flagged"]
 	kind: "" | "design" | "build"
 	mine: boolean
+	q: string
 	status: ReviewStatus
 	viewer: ReviewViewer
 }): Promise<ReviewQueue> {
@@ -347,6 +349,8 @@ export async function getQueue(opts: {
 			]
 			if (phase) conditions.push(submission.phase.eq(phase))
 			if (narrow.week !== null) conditions.push(submission.scheduledWeek.eq(narrow.week))
+			const search = searchCondition(submission, opts.q, viewer)
+			if (search) conditions.push(search)
 			if (opts.mine)
 				conditions.push(submission.claim.some(claim => and(claim.reviewerId.eq(viewer.id), claim.expiresAt.gt(live))))
 			return and(...conditions)
@@ -440,6 +444,8 @@ async function nextPending(
 			]
 			if (filters?.kind) conditions.push(submission.phase.eq(filters.kind === "design" ? Phase.DESIGN : Phase.BUILD))
 			if (filters && filters.week !== null) conditions.push(submission.scheduledWeek.eq(filters.week))
+			const search = filters ? searchCondition(submission, filters.q, viewer) : null
+			if (search) conditions.push(search)
 			return and(...conditions)
 		})
 		// Skips work someone else is already in the middle of.

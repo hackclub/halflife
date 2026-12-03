@@ -1,15 +1,26 @@
 import "server-only"
+import { or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { DEFAULT_GOAL_ID, type PrinterGoal, printerById } from "@/lib/config/printers"
 import { THEME_COMPLETION_BONUS, themeLabel } from "@/lib/config/program"
 import { ENTRY_TIER, getTierOrThrow, isTierId, steppedTierForHours, type Tier } from "@/lib/config/tiers"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
-import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewPass, ReviewResult, Theme } from "@/lib/enums"
+import {
+	CoinBucket,
+	HcbGrantCardStatus,
+	LedgerKind,
+	Phase,
+	PhaseStatus,
+	ReviewPass,
+	ReviewResult,
+	Theme,
+} from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
 import { assertPayoutAllowed } from "@/lib/moderation"
+import { formatUsd } from "@/lib/money"
 import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
 import db, { type DbOrTx } from "@/lib/prisma8"
@@ -157,6 +168,8 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 		// A tier's grant buys that tier's funded block of hours, so approved hours below the block step the tier down to the one they earn rather than paying a grant they cannot fund. Under every tier there is no parts grant at all. An explicit grant override is the reviewer's own number and is left alone, and the tier never steps up.
 		const terms = stepTierForHours(input, phase, approving, { grantUsd, tier, tierDef }, approvedHours)
 
+		if (approving && phase === Phase.DESIGN) await assertKeptGrantTerms(tx, project.id, terms)
+
 		// Both phases mint coins, by different rules. A design pays out only above the hours its grant bought – a declined grant (or a zero override) buys none, so every hour pays. A build has no funded block, so every hour pays. Either way every coin is spendable on anything.
 		const fundedHours = fundedHoursFor(terms)
 		const decided: DecidedValues = {
@@ -252,6 +265,35 @@ type DecisionProject = Pick<
 	| "tier"
 	| "userId"
 >
+
+/**
+ * A design un-approved with its grant kept still has that grant out, and no send path will pay it again. Re-approving it at other terms would leave the maker holding the old grant against a new tier: more than the tier pays, or less with nothing to top it up. So the re-approval is held to the tier and figure the grant was given at, which the un-approval left on the project, and changing them means cancelling the grant first. The cancelled card's spend is then netted off the new one.
+ */
+async function assertKeptGrantTerms(
+	tx: DbOrTx,
+	themeProjectId: string,
+	terms: { grantUsd: number | null; tier: number | null },
+): Promise<void> {
+	const liveCard = await tx.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId })
+		.where(card => card.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]))
+		.select("id")
+		.first()
+	const paidTopUp = liveCard
+		? null
+		: await tx.orm.public.HcbGrantTopUp.where({ phase: Phase.DESIGN, themeProjectId })
+				.where(topUp => or(topUp.sentAt.isNotNull(), topUp.transactionId.isNotNull()))
+				.select("id")
+				.first()
+	if (!liveCard && !paidTopUp) return
+	const kept = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("grantUsd", "tier").first()
+	// No terms on file means nothing was kept: an older un-approval cleared them, and there is nothing to hold the decision to.
+	if (!kept || kept.tier === null) return
+	if (kept.tier === terms.tier && (kept.grantUsd ?? 0) === (terms.grantUsd ?? 0)) return
+	throw new HttpError(
+		"CONFLICT",
+		`This design kept its Tier ${kept.tier} grant (${formatUsd(kept.grantUsd ?? 0)}) when it was un-approved, so it can only be approved again at that tier and grant. To change either, an admin has to cancel the grant on the Grant cards page first`,
+	)
+}
 
 /** The tier and grant a decision settles on. A short-of-block approval can step the tier down. */
 interface TierTerms {
