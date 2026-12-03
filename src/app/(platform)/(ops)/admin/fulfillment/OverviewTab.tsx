@@ -25,7 +25,7 @@ const sheetHref = (filters: { [_: string]: string | undefined }): Route => {
 	const query = new URLSearchParams(
 		Object.entries(filters).filter((entry): entry is [string, string] => entry[1] !== undefined),
 	).toString()
-	return (query ? `/admin/fulfillment?${query}` : "/admin/fulfillment") as Route
+	return (query ? `/admin/fulfillment?${query}` : "/admin/fulfillment")
 }
 
 /** The `YYYY-MM-DD` that is `by` UTC days from `day`. */
