@@ -44,17 +44,22 @@ export async function ReviewsTab() {
 
 			<Panel title="Leaderboard">
 				<ReviewLeaderboard
-					rows={reviewers.map(({ lastReviewAt, medianTurnaroundMs, ...r }) => ({
+					rows={reviewers.map(({ lastReviewAt, medianTurnaroundMs, reverted, ...r }) => ({
 						...r,
 						lastReview: lastReviewAt ? `${fmtDuration(now - lastReviewAt.getTime())} ago` : "never",
+						reverted: reverted.map(({ at, ...rev }) => ({
+							...rev,
+							ago: at ? `${fmtDuration(now - at.getTime())} ago` : null,
+						})),
 						turnaround: fmtDuration(medianTurnaroundMs),
 					}))}
 				/>
 				<p className="hl-hint hl-note">
 					Final-pass decisions only; first passes move nothing and are left out. Counts and shares are over live
-					decisions; reverted is decisions later un-approved or reverted in Ari. Reviewers are keyed by email, so
-					console and Ari decisions by one person share a row. Turnaround is hand-in to decision. Claims are live claims
-					on open hand-ins.
+					decisions; reverted is decisions that no longer stand: un-approved or reopened by an admin, reverted in Ari,
+					sent back on an upheld dispute, or taken back by the reviewer. Reviewers are keyed by email, so console and
+					Ari decisions by one person share a row. Turnaround is hand-in to decision. Claims are live claims on open
+					hand-ins.
 				</p>
 			</Panel>
 

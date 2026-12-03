@@ -1,11 +1,12 @@
 "use client"
+import Link from "next/link"
 import { useState } from "react"
 import { MixBar, OUTCOME_COLOR, Sparkbars } from "@/app/components/admin/ReviewCharts"
 import { Badge, EmptyState, Table } from "@/app/components/ui"
 import { fmtInt, pctOf } from "@/lib/numbers"
+import type { DecisionMix, RevertedReview } from "@/lib/queries/admin-review-metrics"
 
 export interface LeaderboardRow {
-	approved: number
 	automated: boolean
 	claims: number
 	daily: number[]
@@ -14,10 +15,10 @@ export interface LeaderboardRow {
 	last30: number
 	/** "3h ago", worked out on the server so the client never renders a different clock. */
 	lastReview: string
+	mix: { [window in WindowKey]: DecisionMix }
 	name: string
-	rejected: number
-	returned: number
-	reverted: number
+	/** "3d ago" for when it was reverted, worked out on the server like `lastReview`. */
+	reverted: (Omit<RevertedReview, "at"> & { ago: string | null })[]
 	today: number
 	total: number
 	turnaround: string
@@ -108,9 +109,9 @@ export function ReviewLeaderboard({ rows }: { rows: LeaderboardRow[] }) {
 								</span>
 							</div>
 							<Sparkbars label={`${r.name}, reviews per day over the last 14 days`} values={r.daily} />
-							<MixBar approved={r.approved} rejected={r.rejected} returned={r.returned} />
+							<MixBar {...r.mix[range]} />
 							<div className="flex justify-between text-[0.72rem] text-(--color-ink-muted)">
-								<span>{pctOf(r.approved, r.total)}% approved</span>
+								<span>{pctOf(r.mix[range].approved, r[range])}% approved</span>
 								<span>median {r.turnaround}</span>
 							</div>
 						</div>
@@ -126,7 +127,7 @@ export function ReviewLeaderboard({ rows }: { rows: LeaderboardRow[] }) {
 					"Reviewer",
 					WINDOWS.find(w => w.key === range)?.label,
 					"Last 14 days",
-					"Decision mix (all time)",
+					`Decision mix (${windowLabel})`,
 					"Median turnaround",
 					"Reverted",
 					"Claims",
@@ -160,16 +161,37 @@ export function ReviewLeaderboard({ rows }: { rows: LeaderboardRow[] }) {
 							<Sparkbars label={`${r.name}, reviews per day over the last 14 days`} values={r.daily} />
 						</td>
 						<td className="min-w-36">
-							<MixBar approved={r.approved} rejected={r.rejected} returned={r.returned} />
+							<MixBar {...r.mix[range]} />
 							<div className="mt-1 flex gap-2 text-[0.7rem] tabular-nums">
-								<span style={{ color: OUTCOME_COLOR.approved }}>{pctOf(r.approved, r.total)}%</span>
-								<span style={{ color: OUTCOME_COLOR.returned }}>{pctOf(r.returned, r.total)}%</span>
-								<span style={{ color: OUTCOME_COLOR.rejected }}>{pctOf(r.rejected, r.total)}%</span>
+								<span style={{ color: OUTCOME_COLOR.approved }}>{pctOf(r.mix[range].approved, r[range])}%</span>
+								<span style={{ color: OUTCOME_COLOR.returned }}>{pctOf(r.mix[range].returned, r[range])}%</span>
+								<span style={{ color: OUTCOME_COLOR.rejected }}>{pctOf(r.mix[range].rejected, r[range])}%</span>
 							</div>
 						</td>
 						<td className="hl-mono">{r.turnaround}</td>
 						<td>
-							{r.reverted > 0 ? <Badge tone="warning">{fmtInt(r.reverted)}</Badge> : <span className="hl-mono">0</span>}
+							{r.reverted.length > 0 ? (
+								<details>
+									<summary className="cursor-pointer list-none">
+										<Badge tone="warning">{fmtInt(r.reverted.length)}</Badge>
+									</summary>
+									<ul className="mt-1 flex flex-col gap-0.5 text-[0.72rem]">
+										{r.reverted.map((rev, i) => {
+											const meta = [rev.phase?.toLowerCase(), rev.ago].filter(Boolean).join(", ")
+											return (
+												<li key={`${rev.submissionId}-${i}`}>
+													<Link className="hl-entity-name" href={`/reviews/${rev.submissionId}`}>
+														{rev.project ?? "Untitled project"}
+													</Link>
+													{meta ? <span className="text-(--color-ink-muted)"> ({meta})</span> : null}
+												</li>
+											)
+										})}
+									</ul>
+								</details>
+							) : (
+								<span className="hl-mono">0</span>
+							)}
 						</td>
 						<td className="hl-mono">{fmtInt(r.claims)}</td>
 					</tr>

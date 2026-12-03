@@ -150,8 +150,21 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 	}
 }
 
-export interface ReviewerMetrics {
+export interface DecisionMix {
 	approved: number
+	rejected: number
+	returned: number
+}
+
+/** A decision of a reviewer's that no longer stands, for linking to the ship it was on. */
+export interface RevertedReview {
+	at: Date | null
+	phase: Phase | null
+	project: string | null
+	submissionId: string
+}
+
+export interface ReviewerMetrics {
 	/** Ari's automated decisions, which the leaderboard lists but does not rank. */
 	automated: boolean
 	/** Live claims this reviewer holds right now. */
@@ -164,15 +177,17 @@ export interface ReviewerMetrics {
 	last30: number
 	lastReviewAt: Date | null
 	medianTurnaroundMs: number | null
+	/** Live decisions by outcome, per window. */
+	mix: { [window in "last7" | "last30" | "today" | "total"]: DecisionMix }
 	name: string
-	rejected: number
-	returned: number
-	/** Decisions later invalidated: un-approved by an admin or reverted in Ari. */
-	reverted: number
+	/** Decisions later invalidated (un-approved or reopened by an admin, reverted in Ari, an upheld dispute, or taken back), newest first. */
+	reverted: RevertedReview[]
 	today: number
 	/** Live decisions, all time. */
 	total: number
 }
+
+const emptyMix = (): DecisionMix => ({ approved: 0, rejected: 0, returned: 0 })
 
 /** The row a reviewer's email counts under: lower-cased, with the automated decisions and rows without an address pooled as Ari. */
 const keyOf = (email: string | null | undefined): string => {
@@ -190,8 +205,19 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 	const [{ programTimezone }, reviews, claims] = await Promise.all([
 		getProgramSettings(),
 		db.orm.public.SubmissionReview.where({ pass: ReviewPass.FINAL })
-			.select("createdAt", "invalidated", "result", "reviewerEmail", "reviewerId", "reviewerName")
-			.include("submission", submission => submission.select("createdAt"))
+			.select(
+				"createdAt",
+				"invalidated",
+				"invalidatedAt",
+				"result",
+				"reviewerEmail",
+				"reviewerId",
+				"reviewerName",
+				"submissionId",
+			)
+			.include("submission", submission =>
+				submission.select("createdAt", "phase").include("themeProject", project => project.select("title")),
+			)
 			.all(),
 		db.orm.public.ReviewClaim.where(claim => claim.expiresAt.gt(formatDbTimestamp(now)))
 			.where(claim => claim.submission.some(submission => submission.resolvedAt.isNull()))
@@ -225,7 +251,6 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 			return existing
 		}
 		const row = {
-			approved: 0,
 			automated: key === ANONYMOUS_ARI,
 			claims: 0,
 			daily: Array.from({ length: dayIndex.size }, () => 0),
@@ -234,10 +259,9 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 			last30: 0,
 			lastReviewAt: null,
 			medianTurnaroundMs: null,
+			mix: { last7: emptyMix(), last30: emptyMix(), today: emptyMix(), total: emptyMix() },
 			name: key === ANONYMOUS_ARI ? "Ari (automated)" : (name ?? key),
-			rejected: 0,
-			returned: 0,
-			reverted: 0,
+			reverted: [],
 			today: 0,
 			total: 0,
 			turnarounds: [],
@@ -250,20 +274,34 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 		const user = review.reviewerId ? users.get(review.reviewerId) : undefined
 		const row = rowFor(keyOf(user?.email ?? review.reviewerEmail), displayName(user) ?? review.reviewerName)
 		if (review.invalidated) {
-			row.reverted += 1
+			row.reverted.push({
+				at: review.invalidatedAt ? parseDbTimestamp(review.invalidatedAt) : null,
+				phase: review.submission?.phase ?? null,
+				project: review.submission?.themeProject?.title ?? null,
+				submissionId: review.submissionId,
+			})
 			continue
 		}
 		const at = parseDbTimestamp(review.createdAt)
 		const ms = at.getTime()
-		row.total += 1
-		if (ms >= today) row.today += 1
-		if (ms >= nowMs - 7 * DAY_MS) row.last7 += 1
-		if (ms >= nowMs - 30 * DAY_MS) row.last30 += 1
+		const outcome =
+			review.result === ReviewResult.APPROVED
+				? "approved"
+				: review.result === ReviewResult.RETURNED
+					? "returned"
+					: "rejected"
+		const windows = [
+			"total" as const,
+			...(ms >= today ? ["today" as const] : []),
+			...(ms >= nowMs - 7 * DAY_MS ? ["last7" as const] : []),
+			...(ms >= nowMs - 30 * DAY_MS ? ["last30" as const] : []),
+		]
+		for (const window of windows) {
+			row[window] += 1
+			row.mix[window][outcome] += 1
+		}
 		const slot = dayIndex.get(calendarDay(at, programTimezone))
 		if (slot !== undefined) row.daily[slot] = (row.daily[slot] ?? 0) + 1
-		if (review.result === ReviewResult.APPROVED) row.approved += 1
-		else if (review.result === ReviewResult.RETURNED) row.returned += 1
-		else row.rejected += 1
 		if (!row.lastReviewAt || at > row.lastReviewAt) row.lastReviewAt = at
 		if (review.submission) row.turnarounds.push(ms - parseDbTimestamp(review.submission.createdAt).getTime())
 	}
@@ -274,6 +312,10 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 	}
 
 	return [...rows.values()]
-		.map(({ turnarounds, ...row }) => ({ ...row, medianTurnaroundMs: median(turnarounds) }))
+		.map(({ turnarounds, ...row }) => ({
+			...row,
+			medianTurnaroundMs: median(turnarounds),
+			reverted: row.reverted.toSorted((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0)),
+		}))
 		.toSorted((a, b) => b.last7 - a.last7 || b.total - a.total || a.name.localeCompare(b.name))
 }
