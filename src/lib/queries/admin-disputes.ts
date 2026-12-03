@@ -13,6 +13,8 @@ export interface DisputeFilters {
 	/** Matched against the project's title, its theme and the participant's name. */
 	query?: string
 	state: DisputeState
+	/** Only the open disputes waiting on staff's reply, or only the ones waiting on the maker's. */
+	waiting?: "maker" | "staff"
 }
 
 /**
@@ -123,6 +125,8 @@ export async function listDisputes(
 			if (filters.state === "open" && row.resolvedAt !== null) return false
 			if (filters.state === "closed" && row.resolvedAt === null) return false
 			if (filters.phase && row.phase !== filters.phase) return false
+			if (filters.waiting === "staff" && !row.awaitingStaff) return false
+			if (filters.waiting === "maker" && (row.resolvedAt !== null || row.awaitingStaff)) return false
 			if (!query) return true
 			return [row.projectTitle, row.themeLabel, row.participant].some(text => text.toLowerCase().includes(query))
 		})

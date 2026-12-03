@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Route } from "next"
 import Link from "next/link"
 import {
 	Badge,
@@ -32,6 +32,7 @@ interface Search {
 	phase?: SearchParamValue
 	q?: SearchParamValue
 	state?: SearchParamValue
+	status?: SearchParamValue
 }
 
 interface Props {
@@ -58,12 +59,14 @@ const ago = (ms: number): string => {
 	return `${(ms / DAY_MS).toFixed(1)}d`
 }
 
-/** The status a row's badge names: closed with its outcome, awaiting the staff reply, or awaiting the maker. */
-function statusOf(row: DisputeRow): { label: string; tone: BadgeTone } {
+/**
+ * The status a row's badge names, and the queue it narrows to when clicked: closed with its outcome, awaiting the staff reply, or awaiting the maker.
+ */
+function statusOf(row: DisputeRow): { label: string; tone: BadgeTone; waiting: "maker" | "staff" | null } {
 	if (row.resolvedAt !== null)
-		return { label: row.outcome ? `Closed · ${row.outcome.toLowerCase()}` : "Closed", tone: "muted" }
-	if (row.awaitingStaff) return { label: "Awaiting you", tone: "warning" }
-	return { label: "Awaiting maker", tone: "info" }
+		return { label: row.outcome ? `Closed · ${row.outcome.toLowerCase()}` : "Closed", tone: "muted", waiting: null }
+	if (row.awaitingStaff) return { label: "Awaiting you", tone: "warning", waiting: "staff" }
+	return { label: "Awaiting maker", tone: "info", waiting: "maker" }
 }
 
 /**
@@ -75,9 +78,23 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 	const state: DisputeState = STATES.find(value => value === search.state) ?? "open"
 	const phase = Object.values(Phase).find(value => value === search.phase)
 	const query = search.q?.trim() || undefined
+	const statusFilter = search.status === "staff" || search.status === "maker" ? search.status : undefined
+
+	// The queue's address with these filters, keeping the others: a badge changes the state and the status, and the search and the phase stay.
+	const queueHref = (overrides: { [_: string]: string | undefined }): Route => {
+		const params = new URLSearchParams()
+		const merged: { [_: string]: string | undefined } = { phase, q: query, state, status: statusFilter, ...overrides }
+		for (const [key, value] of Object.entries(merged)) if (value) params.set(key, value)
+		const text = params.toString()
+		return text ? `/admin/disputes?${text}` : "/admin/disputes"
+	}
+
+	/** Whether a row's badge is the queue the page is narrowed to, so its link can show it as active. */
+	const isActive = (badge: { waiting: "maker" | "staff" | null }): boolean =>
+		badge.waiting === null ? state === "closed" : badge.waiting === statusFilter
 
 	const now = new Date()
-	const { rows, summary } = await listDisputes({ phase, query, state }, now)
+	const { rows, summary } = await listDisputes({ phase, query, state, waiting: statusFilter }, now)
 
 	return (
 		<div className="hl-stack hl-page-wide">
@@ -107,6 +124,13 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 										{STATE_LABEL[value]}
 									</option>
 								))}
+							</Select>
+						</Field>
+						<Field label="Status">
+							<Select defaultValue={statusFilter ?? ""} name="status">
+								<option value="">Any status</option>
+								<option value="staff">Awaiting you</option>
+								<option value="maker">Awaiting maker</option>
 							</Select>
 						</Field>
 						<Field label="Phase">
@@ -151,7 +175,23 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 										<Link href={`/admin/users/${row.participantId}`}>{row.participant}</Link>
 									</td>
 									<td>
-										<Badge tone={status.tone}>{status.label}</Badge>
+										<Link
+											aria-current={isActive(status) ? "true" : undefined}
+											href={
+												status.waiting
+													? queueHref({ state: "open", status: status.waiting })
+													: queueHref({ state: "closed", status: undefined })
+											}
+											title={
+												status.waiting === "staff"
+													? "Show only disputes awaiting you"
+													: status.waiting === "maker"
+														? "Show only disputes awaiting the maker"
+														: "Show only closed disputes"
+											}
+										>
+											<Badge tone={status.tone}>{status.label}</Badge>
+										</Link>
 									</td>
 									<td className="hl-mono">
 										{ago(now.getTime() - row.lastActivityAt.getTime())} ago
