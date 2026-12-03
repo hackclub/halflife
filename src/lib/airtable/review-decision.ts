@@ -199,15 +199,18 @@ export async function syncReviewDecisionToYsws(
 		deflationJustification: deflationField,
 		overrideHoursSpent,
 		overrideHoursSpentJustification,
-		pass1Reviewer,
 		reviewStatus,
 		reviewerNotes,
 		specificTechnicalFeatures: specificFeaturesField,
+		t1Reviewer,
+		t2Reviewer,
 	} = YSWS_SUBMISSION.fields
 	const statusField = { [fieldKey(reviewStatus)]: status }
 	const noteField = { [fieldKey(reviewerNotes)]: note ?? "" }
 	// Undefined leaves the column alone, for a caller that only knows about the status (the older review backfill). Null clears it, for a decision that no longer stands.
-	const reviewerField = reviewerEmail === undefined ? null : { [fieldKey(pass1Reviewer)]: reviewerEmail ?? "" }
+	const reviewerField = reviewerEmail === undefined ? null : { [fieldKey(t1Reviewer)]: reviewerEmail ?? "" }
+	// A new decision has not been through T2 yet, so it clears whoever sent the last one on; T2 fills it again when it sends this one (see `saveUnifiedReview` in lib/review-platform/unified).
+	const t2ReviewerField = reviewerEmail === undefined ? null : { [fieldKey(t2Reviewer)]: "" }
 
 	// The override, reviewer and justification columns may not exist yet on a base that predates them. Airtable rejects a whole PATCH for one unknown field, so ask first and leave them out when absent rather than losing the status with them.
 	const overrides: { [_: string]: unknown } = {}
@@ -219,13 +222,15 @@ export async function syncReviewDecisionToYsws(
 	const specificFields: { [_: string]: unknown } = {}
 	const overrideJustificationFields: { [_: string]: unknown } = {}
 	let reviewerWritable = false
+	let t2ReviewerWritable = false
 	const config = getAirtableConfig()
 	if (config) {
 		let writable = new Set<string>()
 		try {
 			writable = await existingColumns(config, YSWS_SUBMISSION.tableId, [
 				...Object.values(LOOPS_REVIEW_OVERRIDE),
-				pass1Reviewer.name,
+				t1Reviewer.name,
+				t2Reviewer.name,
 				overrideHoursSpent.name,
 				deflationField.name,
 				alternateTrackingField.name,
@@ -240,7 +245,8 @@ export async function syncReviewDecisionToYsws(
 				err,
 			)
 		}
-		reviewerWritable = writable.has(pass1Reviewer.name)
+		reviewerWritable = writable.has(t1Reviewer.name)
+		t2ReviewerWritable = writable.has(t2Reviewer.name)
 		const hasDeflationColumns = writable.has(overrideHoursSpent.name) && writable.has(deflationField.name)
 		const hasAlternateColumn = writable.has(alternateTrackingField.name)
 		const hasSpecificColumn = writable.has(specificFeaturesField.name)
@@ -318,6 +324,7 @@ export async function syncReviewDecisionToYsws(
 		...statusField,
 		...noteField,
 		...(reviewerWritable && reviewerField ? reviewerField : {}),
+		...(t2ReviewerWritable && t2ReviewerField ? t2ReviewerField : {}),
 		...overrides,
 		...deflationFields,
 		...alternateFields,
@@ -344,7 +351,13 @@ export async function syncReviewDecisionToYsws(
 		if (!statusOnly.ok) return { reason: statusOnly.reason, updated: false }
 	}
 	const noted = await updateYswsRecord(recordId, noteField)
-	const reviewed = reviewerWritable && reviewerField ? await updateYswsRecord(recordId, reviewerField) : null
+	const reviewed =
+		reviewerWritable && reviewerField
+			? await updateYswsRecord(recordId, {
+					...reviewerField,
+					...(t2ReviewerWritable && t2ReviewerField ? t2ReviewerField : {}),
+				})
+			: null
 	return {
 		updated: true,
 		...(noted.ok ? {} : { noteFailed: noted.reason }),

@@ -1,5 +1,6 @@
 import { STARTER_PROJECTS } from "@/lib/config/onboarding"
 import { isTierId } from "@/lib/config/tiers"
+import { githubRepoFrom } from "@/lib/review-platform/repo"
 
 /** The queue's narrowing filters, each null or "" for everything. */
 export interface QueueFacets {
@@ -17,6 +18,33 @@ export interface QueueFilters extends QueueFacets {
 	flagged: "" | "yes" | "no"
 	/** Designs unless builds were asked for: there is no mixed view. */
 	kind: "design" | "build"
+	/** "" for every ship, or free text matched against the project, its repo and its maker (see `queueSearchFrom`). */
+	q: string
+}
+
+/** What a queue search looks for: an id to match exactly, and text to match anywhere in the project's title, repo or maker's names. */
+export interface QueueSearch {
+	id: string | null
+	text: string | null
+}
+
+/**
+ * A search box's text as something to match: a pasted project or review link becomes its id, a GitHub link its `owner/repo` (which matches however the maker wrote the repo), and anything else is matched as typed, `@` dropped from a Slack handle.
+ */
+export function queueSearchFrom(q: string): QueueSearch | null {
+	const raw = q.trim()
+	if (!raw) return null
+	const repo = githubRepoFrom(raw)
+	if (repo) return { id: null, text: repo }
+	if (/^https?:\/\//i.test(raw))
+		try {
+			const [section, id] = new URL(raw).pathname.split("/").filter(Boolean)
+			if (id && (section === "projects" || section === "review" || section === "reviews")) return { id, text: null }
+		} catch {
+			// Not a link after all: matched as text below.
+		}
+	const text = raw.replace(/^@/, "")
+	return { id: text, text }
 }
 
 export const isStarterFilter = (value: string | undefined): value is string =>
@@ -25,6 +53,7 @@ export const isStarterFilter = (value: string | undefined): value is string =>
 export function queueFiltersFrom(params: {
 	flagged?: string
 	kind?: string
+	q?: string
 	starter?: string
 	tier?: string
 	week?: string
@@ -33,6 +62,7 @@ export function queueFiltersFrom(params: {
 	return {
 		flagged: params.flagged === "yes" || params.flagged === "no" ? params.flagged : "",
 		kind: params.kind === "build" ? "build" : "design",
+		q: (params.q ?? "").trim().slice(0, 200),
 		starter: isStarterFilter(params.starter) ? params.starter : "",
 		tier: isTierId(tier) ? tier : null,
 		week: /^\d{1,2}$/.test(params.week ?? "") ? Number(params.week) : null,
@@ -47,5 +77,6 @@ export function queueFilterParams(filters: QueueFilters): URLSearchParams {
 	if (filters.week !== null) params.set("week", String(filters.week))
 	if (filters.tier !== null) params.set("tier", String(filters.tier))
 	if (filters.starter) params.set("starter", filters.starter)
+	if (filters.q) params.set("q", filters.q)
 	return params
 }

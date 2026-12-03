@@ -87,8 +87,6 @@ export const YSWS_SUBMISSION = {
 			"fldYswsOverrideHoursSpentJustification",
 			"Optional - Override Hours Spent Justification",
 		),
-		// The reviewer who made the decision. Half Life stores that address on the review (`SubmissionReview.reviewerEmail`), and the same mirror that moves the status fills this column from it.
-		pass1Reviewer: f<string>("fldYswsPass1Reviewer", "Pass 1 reviewer"),
 		// The maker's phone number from HCA, for physical fulfilment. Filled by scripts/backfill-airtable-phone; no id yet, so it is written by name like `halfLifeProjectId`.
 		phone: f<string>("", "Phone Number"),
 		playableUrl: f<string>("fldYswsPlayableUrl", "Playable URL"),
@@ -115,6 +113,10 @@ export const YSWS_SUBMISSION = {
 		state: f<string>("fldYswsState", "State / Province"),
 		// The checkbox that sends a row to the unified database. Ticked by T2 when an admin approves a website decision (see lib/airtable/unified-review); the pipeline then stamps `Automation - First Submitted At`.
 		submitToUnified: f<boolean>("", "Automation - Submit to Unified YSWS"),
+		// The reviewer who made the latest decision. Half Life stores that address on the review (`SubmissionReview.reviewerEmail`), and the same mirror that moves the status fills this column from it.
+		t1Reviewer: f<string>("fld18druN3aIW8GAv", "T1 Reviewer"),
+		// The admin who checked the row at T2 and sent it to the unified database (see `saveUnifiedReview` in lib/review-platform/unified). Cleared by any later decision or hand-in, which needs a new T2.
+		t2Reviewer: f<string>("fldaOCK49laI1tkNM", "T2 Reviewer"),
 		tier: f<string>("fldYswsTier", "Tier"),
 		// Written by the pipeline's automation, read by us: it identifies the row's twin in the unified base, which is the only safe way to remove it.
 		unifiedRecordId: f<string>("fldYswsUnifiedRecordId", "Automation - YSWS Record ID"),

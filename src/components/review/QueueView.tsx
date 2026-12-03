@@ -61,7 +61,7 @@ function FacetSelect({ all, label, onChange, options, value }: FacetSelectProps)
 }
 
 /**
- * Fabricate's review queue: status tabs with counts, a kind filter, week, tier and starter pickers, "claimed by me", and a table that refreshes every fifteen seconds so claims and new hand-ins show up without a reload.
+ * Fabricate's review queue: a search box, status tabs with counts, a kind filter, week, tier and starter pickers, "claimed by me", and a table that refreshes every fifteen seconds so claims and new hand-ins show up without a reload.
  *
  * The controls show what was picked straight away, and each change builds on the last pick rather than on the filters the server last rendered: a render takes a few seconds, and in that gap a picker would otherwise snap back and a second change would undo the first. The table dims until the new rows arrive, and the background refresh waits while a change is in flight.
  *
@@ -123,6 +123,24 @@ export function QueueView({
 				eyebrow="Ships"
 				title="Review queue"
 			/>
+			<form
+				className="mb-[var(--space-2)]"
+				key={rendered.q}
+				onSubmit={e => {
+					e.preventDefault()
+					const q = new FormData(e.currentTarget).get("q")
+					set({ q: typeof q === "string" ? q.trim() : "" })
+				}}
+			>
+				<input
+					aria-label="Search ships"
+					className="field__input"
+					defaultValue={filters.q}
+					name="q"
+					placeholder="Search by project, GitHub repo, project or review link, maker, Slack name…"
+					type="search"
+				/>
+			</form>
 			<div className="form__actions mb-[var(--space-2)]">
 				<div className="tabs" style={{ border: 0, margin: 0 }}>
 					{STATUSES.map(status => (

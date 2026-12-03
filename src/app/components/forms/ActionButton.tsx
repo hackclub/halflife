@@ -1,4 +1,5 @@
 "use client"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, Field, Modal, TextArea } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
@@ -19,6 +20,7 @@ export function ActionButton({
 	disabled,
 	onDone,
 	reasonPrompt,
+	refreshOnError,
 }: Readonly<{
 	url: string
 	method?: "POST" | "PATCH" | "DELETE"
@@ -33,18 +35,26 @@ export function ActionButton({
 	onDone?(): void
 	/** Ask for a reason before sending; the text is sent as `{ reason }`. */
 	reasonPrompt?: string
+	/** Re-read the page even when the request fails, for an action that can partly apply before it refuses. */
+	refreshOnError?: boolean
 }>) {
+	const router = useRouter()
 	const { busy, error, run } = useAction()
 	const { confirm: askConfirm, dialog: confirmDialog } = useConfirm()
 	const [asking, setAsking] = useState(false)
 	const [reason, setReason] = useState("")
 
 	function send(payload: unknown) {
-		void run(
+		void sendAndRefresh(payload)
+	}
+
+	async function sendAndRefresh(payload: unknown) {
+		await run(
 			"submit",
 			() => sendJson(url, { body: payload, method }),
 			() => onDone?.(),
 		)
+		if (refreshOnError) router.refresh()
 	}
 
 	async function submit() {

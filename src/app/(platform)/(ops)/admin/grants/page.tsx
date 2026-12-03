@@ -64,6 +64,8 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 	])
 
 	const hrefs = TABS.map(item => tabHref(item.id))
+	// Cards an admin's un-approval left with the maker. Nothing else reminds anyone they are out.
+	const keptCount = issued.filter(card => !card.designApproved).length
 	const counts: { [_ in GrantTab]?: number } = {
 		excluded: preview.excluded.length,
 		issued: issued.length,
@@ -106,6 +108,11 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 				<Stat label="Batch total" value={formatUsd(preview.totalCents / 100)} />
 				<Stat label="HCB balance" value={preview.balanceCents === null ? "-" : formatUsd(preview.balanceCents / 100)} />
 				<Stat label="Payout source" value={preview.payoutSource === PayoutSource.HCB ? "HCB" : "Airtable"} />
+				{keptCount > 0 ? (
+					<Link href={tabHref("issued")}>
+						<Stat label="Live on un-approved designs" value={keptCount} />
+					</Link>
+				) : null}
 			</div>
 
 			{tab === "issue" ? (
@@ -257,7 +264,15 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 							{issued.map(card => (
 								<tr id={`card-${card.id}`} key={card.id}>
 									<td>
-										{card.title || "Untitled"}
+										{card.title || "Untitled"}{" "}
+										{card.designApproved ? null : (
+											<Badge
+												title="Kept by an admin's un-approval: the maker still holds this grant. Cancel it from its batch if the design isn't coming back"
+												tone="warning"
+											>
+												design not approved
+											</Badge>
+										)}
 										<div className="hl-hint hl-mono">{card.projectId}</div>
 									</td>
 									<td className="hl-mono">{formatUsd(card.amountCents / 100)}</td>

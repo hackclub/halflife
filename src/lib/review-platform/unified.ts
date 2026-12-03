@@ -1,6 +1,7 @@
 import "server-only"
 import { getAirtableConfig } from "@/lib/airtable/client"
 import { deflationFor, numberCell } from "@/lib/airtable/deflation"
+import { columnExists } from "@/lib/airtable/field-probe"
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { yswsFieldsFor } from "@/lib/airtable/submission-fields"
 import { lastRecordId, recordIdsFromSyncEvents } from "@/lib/airtable/sync"
@@ -395,7 +396,15 @@ export async function saveUnifiedReview(
 	const cells: { [_: string]: unknown } = {}
 	for (const key of UNIFIED_EDITABLE) cells[fieldKey(YSWS_SUBMISSION.fields[key])] = unifiedCell(key, values[key])
 	cells[fieldKey(YSWS_SUBMISSION.fields.screenshot)] = screenshots.map(url => ({ url }))
-	if (input.approve) cells[fieldKey(YSWS_SUBMISSION.fields.submitToUnified)] = true
+	if (input.approve) {
+		cells[fieldKey(YSWS_SUBMISSION.fields.submitToUnified)] = true
+		// The admin sending it on is its T2 Reviewer. Left out on a base without the column, which would refuse the whole write.
+		const config = getAirtableConfig()
+		if (config && (await columnExists(config, YSWS_SUBMISSION.tableId, YSWS_SUBMISSION.fields.t2Reviewer.name))) {
+			const admin = await db.orm.public.User.whereUnique({ id: adminId }).select("email").first()
+			cells[fieldKey(YSWS_SUBMISSION.fields.t2Reviewer)] = admin?.email ?? ""
+		}
+	}
 	const written = await updateYswsRecord(recordId, cells)
 	if (!written.ok)
 		throw new HttpError(

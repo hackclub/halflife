@@ -212,16 +212,16 @@ It only fills cells that are empty, so a value already on the row is never overw
 
 ### Reviewer columns on the review rows
 
-`Pass 1 reviewer` is a single-line text field on `YSWS Project Submission`. The live mirror fills it from the reviewer's address stored on the review (`reviewerEmail`).
+`T1 Reviewer` and `T2 Reviewer` are single-line text fields on `YSWS Project Submission`. The live mirror fills `T1 Reviewer` from the address of the reviewer who made the latest decision (`reviewerEmail`). `T2 Reviewer` is the admin who approved the row at T2 and sent it to the unified database; any later decision or hand-in clears it.
 
-Rows written before the live mirror wrote `Pass 1 reviewer` are filled by:
+Rows written before the live mirror wrote them are filled by:
 
 ```bash
 bun --conditions=react-server scripts/backfill-airtable-reviewers.ts
 bun --conditions=react-server scripts/backfill-airtable-reviewers.ts --commit
 ```
 
-It only writes that one column, leaves status and notes alone (so it triggers no Loops email), and clears the address on a phase whose current state no longer matches the review that was standing. Run it where `DATABASE_URL` points at the real database.
+It only writes those two columns, leaves status and notes alone (so it triggers no Loops email), and clears an address on a phase whose current state no longer matches the review that was standing. `T2 Reviewer` is left alone on a standing approval with no T2 admin recorded (Ari's rows, and approvals that reached the unified database without T2). Run it where `DATABASE_URL` points at the real database.
 
 ### Address columns
 
