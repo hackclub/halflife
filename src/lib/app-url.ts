@@ -40,13 +40,13 @@ export function projectUrl(id: string): string {
 }
 
 /**
- * A hand-in's page in the review console.
+ * A hand-in's dispute thread on the disputes queue, where the maker's challenge is read and answered.
  *
- * The id is the submission's, not the project's: one project has a design and a build hand-in, each reviewed on its own page, and that page is also where a dispute thread is answered.
+ * The id is the submission's, not the project's: one project has a design and a build hand-in, each with its own thread.
  */
-export function reviewUrl(id: string): string {
+export function disputeThreadUrl(id: string): string {
 	const base = appBaseUrl()
-	return base ? `${base}/review/${id}` : ""
+	return base ? `${base}/admin/disputes/${id}` : ""
 }
 
 /**

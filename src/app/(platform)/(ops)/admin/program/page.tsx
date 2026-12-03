@@ -258,7 +258,7 @@ async function QueueTab() {
 				)}
 			</Panel>
 
-			<Panel title="Open review disputes">
+			<Panel actions={<Link href="/admin/disputes">All disputes</Link>} title="Open review disputes">
 				{disputes.length === 0 ? (
 					<EmptyState>No maker is waiting on a second look.</EmptyState>
 				) : (
@@ -271,7 +271,7 @@ async function QueueTab() {
 								<td className="hl-mono">{d.messageCount}</td>
 								<td className="hl-mono">{formatUtcDate(d.createdAt)}</td>
 								<td className="hl-row">
-									<Link href={`/review/${d.submissionId}`}>Open thread</Link>
+									<Link href={`/admin/disputes/${d.submissionId}`}>Open thread</Link>
 								</td>
 							</tr>
 						))}

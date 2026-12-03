@@ -1,5 +1,5 @@
 import "server-only"
-import { projectUrl, reviewDecisionUrl, reviewUrl } from "@/lib/app-url"
+import { disputeThreadUrl, projectUrl, reviewDecisionUrl } from "@/lib/app-url"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { participantProjectTitle } from "@/lib/config/program"
 import { Phase, ReviewResult } from "@/lib/enums"
@@ -270,11 +270,11 @@ function escapeSlackText(value: string): string {
  *
  * A console decision carries the reviewer's own account, so the id is one join away. An Ari decision has no account link by design (see `finalizeReview`), so the address Ari reported is matched to an account instead – the same resolution the daily review summary makes – and a reviewer with no account here pings nobody rather than the wrong person.
  *
- * Both links name the local submission: `/review/<id>` is where the dispute thread is read and answered, and `/reviews/<id>` is the decision screen on the review platform.
+ * Both links name the local submission: `/admin/disputes/<id>` is where the dispute thread is read and answered, and `/reviews/<id>` is the decision screen on the review platform.
  */
 async function disputeContext(
 	submissionId: string,
-): Promise<{ decisionUrl: string; reviewPageUrl: string; slackId: string | null }> {
+): Promise<{ decisionUrl: string; threadUrl: string; slackId: string | null }> {
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 		.select("themeProjectId")
 		.include("reviews", reviews =>
@@ -299,8 +299,8 @@ async function disputeContext(
 
 	return {
 		decisionUrl: reviewDecisionUrl(submissionId),
-		reviewPageUrl: reviewUrl(submissionId),
 		slackId,
+		threadUrl: disputeThreadUrl(submissionId),
 	}
 }
 
@@ -324,7 +324,7 @@ export async function notifyStaffDispute(input: {
 	if (!channel) return
 	const phase = input.phase === Phase.DESIGN ? "design" : "build"
 
-	const { decisionUrl, reviewPageUrl, slackId } = await disputeContext(input.submissionId)
+	const { decisionUrl, threadUrl, slackId } = await disputeContext(input.submissionId)
 	const disputeUrl = projectUrl(input.themeProjectId)
 	// A participant's words land in staff's channel, where `<@U…>` and `<!channel>` are live mentions and `<url|text>` is a link; quoting does not neutralise them, so the three characters Slack mrkdwn gives meaning to are escaped. The reviewer ping and our own links are ours, so they stay outside the escaping.
 	const quoted = escapeSlackText(input.note)
@@ -335,7 +335,7 @@ export async function notifyStaffDispute(input: {
 	const links = [
 		disputeUrl ? `<${disputeUrl}|Open the project>` : null,
 		// Empty when the deployment names no origin (lib/app-url), so the link is left out rather than sent with no URL in it.
-		reviewPageUrl ? `<${reviewPageUrl}|Open the review thread>` : null,
+		threadUrl ? `<${threadUrl}|Open the dispute thread>` : null,
 		decisionUrl ? `<${decisionUrl}|Open the review decision>` : null,
 	].filter(link => link !== null)
 	const text = `${slackId ? `<@${slackId}> ` : ""}Review dispute on *${escapeSlackText(input.title)}* (${phase}) by ${escapeSlackText(input.participant)}:\n\n${quoted}${
