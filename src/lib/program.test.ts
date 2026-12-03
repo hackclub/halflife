@@ -2,11 +2,15 @@ import { describe, expect, test } from "bun:test"
 import { PhaseStatus } from "@/lib/enums"
 import {
 	changedProjectKeys,
+	designDeadlinePassed,
+	designSubmissionsCloseAt,
 	journalWindow,
 	projectDescriptionLockReason,
 	projectEditLockReason,
+	weekCloseFor,
 	workedDayFor,
 } from "@/lib/program"
+import { returnExtensionUntil } from "@/lib/review-extension"
 
 const project = (designStatus: PhaseStatus, buildStatus: PhaseStatus) => ({ buildStatus, designStatus })
 
@@ -51,6 +55,75 @@ describe("workedDayFor", () => {
 
 	test("refuses a day in an earlier program week", () => {
 		expect(() => workedDayFor(settings, "2026-09-06", now)).toThrow("started on 2026-09-07")
+	})
+})
+
+/** The close, in epoch ms, for a set day; null when no deadline is set. */
+const closesAt = (day: string | null, programTimezone = "America/New_York"): number | null =>
+	designSubmissionsCloseAt({ designSubmissionsLastDay: day, programTimezone })?.getTime() ?? null
+
+/** Whether a design can still be handed in at `now` under a set day. */
+const isOpenAt = (now: string, day: string | null): boolean => {
+	const closes = closesAt(day)
+	return closes !== null && Date.parse(now) < closes
+}
+
+describe("designSubmissionsCloseAt", () => {
+	test("closes at 11:59 PM on the set day, in the programme's timezone", () => {
+		// 11:59 PM on 20 December is 4:59 AM UTC on the 21st in New York (EST, UTC-5).
+		expect(closesAt("2026-12-20")).toBe(Date.parse("2026-12-21T04:59:00.000Z"))
+		expect(closesAt("2026-12-20", "UTC")).toBe(Date.parse("2026-12-20T23:59:00.000Z"))
+	})
+
+	test("holds a design open until the deadline and refuses it from the minute it closes", () => {
+		expect(isOpenAt("2026-12-21T04:58:59.000Z", "2026-12-20")).toBe(true)
+		expect(isOpenAt("2026-12-21T04:59:00.000Z", "2026-12-20")).toBe(false)
+	})
+
+	test("moves with the day an admin sets", () => {
+		expect(isOpenAt("2026-12-21T04:58:59.000Z", "2026-12-21")).toBe(true)
+		expect(isOpenAt("2026-12-22T04:59:00.000Z", "2026-12-21")).toBe(false)
+	})
+
+	test("has no deadline when none is set", () => {
+		expect(closesAt(null)).toBeNull()
+		expect(isOpenAt("2030-01-01T00:00:00.000Z", null)).toBe(false)
+	})
+
+	test("a return on the 19th still stops at the deadline, not a week on", () => {
+		// A return on 19 December earns a week (to the 26th) on the project. The hard deadline is the 20th, so from the 21st it is refused.
+		const returnUntil = returnExtensionUntil(null, new Date("2026-12-19T12:00:00.000Z"))
+		expect(returnUntil.getTime() > (closesAt("2026-12-20") ?? 0)).toBe(true)
+		expect(isOpenAt("2026-12-21T05:00:00.000Z", "2026-12-20")).toBe(false)
+	})
+})
+
+describe("design deadline over the week closes", () => {
+	const withDeadline = { designSubmissionsLastDay: "2026-12-20", ...settings }
+	const withoutDeadline = { designSubmissionsLastDay: null, ...settings }
+	/** A return on the 19th earns a week, to the 26th. */
+	const reach = new Date("2026-12-26T12:00:00.000Z")
+
+	test("a design week's extension stops at the deadline", () => {
+		expect(weekCloseFor(withDeadline, 2, reach).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+		expect(weekCloseFor(withDeadline, 5, reach).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+	})
+
+	test("a build week and the warm-up keep their extension", () => {
+		expect(weekCloseFor(withDeadline, 6, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+		expect(weekCloseFor(withDeadline, 0, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+	})
+
+	test("with no deadline set, nothing is capped", () => {
+		expect(weekCloseFor(withoutDeadline, 2, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+	})
+
+	test("the design deadline holds design weeks for admins too, and only design weeks", () => {
+		const after = new Date("2026-12-21T05:00:00.000Z")
+		expect(designDeadlinePassed(withDeadline, 2, after)).toBe(true)
+		expect(designDeadlinePassed(withDeadline, 6, after)).toBe(false)
+		expect(designDeadlinePassed(withDeadline, 2, new Date("2026-12-20T12:00:00.000Z"))).toBe(false)
+		expect(designDeadlinePassed(withoutDeadline, 2, after)).toBe(false)
 	})
 })
 

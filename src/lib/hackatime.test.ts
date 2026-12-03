@@ -59,7 +59,7 @@ describe("projectsByName", () => {
 
 describe("phaseWeekWindowSeconds", () => {
 	const monday = new Date("2026-09-14T00:00:00Z")
-	const settings = { eventStartDate: monday, programTimezone: "UTC" }
+	const settings = { designSubmissionsLastDay: null, eventStartDate: monday, programTimezone: "UTC" }
 
 	test("the start is the Monday the week opens on, and the end is Sunday 11:59PM", () => {
 		expect(phaseWeekWindowSeconds(settings, Theme.PCB, Phase.DESIGN, {})).toEqual({

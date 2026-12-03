@@ -28,6 +28,7 @@ import {
 /** The program settings row, with timestamps as Dates. Parsed from the PostgreSQL text Prisma 8 returns. */
 export interface ProgramSettings {
 	airtableSyncEnabled: boolean
+	designSubmissionsLastDay: string | null
 	eventStartDate: Date
 	id: string
 	payoutSource: PayoutSource
@@ -45,6 +46,7 @@ export interface ProgramSettings {
 function toProgramSettings(row: Models.public_ProgramSettings): ProgramSettings {
 	return {
 		airtableSyncEnabled: row.airtableSyncEnabled,
+		designSubmissionsLastDay: row.designSubmissionsLastDay ?? null,
 		eventStartDate: parseDbTimestamp(row.eventStartDate),
 		id: row.id,
 		payoutSource: row.payoutSource,
@@ -145,6 +147,50 @@ export function weekClosesAt(
 }
 
 /**
+ * The moment design phases stop taking hand-ins: 11:59 PM on the day the admins set, in the programme's timezone, the same minute a week closes. Null when no deadline is set.
+ *
+ * It sits over every extension. A design handed in at or after this is refused, whatever access the maker otherwise holds.
+ */
+export function designSubmissionsCloseAt(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+): Date | null {
+	const day = settings.designSubmissionsLastDay
+	if (!day) return null
+	const [year, month, date] = day.split("-")
+	const nextMidnight = zonedWallTime(
+		Date.UTC(Number(year), Number(month) - 1, Number(date) + 1),
+		settings.programTimezone,
+	)
+	return new Date(nextMidnight.getTime() - CLOSE_BEFORE_MIDNIGHT_MS)
+}
+
+/**
+ * Whether the design deadline has closed a week for everyone. Only the design weeks are held, and admins are held too: the deadline is hard, so no extension and no staff override reopens a design once it has passed.
+ */
+export function designDeadlinePassed(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	week: number,
+	now: Date = new Date(),
+): boolean {
+	if (week < 1 || week > DESIGN_WEEKS) return false
+	const closesAt = designSubmissionsCloseAt(settings)
+	return closesAt !== null && now >= closesAt
+}
+
+/**
+ * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
+ */
+export async function assertDesignOpen(): Promise<void> {
+	const settings = await getProgramSettings()
+	const closesAt = designSubmissionsCloseAt(settings)
+	if (!closesAt || new Date() < closesAt) return
+	throw new HttpError(
+		"SUBMISSIONS_CLOSED",
+		`The design deadline was the end of ${formatProgramDate(closesAt, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
+	)
+}
+
+/**
  * The moment a program week starts taking work: midnight at the start of its Monday in the program's timezone, a minute after the week before it closes. Week 1's is the program's first midnight.
  *
  * The build block opens together: every week after the design weeks opens when the first build week opens. Week 0 is the warm-up, which is not scheduled and never waits.
@@ -187,6 +233,22 @@ export function effectiveWeekClose(closesAt: Date, ...extensions: (Date | null |
 	return extensions.reduce<Date>((latest, ext) => (ext && ext > latest ? ext : latest), closesAt)
 }
 
+/**
+ * When a week closes for one participant, with the design deadline over the design weeks: an extension can reach as far as it likes, but a design week never stays open past the deadline.
+ *
+ * Every place that reads a week's close goes through this (the journal and hours gate, the trail's countdown and hours clipping), so they all agree on the same instant.
+ */
+export function weekCloseFor(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "eventStartDate" | "programTimezone">,
+	week: number,
+	...extensions: (Date | null | undefined)[]
+): Date {
+	const close = effectiveWeekClose(weekClosesAt(settings, week), ...extensions)
+	const deadline = designSubmissionsCloseAt(settings)
+	if (!deadline || week < 1 || week > DESIGN_WEEKS || close <= deadline) return close
+	return deadline
+}
+
 export const WEEK_CLOSED_MESSAGE =
 	"This week has passed! Submit what you have. If you need more time, ask in the Slack channel."
 
@@ -194,15 +256,18 @@ export const WEEK_CLOSED_MESSAGE =
  * Whether work can still be logged against a project's week. Passed weeks can still be submitted – that is the whole point of closing them – but not added to, edited or trimmed.
  */
 export async function isWeekOpen(userId: string, themeProjectId: string, week: number): Promise<boolean> {
+	const settings = await getProgramSettings()
+	// The design deadline comes before the admin waiver, so a design week is shut for staff too once the deadline has passed.
+	if (designDeadlinePassed(settings, week)) return false
 	if (await ignoresSchedule(userId)) return true
-	const [settings, user, project, weekExtension] = await Promise.all([
-		getProgramSettings(),
+	const [user, project, weekExtension] = await Promise.all([
 		db.orm.public.User.whereUnique({ id: userId }).select("submissionExtensionUntil").first(),
 		db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("submissionExtensionUntil").first(),
 		db.orm.public.WeekExtension.whereUnique({ userId, week }).select("submissionExtensionUntil").first(),
 	])
-	const closesAt = effectiveWeekClose(
-		weekClosesAt(settings, week),
+	const closesAt = weekCloseFor(
+		settings,
+		week,
 		user?.submissionExtensionUntil ? parseDbTimestamp(user.submissionExtensionUntil) : null,
 		project?.submissionExtensionUntil ? parseDbTimestamp(project.submissionExtensionUntil) : null,
 		weekExtension?.submissionExtensionUntil ? parseDbTimestamp(weekExtension.submissionExtensionUntil) : null,

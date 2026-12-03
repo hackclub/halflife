@@ -6,7 +6,7 @@ import { lockUserCredit } from "@/lib/currency"
 import { HttpError } from "@/lib/errors"
 import { type AuthedContext, withWriteSession } from "@/lib/guards"
 import db from "@/lib/prisma8"
-import { getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
+import { assertDesignOpen, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
 import { scheduleRepoSync } from "@/lib/repo-sync"
 import { bomItemUpdateSchema } from "@/lib/schemas/project"
 
@@ -30,6 +30,8 @@ async function guard(userId: string, id: string, itemId: string) {
 
 	const access = await getSubmissionAccess(userId, id)
 	if (!access.open) return { error: fail("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE) }
+	// A parts list is the design's: once the design deadline has passed, no one can change a line, admins included.
+	await assertDesignOpen()
 	const locked = bomLockReason(item.themeProject)
 	if (locked) return { error: fail("PHASE_LOCKED", locked) }
 	return { item }

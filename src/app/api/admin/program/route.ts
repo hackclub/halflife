@@ -67,6 +67,7 @@ export const PATCH = withWritePermission(Permission.MANAGE_PROGRAM, async (req: 
 		metadata: {
 			after: {
 				airtableSyncEnabled: settings.airtableSyncEnabled,
+				designSubmissionsLastDay: settings.designSubmissionsLastDay,
 				eventStartDate: settings.eventStartDate,
 				payoutSource: settings.payoutSource,
 				programTimezone: settings.programTimezone,
@@ -80,6 +81,7 @@ export const PATCH = withWritePermission(Permission.MANAGE_PROGRAM, async (req: 
 			},
 			before: {
 				airtableSyncEnabled: before.airtableSyncEnabled,
+				designSubmissionsLastDay: before.designSubmissionsLastDay,
 				eventStartDate: before.eventStartDate.toISOString(),
 				payoutSource: before.payoutSource,
 				programTimezone: before.programTimezone,

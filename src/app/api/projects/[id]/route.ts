@@ -13,6 +13,7 @@ import { type AuthedContext, withSession, withWriteSession } from "@/lib/guards"
 import { getHoursBreakdown } from "@/lib/hours"
 import db from "@/lib/prisma8"
 import {
+	assertDesignOpen,
 	changedProjectKeys,
 	FROZEN_PHASE_STATUSES,
 	getSubmissionAccess,
@@ -152,6 +153,13 @@ export const PATCH = withWriteSession(async (req: Request, { params, gate }: Par
 
 	const access = await getSubmissionAccess(gate.user.id, id)
 	if (!access.open && !coverOnly) return fail("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
+
+	// A design that was never handed in cannot change once its deadline has passed: nobody can hand it in now, so its details are final. The cover stays the maker's to change (see `coverOnly`), and a decided design keeps its own lock below.
+	if (
+		!coverOnly
+		&& (project.designStatus === PhaseStatus.draft || project.designStatus === PhaseStatus.update_requested)
+	)
+		await assertDesignOpen()
 
 	// Editing the thing a reviewer is currently reading changes what they are deciding on halfway through.
 	if (!coverOnly && (project.designStatus === PhaseStatus.in_review || project.buildStatus === PhaseStatus.in_review))

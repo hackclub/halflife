@@ -6,7 +6,7 @@ import { HttpError } from "@/lib/errors"
 import { type AuthedContext, withSession, withWriteSession } from "@/lib/guards"
 import { dollars } from "@/lib/money"
 import db from "@/lib/prisma8"
-import { getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
+import { assertDesignOpen, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
 import { scheduleRepoSync } from "@/lib/repo-sync"
 import { bomExtrasSchema, bomItemSchema } from "@/lib/schemas/project"
 
@@ -47,6 +47,8 @@ export const POST = withWriteSession(async (req: Request, { params, gate }: Para
 
 	const access = await getSubmissionAccess(gate.user.id, id)
 	if (!access.open) return fail("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
+	// A parts list is the design's: once the design deadline has passed, no one can change it, admins included.
+	await assertDesignOpen()
 	const locked = bomLockReason(project)
 	if (locked) return fail("PHASE_LOCKED", locked)
 
@@ -99,6 +101,8 @@ export const PATCH = withWriteSession(async (req: Request, { params, gate }: Par
 
 	const access = await getSubmissionAccess(gate.user.id, id)
 	if (!access.open) return fail("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
+	// A parts list is the design's: once the design deadline has passed, no one can change it, admins included.
+	await assertDesignOpen()
 	const locked = bomLockReason(project)
 	if (locked) return fail("PHASE_LOCKED", locked)
 
