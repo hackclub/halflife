@@ -428,6 +428,21 @@
 	.hl-badge--sand {
 		color: var(--color-sand-ink);
 	}
+	/* A badge that is a link answers like a control. Its fill is its own border colour, so hover tints it, pressing deepens the tint, and the badge a filter is narrowed to (aria-current) stays filled, so the active filter is visible on the list. */
+	a > .hl-badge {
+		transition: background-color 120ms ease;
+	}
+	a:hover > .hl-badge,
+	a:focus-visible > .hl-badge {
+		background-color: color-mix(in oklab, currentColor 14%, transparent);
+	}
+	a:active > .hl-badge,
+	a[aria-current="true"] > .hl-badge {
+		background-color: color-mix(in oklab, currentColor 26%, transparent);
+	}
+	a[aria-current="true"] > .hl-badge {
+		border-width: 2px;
+	}
 
 	.hl-callout {
 		padding: 0.85rem 1rem;
