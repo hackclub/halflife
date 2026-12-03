@@ -8,9 +8,11 @@ import {
 	ShopFulfillmentStage,
 	ShopOrderStatus,
 } from "@/lib/enums"
+import { buildFulfillmentOverview, type FulfillmentOverview } from "@/lib/fulfillment-overview"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import { safeDecrypt } from "@/lib/pii"
 import db from "@/lib/prisma8"
+import { getProgramSettings } from "@/lib/program"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -238,4 +240,43 @@ export async function listFulfillmentOrders(
 		items,
 		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.placedAt, id: last.id }) : null,
 	}
+}
+
+/**
+ * The fulfilment queue's overview: every order the sheet lists, read once and reduced by `buildFulfillmentOverview`. The whole set is read rather than a window, since the open queue and its ages reach back as far as the oldest order still waiting.
+ */
+export async function getFulfillmentOverview(now: Date = new Date()): Promise<FulfillmentOverview> {
+	const [{ programTimezone }, rows] = await Promise.all([
+		getProgramSettings(),
+		db.orm.public.ShopOrder.where(order => order.status.in(FULFILLMENT_ORDER_STATUSES))
+			.select(
+				"cancelledAt",
+				"deliveryPreference",
+				"fulfilledAt",
+				"fulfillmentStage",
+				"itemNameSnapshot",
+				"placedAt",
+				"quantity",
+				"status",
+				"unitCostUsd",
+			)
+			.include("shopItem", item => item.select("costUsd"))
+			.all(),
+	])
+	return buildFulfillmentOverview(
+		rows.map(row => ({
+			cancelledAt: parseNullableTimestamp(row.cancelledAt),
+			deliveryPreference: row.deliveryPreference,
+			fulfilledAt: parseNullableTimestamp(row.fulfilledAt),
+			fulfillmentStage: fulfillmentStageOf(row),
+			itemName: row.itemNameSnapshot,
+			placedAt: parseDbTimestamp(row.placedAt),
+			quantity: row.quantity,
+			status: row.status,
+			// Orders from before the item had a cost fall back to today's, as the sheet's totals do.
+			unitCostUsd: row.unitCostUsd ?? row.shopItem?.costUsd ?? null,
+		})),
+		now,
+		programTimezone,
+	)
 }
