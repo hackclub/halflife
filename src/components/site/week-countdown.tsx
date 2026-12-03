@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { z } from "zod"
+import { DESIGN_WEEKS } from "@/lib/config/program"
 import { COUNTDOWN_UNITS, countdownParts, pad2 } from "@/lib/site/countdown"
 
 const ScheduleSchema = z.object({
@@ -67,7 +68,14 @@ export default function WeekCountdown() {
 	const opened = schedule !== null && now !== null ? schedule.opens.filter(at => at <= now).length : null
 	const over = schedule !== null && now !== null && now >= schedule.endsAt
 	const counting = opened === null || opened === 0
-	const label = counting ? "week 1 starts in" : over ? "the program is over" : `week ${opened} is open`
+	// The build weeks open together, so the count jumps from the last design week straight to the last week: once it is past the design weeks, the plate names the block rather than a week.
+	const label = counting
+		? "week 1 starts in"
+		: over
+			? "the program is over"
+			: opened > DESIGN_WEEKS
+				? "build weeks are open"
+				: `week ${opened} is open`
 	const firstOpen = schedule?.opens[0] ?? null
 	const parts = counting && firstOpen !== null && now !== null ? countdownParts(firstOpen - now) : null
 

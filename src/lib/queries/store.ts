@@ -20,11 +20,15 @@ import { round2 } from "@/lib/money"
 import { getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import {
+	deadlineForWeek,
+	designSubmissionsCloseAt,
 	effectiveDateFor,
 	effectiveWeekClose,
 	getProgramSettings,
 	isPhaseDecided,
 	journalWindow,
+	scheduledCloseFor,
+	weekCloseFor,
 	weekClosesAt,
 	weekOpensAt,
 } from "@/lib/program"
@@ -69,6 +73,10 @@ export interface StoreSnapshot {
 	bankedCoins: number
 	/** Ordinary coins. */
 	coins: number
+	/**
+	 * When designs stop taking work for everyone, epoch ms: 11:59 PM on the design deadline, or null when none is set. No extension moves it, so a design week's Submit is shut from this moment whatever hours it holds.
+	 */
+	designDeadlineAt: number | null
 	experience: Experience | null
 	goalId: string
 	/**
@@ -135,7 +143,7 @@ export interface StoreSnapshot {
 	/**
 	 * Which weeks are racing an extension rather than their own Sunday, and whose: `"project"` when that week's own project carries it, `"week"` when the week itself was granted one before its project existed, `"account"` when the participant's own extension covers it – and that one reaches every week at once, which is exactly what makes a countdown on a later week look like it names the wrong day. Weeks that close on their own are absent.
 	 */
-	weekExtensions: { [_: number]: "account" | "project" | "week" }
+	weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" }
 	/**
 	 * When each trail week starts taking work, epoch ms: midnight at the start of its Monday in the program timezone. Nothing on a week opens before it, the first checkpoint included, and the server refuses the same writes.
 	 */
@@ -285,26 +293,30 @@ function weekWindows(
 ): {
 	closes: { [_: number]: number }
 	opens: { [_: number]: number }
-	weekExtensions: { [_: number]: "account" | "project" | "week" }
+	weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" }
 } {
 	const closes: { [_: number]: number } = {}
 	const opens: { [_: number]: number } = {}
-	const weekExtensions: { [_: number]: "account" | "project" | "week" } = {}
+	const weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" } = {}
 	for (let week = 1; week <= TOTAL_WEEKS; week += 1) {
 		opens[week] = weekOpensAt(settings, week).getTime()
-		const scheduled = weekClosesAt(settings, week).getTime()
-		const projectExtension = projectExtensionUntil(week)?.getTime() ?? null
-		const weekExtension = weekExtensionUntil(week)?.getTime() ?? null
-		const close = effectiveWeekClose(
+		const scheduled = scheduledCloseFor(settings, week).getTime()
+		const projectExtension = projectExtensionUntil(week)
+		const weekExtension = weekExtensionUntil(week)
+		// Where the extensions would take the week, and where the hard deadlines let it stop. A build week always closes on the build deadline, and one the design deadline cuts short is labelled as the deadline, so the trail does not call either the maker's extension.
+		const reached = effectiveWeekClose(
 			new Date(scheduled),
 			userExtensionUntil,
-			projectExtension === null ? null : new Date(projectExtension),
-			weekExtension === null ? null : new Date(weekExtension),
+			projectExtension,
+			weekExtension,
 		).getTime()
+		const close = weekCloseFor(settings, week, userExtensionUntil, projectExtension, weekExtension).getTime()
 		closes[week] = close
-		if (close > scheduled)
-			if (projectExtension !== null && projectExtension === close) weekExtensions[week] = "project"
-			else if (weekExtension !== null && weekExtension === close) weekExtensions[week] = "week"
+		if (deadlineForWeek(settings, week)?.kind === "build") weekExtensions[week] = "build"
+		else if (close < reached) weekExtensions[week] = "deadline"
+		else if (reached > scheduled)
+			if (projectExtension?.getTime() === reached) weekExtensions[week] = "project"
+			else if (weekExtension?.getTime() === reached) weekExtensions[week] = "week"
 			else weekExtensions[week] = "account"
 	}
 	return { closes, opens, weekExtensions }
@@ -497,6 +509,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 	return {
 		bankedCoins: balances.banked,
 		coins: balances.spendable,
+		designDeadlineAt: designSubmissionsCloseAt(settings)?.getTime() ?? null,
 		experience: user.hardwareExperience ? EXPERIENCE[user.hardwareExperience] : null,
 		goalId: user.printerGoalId ?? DEFAULT_GOAL_ID,
 		journalWindow: journalWindow(settings, new Date()),

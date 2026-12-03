@@ -12,6 +12,7 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 	return {
 		bankedCoins: 0,
 		coins: 0,
+		designDeadlineAt: null,
 		experience: null,
 		goalId: "ender-3-v3-se",
 		journalWindow: { earliest: "2026-01-05", today: "2026-01-05" },
@@ -39,6 +40,40 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 }
 
 const doneEntry = (minutes: number) => ({ ...EMPTY, done: true, minutes })
+
+describe("the design deadline over the trail", () => {
+	const deadline = NOW - 1000
+	// Week 2 has passed on its (already capped) close, with hours logged and nothing handed in.
+	const passedWeek = (over: Partial<StoreSnapshot>) =>
+		snapshot({
+			offBookHours: { 2: 10 },
+			progress: { "w2-project": doneEntry(0), "w2-reel-idea": doneEntry(0) },
+			weekClosesAt: { 2: deadline },
+			weekOpensAt: { 2: NOW - 2_000_000 },
+			...over,
+		})
+
+	test("a design week's Submit stays shut once the deadline has closed it, even with hours logged", () => {
+		expect(deriveTrail(passedWeek({ designDeadlineAt: deadline }), NOW).isUnlocked("w2-submit")).toBe(false)
+	})
+
+	test("a passed design week still takes a late hand-in when no deadline is set", () => {
+		expect(deriveTrail(passedWeek({ designDeadlineAt: null }), NOW).isUnlocked("w2-submit")).toBe(true)
+	})
+
+	test("a build week's Submit is not held by the design deadline", () => {
+		const trail = deriveTrail(
+			snapshot({
+				designDeadlineAt: deadline,
+				offBookHours: { 6: 10 },
+				weekClosesAt: { 6: deadline },
+				weekOpensAt: { 6: NOW - 2_000_000 },
+			}),
+			NOW,
+		)
+		expect(trail.isUnlocked("w6-submit")).toBe(true)
+	})
+})
 
 describe("deriveTrail", () => {
 	test("reads the clock for opening and closing a week", () => {

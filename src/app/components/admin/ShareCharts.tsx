@@ -253,7 +253,7 @@ export function ShareDonut({
 										style={{ background: colors?.[i] ?? palette[i % palette.length] }}
 									/>
 									{row.href ? (
-										<Link className="font-bold hover:underline" href={row.href}>
+										<Link className="font-bold" href={row.href}>
 											{row.label}
 										</Link>
 									) : (
@@ -264,13 +264,7 @@ export function ShareDonut({
 							{/* A detail, such as a score band, gets a column of its own, so the name reads without its range; the column only exists when some row has one. */}
 							{hasDetail ? <td className="py-[0.2rem] pr-3 pl-0 text-(--color-ink-muted)">{row.detail}</td> : null}
 							<td className="py-[0.2rem] pr-3 pl-0 text-right">
-								{row.href ? (
-									<Link className="hover:underline" href={row.href}>
-										{fmtInt(row.value)}
-									</Link>
-								) : (
-									fmtInt(row.value)
-								)}
+								{row.href ? <Link href={row.href}>{fmtInt(row.value)}</Link> : fmtInt(row.value)}
 							</td>
 							<td className="py-[0.2rem] text-right">{Math.round((row.value / total) * 100)}%</td>
 						</tr>

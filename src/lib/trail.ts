@@ -117,7 +117,7 @@ export interface Trail {
 	warmupWeekOf(projectId: string): Week | null
 	weekClosesAtMs(weekId: number): number | null
 	weekDeadline(weekId: number): string | null
-	weekExtension(weekId: number): "account" | "project" | "week" | null
+	weekExtension(weekId: number): "account" | "build" | "deadline" | "project" | "week" | null
 	weekHours(weekId: number): number
 	weekOf(weekId: number): Week
 	weekOfCheckpoint(checkpoint: Checkpoint): Week
@@ -225,6 +225,7 @@ function hoursOfWeek(save: StoreSnapshot, weeks: Week[], week: Week): number {
  * Built once by `deriveTrail` and handed to `isPassed`, `isUnlocked` and `lockReason` so the three cannot work from a different reading of the same week. The functions themselves live outside the derivation to keep the shape of the trail separate from its gates.
  */
 interface TrailGate {
+	designClosed(weekId: number): boolean
 	hoursOf(week: Week): number
 	passedOf(week: Week): boolean
 	reelHours(weekId: number): number
@@ -248,7 +249,8 @@ function passedIn(gate: TrailGate, id: string): boolean {
 	if (!week || !self || !gate.passedOf(week)) return false
 	const done = gate.save.progress[id]?.done ?? false
 	if (self.kind === "onboarding" && !done) return false
-	if (self.kind === "submit" && !done && gate.hoursOf(week) > 0) return false
+	// A passed week's Submit stays open for a late hand-in – except a design week the deadline has closed, which nothing can be handed in to any more.
+	if (self.kind === "submit" && !done && gate.hoursOf(week) > 0 && !gate.designClosed(week.id)) return false
 	return true
 }
 
@@ -396,6 +398,9 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 		return at === undefined ? null : formatDeadline(at, save.programTimezone)
 	}
 	const weekClosesAtMs = (weekId: number) => save.weekClosesAt[weekId] ?? null
+	/** Whether the design deadline has closed a design week for everyone, the extensions notwithstanding. */
+	const designClosed = (weekId: number) =>
+		save.designDeadlineAt !== null && weekId >= 1 && weekId <= DESIGN_WEEKS && now >= save.designDeadlineAt
 	const weekExtension = (weekId: number) => save.weekExtensions[weekId] ?? null
 	const warmupDeadline = formatDeadline(save.warmupsCloseAt, save.programTimezone)
 
@@ -476,6 +481,7 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 
 	// The gates read one shared set of facts, so a week cannot be open to one of them and shut to another.
 	const gate: TrailGate = {
+		designClosed,
 		hoursOf,
 		passedOf,
 		reelHours,

@@ -17,6 +17,7 @@ import { round2 } from "@/lib/money"
 import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import {
+	assertDesignOpen,
 	assertWeekStarted,
 	effectiveDateFor,
 	getProgramSettings,
@@ -146,6 +147,8 @@ export async function submitPhase(
 	if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 	// The programme's timing gates. An admin's forced submit skips them: the window may have closed, or the week may not have opened for this maker yet, and the reason for the hand-in is the admin's to give.
+	// The design deadline holds for a forced submit too: a design the deadline has closed cannot be handed in by anyone.
+	if (phase === Phase.DESIGN) await assertDesignOpen()
 	if (!options.force) {
 		const access = await getSubmissionAccess(userId, themeProjectId)
 		if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
@@ -280,6 +283,8 @@ export async function submitPhase(
 				.first(),
 			latestWeekExtension(tx, userId, project.theme),
 		])
+		// The design deadline is re-checked here for the same reason as the gate above: a hand-in landing at the buzzer is still a hand-in after it.
+		if (phase === Phase.DESIGN) await assertDesignOpen()
 		// A forced submit answers for the timing gates – that is the whole of `force`, and re-checking them here is what used to make force-submit fail in exactly the cases it exists for. The week extension read above covers both of the project's weeks, the same as the pre-check.
 		if (!options.force) {
 			const stillOpen = accessOpenOnClient(

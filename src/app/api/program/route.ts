@@ -2,7 +2,7 @@ import { ok, withRoute } from "@/lib/api"
 import { submitFloorFor } from "@/lib/config/printers"
 import { participantThemeBlurb, scheduleForWeek, THEMES, TOTAL_WEEKS, themeLabel } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
-import { currentWeekNumber, getProgramSettings, weekClosesAt, weekDateRange, weekOpensAt } from "@/lib/program"
+import { currentWeekNumber, getProgramSettings, scheduledCloseFor, weekDateRange, weekOpensAt } from "@/lib/program"
 
 export const dynamic = "force-dynamic"
 
@@ -15,7 +15,7 @@ export const GET = withRoute(async () => {
 		currentWeek,
 		focus: scheduled ? { phase: scheduled.phase, theme: scheduled.theme.slug } : null,
 		// The programme's last moment, which the openings cannot express: week 10 opening is the last week starting, not the programme being over, and a client counting openings alone would say it is finished a week early.
-		programEndsAt: weekClosesAt(settings, TOTAL_WEEKS),
+		programEndsAt: scheduledCloseFor(settings, TOTAL_WEEKS),
 		shopOpen: settings.shopOpen,
 		startDate: settings.eventStartDate,
 		submissionsOpen: settings.submissionsOpen,

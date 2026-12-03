@@ -4,7 +4,7 @@ import { scheduledWeekFor } from "@/lib/config/program"
 import type { Phase, Theme } from "@/lib/enums"
 import { fetchWithRetry } from "@/lib/fetch-retry"
 import db from "@/lib/prisma8"
-import { effectiveWeekClose, getProgramSettings, weekClosesAt, weekDateRange } from "@/lib/program"
+import { getProgramSettings, weekCloseFor, weekDateRange } from "@/lib/program"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 
@@ -154,7 +154,12 @@ export interface PhaseWeekExtensions {
  * pushes past. Kept apart so the window rule itself can be pinned without a database.
  */
 export function phaseWeekWindowSeconds(
-	settings: { eventStartDate: Date; programTimezone: string },
+	settings: {
+		buildSubmissionsLastDay: string | null
+		designSubmissionsLastDay: string | null
+		eventStartDate: Date
+		programTimezone: string
+	},
 	theme: Theme,
 	phase: Phase,
 	extensions: PhaseWeekExtensions,
@@ -163,13 +168,8 @@ export function phaseWeekWindowSeconds(
 	if (week < 1) return null
 	const range = weekDateRange(settings, week)
 	if (!range) return null
-	// Never narrower than the scheduled close: a granted extension only widens the window.
-	const close = effectiveWeekClose(
-		weekClosesAt(settings, week),
-		extensions.userUntil,
-		extensions.projectUntil,
-		extensions.weekUntil,
-	)
+	// Never narrower than the scheduled close: a granted extension only widens the window. A design week stops at the design deadline, however far an extension reaches, so hours logged after it do not count.
+	const close = weekCloseFor(settings, week, extensions.userUntil, extensions.projectUntil, extensions.weekUntil)
 	return { fromSeconds: Math.floor(range.start.getTime() / 1000), toSeconds: Math.floor(close.getTime() / 1000) }
 }
 
