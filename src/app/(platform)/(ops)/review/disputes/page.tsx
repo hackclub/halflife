@@ -106,7 +106,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 		}
 		for (const [key, value] of Object.entries(merged)) if (value) params.set(key, value)
 		const text = params.toString()
-		return text ? `/admin/disputes?${text}` : "/admin/disputes"
+		return text ? `/review/disputes?${text}` : "/review/disputes"
 	}
 
 	/** Whether a row's badge is the queue the page is narrowed to, so its link can show it as active. */
@@ -137,7 +137,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 			<Panel>
 				<FilterBar
 					footer={<span className="hl-hint">Open shows every dispute still waiting on a decision.</span>}
-					resetHref="/admin/disputes"
+					resetHref="/review/disputes"
 				>
 					<div className="hl-filter-group">
 						<Field label="State">
@@ -206,13 +206,13 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 							return (
 								<tr key={row.id}>
 									<td>
-										<Link href={`/admin/disputes/${row.submissionId}`}>{row.projectTitle}</Link>
+										<Link href={`/review/disputes/${row.submissionId}`}>{row.projectTitle}</Link>
 										<div className="hl-hint">
 											{row.themeLabel} · {PHASE_LABEL[row.phase]}
 										</div>
 									</td>
 									<td>
-										<Link href={`/admin/users/${row.participantId}`}>{row.participant}</Link>
+										<Link href={`/u/${row.participantId}`}>{row.participant}</Link>
 									</td>
 									<td>
 										<Link

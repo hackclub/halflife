@@ -37,7 +37,6 @@ export const ADMIN_HOTKEYS: { [_: string]: string } = {
 	"/admin": "o",
 	"/admin/audit": "i",
 	"/admin/deadlines": "d",
-	"/admin/disputes": "t",
 	"/admin/events": "v",
 	"/admin/feed": "f",
 	"/admin/fulfillment": "m",

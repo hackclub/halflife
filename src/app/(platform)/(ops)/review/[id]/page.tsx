@@ -9,5 +9,5 @@ interface Props {
  */
 export default async function LegacyReviewDisputePage({ params }: Props) {
 	const { id } = await params
-	redirect(`/admin/disputes/${id}`)
+	redirect(`/review/disputes/${id}`)
 }

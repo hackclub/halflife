@@ -57,7 +57,7 @@ export function PublicProjectDetail({
 									The maker asked for a second look at the {dispute.phase === "DESIGN" ? "design" : "build"} decision.
 									Open its review thread to answer.
 								</p>
-								<LinkButton href={`/admin/disputes/${dispute.submissionId}`} variant="gold">
+								<LinkButton href={`/review/disputes/${dispute.submissionId}`} variant="gold">
 									Open the review thread <IconArrowRight className="text-base" />
 								</LinkButton>
 							</li>

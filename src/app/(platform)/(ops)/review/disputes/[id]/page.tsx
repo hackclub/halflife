@@ -55,12 +55,12 @@ export default async function AdminDisputePage({ params }: Props) {
 				actions={
 					<div className="hl-row">
 						{earlier ? (
-							<Link className="hl-btn" href={`/admin/disputes/${earlier.submissionId}`}>
+							<Link className="hl-btn" href={`/review/disputes/${earlier.submissionId}`}>
 								← Earlier in queue
 							</Link>
 						) : null}
 						{later ? (
-							<Link className="hl-btn" href={`/admin/disputes/${later.submissionId}`}>
+							<Link className="hl-btn" href={`/review/disputes/${later.submissionId}`}>
 								Next in queue →
 							</Link>
 						) : null}
@@ -72,7 +72,7 @@ export default async function AdminDisputePage({ params }: Props) {
 			/>
 
 			<p>
-				<Link href="/admin/disputes">← All disputes</Link>
+				<Link href="/review/disputes">← All disputes</Link>
 			</p>
 
 			<Panel title="Context">
@@ -86,7 +86,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Participant</td>
 						<td>
-							<Link href={`/admin/users/${project.userId}`}>{participant}</Link>
+							<Link href={`/u/${project.userId}`}>{participant}</Link>
 						</td>
 					</tr>
 					<tr>
@@ -111,7 +111,7 @@ export default async function AdminDisputePage({ params }: Props) {
 			</Panel>
 
 			<DisputeThread
-				closeUrl={`/api/admin/disputes/${dispute.id}/close`}
+				closeUrl={`/api/review/disputes/${dispute.id}/close`}
 				dispute={{
 					at: dispute.createdAt.getTime(),
 					id: dispute.id,
@@ -126,10 +126,10 @@ export default async function AdminDisputePage({ params }: Props) {
 					outcome: dispute.outcome,
 					resolvedAt: dispute.resolvedAt?.getTime() ?? null,
 				}}
-				replyUrl={`/api/admin/disputes/${dispute.id}/messages`}
+				replyUrl={`/api/review/disputes/${dispute.id}/messages`}
 				sendBackUrl={
 					hasPermission(roles, Permission.OVERRIDE_DECISIONS)
-						? `/api/admin/disputes/${dispute.id}/send-back`
+						? `/api/review/disputes/${dispute.id}/send-back`
 						: undefined
 				}
 				surface="console"

@@ -46,7 +46,7 @@ export function projectUrl(id: string): string {
  */
 export function disputeThreadUrl(id: string): string {
 	const base = appBaseUrl()
-	return base ? `${base}/admin/disputes/${id}` : ""
+	return base ? `${base}/review/disputes/${id}` : ""
 }
 
 /**

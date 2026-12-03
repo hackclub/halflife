@@ -270,7 +270,7 @@ function escapeSlackText(value: string): string {
  *
  * A console decision carries the reviewer's own account, so the id is one join away. An Ari decision has no account link by design (see `finalizeReview`), so the address Ari reported is matched to an account instead – the same resolution the daily review summary makes – and a reviewer with no account here pings nobody rather than the wrong person.
  *
- * Both links name the local submission: `/admin/disputes/<id>` is where the dispute thread is read and answered, and `/reviews/<id>` is the decision screen on the review platform.
+ * Both links name the local submission: `/review/disputes/<id>` is where the dispute thread is read and answered, and `/reviews/<id>` is the decision screen on the review platform.
  */
 async function disputeContext(
 	submissionId: string,
