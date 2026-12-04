@@ -46,7 +46,12 @@ const ROLE_PERMISSIONS: { [_ in Role]: Permission[] } = {
 	[Role.ADMIN]: Object.values(Permission),
 	[Role.REVIEWER]: [Permission.REVIEW_SUBMISSIONS, Permission.REVIEW_HOURS, Permission.VIEW_USERS],
 	[Role.FULFILLER]: [Permission.FULFILL_ORDERS, Permission.VIEW_REFERRALS, Permission.VIEW_USERS],
-	[Role.AUDITOR]: [Permission.VIEW_AUDIT_LOG, Permission.VIEW_REFERRALS, Permission.VIEW_USERS, Permission.VIEW_UPLOADS],
+	[Role.AUDITOR]: [
+		Permission.VIEW_AUDIT_LOG,
+		Permission.VIEW_REFERRALS,
+		Permission.VIEW_USERS,
+		Permission.VIEW_UPLOADS,
+	],
 }
 
 export function permissionsFor(roles: Role[]): Permission[] {
