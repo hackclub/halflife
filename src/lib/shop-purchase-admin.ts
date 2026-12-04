@@ -1,0 +1,204 @@
+import "server-only"
+import type { z } from "zod"
+import { AuditAction, logAudit } from "@/lib/audit"
+import { HttpError } from "@/lib/errors"
+import db, { type DbOrTx } from "@/lib/prisma8"
+import type { shopPurchaseSchema, shopPurchaseUpdateSchema } from "@/lib/schemas/admin"
+import { costPairIsValid, purchaseDayToDbTimestamp } from "@/lib/shop-purchases"
+import { isVendorArchived } from "@/lib/shop-vendors"
+
+interface Actor {
+	email: string | null
+	id: string | null
+}
+
+export type ShopPurchaseInput = z.infer<typeof shopPurchaseSchema>
+export type ShopPurchaseUpdate = z.infer<typeof shopPurchaseUpdateSchema>
+
+interface Line {
+	quantity: number
+	shopOrderId: string
+}
+
+/** A date from the form, as the database stores it. An impossible day is a validation error, not a silent shift. */
+function dayOrThrow(day: string | null): string | null {
+	if (day === null) return null
+	const stored = purchaseDayToDbTimestamp(day)
+	if (stored === null) throw new HttpError("VALIDATION_FAILED", `${day} is not a real date`)
+	return stored
+}
+
+/** An empty vendor link is no link at all. */
+const linkOrNull = (url: string | null | undefined): string | null | undefined => (url === "" ? null : url)
+
+/** Every order a purchase names must exist. */
+async function assertOrdersExist(tx: DbOrTx, lines: readonly Line[]) {
+	const ids = [...new Set(lines.map(line => line.shopOrderId))]
+	const found = await tx.orm.public.ShopOrder.where(order => order.id.in(ids))
+		.select("id")
+		.all()
+	if (found.length !== ids.length)
+		throw new HttpError("VALIDATION_FAILED", "One of those orders no longer exists. Reload and try again")
+}
+
+/** A purchase can only be made with a vendor that isn't archived. An archived vendor keeps its history on the purchases it already has. */
+async function assertVendorUsable(tx: DbOrTx, vendorId: string) {
+	const vendor = await tx.orm.public.ShopVendor.whereUnique({ id: vendorId }).select("id", "name", "archivedAt").first()
+	if (!vendor) throw new HttpError("NOT_FOUND", "Vendor not found")
+	if (isVendorArchived(vendor.archivedAt))
+		throw new HttpError("VALIDATION_FAILED", `${vendor.name} is archived. Restore it before buying from it`)
+}
+
+/** The purchase and its lines, read back together, as the admin panel shows them. */
+export async function getShopPurchase(id: string) {
+	const purchase = await db.orm.public.ShopOrderPurchase.whereUnique({ id }).first()
+	if (!purchase) return null
+	const lines = await db.orm.public.ShopOrderPurchaseLine.where({ purchaseId: id })
+		.select("quantity", "shopOrderId")
+		.all()
+	return { ...purchase, lines }
+}
+
+/** Every purchase that covers one shop order, newest first, with its vendor's name. */
+export async function listPurchasesForOrder(shopOrderId: string) {
+	const links = await db.orm.public.ShopOrderPurchaseLine.where({ shopOrderId }).select("purchaseId", "quantity").all()
+	if (links.length === 0) return []
+	const purchases = await db.orm.public.ShopOrderPurchase.where(purchase =>
+		purchase.id.in(links.map(link => link.purchaseId)),
+	)
+		.orderBy(purchase => purchase.createdAt.desc())
+		.all()
+	const vendors = await db.orm.public.ShopVendor.where(vendor =>
+		vendor.id.in(purchases.map(purchase => purchase.vendorId)),
+	)
+		.select("id", "name")
+		.all()
+	const names = new Map(vendors.map(vendor => [vendor.id, vendor.name]))
+	const quantities = new Map(links.map(link => [link.purchaseId, link.quantity]))
+	return purchases.map(purchase => ({
+		...purchase,
+		quantity: quantities.get(purchase.id) ?? 1,
+		vendorName: names.get(purchase.vendorId) ?? "",
+	}))
+}
+
+/** Record a purchase from a vendor and the orders it covers. */
+export async function createShopPurchase(input: ShopPurchaseInput, actor: Actor) {
+	if (!costPairIsValid(input.costCents, input.currency))
+		throw new HttpError("VALIDATION_FAILED", "A cost needs a currency, and a currency needs a cost")
+	const orderedAt = dayOrThrow(input.orderedAt)
+	const deliveredAt = dayOrThrow(input.deliveredAt)
+	const vendorUrl = linkOrNull(input.vendorUrl) ?? null
+
+	const purchase = await db.transaction(async tx => {
+		await assertVendorUsable(tx, input.vendorId)
+		await assertOrdersExist(tx, input.lines)
+		const created = await tx.orm.public.ShopOrderPurchase.create({
+			costCents: input.costCents,
+			currency: input.currency,
+			deliveredAt,
+			note: input.note,
+			orderedAt,
+			status: input.status,
+			trackingCarrier: input.trackingCarrier,
+			trackingNumber: input.trackingNumber,
+			vendorId: input.vendorId,
+			vendorOrderRef: input.vendorOrderRef,
+			vendorUrl,
+		})
+		for (const line of input.lines)
+			await tx.orm.public.ShopOrderPurchaseLine.create({
+				purchaseId: created.id,
+				quantity: line.quantity,
+				shopOrderId: line.shopOrderId,
+			})
+		return created
+	})
+
+	await logAudit({
+		action: AuditAction.ADMIN_CREATE_SHOP_PURCHASE,
+		actorEmail: actor.email,
+		actorId: actor.id,
+		metadata: {
+			after: {
+				costCents: input.costCents,
+				currency: input.currency,
+				lines: input.lines,
+				status: input.status,
+				vendorId: input.vendorId,
+			},
+			reason: "Vendor purchase recorded",
+		},
+		targetId: purchase.id,
+		targetType: "ShopOrderPurchase",
+	})
+	return getShopPurchase(purchase.id)
+}
+
+/**
+ * Edit a purchase. Only the fields sent change. A `lines` list replaces the whole set of orders the purchase covers, so the orders it names are checked again.
+ */
+export async function updateShopPurchase(id: string, input: ShopPurchaseUpdate, actor: Actor) {
+	const before = await getShopPurchase(id)
+	if (!before) throw new HttpError("NOT_FOUND", "Purchase not found")
+
+	const costCents = input.costCents === undefined ? before.costCents : input.costCents
+	const currency = input.currency === undefined ? before.currency : input.currency
+	if (!costPairIsValid(costCents, currency))
+		throw new HttpError("VALIDATION_FAILED", "A cost needs a currency, and a currency needs a cost")
+
+	const update = {
+		...(input.costCents === undefined ? {} : { costCents: input.costCents }),
+		...(input.currency === undefined ? {} : { currency: input.currency }),
+		...(input.deliveredAt === undefined ? {} : { deliveredAt: dayOrThrow(input.deliveredAt) }),
+		...(input.note === undefined ? {} : { note: input.note }),
+		...(input.orderedAt === undefined ? {} : { orderedAt: dayOrThrow(input.orderedAt) }),
+		...(input.status === undefined ? {} : { status: input.status }),
+		...(input.trackingCarrier === undefined ? {} : { trackingCarrier: input.trackingCarrier }),
+		...(input.trackingNumber === undefined ? {} : { trackingNumber: input.trackingNumber }),
+		...(input.vendorId === undefined ? {} : { vendorId: input.vendorId }),
+		...(input.vendorOrderRef === undefined ? {} : { vendorOrderRef: input.vendorOrderRef }),
+		...(input.vendorUrl === undefined ? {} : { vendorUrl: linkOrNull(input.vendorUrl) ?? null }),
+	}
+
+	await db.transaction(async tx => {
+		if (input.vendorId !== undefined && input.vendorId !== before.vendorId) await assertVendorUsable(tx, input.vendorId)
+		if (input.lines !== undefined) {
+			await assertOrdersExist(tx, input.lines)
+			await tx.orm.public.ShopOrderPurchaseLine.where({ purchaseId: id }).delete()
+			for (const line of input.lines)
+				await tx.orm.public.ShopOrderPurchaseLine.create({
+					purchaseId: id,
+					quantity: line.quantity,
+					shopOrderId: line.shopOrderId,
+				})
+		}
+		if (Object.keys(update).length > 0) await tx.orm.public.ShopOrderPurchase.where({ id }).update(update)
+	})
+
+	const after = await getShopPurchase(id)
+	await logAudit({
+		action: AuditAction.ADMIN_UPDATE_SHOP_PURCHASE,
+		actorEmail: actor.email,
+		actorId: actor.id,
+		metadata: {
+			after: after && {
+				costCents: after.costCents,
+				currency: after.currency,
+				lines: after.lines,
+				status: after.status,
+				vendorId: after.vendorId,
+			},
+			before: {
+				costCents: before.costCents,
+				currency: before.currency,
+				lines: before.lines,
+				status: before.status,
+				vendorId: before.vendorId,
+			},
+		},
+		targetId: id,
+		targetType: "ShopOrderPurchase",
+	})
+	return after
+}
