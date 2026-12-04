@@ -1,7 +1,8 @@
 import "server-only"
 import { type ModelAccessor, or } from "@prisma/orm-postgres/orm-client"
 import type { Contract } from "@/app/generated/prisma8/contract.d"
-import { queueSearchFrom } from "@/lib/review-platform/queue-filters"
+import db from "@/lib/prisma8"
+import { type QueueFilters, queueSearchFrom } from "@/lib/review-platform/queue-filters"
 import type { ReviewViewer } from "@/lib/review-platform/types"
 import { containsPattern } from "@/lib/text"
 
@@ -37,4 +38,21 @@ export function searchCondition(submission: SubmissionRef, q: string, viewer: Re
 			),
 		),
 	)
+}
+
+/** Every submission that follows an earlier hand-in of the same (project, phase): what the queue tags Resub, for its round filter. */
+export async function resubmissionIds(): Promise<string[]> {
+	const plan = db.raw
+		.sql`SELECT s."id" AS "id" FROM "phase_submission" s WHERE EXISTS (SELECT 1 FROM "phase_submission" o WHERE o."themeProjectId" = s."themeProjectId" AND o."phase" = s."phase" AND o."createdAt" < s."createdAt")`
+		.returnsRow({ id: "pg/text@1" })
+		.build()
+	const rows = await db.query(plan)
+	return rows.map(row => row.id)
+}
+
+/** The round filter as a condition on a submission, or null for every round. No id is "", so an empty list matches nothing. */
+export const roundCondition = (submission: SubmissionRef, round: QueueFilters["round"], resubs: string[]) => {
+	if (round === "resub") return submission.id.in(resubs.length > 0 ? resubs : [""])
+	if (round === "first" && resubs.length > 0) return submission.id.notIn(resubs)
+	return null
 }

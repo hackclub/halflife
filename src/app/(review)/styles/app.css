@@ -1443,6 +1443,8 @@ a.needs__cell:hover .needs__label { color: var(--color-paper); }
 .tabs__aside { display: flex; align-self: center; align-items: center; gap: var(--space-1); min-width: 0; margin-left: auto; font-weight: 400; }
 .tabs__aside > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs__aside .btn { flex: none; }
+.tabs__last { flex: none; font-size: var(--text-small); color: var(--color-grey-2); text-decoration: none; }
+.tabs__last:hover { color: var(--color-paper); text-decoration: underline; }
 .tabs__aside .btn--ghost { background: var(--panel); }
 .tabs__aside .btn--ghost:hover { background: linear-gradient(var(--panel-wash), var(--panel-wash)) var(--panel); }
 .tabs__aside .btn:disabled { opacity: 1; color: var(--color-grey-2); border-color: var(--color-grey-2); }

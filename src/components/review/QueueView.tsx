@@ -23,6 +23,12 @@ const FLAGGED: readonly { label: string; value: Filters["flagged"] }[] = Object.
 	{ label: "not flagged", value: "no" },
 ])
 
+const ROUNDS: readonly { label: string; value: Filters["round"] }[] = Object.freeze([
+	{ label: "all", value: "" },
+	{ label: "first review", value: "first" },
+	{ label: "re-review", value: "resub" },
+])
+
 const queueHref = (filters: Filters, cursor?: string | null): Route => {
 	const params = queueFilterParams(filters)
 	if (filters.status !== "pending") params.set("status", filters.status)
@@ -193,6 +199,20 @@ export function QueueView({
 							className={filters.flagged === value ? "tabs__tab is-active" : "tabs__tab"}
 							key={label}
 							onClick={() => set({ flagged: value })}
+							type="button"
+						>
+							{label}
+						</button>
+					))}
+				</div>
+				<div aria-label="Round" className="tabs queue-filters__group" role="group">
+					<span className="field__label">Round</span>
+					{ROUNDS.map(({ label, value }) => (
+						<button
+							aria-pressed={filters.round === value}
+							className={filters.round === value ? "tabs__tab is-active" : "tabs__tab"}
+							key={label}
+							onClick={() => set({ round: value })}
 							type="button"
 						>
 							{label}
