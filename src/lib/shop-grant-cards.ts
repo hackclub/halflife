@@ -289,6 +289,7 @@ export async function issueShopGrantCard(
 				claimedAt: formatDbTimestamp(now),
 				email,
 				grantCardMerchantIds: overrideMerchantIds ?? fresh.grantCardMerchantIds,
+				oneTimeUse: true,
 				purpose,
 				shopOrderId: orderId,
 			})

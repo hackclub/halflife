@@ -653,6 +653,8 @@ namespace public {
     amountCents    Int
     /// The merchant allowlist this attempt asked HCB for. Empty means the card is unrestricted.
     grantCardMerchantIds String[]               @default([])
+    /// Whether HCB's card works for one purchase only. New shop cards are issued that way; a card issued before that stays reusable until the backfill flips it, and a reusable card can still be topped up.
+    oneTimeUse     Boolean                     @default(false)
     status         pg.enum(HcbGrantCardStatus) @default("PENDING")
     hcbCardGrantId String?
     /// HCB's id for the account the grant was issued to. Set when the grant is issued, or on the first top-up that finds it with the buyer's email, and checked on every top-up after. Null until then.
@@ -1642,6 +1644,7 @@ namespace public {
     ADMIN_UNDO_BOM_SYNC = "ADMIN_UNDO_BOM_SYNC"
     ADMIN_TOP_UP_SHOP_GRANT_CARD = "ADMIN_TOP_UP_SHOP_GRANT_CARD"
     ADMIN_UPDATE_GRANT_CARD_LOCK = "ADMIN_UPDATE_GRANT_CARD_LOCK"
+    ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE = "ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE"
   }
 
   native_enum ReviewDisputeOutcome {
