@@ -9,7 +9,7 @@ export type ReviewTab = "submission" | "deflation" | "files"
 export const TAB_LABELS: readonly (readonly [ReviewTab, string])[] = Object.freeze([
 	["submission", "Submission"],
 	["files", "Files"],
-	["deflation", "Deflation"],
+	["deflation", "Journal & hours"],
 ])
 
 const subscribeNothing = (): (() => void) => () => undefined

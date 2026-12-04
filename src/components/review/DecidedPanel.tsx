@@ -93,7 +93,9 @@ export function DecidedPanel({
 				{decision?.deflationReason ? (
 					<>
 						<dt>Deflation</dt>
-						<dd style={{ whiteSpace: "pre-wrap" }}>{decision.deflationReason}</dd>
+						<dd className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+							{decision.deflationReason}
+						</dd>
 					</>
 				) : null}
 				<dt>Message</dt>

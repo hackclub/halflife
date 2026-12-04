@@ -106,7 +106,7 @@ const INSPECT_BYTES = 4096
 const INSPECT_LIMIT = 8 * 1024 * 1024
 const CLOSED_CAD = new Set(['skp'])
 
-export default function BinaryViewer({ file, source }: ViewerProps) {
+export default function BinaryViewer({ file, source, raw = false }: ViewerProps & { raw?: boolean }) {
   const state = useLoad(
     async ({ signal }) => {
       if (!source.head && file.size > INSPECT_LIMIT)
@@ -120,7 +120,7 @@ export default function BinaryViewer({ file, source }: ViewerProps) {
       const bytes = await readHead(source, file.path, CLOSED_CAD.has(file.ext) ? PREVIEW_BYTES : INSPECT_BYTES, {
         signal,
       })
-      const cad = closedCadInfo(file.ext, bytes)
+      const cad = raw ? null : closedCadInfo(file.ext, bytes)
       return {
         description: cad?.description ?? describeBytes(file.name, file.ext, bytes),
         dump: cad?.preview ? null : hexDump(bytes.subarray(0, 1024)),
@@ -129,7 +129,7 @@ export default function BinaryViewer({ file, source }: ViewerProps) {
         damaged: cad?.damaged ?? null,
       }
     },
-    [source.id, file.path],
+    [source.id, file.path, raw],
   )
 
   useEffect(() => {
@@ -156,9 +156,11 @@ export default function BinaryViewer({ file, source }: ViewerProps) {
             )}
             <p className="hurt-note">
               <strong>{description}</strong>.{' '}
-              {preview
-                ? "The browser can't open this format; this is the preview image saved inside the file."
-                : `The browser can't preview this format${dump ? ', so here are its first bytes' : ''}.`}
+              {raw
+                ? `This file is binary, not text${dump ? ', so here are its first bytes' : ''}.`
+                : preview
+                  ? "The browser can't open this format; this is the preview image saved inside the file."
+                  : `The browser can't preview this format${dump ? ', so here are its first bytes' : ''}.`}
             </p>
             {preview && <img className="hurt-binary__preview" src={preview} alt={`Preview of ${file.name}`} />}
             {dump && <pre className="hurt-binary__hex">{dump}</pre>}

@@ -4,6 +4,7 @@
  * Plain JSON only – strings, numbers, booleans and ISO dates – because every one of these crosses the server/client boundary, and a field put here is a field any reviewer can read in their browser. Contact and risk fields are filled server-side only for the roles that may see them (`ReviewViewer`).
  */
 import type { BomLine } from "@/lib/bom-schema"
+import type { Theme } from "@/lib/enums"
 import type { HoursBreakdown } from "@/lib/hours"
 import type { JustificationContext } from "@/lib/review-platform/justification"
 
@@ -182,6 +183,8 @@ export interface ReviewProject {
 	repoLink: string | null
 	requestedTier: number | null
 	theme: string
+	/** The week's theme, which decides what the repo has to hold (see `THEME_REPO_REQUIREMENTS`). Missing from offline packs saved before it was sent. */
+	themeKey?: Theme
 	tier: number | null
 	title: string
 }
@@ -286,6 +289,41 @@ export interface UnifiedField {
 	label: string
 	/** What the row will hold: the generated value, or the admin's override of it. */
 	value: string
+}
+
+export type UnifiedStatus = "waiting" | "sent"
+
+/** The T2 dashboard's filters, each "" for everything. */
+export interface UnifiedFilters {
+	kind: "" | ReviewKind
+	q: string
+	/** The approving reviewer's user id. */
+	reviewer: string
+	/** The admin who sent it from T2, or "base" for one ticked by hand in Airtable. Only on the sent tab. */
+	sender: string
+	status: UnifiedStatus
+}
+
+/** One website approval on the T2 dashboard. */
+export interface UnifiedRow {
+	ageDays: number
+	approvedAt: string
+	id: string
+	kind: ReviewKind
+	makerName: string
+	projectName: string
+	reviewerName: string
+	sentAt: string | null
+	sentBy: string | null
+	tier: number | null
+}
+
+export interface UnifiedList {
+	counts: { [_ in UnifiedStatus]: number }
+	/** The pickers' options, counted over the current tab. */
+	reviewers: ReviewOption[]
+	rows: UnifiedRow[]
+	senders: ReviewOption[]
 }
 
 /** A website approval as T2 checks it before it goes to the unified database. */

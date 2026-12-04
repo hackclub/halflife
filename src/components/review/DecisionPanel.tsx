@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import type { DecisionBody } from "@/components/review/api"
+import { ClaimTimer } from "@/components/review/ClaimTimer"
 import { formatDollars, formatHours } from "@/components/review/format"
 import { MarkdownEditor } from "@/components/review/MarkdownEditor"
 import { useReviewRuntime } from "@/components/review/runtime"
@@ -165,9 +166,27 @@ export function DecisionPanel({
 					? `${takenBy} is reviewing this ship.`
 					: "Claim this review to start deciding."
 			: "This phase isn't in review on the project, so it can't be decided."
+	// Fabricate shows the claim's countdown where the decision is made, so it is in view while the reviewer writes.
+	const claimTimer =
+		mine && !replacing && !runtime.offline && ship.claimExpiresAt ? (
+			<span className="review-claim">
+				Yours · <ClaimTimer expiresAt={ship.claimExpiresAt} />
+			</span>
+		) : null
 
 	return (
-		<Paper meta={meta} title="Decision">
+		<Paper
+			meta={
+				claimTimer ? (
+					<>
+						{claimTimer} {meta}
+					</>
+				) : (
+					meta
+				)
+			}
+			title="Decision"
+		>
 			{rejectDialog}
 			<FormErrors errors={errors} />
 			{savedNote ? <p className="field__hint">{savedNote}</p> : null}
@@ -279,7 +298,7 @@ export function DecisionPanel({
 						/>
 					</Field>
 				</fieldset>
-				<div className="form__actions">
+				<div className="form__actions review-actions">
 					<button
 						className="btn btn--ink btn--approve"
 						disabled={
@@ -343,13 +362,16 @@ export function DecisionPanel({
 					<Field
 						className="field--grow"
 						hint={
-							justificationBase ? (
-								<button className="btn btn--ghost btn--sm" onClick={revertJustification} type="button">
-									Revert to generated
-								</button>
-							) : (
-								"Sent to the unified database on approval. Each entry's deflation note is quoted, so say why on the Deflation tab."
-							)
+							<>
+								Sent to the unified database if you approve.{" "}
+								{justificationBase ? (
+									<button className="btn btn--ghost btn--sm" onClick={revertJustification} type="button">
+										Revert to generated
+									</button>
+								) : (
+									"Each entry's deflation note is quoted, so say why on the Journal & hours tab."
+								)}
+							</>
 						}
 						id="justification"
 						label="Justification for the YSWS record"

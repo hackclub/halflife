@@ -97,6 +97,22 @@ export function StatusTag({ label, status }: { label?: string; status: string })
 	return <span className={`tag${variant}${tone}`}>{label ?? LABELS[status] ?? status.replaceAll("_", " ")}</span>
 }
 
+/** Text the maker or a reviewer typed, kept in its paragraphs: a blank line starts a new one, single line breaks stay. */
+export function TypedText({ text }: { text: string }) {
+	return (
+		<div className="typed-text">
+			{text
+				.trim()
+				.split(/\n[ \t]*\n\s*/)
+				.map((paragraph, i) => (
+					<p key={i} style={{ whiteSpace: "pre-wrap" }}>
+						{paragraph}
+					</p>
+				))}
+		</div>
+	)
+}
+
 export function TierTag({ requested = false, tier }: { requested?: boolean; tier: number | null }) {
 	if (tier === null) return null
 	return (

@@ -20,6 +20,8 @@ export interface QueueFilters extends QueueFacets {
 	kind: "design" | "build"
 	/** "" for every ship, or free text matched against the project, its repo and its maker (see `queueSearchFrom`). */
 	q: string
+	/** "" for every ship, "first" for a project's first hand-in of the phase, or "resub" for one that follows an earlier hand-in (see `resubmissionIds`). */
+	round: "" | "first" | "resub"
 }
 
 /** What a queue search looks for: an id to match exactly, and text to match anywhere in the project's title, repo or maker's names. */
@@ -54,6 +56,7 @@ export function queueFiltersFrom(params: {
 	flagged?: string
 	kind?: string
 	q?: string
+	round?: string
 	starter?: string
 	tier?: string
 	week?: string
@@ -63,6 +66,7 @@ export function queueFiltersFrom(params: {
 		flagged: params.flagged === "yes" || params.flagged === "no" ? params.flagged : "",
 		kind: params.kind === "build" ? "build" : "design",
 		q: (params.q ?? "").trim().slice(0, 200),
+		round: params.round === "first" || params.round === "resub" ? params.round : "",
 		starter: isStarterFilter(params.starter) ? params.starter : "",
 		tier: isTierId(tier) ? tier : null,
 		week: /^\d{1,2}$/.test(params.week ?? "") ? Number(params.week) : null,
@@ -74,6 +78,7 @@ export function queueFilterParams(filters: QueueFilters): URLSearchParams {
 	const params = new URLSearchParams()
 	if (filters.kind === "build") params.set("kind", "build")
 	if (filters.flagged) params.set("flagged", filters.flagged)
+	if (filters.round) params.set("round", filters.round)
 	if (filters.week !== null) params.set("week", String(filters.week))
 	if (filters.tier !== null) params.set("tier", String(filters.tier))
 	if (filters.starter) params.set("starter", filters.starter)

@@ -1,34 +1,27 @@
 import type { Metadata } from "next"
-import Link from "next/link"
-import { redirect } from "next/navigation"
-import { PageHead, Paper } from "@/components/review/ui"
+import { UnifiedQueueView } from "@/components/review/UnifiedQueueView"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
-import { unifiedQueue } from "@/lib/review-platform/unified"
+import type { UnifiedFilters } from "@/lib/review-platform/types"
+import { listUnified } from "@/lib/review-platform/unified"
 
 export const metadata: Metadata = { title: "T2 review" }
 
-/** T2's front door: the oldest website approval waiting for this admin, or a note that there is none. As on Fabricate, there is no list – T2 is worked through in order. */
-export default async function UnifiedQueuePage() {
+interface Props {
+	searchParams: Promise<{ kind?: string; q?: string; reviewer?: string; sender?: string; status?: string }>
+}
+
+/** T2's dashboard: the website approvals waiting for this admin, oldest first, or the latest sent, with filters for kind, reviewer and who sent them. */
+export default async function UnifiedQueuePage({ searchParams }: Props) {
 	const { user } = await requirePermissionPage(Permission.REVIEW_UNIFIED)
-	const [first] = await unifiedQueue(user.id)
-	if (first) redirect(`/reviews/unified/${first}`)
-	return (
-		<>
-			<PageHead
-				eyebrow={
-					<>
-						<Link href="/reviews">←</Link> · Unified
-					</>
-				}
-				title="T2 review"
-			/>
-			<Paper>
-				<p className="field__hint">
-					Nothing is waiting for T2. Website approvals show up here once they&rsquo;re approved, except your own
-					projects.
-				</p>
-			</Paper>
-		</>
-	)
+	const params = await searchParams
+	const status = params.status === "sent" ? "sent" : "waiting"
+	const filters: UnifiedFilters = {
+		kind: params.kind === "design" || params.kind === "build" ? params.kind : "",
+		q: params.q?.trim() ?? "",
+		reviewer: params.reviewer ?? "",
+		sender: status === "sent" ? (params.sender ?? "") : "",
+		status,
+	}
+	return <UnifiedQueueView filters={filters} list={await listUnified(user.id, filters)} />
 }

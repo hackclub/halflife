@@ -35,6 +35,7 @@ export function ShipTable({
 				<thead>
 					<tr>
 						<th>Ship</th>
+						<th>Tier</th>
 						{showProject ? <th>Project</th> : null}
 						{showMaker ? <th>Maker</th> : null}
 						<th>Status</th>
@@ -55,9 +56,13 @@ export function ShipTable({
 							<td>
 								<Link href={href(row.id)}>
 									<StatusTag status={row.kind} /> {row.themeLabel}
-								</Link>{" "}
-								<TierTag requested={row.tier === null} tier={row.tier ?? row.requestedTier} />
-								{row.resubmission ? " ↺" : ""}
+								</Link>
+								{row.resubmission ? (
+									<>
+										{" "}
+										<StatusTag label="Resub" status="resubmission" />
+									</>
+								) : null}
 								{row.flagged ? (
 									<>
 										{" "}
@@ -65,9 +70,12 @@ export function ShipTable({
 									</>
 								) : null}
 							</td>
+							<td>
+								<TierTag requested={row.tier === null} tier={row.tier ?? row.requestedTier} />
+							</td>
 							{showProject ? <td>{row.projectName}</td> : null}
 							{showMaker ? <td>{row.makerName}</td> : null}
-							<td>
+							<td className="nowrap">
 								<StatusTag status={row.status} />
 								{row.status === "approved" && row.kind === "design" && row.tier !== null ? ` T${row.tier}` : ""}
 							</td>
@@ -81,7 +89,7 @@ export function ShipTable({
 									(row.reviewerName ?? "—")
 								)}
 							</td>
-							<td>
+							<td className="nowrap">
 								{row.submittedAt}
 								{row.status === "pending" ? (
 									<span className={`tone-${ageTone(row.ageDays)}`}> ({row.ageDays}d)</span>
