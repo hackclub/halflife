@@ -596,6 +596,21 @@ namespace public {
     @@map("shop_item_grant_card_merchant")
   }
 
+  /// A vendor prizes are bought from, kept as a managed list like grant card merchants. An archived vendor keeps its history but can't be picked for a new purchase.
+  model ShopVendor {
+    id         String             @id @onCreate(cuid(2))
+    name       String
+    slug       String             @unique
+    /// Where the vendor's details came from or what to watch for, for whoever edits it next. Free text.
+    sourceNote String             @default("")
+    /// Set when the vendor is archived. An archived vendor keeps its name and history, and can be restored.
+    archivedAt TimestampString(3)?
+    createdAt  TimestampString(3) @default(now())
+    updatedAt  TimestampString(3) @onCreate(now()) @onUpdate(now())
+
+    @@map("shop_vendor")
+  }
+
   model ShopOrder {
     id                   String                          @id @onCreate(cuid(2))
     orderNumber          Int                             @default(autoincrement())
@@ -1645,6 +1660,8 @@ namespace public {
     ADMIN_TOP_UP_SHOP_GRANT_CARD = "ADMIN_TOP_UP_SHOP_GRANT_CARD"
     ADMIN_UPDATE_GRANT_CARD_LOCK = "ADMIN_UPDATE_GRANT_CARD_LOCK"
     ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE = "ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE"
+    ADMIN_CREATE_SHOP_VENDOR = "ADMIN_CREATE_SHOP_VENDOR"
+    ADMIN_UPDATE_SHOP_VENDOR = "ADMIN_UPDATE_SHOP_VENDOR"
   }
 
   native_enum ReviewDisputeOutcome {
