@@ -10,7 +10,7 @@ import { adjustApprovedHours } from "@/lib/review-hours"
 import { composeJustification, signedJustification } from "@/lib/review-platform/justification"
 import { getReviewDetail } from "@/lib/review-platform/queries"
 import { reviewViewerFor } from "@/lib/review-platform/viewer"
-import { sanitizeOptional } from "@/lib/sanitize"
+import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { adjustHoursSchema } from "@/lib/schemas/review"
 import { parseDbTimestamp } from "@/lib/time"
 
@@ -19,7 +19,7 @@ interface Params {
 }
 
 /**
- * Re-deflating an approval's journal entries without taking the decision back: the approval is re-paid at the new total, its justification is composed again from the new numbers, and the row follows. The maker is not messaged.
+ * Re-deflating an approval's journal entries, or its whole-project time, without taking the decision back: the approval is re-paid at the new total, its justification is composed again from the new numbers, and the row follows. The maker is not messaged.
  */
 export const POST = withWritePermission(
 	Permission.REVIEW_HOURS,
@@ -36,7 +36,12 @@ export const POST = withWritePermission(
 				hoursApproved: entry.hoursApproved,
 				id: entry.id,
 			})),
-			{ canExceedClaim: hasPermission(gate.roles, Permission.MANAGE_CREDIT) },
+			{
+				canExceedClaim: hasPermission(gate.roles, Permission.MANAGE_CREDIT),
+				project: parsed.data.project
+					? { hours: parsed.data.project.hours, note: sanitize(parsed.data.project.note) }
+					: null,
+			},
 		)
 
 		// The approval's account quotes the hours and each entry's deflation note, so it is written again from them. Only a website approval has one; the reviewer's hand edits to it are replaced, and T2 is where to change the text from here.
@@ -55,6 +60,8 @@ export const POST = withWritePermission(
 					context: detail.justification,
 					entries: detail.entries,
 					hackatimeHours: detail.breakdown.hackatimeHours,
+					// A whole-project deflation is accounted for by its own note, which the review keeps as `deflationReason`.
+					...(review.projectHours === null ? {} : { hoursJustification: review.deflationReason ?? "", project: true }),
 					reviewer: viewer.displayName,
 					technicalFeatures: review.technicalFeatures ?? "",
 				})

@@ -134,6 +134,8 @@ export interface ReviewDecision {
 	hours: number | null
 	/** A website approval's justification as written to the row. Null for Ari's decisions, which go through the base's formula. */
 	justification: string | null
+	/** Set when the time was deflated for the whole project rather than per entry (see `SubmissionReview.projectHours`); `deflationReason` is its account. Missing from offline packs saved before it was sent. */
+	projectHours?: number | null
 	reason: string | null
 	reviewedAt: string
 	reviewerName: string
@@ -145,10 +147,12 @@ export interface ReviewDecision {
 
 export interface ReviewShip {
 	ageDays: number
-	/** The viewer's own approval, not yet sent on at T2 and not set by an hours override, so its entries can be re-deflated and re-paid (see `adjustApprovedHours`). */
+	/** The viewer's own approval, not yet sent on at T2 and not set by an hours override other than a whole-project deflation, so its entries – or its project time – can be re-deflated and re-paid (see `adjustApprovedHours`). */
 	canAdjustHours: boolean
 	/** The viewer's own decision, recent enough and still standing, so they can put the ship back into review (see `takeBackDecision`). */
 	canTakeBack: boolean
+	/** The phase's last decision deflated the whole project and no journal entry has been written since, so this hand-in starts from that time and account. Missing from offline packs saved before it was sent. */
+	carriedDeflation?: { hours: number; note: string } | null
 	/** What the maker says changed since the review that returned this phase. Only a resubmission made since the field existed has it. */
 	changesSinceLast: string | null
 	claimExpiresAt: string | null

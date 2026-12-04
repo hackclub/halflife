@@ -12,6 +12,7 @@ import { lapseTimelapseUrl } from "@/lib/lapse"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { carriedProjectDeflation } from "@/lib/review-hours"
 import { approvalStamp, type JustificationContext, justificationSignOff } from "@/lib/review-platform/justification"
 import { renderReviewMarkdown } from "@/lib/review-platform/markdown"
 import type { QueueFacets, QueueFilters } from "@/lib/review-platform/queue-filters"
@@ -615,8 +616,11 @@ export async function getReviewDetail(
 		&& phaseStatus === PhaseStatus.approved
 		&& standing?.reviewerId === viewer.id
 		&& standing.unifiedApprovedAt === null
-		&& standing.hoursOverride === null
+		&& (standing.hoursOverride === null || standing.projectHours !== null)
 		&& !history.some(other => other.phase === row.phase && other.createdAt > row.createdAt)
+
+	const carriedDeflation =
+		status === "pending" ? await carriedProjectDeflation(row.themeProjectId, row.phase, sessions) : null
 
 	const entries: ReviewEntry[] = sessions.map(session => {
 		const images = session.media.flatMap(m => {
@@ -738,6 +742,7 @@ export async function getReviewDetail(
 			ageDays: ageDays(submittedAt, now),
 			canAdjustHours,
 			canTakeBack,
+			carriedDeflation,
 			changesSinceLast: row.changesSinceLast,
 			claimExpiresAt: claimLive && claimExpires !== null ? claimExpires.toISOString() : null,
 			claimedByViewer: claimLive && row.claim?.reviewerId === viewer.id,
@@ -749,6 +754,7 @@ export async function getReviewDetail(
 						grantUsd: standing.grantUsdOverride ?? standing.frozenGrantUsd,
 						hours: standing.hoursOverride ?? standing.frozenApprovedHours,
 						justification: standing.justification,
+						projectHours: standing.projectHours,
 						reason: viewer.seesRiskFlags ? standing.reason : null,
 						reviewedAt: shortDate(parseDbTimestamp(standing.createdAt)),
 						reviewerName: deciderName(standing, viewer),

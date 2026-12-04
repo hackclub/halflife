@@ -26,6 +26,8 @@ export const decisionSchema = z.discriminatedUnion("result", [
 			hoursOverride: z.number().min(0).max(MAX_APPROVED_HOURS).optional(),
 			/** The account the review screen composes in Fabricate's format, for `Optional - Override Hours Spent Justification`. The server appends the sign-off. Absent from a decision made by an older page, which leaves that column to the formula. */
 			justification: boundedText(20_000).optional(),
+			/** A whole-project deflation's time (see `SubmissionReview.projectHours`). On an approval it is the hours override, and `deflationReason` says what was cut. */
+			projectHours: z.number().min(0).max(MAX_APPROVED_HOURS).optional(),
 			reason: boundedText(8000).optional(),
 			result: z.literal(ReviewResult.APPROVED),
 			/** Replace the reviewer's own standing decision on this ship with this one (see `takeBackDecision`). */
@@ -38,7 +40,10 @@ export const decisionSchema = z.discriminatedUnion("result", [
 		.strict(),
 	z
 		.object({
+			/** A whole-project deflation made before returning, kept so the resubmission can start from it. */
+			deflationReason: boundedText(2000).optional(),
 			feedback: boundedText(8000, 1),
+			projectHours: z.number().min(0).max(MAX_APPROVED_HOURS).optional(),
 			reason: boundedText(8000).optional(),
 			result: z.literal(ReviewResult.RETURNED),
 			takeBack: z.literal(true).optional(),
@@ -103,7 +108,7 @@ export const reviewNoteSchema = z
 	})
 	.strict()
 
-/** Re-deflating journal entries on an approval that already stands (see `adjustApprovedHours`). */
+/** Re-deflating journal entries, or a whole-project deflation's time, on an approval that already stands (see `adjustApprovedHours`). */
 export const adjustHoursSchema = z
 	.object({
 		entries: z
@@ -116,7 +121,12 @@ export const adjustHoursSchema = z
 					})
 					.strict(),
 			)
-			.min(1)
-			.max(200),
+			.max(200)
+			.default([]),
+		project: z
+			.object({ hours: z.number().min(0).max(MAX_APPROVED_HOURS), note: boundedText(2000, 1) })
+			.strict()
+			.optional(),
 	})
 	.strict()
+	.refine(body => body.entries.length > 0 || body.project !== undefined, { message: "Nothing to adjust" })

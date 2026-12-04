@@ -72,6 +72,8 @@ export const POST = withWritePermission(
 		const reason = "reason" in body ? sanitizeOptional(body.reason) : null
 		// Ari's `justification.deflation_reason`: why the hours came down, kept out of the internal note so the deflation column says only that. The review screen no longer sends one – its justification quotes each entry's own note – but a page opened before that change still may.
 		const deflationReason = "deflationReason" in body ? sanitizeOptional(body.deflationReason) : null
+		// A whole-project deflation: on an approval its time is the hours override, and on a return it is only kept, for the resubmission to start from.
+		const projectHours = "projectHours" in body ? (body.projectHours ?? null) : null
 		// The account the screen composed, signed here so an approval cannot go out without the sign-off. Plain text that is only ever shown as text (the base, and a textarea), so it is trimmed rather than run through `sanitize`, which would write `&amp;` into the record.
 		const justification =
 			"justification" in body && body.justification
@@ -79,10 +81,12 @@ export const POST = withWritePermission(
 				: null
 
 		const decision: FinalizeInput = {
+			deflationReason,
 			enforceClaimCeiling: !hasPermission(gate.roles, Permission.MANAGE_CREDIT),
 			feedback,
 			grantUsdOverride: "grantUsdOverride" in body ? (body.grantUsdOverride ?? null) : null,
-			hoursOverride: "hoursOverride" in body ? (body.hoursOverride ?? null) : null,
+			hoursOverride: body.result === ReviewResult.APPROVED ? (projectHours ?? body.hoursOverride ?? null) : null,
+			projectHours,
 			reason,
 			result: body.result,
 			reviewerEmail: gate.user.email,

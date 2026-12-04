@@ -49,6 +49,8 @@ export interface FinalizeInput {
 	hoursOverride?: number | null
 	/** An approval's signed account in Fabricate's format, from the review screen (see lib/review-platform/justification). Null for Ari's decisions and for anything but an approval. */
 	justification?: string | null
+	/** A whole-project deflation's time (see `SubmissionReview.projectHours`). Only recorded: on an approval the route also sends it as `hoursOverride`, which is what pays. */
+	projectHours?: number | null
 	/** Internal note, never shown to the submitter; kept on the review and in the audit row. */
 	reason?: string | null
 	result: ReviewResult
@@ -523,6 +525,7 @@ async function createSubmissionReview(
 		hoursOverride: input.hoursOverride ?? null,
 		justification: approving ? (input.justification ?? null) : null,
 		pass: ReviewPass.FINAL,
+		projectHours: input.projectHours ?? null,
 		reason: input.reason ?? null,
 		result: input.result,
 		// Who decided, as contact details rather than only an account link: Ari's reviewers hold no Half Life account, so `reviewerId` is null for every Ari decision and the email is the only attribution the leaderboard has. Console reviewers carry both.

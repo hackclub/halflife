@@ -42,6 +42,8 @@ export interface JustificationInput {
 	hackatimeHours: number
 	/** The reviewer's account of the hours, from the decision panel's "Hours justification". */
 	hoursJustification?: string
+	/** The time was deflated for the project as a whole (the hours override), not per entry, and the hours justification says what was cut and why. */
+	project?: boolean
 	/** The approving reviewer's display name. */
 	reviewer: string
 	technicalFeatures: string
@@ -159,10 +161,10 @@ export function approvalStamp(date: Date, timeZone: string): string {
 }
 
 /** One devlog in the supporting evidence: a link to it on the project page, its date and title, and what it claimed against what was approved. */
-function devlogLine(entry: ReviewEntry, projectUrl: string): string {
+function devlogLine(entry: ReviewEntry, projectUrl: string, project: boolean): string {
 	const where = projectUrl ? `${projectUrl}#entry-${entry.id} - ` : ""
 	const time = entry.countsHours
-		? `claimed ${fromSeconds(entry.secondsSpent)}h, approved ${fromSeconds(approvedOf(entry))}h`
+		? `claimed ${fromSeconds(entry.secondsSpent)}h${project ? "" : `, approved ${fromSeconds(approvedOf(entry))}h`}`
 		: "time counted through Hackatime"
 	return `- ${where}${shortDate(entry.date)}${entry.title ? `: ${entry.title}` : ""} (${time})`
 }
@@ -173,6 +175,17 @@ function devlogLine(entry: ReviewEntry, projectUrl: string): string {
  * A total set by hand – the override a stale Hackatime reading needs – is not explained by the entries, so it is said outright rather than left as a gap between the list and the figure.
  */
 function hoursSection(input: JustificationInput): string {
+	const reason = input.hoursJustification?.trim() ?? ""
+	const justified = reason ? `\n\n${HOURS_JUSTIFICATION_LEAD}${reason}` : ""
+	const totals = `Hours claimed: ${fromHours(input.claimedHours)}. Hours approved: ${fromHours(input.approvedHours)}.`
+	if (input.project) {
+		const lapsed = input.entries.some(entry => entry.timelapseUrls.length > 0)
+		const deflation =
+			input.claimedHours - input.approvedHours >= 0.05
+				? `${fromHours(input.claimedHours - input.approvedHours)} hours were deflated across the whole project, after reviewing all ${input.entries.length} devlogs${lapsed ? " and their timelapses" : ""} together.`
+				: "No deflation was applied."
+		return [totals, deflation, reason && `Reason: ${oneLine(reason)}`].filter(Boolean).join("\n")
+	}
 	const counted = input.entries.filter(entry => entry.countsHours)
 	const deflated = counted.filter(entry => entry.approvedSeconds !== null && entry.approvedSeconds < entry.secondsSpent)
 	const deflatedSeconds = deflated.reduce((sum, entry) => sum + entry.secondsSpent - approvedOf(entry), 0)
@@ -190,9 +203,7 @@ function hoursSection(input: JustificationInput): string {
 		Math.abs(fromEntries - input.approvedHours) >= 0.05
 			? `\nThe approved total was set to ${fromHours(input.approvedHours)}h by the reviewer; the entries and Hackatime come to ${fromHours(fromEntries)}h.`
 			: ""
-	const reason = input.hoursJustification?.trim() ?? ""
-	const justified = reason ? `\n\n${HOURS_JUSTIFICATION_LEAD}${reason}` : ""
-	return `Hours claimed: ${fromHours(input.claimedHours)}. Hours approved: ${fromHours(input.approvedHours)}.\n${deflation}${byHand}${justified}`
+	return `${totals}\n${deflation}${byHand}${justified}`
 }
 
 /** The generated justification, without the sign-off. */
@@ -230,7 +241,7 @@ export function composeJustification(input: JustificationInput): string {
 			`- Repository: ${context.repoLink ?? ""}`,
 			`- Project page: ${context.projectUrl}`,
 			`- Devlogs: ${entries.length} entries`,
-			...entries.map(entry => devlogLine(entry, context.projectUrl)),
+			...entries.map(entry => devlogLine(entry, context.projectUrl, input.project ?? false)),
 		].join("\n"),
 		hoursSection(input),
 	]
