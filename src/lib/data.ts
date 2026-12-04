@@ -194,7 +194,7 @@ export const DOCS: DocArticle[] = [
 				get list() {
 					return [
 						"Every week: a public repo, with a README that has enough text and photos in it.",
-						"PCB week: board and schematic source files (.kicad_pcb, .kicad_sch), a bom.csv, and firmware for the board (Arduino .ino, C/C++, MicroPython or CircuitPython). Recommended: Gerbers (a .zip is fine) and a BOM table in the README.",
+						"PCB week: project, board and schematic source files (.kicad_pro, .kicad_pcb, .kicad_sch), a bom.csv, and firmware for the board (Arduino .ino, C/C++, MicroPython or CircuitPython). Recommended: Gerbers (a .zip is fine) and a BOM table in the README.",
 						"CAD week: an editable source (.f3d, .f3z, .fcstd, .sldprt, .sldasm) or an Onshape link in your README, project description or demo links. A .step export on its own is accepted but flagged, because a reviewer cannot edit it. Tinkercad, OpenSCAD, Blender and STL-only exports are not accepted as the source. Recommended: printable models (.stl, .3mf) and a BOM table in the README.",
 						"Music week: a schematic (KiCad, Logisim or Digital). Recommended: firmware.",
 						"Displays week: firmware or code. Recommended: a schematic.",
