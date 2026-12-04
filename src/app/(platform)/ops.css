@@ -1965,8 +1965,8 @@ html:has(.hl-admin) {
 /* A date, or a date with a time, is a short value like a number and a select: it takes its own width up to a limit rather than the whole form's, so every date in the console is the same width whichever form it sits in. */
 .hl-admin-main .hl-input:is([type="date"], [type="datetime-local"]),
 .hl-shell .hl-input:is([type="date"], [type="datetime-local"]) {
-	width: min(100%, 16rem);
 	align-self: flex-start;
+	width: min(100%, 16rem);
 }
 /* A date with a time needs the extra room for its clock. */
 .hl-admin-main .hl-input[type="datetime-local"],
