@@ -253,6 +253,24 @@ export interface LegacyReturn {
 }
 
 /**
+ * The export rows a legacy grant can be matched to. A project that has been reissued is left out entirely: its replaced grant and
+ * its replacement can share an owner and an amount, so the row cannot say which grant it belongs to, and paying the replaced one
+ * would fund the same money twice. A project with a card row is left to that row.
+ */
+export function legacyExportCandidates(
+	rows: readonly { amountCents: number; email: string; supersededAt: string | null; themeProjectId: string }[],
+	projectsWithCards: ReadonlySet<string>,
+): LegacyExportRow[] {
+	const reissued = new Set(rows.filter(row => row.supersededAt !== null).map(row => row.themeProjectId))
+	return rows
+		.filter(
+			row =>
+				row.supersededAt === null && !reissued.has(row.themeProjectId) && !projectsWithCards.has(row.themeProjectId),
+		)
+		.map(({ amountCents, email, themeProjectId }) => ({ amountCents, email, themeProjectId }))
+}
+
+/**
  * The export row a grant was issued from: the only one with the same owner email and the same amount before top-ups.
  * Null unless exactly one row fits, because a guess would pay the wrong project.
  */
@@ -426,11 +444,12 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	const projectsWithCards = new Set(
 		(await db.orm.public.HcbGrantCard.where({}).select("themeProjectId").all()).map(row => row.themeProjectId),
 	)
-	const legacyCandidates = (
-		await db.orm.public.HcbCardGrantExportRow.where(row => row.supersededAt.isNull())
-			.select("amountCents", "email", "themeProjectId")
-			.all()
-	).filter(row => !projectsWithCards.has(row.themeProjectId))
+	const legacyCandidates = legacyExportCandidates(
+		await db.orm.public.HcbCardGrantExportRow.where({})
+			.select("amountCents", "email", "supersededAt", "themeProjectId")
+			.all(),
+		projectsWithCards,
+	)
 	const legacyReturns: LegacyReturn[] = []
 	const claimedLegacyProjects = new Set<string>()
 
