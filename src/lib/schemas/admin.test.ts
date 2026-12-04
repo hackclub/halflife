@@ -20,8 +20,12 @@ import {
 	shopGrantCardBatchSchema,
 	shopItemSchema,
 	shopItemUpdateSchema,
+	shopPurchaseSchema,
+	shopPurchaseUpdateSchema,
 	shopRegionSchema,
 	shopRegionUpdateSchema,
+	shopVendorSchema,
+	shopVendorUpdateSchema,
 	subscribeSchema,
 	userFlagsSchema,
 	weekExtensionSchema,
@@ -128,6 +132,62 @@ describe("shopItemSchema / shopItemUpdateSchema", () => {
 		expect(grantCardMerchantSchema.safeParse({ name: "" }).success).toBe(false)
 		expect(grantCardMerchantSchema.safeParse({ ...merchant, merchantIds: [""] }).success).toBe(false)
 		expect(grantCardMerchantUpdateSchema.safeParse({ sourceNote: "yellow_pages" }).success).toBe(true)
+	})
+
+	test("a vendor takes a name and an optional note, and an update sends only what changes", () => {
+		expect(shopVendorSchema.safeParse({ name: "DigiKey" }).success).toBe(true)
+		expect(shopVendorSchema.safeParse({ name: "" }).success).toBe(false)
+		expect(shopVendorSchema.safeParse({ archived: true, name: "DigiKey" }).success).toBe(false)
+		const parsed = shopVendorUpdateSchema.safeParse({ archived: true })
+		expect(parsed.success).toBe(true)
+		if (parsed.success) expect(parsed.data).toEqual({ archived: true })
+	})
+
+	test("a purchase takes a vendor, the orders it covers, and optional details", () => {
+		const purchase = { lines: [{ quantity: 1, shopOrderId: "order-1" }], vendorId: "vendor-1" }
+		const parsed = shopPurchaseSchema.safeParse(purchase)
+		expect(parsed.success).toBe(true)
+		if (parsed.success) expect(parsed.data.status).toBe("PLACED")
+		expect(shopPurchaseSchema.safeParse({ ...purchase, lines: [] }).success).toBe(false)
+		expect(shopPurchaseSchema.safeParse({ ...purchase, lines: [{ quantity: 0, shopOrderId: "o" }] }).success).toBe(
+			false,
+		)
+		expect(
+			shopPurchaseSchema.safeParse({
+				...purchase,
+				lines: [
+					{ quantity: 1, shopOrderId: "o" },
+					{ quantity: 2, shopOrderId: "o" },
+				],
+			}).success,
+		).toBe(false)
+	})
+
+	test("a purchase link must be https, and an empty one means no link", () => {
+		const base = { lines: [{ quantity: 1, shopOrderId: "order-1" }], vendorId: "vendor-1" }
+		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "https://www.digikey.com/x" }).success).toBe(true)
+		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "" }).success).toBe(true)
+		// oxlint-disable-next-line eslint/no-script-url -- a javascript: link is the thing being refused
+		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "javascript:alert(1)" }).success).toBe(false)
+		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "http://www.digikey.com/x" }).success).toBe(false)
+	})
+
+	test("a cost and its currency come together, and dates are plain days", () => {
+		const base = { lines: [{ quantity: 1, shopOrderId: "order-1" }], vendorId: "vendor-1" }
+		expect(shopPurchaseSchema.safeParse({ ...base, costCents: 1297, currency: "EUR" }).success).toBe(true)
+		expect(shopPurchaseSchema.safeParse({ ...base, costCents: 1297 }).success).toBe(false)
+		expect(shopPurchaseSchema.safeParse({ ...base, currency: "EUR" }).success).toBe(false)
+		expect(shopPurchaseSchema.safeParse({ ...base, currency: "euro" }).success).toBe(false)
+		expect(shopPurchaseSchema.safeParse({ ...base, orderedAt: "2026-12-04" }).success).toBe(true)
+		expect(shopPurchaseSchema.safeParse({ ...base, orderedAt: "04/12/2026" }).success).toBe(false)
+	})
+
+	test("an update sends only what changes, and a lines list is the whole set", () => {
+		const parsed = shopPurchaseUpdateSchema.safeParse({ status: "DELIVERED" })
+		expect(parsed.success).toBe(true)
+		if (parsed.success) expect(parsed.data).toEqual({ status: "DELIVERED" })
+		expect(shopPurchaseUpdateSchema.safeParse({ lines: [] }).success).toBe(false)
+		expect(shopPurchaseUpdateSchema.safeParse({ status: "LOST" }).success).toBe(false)
 	})
 
 	test("an update carries only the fields it was sent, never the create defaults", () => {

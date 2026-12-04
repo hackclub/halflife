@@ -163,7 +163,7 @@ export function QueueView({
 				/>
 			</form>
 			<div className="form__actions queue-filters">
-				<div aria-label="Status" className="tabs queue-filters__group" role="group">
+				<fieldset aria-label="Status" className="tabs queue-filters__group" style={{ padding: 0 }}>
 					<span className="field__label">Status</span>
 					{STATUSES.map(status => (
 						<button
@@ -176,8 +176,8 @@ export function QueueView({
 							{status} ({queue.counts[status] ?? 0})
 						</button>
 					))}
-				</div>
-				<div aria-label="Kind" className="tabs queue-filters__group" role="group">
+				</fieldset>
+				<fieldset aria-label="Kind" className="tabs queue-filters__group" style={{ padding: 0 }}>
 					<span className="field__label">Kind</span>
 					{KINDS.map(kind => (
 						<button
@@ -190,8 +190,8 @@ export function QueueView({
 							{kind}
 						</button>
 					))}
-				</div>
-				<div aria-label="Flagged" className="tabs queue-filters__group" role="group">
+				</fieldset>
+				<fieldset aria-label="Flagged" className="tabs queue-filters__group" style={{ padding: 0 }}>
 					<span className="field__label">Flags</span>
 					{FLAGGED.map(({ label, value }) => (
 						<button
@@ -204,8 +204,8 @@ export function QueueView({
 							{label}
 						</button>
 					))}
-				</div>
-				<div aria-label="Round" className="tabs queue-filters__group" role="group">
+				</fieldset>
+				<fieldset aria-label="Round" className="tabs queue-filters__group" style={{ padding: 0 }}>
 					<span className="field__label">Round</span>
 					{ROUNDS.map(({ label, value }) => (
 						<button
@@ -218,7 +218,7 @@ export function QueueView({
 							{label}
 						</button>
 					))}
-				</div>
+				</fieldset>
 				<FacetSelect
 					all="all weeks"
 					label="Week"

@@ -7,6 +7,7 @@ import { ManageButton, ManageRow, ManageSection } from "@/app/components/admin/P
 import { ActionButton } from "@/app/components/forms/ActionButton"
 import { OrderDecision } from "@/app/components/forms/OrderDecision"
 import { OrderFulfillment } from "@/app/components/forms/OrderFulfillment"
+import { OrderPurchases } from "@/app/components/forms/OrderPurchases"
 import { Badge } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { HcbGrantCardStatus, type ShopOrderStatus } from "@/lib/enums"
@@ -269,6 +270,10 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 							</div>
 						</div>
 					) : null}
+				</ManageSection>
+
+				<ManageSection title="Vendor orders">
+					<OrderPurchases orderId={order.id} />
 				</ManageSection>
 
 				<ManageSection title="Decision">

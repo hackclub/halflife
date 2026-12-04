@@ -11,14 +11,17 @@ import { listLegacyShopPreview } from "@/lib/legacy-shop-dm"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { PRINTER_AWARD_LABELS } from "@/lib/printer-award"
+import db from "@/lib/prisma8"
 import { listPrinterAwards } from "@/lib/queries/admin-orders"
 import { getFulfillmentOverview, listFulfillmentOrders } from "@/lib/queries/fulfillment"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { listShopGrantCardBatch } from "@/lib/shop-grant-card-batch"
+import { listShopPurchases, type PurchaseState } from "@/lib/shop-purchase-admin"
 import { CardBatch } from "./CardBatch"
 import { FulfillmentList } from "./FulfillmentList"
 import { LegacyDmPanel } from "./LegacyDmPanel"
 import { FulfillmentOverviewTab } from "./OverviewTab"
+import { PurchasesPanel } from "./PurchasesPanel"
 import { TopUpPanel } from "./TopUpPanel"
 
 export const metadata: Metadata = {
@@ -34,9 +37,11 @@ interface Search {
 	method?: SearchParamValue
 	order?: SearchParamValue
 	stage?: SearchParamValue
+	state?: SearchParamValue
 	status?: SearchParamValue
 	tab?: SearchParamValue
 	to?: SearchParamValue
+	vendor?: SearchParamValue
 }
 interface Props {
 	searchParams: Promise<Search>
@@ -68,9 +73,21 @@ const TABS = [
 	{ id: "batch", label: "Card batch" },
 	{ id: "dms", label: "Legacy DMs" },
 	{ id: "printers", label: "Printers" },
+	{ id: "purchases", label: "Purchases" },
 ] as const
 
 type FulfillmentTab = (typeof TABS)[number]["id"]
+
+/** The purchase filter, kept to the three states the tab offers. Anything else is the default, open. */
+const purchaseState = (value: SearchParamValue | undefined): PurchaseState =>
+	value === "all" || value === "delivered" ? value : "open"
+
+/** The active vendors a purchase can be filtered by. */
+const listVendorOptions = () =>
+	db.orm.public.ShopVendor.where(vendor => vendor.archivedAt.isNull())
+		.orderBy(vendor => vendor.name.asc())
+		.select("id", "name")
+		.all()
 
 /** Orders keeps the bare address, which the sheet's filtered links rely on. */
 const tabHref = (id: FulfillmentTab): Route => (id === "orders" ? "/admin/fulfillment" : `/admin/fulfillment?tab=${id}`)
@@ -82,12 +99,16 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 	const tab: FulfillmentTab = TABS.find(item => item.id === search.tab)?.id ?? "orders"
 
 	const filters = fulfillmentFiltersFrom(search)
-	const [orders, overview, awards, batch, dms] = await Promise.all([
+	const [orders, overview, awards, batch, dms, purchases, vendors] = await Promise.all([
 		tab === "orders" ? listFulfillmentOrders(filters, { limit: FULFILLMENT_PAGE_SIZE }) : null,
 		tab === "overview" ? getFulfillmentOverview() : null,
 		tab === "printers" ? listPrinterAwards() : null,
 		tab === "batch" ? listShopGrantCardBatch() : null,
 		tab === "dms" ? listLegacyShopPreview() : null,
+		tab === "purchases"
+			? listShopPurchases({ state: purchaseState(search.state), vendorId: search.vendor ?? "" })
+			: null,
+		tab === "purchases" ? listVendorOptions() : null,
 	])
 
 	// The rows below load more through the same filters, so the list's address carries them all.
@@ -245,6 +266,15 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 			) : null}
 
 			{dms ? <LegacyDmPanel preview={dms} /> : null}
+
+			{purchases && vendors ? (
+				<PurchasesPanel
+					purchases={purchases}
+					state={purchaseState(search.state)}
+					vendorId={search.vendor ?? ""}
+					vendors={vendors}
+				/>
+			) : null}
 
 			{awards ? (
 				<Panel title="Printers earned">

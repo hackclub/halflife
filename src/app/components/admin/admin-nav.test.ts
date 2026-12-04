@@ -71,6 +71,8 @@ describe("isAdminNavActive", () => {
 	test("Shop is not active on the merchants page, which has its own item", () => {
 		expect(isAdminNavActive("/admin/shop/merchants", "/admin/shop")).toBe(false)
 		expect(isAdminNavActive("/admin/shop/merchants", "/admin/shop/merchants")).toBe(true)
+		expect(isAdminNavActive("/admin/shop/vendors", "/admin/shop")).toBe(false)
+		expect(isAdminNavActive("/admin/shop/vendors", "/admin/shop/vendors")).toBe(true)
 		expect(isAdminNavActive("/admin/shop/basic-soldering-iron", "/admin/shop")).toBe(true)
 	})
 })

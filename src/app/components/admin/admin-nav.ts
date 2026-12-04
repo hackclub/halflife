@@ -22,8 +22,11 @@ export interface AdminPaletteEntry extends AdminNavItem {
 /** Whether a path is inside a nav item: `/admin` only ever matches itself, every other item also matches what sits below it. */
 export const isAdminNavActive = (pathname: string, href: string): boolean => {
 	if (href === "/admin") return pathname === "/admin"
-	// Merchants has its own sidebar item under Shop, so Shop covers only the rest of /admin/shop.
-	if (href === "/admin/shop" && (pathname === "/admin/shop/merchants" || pathname.startsWith("/admin/shop/merchants/")))
+	// Merchants and vendors each have their own sidebar item under Shop, so Shop covers only the rest of /admin/shop.
+	if (
+		href === "/admin/shop"
+		&& ["/admin/shop/merchants", "/admin/shop/vendors"].some(own => pathname === own || pathname.startsWith(`${own}/`))
+	)
 		return false
 	return pathname === href || pathname.startsWith(`${href}/`)
 }

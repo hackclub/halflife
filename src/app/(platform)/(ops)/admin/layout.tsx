@@ -57,6 +57,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
 				...pages(can(Permission.MANAGE_SHOP), [
 					{ href: "/admin/shop", label: "Shop" },
 					{ href: uncheckedRoute("/admin/shop/merchants"), label: "Merchants" },
+					{ href: uncheckedRoute("/admin/shop/vendors"), label: "Vendors" },
 				]),
 				...pages(can(Permission.FULFILL_ORDERS), [{ href: "/admin/fulfillment", label: "Fulfillment" }]),
 			],
