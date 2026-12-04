@@ -4,7 +4,12 @@ import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantCardCapUsd } from "@/lib/grant-card-policy"
 import { isWeekOneStarter } from "@/lib/grant-card-preview"
 import { readCardGrantSpend } from "@/lib/hcb"
-import { MAKER_RETURN_STATUS, type PendingReturn, PRE_ACTIVATION_STATUS } from "@/lib/hcb-buffer-topups"
+import {
+	type LegacyReturn,
+	MAKER_RETURN_STATUS,
+	type PendingReturn,
+	PRE_ACTIVATION_STATUS,
+} from "@/lib/hcb-buffer-topups"
 import db from "@/lib/prisma8"
 
 /**
@@ -58,6 +63,8 @@ interface ReturnedDesignCard {
  */
 export async function syncGrantReturnCoins(input: {
 	dryRun: boolean
+	/** Returned grants issued before cards were tracked, each matched to its project. Paid the same way as a tracked card. */
+	legacy?: readonly LegacyReturn[]
 	/** A dry run's preview: the cards the buffer sync would mark RETURNED, with the HCB status it would store. Empty on a live run. */
 	pending?: readonly PendingReturn[]
 }): Promise<GrantReturnCoinsResult> {
@@ -199,5 +206,84 @@ export async function syncGrantReturnCoins(input: {
 			result.coinsWritten += entry.amount
 		}
 	}
+	await paySyncLegacyReturns(input.legacy ?? [], input.dryRun, result)
 	return result
+}
+
+/**
+ * Pay the returns of grants issued before cards were tracked. Each one is matched to its project by the sync, so the project
+ * is checked the same way a tracked design is, and the same rules decide the coins: a maker's own return pays the cap less spend,
+ * and anything else is held. Reconciled to the same target, so a re-run pays nothing twice.
+ */
+async function paySyncLegacyReturns(
+	legacy: readonly LegacyReturn[],
+	dryRun: boolean,
+	result: GrantReturnCoinsResult,
+): Promise<void> {
+	if (legacy.length === 0) return
+	const ids = legacy.map(row => row.themeProjectId)
+	const projects = await db.orm.public.ThemeProject.where(project => project.id.in(ids))
+		.select("designStatus", "grantUsd", "id", "starterProjectId", "tier", "title", "userId")
+		.all()
+	const declined = new Set(
+		(
+			await db.orm.public.PhaseSubmission.where({ fundingDeclined: true, phase: Phase.DESIGN })
+				.where(row => row.themeProjectId.in(ids))
+				.select("themeProjectId")
+				.all()
+		).map(row => row.themeProjectId),
+	)
+	for (const ret of legacy) {
+		const project = projects.find(row => row.id === ret.themeProjectId)
+		const skip = (reason: string): void => {
+			result.skipped.push({ reason, themeProjectId: ret.themeProjectId })
+		}
+		if (!project) {
+			skip("The project for this grant could not be found")
+			continue
+		}
+		if (project.designStatus !== PhaseStatus.approved) {
+			skip("The design is not approved, so nothing is paid")
+			continue
+		}
+		if (declined.has(project.id)) {
+			skip("Parts funding was declined, so nothing was taken out of the cap")
+			continue
+		}
+		if (!isPayableReturn(ret.hcbStatus)) {
+			skip("HCB's status for this grant is not confirmed as a plain return, so it is not paid")
+			continue
+		}
+		const capUsd = grantCardCapUsd(project.grantUsd, project.tier, isWeekOneStarter(project.starterProjectId))
+		if (capUsd === null || (project.grantUsd ?? 0) <= 0) {
+			skip("No tier or approved grant to cap the coins at")
+			continue
+		}
+		// HCB's amount already includes every top-up, so spend is that less what came back, the same as a tracked card.
+		const spentCents = ret.grantAmountCents - ret.returnedCents
+		if (spentCents < 0) {
+			skip("HCB's totals for this grant do not add up, so it is not paid")
+			continue
+		}
+		const target = grantReturnCoins(capUsd, spentCents)
+		if (dryRun) {
+			result.projectsPaid += 1
+			result.coinsWritten += target
+			continue
+		}
+		const { entry } = await db.transaction(async tx => {
+			await lockUserCredit(tx, project.userId)
+			return reconcileGrant(tx, {
+				kind: LedgerKind.GRANT_RETURN_COINS,
+				note: `Unspent grant for ${project.title} paid as coins: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent (issued before cards were tracked)`,
+				target,
+				themeProjectId: project.id,
+				userId: project.userId,
+			})
+		})
+		if (entry) {
+			result.projectsPaid += 1
+			result.coinsWritten += entry.amount
+		}
+	}
 }
