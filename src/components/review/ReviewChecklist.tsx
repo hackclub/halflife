@@ -36,7 +36,7 @@ function Week({ required }: { required: boolean }) {
 /**
  * Fabricate's review checklist, on Half Life's rules: what a reviewer checks before deciding, each step jumping to where it is looked at.
  *
- * Fabricate asks every ship for the same files. A Half Life week names its own (`THEME_REPO_REQUIREMENTS`), so the PCB, CAD and firmware steps are only shown for a week that asks for them, saying whether it requires or only recommends them. The BOM step is left out when the maker declined funding, since there is no grant to check it against. A build is checked on the README and the journal alone; its files were checked at design. An offline pack saved before the theme was sent shows every step.
+ * Fabricate asks every ship for the same files. A Half Life week names its own (`THEME_REPO_REQUIREMENTS`), so the PCB, CAD and firmware steps are only shown for a week that asks for them, saying whether it requires or only recommends them. The BOM step is shown on every design. A build is checked on the README and the journal alone; its files were checked at design. An offline pack saved before the theme was sent shows every step.
  */
 export function reviewSteps(detail: ReviewDetail): ReviewStep[] {
 	const { project, ship } = detail
@@ -64,23 +64,21 @@ export function reviewSteps(detail: ReviewDetail): ReviewStep[] {
 	]
 	if (!design) return [...steps, timeStep]
 
-	const bom = rules === null || rules.required.includes("bom") || rules.bomTable !== undefined
-	if (bom && !ship.fundingDeclined)
-		steps.push({
-			key: "bom",
-			label: "BOM",
-			needs: (
-				<>
-					<p>A bom*.csv or a README table the grant can be checked against, with:</p>
-					<ul>
-						<li>Each part, named specifically</li>
-						<li>Quantity</li>
-						<li>Price and a link for every part the grant pays for</li>
-					</ul>
-					<p>Printing at home, at school or by a friend is fine, and $0 for parts they already have.</p>
-				</>
-			),
-		})
+	steps.push({
+		key: "bom",
+		label: "BOM",
+		needs: (
+			<>
+				<p>A bom*.csv or a README table the grant can be checked against, with:</p>
+				<ul>
+					<li>Each part, named specifically</li>
+					<li>Quantity</li>
+					<li>Price and a link for every part the grant pays for</li>
+				</ul>
+				<p>Printing at home, at school or by a friend is fine, and $0 for parts they already have.</p>
+			</>
+		),
+	})
 
 	const pcb = asked(STEP_KINDS.pcb)
 	if (pcb) {
