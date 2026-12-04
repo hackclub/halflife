@@ -167,6 +167,7 @@ describe("shopItemSchema / shopItemUpdateSchema", () => {
 		const base = { lines: [{ quantity: 1, shopOrderId: "order-1" }], vendorId: "vendor-1" }
 		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "https://www.digikey.com/x" }).success).toBe(true)
 		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "" }).success).toBe(true)
+		// oxlint-disable-next-line eslint/no-script-url -- a javascript: link is the thing being refused
 		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "javascript:alert(1)" }).success).toBe(false)
 		expect(shopPurchaseSchema.safeParse({ ...base, vendorUrl: "http://www.digikey.com/x" }).success).toBe(false)
 	})
