@@ -199,7 +199,7 @@ async function main() {
 	const plan: string[] = []
 	let createdPurchases = 0
 	for (const seed of PURCHASES) {
-		const vendorSeed = VENDORS.find(vendor => vendor.name === seed.vendor)
+		const vendorSeed = VENDORS.find(seedVendor => seedVendor.name === seed.vendor)
 		if (!vendorSeed) throw new Error(`no vendor seed for ${seed.vendor}`)
 		if (!costPairIsValid(seed.costCents, seed.currency)) throw new Error(`bad cost for ${seed.vendorOrderRef}`)
 		const orderedAt = purchaseDayToDbTimestamp(seed.orderedAt)
