@@ -158,7 +158,8 @@ COPY --from=builder-live --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder-live /app/prisma ./prisma
 COPY --from=builder-live /app/prisma.config.ts ./
-COPY --from=builder-live /app/migrations ./migrations
+# Owned by the runtime user: `prisma db migrate` writes the `db` ref under migrations/app/refs at boot, and a root-owned directory makes that write fail (MIGRATION.REF_NOT_WRITTEN) on every start.
+COPY --from=builder-live --chown=nextjs:nodejs /app/migrations ./migrations
 
 # `bun prisma/seed.ts` (RUNBOOK step 9) imports the printer catalogue from src/lib/config, and that config reaches the Prisma enums through the `@/` path alias. Neither is in the standalone trace — Next bundles the app's own imports rather than shipping the source — so the config module and the tsconfig whose `paths` resolves the alias have to ship as well, or a fresh deploy seeds no shop items.
 #
