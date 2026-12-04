@@ -21,11 +21,13 @@ import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
 import {
+	NO_AMOUNT_REASON,
 	shopGrantCardBlockReason,
 	shopGrantCardInstructions,
 	shopGrantCardInviteMessage,
 	shopGrantCardPurpose,
 } from "@/lib/shop-grant-card-policy"
+import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
 import { isLiveShopCard, isSettledShopCard } from "@/lib/shop-order"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
@@ -68,6 +70,7 @@ function loadOrder(client: DbOrTx, orderId: string) {
 			"itemNameSnapshot",
 			"orderNumber",
 			"status",
+			"totalCredits",
 			"userId",
 		)
 		.include("user", user => user.select("bannedAt", "email", "fraudFlagged", "id", "name", "suspendedUntil"))
@@ -250,8 +253,9 @@ export async function issueShopGrantCard(
 	const verified = await isIdentityVerified(order.userId)
 	const block = shopGrantCardBlockReason(order, payoutBlockReason(order.user), verified)
 	if (block) throw new HttpError("CONFLICT", block)
-	const amountCents = order.grantCardCents
-	if (amountCents === null || amountCents <= 0) throw new HttpError("CONFLICT", "This order has no grant card amount")
+	// A card is worth the coins the order spent, a dollar a coin. The item's cost to us is not what the buyer paid, so it does not size the card.
+	const amountCents = shopCardTargetCents(order.totalCredits)
+	if (amountCents === null) throw new HttpError("CONFLICT", NO_AMOUNT_REASON)
 
 	const balanceCents = await readOrganizationBalanceCents()
 	if (balanceCents < amountCents)
@@ -279,9 +283,8 @@ export async function issueShopGrantCard(
 			const freshCards = await tx.orm.public.HcbShopGrantCard.where({ shopOrderId: orderId }).select("status").all()
 			if (freshCards.some(card => isLiveShopCard(card.status) || isSettledShopCard(card.status)))
 				throw new HttpError("CONFLICT", "This order already has a card grant")
-			const freshAmount = fresh.grantCardCents
-			if (freshAmount === null || freshAmount <= 0)
-				throw new HttpError("CONFLICT", "This order has no grant card amount")
+			const freshAmount = shopCardTargetCents(fresh.totalCredits)
+			if (freshAmount === null) throw new HttpError("CONFLICT", NO_AMOUNT_REASON)
 			return tx.orm.public.HcbShopGrantCard.create({
 				amountCents: freshAmount,
 				claimedAt: formatDbTimestamp(now),
@@ -304,6 +307,7 @@ export async function issueShopGrantCard(
 			instructions: shopGrantCardInstructions(order.orderNumber, order.itemNameSnapshot),
 			inviteMessage: shopGrantCardInviteMessage(order.itemNameSnapshot),
 			merchantIds: claimed.grantCardMerchantIds,
+			oneTimeUse: true,
 			purpose,
 		})
 	} catch (err) {
