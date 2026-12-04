@@ -377,6 +377,16 @@ export const ShopOrderStatus = {
 
 export type ShopOrderStatus = (typeof ShopOrderStatus)[keyof typeof ShopOrderStatus]
 
+export const ShopPurchaseStatus = {
+	BACKORDERED: "BACKORDERED",
+	CANCELLED: "CANCELLED",
+	DELIVERED: "DELIVERED",
+	PLACED: "PLACED",
+	SHIPPED: "SHIPPED",
+} as const satisfies { [K in Members<"ShopPurchaseStatus">]: K }
+
+export type ShopPurchaseStatus = (typeof ShopPurchaseStatus)[keyof typeof ShopPurchaseStatus]
+
 export const Theme = {
 	BREADBOARD_COMPUTER: "BREADBOARD_COMPUTER",
 	CAD: "CAD",

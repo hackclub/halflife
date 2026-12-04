@@ -607,8 +607,49 @@ namespace public {
     archivedAt TimestampString(3)?
     createdAt  TimestampString(3) @default(now())
     updatedAt  TimestampString(3) @onCreate(now()) @onUpdate(now())
+    purchases  ShopOrderPurchase[]
 
     @@map("shop_vendor")
+  }
+
+  /// One order placed with a vendor, covering one or more shop orders. Staff keep the vendor's own reference and page so the order can be opened again.
+  model ShopOrderPurchase {
+    id              String                       @id @onCreate(cuid(2))
+    vendorId        String
+    /// The vendor's own order number or reference, as the vendor shows it. Free text.
+    vendorOrderRef  String                       @default("")
+    /// The vendor's page for this order. Only https links are accepted.
+    vendorUrl       String?
+    status          pg.enum(ShopPurchaseStatus) @default("PLACED")
+    orderedAt       TimestampString(3)?
+    deliveredAt     TimestampString(3)?
+    trackingNumber  String?
+    trackingCarrier String?
+    /// What the vendor charged for the whole purchase, in minor units of `currency`, shipping and tax included.
+    costCents       Int?
+    /// An ISO 4217 code, such as USD or EUR. Set whenever `costCents` is.
+    currency        String?
+    note            String                       @default("")
+    createdAt       TimestampString(3)          @default(now())
+    updatedAt       TimestampString(3)          @onCreate(now()) @onUpdate(now())
+    vendor          ShopVendor                  @relation(fields: [vendorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+    lines           ShopOrderPurchaseLine[]
+
+    @@index([vendorId], map: "shop_order_purchase_vendorId_idx")
+    @@map("shop_order_purchase")
+  }
+
+  /// Links a vendor purchase to the shop orders it covers, with how many of the item each one takes.
+  model ShopOrderPurchaseLine {
+    purchaseId  String
+    shopOrderId String
+    quantity    Int               @default(1)
+    purchase    ShopOrderPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    order       ShopOrder         @relation(fields: [shopOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+    @@id([purchaseId, shopOrderId])
+    @@index([shopOrderId], map: "shop_order_purchase_line_shopOrderId_idx")
+    @@map("shop_order_purchase_line")
   }
 
   model ShopOrder {
@@ -649,6 +690,7 @@ namespace public {
     notes                ShopOrderNote[]
     grantCards           HcbShopGrantCard[]
     legacyShopDmOrders   LegacyShopDmOrder[]
+    purchaseLines        ShopOrderPurchaseLine[]
     user                 User                            @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
     shopItem             ShopItem                        @relation(fields: [shopItemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
@@ -1525,6 +1567,14 @@ namespace public {
     SENT_FOR_DELIVERY = "SENT_FOR_DELIVERY"
     CANCELLED = "CANCELLED"
     ORDERED = "ORDERED"
+  }
+
+  native_enum ShopPurchaseStatus {
+    PLACED = "PLACED"
+    SHIPPED = "SHIPPED"
+    DELIVERED = "DELIVERED"
+    BACKORDERED = "BACKORDERED"
+    CANCELLED = "CANCELLED"
   }
 
   native_enum ShopDeliveryPreference {
