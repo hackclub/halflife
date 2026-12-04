@@ -232,58 +232,69 @@ export function spentFromReturn(grantedCents: number, returnedCents: number): nu
 }
 
 /**
- * A row of the CSV export a card was issued from, before cards were tracked in the database. Only what matches a grant
- * to its project: the export never stored the HCB grant id, so the owner's email and the amount are the link.
+ * A Half Life project whose card was issued before cards were tracked: its owner, and every amount its CSV export rows were
+ * written for (before top-ups). Live and superseded rows both count, because a project's export is rewritten when it is
+ * regenerated, and an earlier copy of a grant can still be on HCB.
  */
-export interface LegacyExportRow {
-	amountCents: number
+export interface LegacyProjectKey {
+	amountsCents: readonly number[]
 	email: string
 	themeProjectId: string
 }
 
-/** A returned HCB grant that has no card row, matched to the project it was issued for through its export row. */
-export interface LegacyReturn {
+/**
+ * One HCB grant that belongs to a legacy project. `returnedCents` is null while HCB still holds the balance, so the project
+ * cannot be paid until every copy has come back. `returnSenderId` is who HCB recorded as sending the balance back.
+ */
+export interface LegacyCopy {
 	/** HCB's amount for the grant: what it was issued for, plus every top-up, so spend is this less the returned balance. */
 	grantAmountCents: number
 	grantId: string
 	hcbStatus: string | null
-	returnedAt: string
-	returnedCents: number
+	returnedCents: number | null
+	returnSenderId: string | null
 	themeProjectId: string
 }
 
 /**
- * The export rows a legacy grant can be matched to. A project that has been reissued is left out entirely: its replaced grant and
- * its replacement can share an owner and an amount, so the row cannot say which grant it belongs to, and paying the replaced one
- * would fund the same money twice. A project with a card row is left to that row.
+ * The project a grant was issued for: the only one with the same owner email and an export amount equal to the grant's
+ * amount before top-ups. Null when no project fits or more than one does, because a guess would pay the wrong project.
  */
-export function legacyExportCandidates(
-	rows: readonly { amountCents: number; email: string; supersededAt: string | null; themeProjectId: string }[],
-	projectsWithCards: ReadonlySet<string>,
-): LegacyExportRow[] {
-	const reissued = new Set(rows.filter(row => row.supersededAt !== null).map(row => row.themeProjectId))
-	return rows
-		.filter(
-			row =>
-				row.supersededAt === null && !reissued.has(row.themeProjectId) && !projectsWithCards.has(row.themeProjectId),
-		)
-		.map(({ amountCents, email, themeProjectId }) => ({ amountCents, email, themeProjectId }))
+export function matchLegacyProject(
+	grant: { email: string | null; originalCents: number },
+	projects: readonly LegacyProjectKey[],
+): string | null {
+	if (grant.email === null) return null
+	const email = grant.email.trim().toLowerCase()
+	const matches = projects.filter(
+		project => project.email.trim().toLowerCase() === email && project.amountsCents.includes(grant.originalCents),
+	)
+	return matches.length === 1 ? (matches[0]?.themeProjectId ?? null) : null
 }
 
 /**
- * The export row a grant was issued from: the only one with the same owner email and the same amount before top-ups.
- * Null unless exactly one row fits, because a guess would pay the wrong project.
+ * The legacy projects: every project with no card row, keyed by its owner and export amounts. A project whose export rows
+ * name more than one owner is left out, because the owner cannot be checked.
  */
-export function matchLegacyExportRow(
-	grant: { email: string | null; originalCents: number },
-	rows: readonly LegacyExportRow[],
-): LegacyExportRow | null {
-	if (grant.email === null) return null
-	const email = grant.email.trim().toLowerCase()
-	const matches = rows.filter(
-		row => row.amountCents === grant.originalCents && row.email.trim().toLowerCase() === email,
-	)
-	return matches.length === 1 ? (matches[0] ?? null) : null
+export function legacyProjectKeys(
+	rows: readonly { amountCents: number; email: string; themeProjectId: string }[],
+	projectsWithCards: ReadonlySet<string>,
+): LegacyProjectKey[] {
+	const byProject = new Map<string, { amounts: Set<number>; emails: Set<string> }>()
+	for (const row of rows) {
+		if (projectsWithCards.has(row.themeProjectId)) continue
+		const entry = byProject.get(row.themeProjectId) ?? { amounts: new Set<number>(), emails: new Set<string>() }
+		entry.amounts.add(row.amountCents)
+		entry.emails.add(row.email.trim().toLowerCase())
+		byProject.set(row.themeProjectId, entry)
+	}
+	const keys: LegacyProjectKey[] = []
+	for (const [themeProjectId, entry] of byProject) {
+		const [email] = [...entry.emails]
+		if (entry.emails.size !== 1 || email === undefined) continue
+		keys.push({ amountsCents: [...entry.amounts], email, themeProjectId })
+	}
+	return keys
 }
 
 /**
@@ -366,8 +377,8 @@ export interface BufferTopUpSyncResult {
 	/** How many grants HCB reports under each status, so the values a return can take can be read off a live run. */
 	grantStatuses: { [_: string]: number }
 	grantsScanned: number
-	/** Returned grants with no card row, each matched to its project. The coin pass pays them as it pays a tracked card. */
-	legacyReturns: LegacyReturn[]
+	/** Every HCB grant with no card row that belongs to a legacy project, with its return. The coin pass pays a project once all of its copies are back. */
+	legacyCopies: LegacyCopy[]
 	/** The project cards a dry run would mark RETURNED, so the coin pass can preview what a live run pays. Empty on a live run, which writes them first. */
 	pendingReturns: PendingReturn[]
 	recorded: number
@@ -444,14 +455,11 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	const projectsWithCards = new Set(
 		(await db.orm.public.HcbGrantCard.where({}).select("themeProjectId").all()).map(row => row.themeProjectId),
 	)
-	const legacyCandidates = legacyExportCandidates(
-		await db.orm.public.HcbCardGrantExportRow.where({})
-			.select("amountCents", "email", "supersededAt", "themeProjectId")
-			.all(),
+	const legacyProjects = legacyProjectKeys(
+		await db.orm.public.HcbCardGrantExportRow.where({}).select("amountCents", "email", "themeProjectId").all(),
 		projectsWithCards,
 	)
-	const legacyReturns: LegacyReturn[] = []
-	const claimedLegacyProjects = new Set<string>()
+	const legacyCopies: LegacyCopy[] = []
 
 	let topUpsFound = 0
 	let alreadyRecorded = 0
@@ -503,27 +511,27 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		const returnedAt = found !== null && !found.expired ? found.disbursement.createdAt : null
 		const liveCardId = liveCards.get(bareGrantId(grant.id))
 		const buffered = selectBufferTopUps(read.rows, sitePayments, grant.id)
-		if (returnedAt !== null && found !== null && !knownGrantIds.has(bareGrantId(grant.id))) {
+		// Every copy of a grant that belongs to a legacy project, whether HCB still holds its balance or not: a project is only
+		// paid once all of its copies have come back, and its spend is the total across them.
+		if (!knownGrantIds.has(bareGrantId(grant.id))) {
 			const topUpCents =
 				buffered.reduce((sum, d) => sum + d.amountCents, 0)
 				+ sitePayments
 					.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
 					.reduce((sum, p) => sum + p.amountCents, 0)
-			const match = matchLegacyExportRow(
+			const themeProjectId = matchLegacyProject(
 				{ email: grant.email, originalCents: grant.amountCents - topUpCents },
-				legacyCandidates.filter(row => !claimedLegacyProjects.has(row.themeProjectId)),
+				legacyProjects,
 			)
-			if (match) {
-				claimedLegacyProjects.add(match.themeProjectId)
-				legacyReturns.push({
+			if (themeProjectId !== null)
+				legacyCopies.push({
 					grantAmountCents: grant.amountCents,
 					grantId: bareGrantId(grant.id),
 					hcbStatus,
-					returnedAt,
-					returnedCents: found.disbursement.amountCents,
-					themeProjectId: match.themeProjectId,
+					returnedCents: found ? found.disbursement.amountCents : null,
+					returnSenderId: found?.disbursement.senderId ?? null,
+					themeProjectId,
 				})
-			}
 		}
 		if (returnedAt !== null && liveCardId && found !== null) {
 			// Granted is the card's original amount plus every top-up, whether it came from the buffer or from Half Life.
@@ -578,7 +586,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		dryRun: input.dryRun,
 		grantStatuses,
 		grantsScanned: list.rows.length,
-		legacyReturns,
+		legacyCopies,
 		pendingReturns: input.dryRun
 			? returned
 					.filter(r => r.table === "project")

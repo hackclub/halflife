@@ -7,9 +7,9 @@ import {
 	grantReturn,
 	grantReturnedAt,
 	HCB_SYSTEM_USER_ID,
-	legacyExportCandidates,
+	legacyProjectKeys,
 	MAKER_RETURN_STATUS,
-	matchLegacyExportRow,
+	matchLegacyProject,
 	memoKind,
 	returnedBy,
 	returnedById,
@@ -188,49 +188,46 @@ describe("returnedByMaker", () => {
 	})
 })
 
-describe("matchLegacyExportRow", () => {
-	const rows = [
-		{ amountCents: 5413, email: "maker@example.com", themeProjectId: "project-a" },
-		{ amountCents: 2927, email: "maker@example.com", themeProjectId: "project-b" },
-		{ amountCents: 3000, email: "other@example.com", themeProjectId: "project-c" },
+describe("matchLegacyProject", () => {
+	const projects = [
+		{ amountsCents: [5413], email: "maker@example.com", themeProjectId: "project-a" },
+		{ amountsCents: [2927, 1000], email: "maker@example.com", themeProjectId: "project-b" },
+		{ amountsCents: [3000], email: "other@example.com", themeProjectId: "project-c" },
 	]
 
-	test("a grant matches the one export row with its owner's email and its original amount", () => {
-		expect(matchLegacyExportRow({ email: "Maker@Example.com", originalCents: 2927 }, rows)?.themeProjectId).toBe(
-			"project-b",
-		)
+	test("a grant matches the one project with its owner's email and an export amount equal to its original amount", () => {
+		expect(matchLegacyProject({ email: "Maker@Example.com", originalCents: 2927 }, projects)).toBe("project-b")
 	})
 
-	test("a grant whose amount matches no row, or whose email does not, matches nothing", () => {
-		expect(matchLegacyExportRow({ email: "maker@example.com", originalCents: 1000 }, rows)).toBeNull()
-		expect(matchLegacyExportRow({ email: "nobody@example.com", originalCents: 2927 }, rows)).toBeNull()
-		expect(matchLegacyExportRow({ email: null, originalCents: 2927 }, rows)).toBeNull()
+	test("a grant whose amount matches no export, or whose email does not, matches nothing", () => {
+		expect(matchLegacyProject({ email: "maker@example.com", originalCents: 1234 }, projects)).toBeNull()
+		expect(matchLegacyProject({ email: "nobody@example.com", originalCents: 2927 }, projects)).toBeNull()
+		expect(matchLegacyProject({ email: null, originalCents: 2927 }, projects)).toBeNull()
 	})
 
-	test("two rows that fit are a guess, so neither is matched", () => {
-		const twins = [...rows, { amountCents: 2927, email: "maker@example.com", themeProjectId: "project-d" }]
-		expect(matchLegacyExportRow({ email: "maker@example.com", originalCents: 2927 }, twins)).toBeNull()
+	test("two projects that fit are a guess, so neither is matched", () => {
+		const twins = [...projects, { amountsCents: [2927], email: "maker@example.com", themeProjectId: "project-d" }]
+		expect(matchLegacyProject({ email: "maker@example.com", originalCents: 2927 }, twins)).toBeNull()
 	})
 })
 
-describe("legacyExportCandidates", () => {
-	test("a project reissued after a superseded export row is left out, even when its live row is the only one", () => {
+describe("legacyProjectKeys", () => {
+	test("a project keeps every amount its export rows were written for, live or superseded, and a project with a card row is left out", () => {
 		const rows = [
-			{
-				amountCents: 2711,
-				email: "a@example.com",
-				supersededAt: "2026-11-12T00:00:00.000Z",
-				themeProjectId: "reissued",
-			},
-			{ amountCents: 2711, email: "a@example.com", supersededAt: null, themeProjectId: "reissued" },
-			{ amountCents: 2927, email: "b@example.com", supersededAt: null, themeProjectId: "plain" },
+			{ amountCents: 2711, email: "a@example.com", themeProjectId: "reissued" },
+			{ amountCents: 2712, email: "a@example.com", themeProjectId: "reissued" },
+			{ amountCents: 2927, email: "b@example.com", themeProjectId: "tracked" },
 		]
-		expect(legacyExportCandidates(rows, new Set()).map(row => row.themeProjectId)).toEqual(["plain"])
+		const keys = legacyProjectKeys(rows, new Set(["tracked"]))
+		expect(keys).toEqual([{ amountsCents: [2711, 2712], email: "a@example.com", themeProjectId: "reissued" }])
 	})
 
-	test("a project with a card row is left to that row", () => {
-		const rows = [{ amountCents: 2927, email: "b@example.com", supersededAt: null, themeProjectId: "tracked" }]
-		expect(legacyExportCandidates(rows, new Set(["tracked"]))).toEqual([])
+	test("a project whose rows name two owners is left out, because the owner cannot be checked", () => {
+		const rows = [
+			{ amountCents: 2711, email: "a@example.com", themeProjectId: "mixed" },
+			{ amountCents: 2711, email: "b@example.com", themeProjectId: "mixed" },
+		]
+		expect(legacyProjectKeys(rows, new Set())).toEqual([])
 	})
 })
 

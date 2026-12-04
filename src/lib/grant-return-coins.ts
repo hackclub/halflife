@@ -5,7 +5,8 @@ import { grantCardCapUsd } from "@/lib/grant-card-policy"
 import { isWeekOneStarter } from "@/lib/grant-card-preview"
 import { readCardGrantSpend } from "@/lib/hcb"
 import {
-	type LegacyReturn,
+	HCB_SYSTEM_USER_ID,
+	type LegacyCopy,
 	MAKER_RETURN_STATUS,
 	type PendingReturn,
 	PRE_ACTIVATION_STATUS,
@@ -64,7 +65,7 @@ interface ReturnedDesignCard {
 export async function syncGrantReturnCoins(input: {
 	dryRun: boolean
 	/** Returned grants issued before cards were tracked, each matched to its project. Paid the same way as a tracked card. */
-	legacy?: readonly LegacyReturn[]
+	legacy?: readonly LegacyCopy[]
 	/** A dry run's preview: the cards the buffer sync would mark RETURNED, with the HCB status it would store. Empty on a live run. */
 	pending?: readonly PendingReturn[]
 }): Promise<GrantReturnCoinsResult> {
@@ -210,18 +211,31 @@ export async function syncGrantReturnCoins(input: {
 	return result
 }
 
+/** Written on every ledger row the legacy pass makes, so a row it wrote can be told from one another path wrote. */
+export const LEGACY_NOTE_MARK = "issued before cards were tracked"
+
 /**
- * Pay the returns of grants issued before cards were tracked. Each one is matched to its project by the sync, so the project
- * is checked the same way a tracked design is, and the same rules decide the coins: a maker's own return pays the cap less spend,
- * and anything else is held. Reconciled to the same target, so a re-run pays nothing twice.
+ * Pay the returns of grants issued before cards were tracked, per project. A project's grants are every HCB copy that matches
+ * one of its CSV export rows, so a project issued twice (a second upload) is paid once, on its total spend across both copies.
+ *
+ * A project is paid only when every copy is back on HCB and at least one came back as a maker's own return. A copy that was
+ * cancelled by an admin is accounted for by its spend and its return, and a copy HCB cannot be read for is held. Its target is
+ * the cap less total spend, reconciled to the ledger in either direction, so a second run changes nothing and a project whose
+ * spend has been counted wrongly before is corrected. A project with return coins from any other path is left for a person.
  */
 async function paySyncLegacyReturns(
-	legacy: readonly LegacyReturn[],
+	legacy: readonly LegacyCopy[],
 	dryRun: boolean,
 	result: GrantReturnCoinsResult,
 ): Promise<void> {
 	if (legacy.length === 0) return
-	const ids = legacy.map(row => row.themeProjectId)
+	const byProject = new Map<string, LegacyCopy[]>()
+	for (const copy of legacy) {
+		const list = byProject.get(copy.themeProjectId) ?? []
+		list.push(copy)
+		byProject.set(copy.themeProjectId, list)
+	}
+	const ids = [...byProject.keys()]
 	const projects = await db.orm.public.ThemeProject.where(project => project.id.in(ids))
 		.select("designStatus", "grantUsd", "id", "starterProjectId", "tier", "title", "userId")
 		.all()
@@ -233,20 +247,21 @@ async function paySyncLegacyReturns(
 				.all()
 		).map(row => row.themeProjectId),
 	)
-	// A design that already has return coins belongs to a grant this pass cannot see the whole of: an earlier card, or a reissue. Its
-	// target would be for this grant alone, so reconciling it could take back coins that were paid for another. Left for a person.
-	const withReturnCoins = new Set(
-		(
-			await db.orm.public.LedgerEntry.where({ kind: LedgerKind.GRANT_RETURN_COINS })
-				.where(row => row.themeProjectId.in(ids))
-				.select("themeProjectId")
-				.all()
-		).map(row => row.themeProjectId),
-	)
-	for (const ret of legacy) {
-		const project = projects.find(row => row.id === ret.themeProjectId)
+	const ledgerRows = await db.orm.public.LedgerEntry.where({ kind: LedgerKind.GRANT_RETURN_COINS })
+		.where(row => row.themeProjectId.in(ids))
+		.select("amount", "note", "themeProjectId")
+		.all()
+	const ledgerTotal = new Map<string, number>()
+	const foreignRows = new Set<string>()
+	for (const row of ledgerRows) {
+		if (!row.themeProjectId) continue
+		ledgerTotal.set(row.themeProjectId, (ledgerTotal.get(row.themeProjectId) ?? 0) + row.amount)
+		if (!(row.note ?? "").includes(LEGACY_NOTE_MARK)) foreignRows.add(row.themeProjectId)
+	}
+	for (const [themeProjectId, copies] of byProject) {
+		const project = projects.find(row => row.id === themeProjectId)
 		const skip = (reason: string): void => {
-			result.skipped.push({ reason, themeProjectId: ret.themeProjectId })
+			result.skipped.push({ reason, themeProjectId })
 		}
 		if (!project) {
 			skip("The project for this grant could not be found")
@@ -260,8 +275,26 @@ async function paySyncLegacyReturns(
 			skip("Parts funding was declined, so nothing was taken out of the cap")
 			continue
 		}
-		if (!isPayableReturn(ret.hcbStatus)) {
-			skip("HCB's status for this grant is not confirmed as a plain return, so it is not paid")
+		if (copies.some(copy => copy.returnedCents === null)) {
+			skip("A grant for this design is still held on HCB, so its total spend is not known yet")
+			continue
+		}
+		if (!copies.some(copy => isPayableReturn(copy.hcbStatus))) {
+			skip("No grant for this design was returned by its maker, so nothing is paid")
+			continue
+		}
+		// A copy that is not a maker's return must have been sent back by a person. HCB's system account also sends conversions to
+		// reimbursement, so a copy it sent back is held rather than counted.
+		if (
+			copies.some(
+				copy =>
+					!isPayableReturn(copy.hcbStatus)
+					&& (copy.returnSenderId === null || copy.returnSenderId === HCB_SYSTEM_USER_ID),
+			)
+		) {
+			skip(
+				"A grant for this design was sent back by HCB's system account, which is also how conversions are sent, so it is held",
+			)
 			continue
 		}
 		const capUsd = grantCardCapUsd(project.grantUsd, project.tier, isWeekOneStarter(project.starterProjectId))
@@ -269,27 +302,31 @@ async function paySyncLegacyReturns(
 			skip("No tier or approved grant to cap the coins at")
 			continue
 		}
-		// HCB's amount already includes every top-up, so spend is that less what came back, the same as a tracked card.
-		const spentCents = ret.grantAmountCents - ret.returnedCents
-		if (spentCents < 0) {
-			skip("HCB's totals for this grant do not add up, so it is not paid")
+		if (foreignRows.has(project.id)) {
+			skip("This design has return coins from another path, so it is left for a person to check")
 			continue
 		}
-		if (withReturnCoins.has(project.id)) {
-			skip("This design already has return coins on its ledger, so it is left for a person to check")
+		// HCB's amount already includes every top-up, so spend is that less what came back, summed over every copy.
+		const spentCents = copies.reduce((sum, copy) => sum + copy.grantAmountCents - (copy.returnedCents ?? 0), 0)
+		if (copies.some(copy => (copy.returnedCents ?? 0) > copy.grantAmountCents) || spentCents < 0) {
+			skip("HCB's totals for this design do not add up, so it is not paid")
 			continue
 		}
 		const target = grantReturnCoins(capUsd, spentCents)
+		const current = ledgerTotal.get(project.id) ?? 0
+		const delta = target - current
+		if (delta === 0) continue
 		if (dryRun) {
 			result.projectsPaid += 1
-			result.coinsWritten += target
+			result.coinsWritten += delta
 			continue
 		}
+		const copiesText = copies.length === 1 ? "1 grant" : `${copies.length} grants`
 		const { entry } = await db.transaction(async tx => {
 			await lockUserCredit(tx, project.userId)
 			return reconcileGrant(tx, {
 				kind: LedgerKind.GRANT_RETURN_COINS,
-				note: `Unspent grant for ${project.title} paid as coins: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent (issued before cards were tracked)`,
+				note: `Return coins for ${project.title} set to ${target}: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent across ${copiesText} (${LEGACY_NOTE_MARK})`,
 				target,
 				themeProjectId: project.id,
 				userId: project.userId,
