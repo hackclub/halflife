@@ -1,5 +1,6 @@
 import { AuditAction, logAuditTx } from "../src/lib/audit"
 import { HcbGrantCardStatus } from "../src/lib/enums"
+import { messageOf } from "../src/lib/errors"
 import {
 	type HcbCardGrantSummary,
 	isHcbConfigured,
@@ -157,7 +158,7 @@ async function main(): Promise<void> {
 		try {
 			await updateCardGrantOneTimeUse(row.grantId, true)
 		} catch (err) {
-			console.error(`HCB refused to make ${row.grantId} one-time: ${err instanceof Error ? err.message : err}`)
+			console.error(`HCB refused to make ${row.grantId} one-time: ${messageOf(err)}`)
 			continue
 		}
 		try {
@@ -181,7 +182,7 @@ async function main(): Promise<void> {
 		} catch (err) {
 			// HCB has already changed, so say so loudly. A re-run repeats the flip, which HCB accepts again.
 			console.error(
-				`HCB is one-time but the row was not recorded: card ${row.cardId}, grant ${row.grantId}. Re-run to record it. ${err instanceof Error ? err.message : err}`,
+				`HCB is one-time but the row was not recorded: card ${row.cardId}, grant ${row.grantId}. Re-run to record it. ${messageOf(err)}`,
 			)
 			continue
 		}

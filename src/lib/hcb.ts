@@ -593,7 +593,7 @@ export function updateCardGrantOneTimeUse(grantId: string, oneTimeUse: boolean):
 /** Send a PATCH to one card grant and read back the grant HCB answers with. A refusal or an unreadable answer throws. */
 async function patchCardGrant(
 	grantId: string,
-	body: Record<string, unknown>,
+	body: { [key: string]: unknown },
 	what: string,
 ): Promise<HcbCardGrantSummary> {
 	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantId)}?expand=user`, {
