@@ -27,12 +27,23 @@ import { shopCardTargetCents } from "../src/lib/shop-grant-card-topup-policy"
  *       Dry run. Lists every reusable live shop card and what would happen to it. Writes nothing and changes nothing on HCB.
  *
  *   bun --conditions=react-server scripts/backfill-shop-grant-card-one-time.ts --apply
- *       Flips the cards the rule allows.
+ *       Flips the cards the rule allows. `--limit N` flips at most N of them.
  *
  * Columns, tab-separated: card id, order, HCB grant, decision, reason, granted, coins spent, spent, balance. The summary goes to stderr.
  */
 
 const apply = process.argv.includes("--apply")
+
+/** `--limit N` flips at most N cards, so the first real flip can be checked on HCB before the rest. */
+function limitFromArgs(): number {
+	const index = process.argv.indexOf("--limit")
+	if (index === -1) return Number.POSITIVE_INFINITY
+	const value = Number(process.argv[index + 1])
+	if (!Number.isInteger(value) || value < 1) throw new Error("--limit takes a whole number of at least 1")
+	return value
+}
+
+const limit = limitFromArgs()
 
 interface Assessment {
 	balance: number | null
@@ -146,7 +157,7 @@ async function main(): Promise<void> {
 	}
 
 	let flipped = 0
-	for (const row of flips) {
+	for (const row of flips.slice(0, limit)) {
 		const card = cards.find(candidate => candidate.id === row.cardId)
 		if (!card || !row.grantId) continue
 		// Read again just before the flip: a card used since the list was read stays reusable.
@@ -155,10 +166,18 @@ async function main(): Promise<void> {
 			console.error(`left reusable on recheck: ${row.cardId}: ${fresh.decision.reason}`)
 			continue
 		}
+		let answered: HcbCardGrantSummary
 		try {
-			await updateCardGrantOneTimeUse(row.grantId, true)
+			answered = await updateCardGrantOneTimeUse(row.grantId, true)
 		} catch (err) {
 			console.error(`HCB refused to make ${row.grantId} one-time: ${messageOf(err)}`)
+			continue
+		}
+		// Only a card HCB reads back as one-time is recorded as one-time.
+		if (answered.oneTimeUse !== true) {
+			console.error(
+				`HCB did not confirm ${row.grantId} is one-time (it reads ${answered.oneTimeUse}). Nothing was recorded`,
+			)
 			continue
 		}
 		try {
