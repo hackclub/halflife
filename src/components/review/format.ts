@@ -10,6 +10,17 @@ export function formatDuration(seconds: number | null | undefined): string {
 	return `${h}h ${m}m`
 }
 
+/** Reads a time typed as hours and minutes – "2h 30m", "2.5" (hours), "90m", "2:30" – into seconds, or null when it isn't one. */
+export function parseDuration(text: string): number | null {
+	const s = text.trim().toLowerCase()
+	const clock = /^(\d+):([0-5]?\d)$/.exec(s)
+	if (clock) return (Number(clock[1]) * 60 + Number(clock[2])) * 60
+	if (/^\d*\.?\d+$/.test(s)) return Math.round(Number(s) * 60) * 60
+	const parts = /^(?:(\d*\.?\d+)\s*h(?:ours?|rs?)?)?\s*(?:(\d*\.?\d+)\s*m(?:ins?|inutes?)?)?$/.exec(s)
+	if (!parts || (parts[1] === undefined && parts[2] === undefined)) return null
+	return Math.round(Number(parts[1] ?? 0) * 60 + Number(parts[2] ?? 0)) * 60
+}
+
 export const formatDollars = (amount: number): string => `$${amount.toFixed(2)}`
 
 export const formatHours = (hours: number): string => `${(Math.round(hours * 10) / 10).toFixed(1)}h`

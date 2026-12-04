@@ -1,23 +1,35 @@
 "use client"
 
-import { telescreenHref } from "@/components/review/shipRoutes"
+import type { Route } from "next"
+import Link from "next/link"
+import { shipHref, telescreenHref } from "@/components/review/shipRoutes"
 import { isSafeUrl, SafeLink } from "@/components/review/ui"
 import { type ReviewTab, TAB_LABELS } from "@/components/review/useReviewTab"
 import type { ReviewDetail } from "@/lib/review-platform/types"
 
+/**
+ * The review's tab bar, which leads the page now that Fabricate's review has no page head: back to the queue (and to the ship decided last), the three tabs, and the repo, Telescreen, skip and claim buttons. While the checklist is hidden, a button here brings it back.
+ */
 export function ReviewTabs({
+	back,
 	canClaim,
+	checklist,
 	claim,
 	detail,
 	pending,
+	queueQuery,
 	showTab,
 	skip,
 	tab,
 }: {
+	back: Route
 	canClaim: boolean
+	/** The checklist's progress and how to show it again, while it is hidden. */
+	checklist: { done: number; show(): void; total: number } | null
 	claim(): Promise<boolean>
 	detail: ReviewDetail
 	pending: boolean
+	queueQuery: string
 	showTab(next: ReviewTab): void
 	skip(): Promise<void>
 	tab: ReviewTab
@@ -25,17 +37,35 @@ export function ReviewTabs({
 	const { maker, project, ship } = detail
 	return (
 		<nav aria-label="Review sections" className="tabs tabs--review">
+			<Link aria-label="Back to reviews" className="tabs__back" href={back}>
+				←
+			</Link>
+			{detail.lastDecisionId ? (
+				<Link
+					className="tabs__back"
+					href={shipHref(detail.lastDecisionId, queueQuery)}
+					title="The ship you decided last"
+				>
+					↩ last review
+				</Link>
+			) : null}
 			{TAB_LABELS.map(([id, label]) => (
 				<button
+					aria-pressed={tab === id}
 					className={tab === id ? "tabs__tab is-active" : "tabs__tab"}
 					key={id}
 					onClick={() => showTab(id)}
 					type="button"
 				>
-					{label}
+					{id === "deflation" ? `${label} (${detail.entries.length})` : label}
 				</button>
 			))}
 			<div className="tabs__aside">
+				{checklist ? (
+					<button className="btn btn--outline" onClick={() => checklist.show()} type="button">
+						Checklist {checklist.done}/{checklist.total}
+					</button>
+				) : null}
 				{isSafeUrl(project.repoLink) ? (
 					<SafeLink className="btn btn--outline" href={project.repoLink}>
 						Repo

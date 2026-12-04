@@ -1,22 +1,27 @@
 "use client"
 
 import { useState } from "react"
-import { formatHours } from "@/components/review/format"
+import { formatDuration, formatHours, parseDuration } from "@/components/review/format"
 import { JournalEntryView } from "@/components/review/JournalEntryView"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewEntry } from "@/lib/review-platform/types"
 
 interface Edit {
-	minutes: string
 	note: string
+	/** What the entry counts as, typed as hours and minutes (see parseDuration). */
+	time: string
 }
 
-const savedMinutes = (entry: ReviewEntry): string =>
-	entry.approvedSeconds === null ? "" : String(Math.round(entry.approvedSeconds / 60))
+const savedTime = (entry: ReviewEntry): string =>
+	entry.approvedSeconds === null ? "" : formatDuration(entry.approvedSeconds)
+
+/** The seconds a box holds: null when empty, NaN when it isn't a time. */
+const typedSeconds = (time: string): number | null => (time.trim() === "" ? null : (parseDuration(time) ?? Number.NaN))
 
 const changed = (entry: ReviewEntry, edit: Edit | undefined): edit is Edit =>
-	edit !== undefined && (edit.minutes !== savedMinutes(entry) || edit.note !== (entry.reviewerNote ?? ""))
+	edit !== undefined
+	&& (!Object.is(typedSeconds(edit.time), typedSeconds(savedTime(entry))) || edit.note !== (entry.reviewerNote ?? ""))
 
 /**
  * The journal of the viewer's own standing approval, with each entry's deflation editable and one button that re-pays the approval at the new total (see `adjustApprovedHours`).
@@ -39,10 +44,7 @@ export function AdjustableJournal({
 	const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null)
 
 	const pending = entries.filter(entry => changed(entry, edits[entry.id]))
-	const invalid = pending.some(entry => {
-		const minutes = edits[entry.id]?.minutes ?? ""
-		return minutes !== "" && !(Number(minutes) >= 0)
-	})
+	const invalid = pending.some(entry => Number.isNaN(typedSeconds(edits[entry.id]?.time ?? "")))
 
 	async function repay(): Promise<void> {
 		const sure = await confirm({
@@ -59,10 +61,10 @@ export function AdjustableJournal({
 			const outcome = await runtime.adjustHours(
 				shipId,
 				pending.map(entry => {
-					const edit = edits[entry.id] ?? { minutes: "", note: "" }
+					const edit = edits[entry.id] ?? { note: "", time: "" }
 					// An empty box counts what was claimed, as on the pending screen.
-					const minutes = edit.minutes === "" ? entry.secondsSpent / 60 : Number(edit.minutes)
-					return { comments: edit.note, hoursApproved: Math.round((minutes / 60) * 1000) / 1000, id: entry.id }
+					const seconds = typedSeconds(edit.time) ?? entry.secondsSpent
+					return { comments: edit.note, hoursApproved: Math.round((seconds / 3600) * 1000) / 1000, id: entry.id }
 				}),
 			)
 			setEdits({})
@@ -102,7 +104,8 @@ export function AdjustableJournal({
 			</div>
 			<div className="timeline">
 				{entries.map(entry => {
-					const edit = edits[entry.id] ?? { minutes: savedMinutes(entry), note: entry.reviewerNote ?? "" }
+					const edit = edits[entry.id] ?? { note: entry.reviewerNote ?? "", time: savedTime(entry) }
+					const seconds = typedSeconds(edit.time)
 					const set = (next: Partial<Edit>): void => setEdits(all => ({ ...all, [entry.id]: { ...edit, ...next } }))
 					return (
 						<JournalEntryView
@@ -114,22 +117,33 @@ export function AdjustableJournal({
 										<div className="entry-review">
 											<div className="form__actions">
 												<label className="field__label" htmlFor={`adjust-${entry.id}`}>
-													Count as (minutes)
+													Count as
 												</label>
 												<input
 													className="field__input"
 													id={`adjust-${entry.id}`}
-													min={0}
-													onChange={e => set({ minutes: e.target.value })}
-													placeholder={String(Math.round(entry.secondsSpent / 60))}
+													onBlur={() => {
+														if (seconds !== null && !Number.isNaN(seconds)) set({ time: formatDuration(seconds) })
+													}}
+													onChange={e => set({ time: e.target.value })}
+													placeholder={formatDuration(entry.secondsSpent)}
 													style={{ width: "7rem" }}
-													type="number"
-													value={edit.minutes}
+													title="Hours and minutes, like 2h 30m, or hours, like 2.5"
+													value={edit.time}
 												/>
 												<span className="field__hint">
-													{Math.round(entry.secondsSpent / 60)} min reported
+													{formatDuration(entry.secondsSpent)} reported
 													{changed(entry, edits[entry.id]) ? " · changed" : ""}
 												</span>
+												{seconds !== null && Number.isNaN(seconds) ? (
+													<span className="field__error" role="alert">
+														Use hours and minutes, like 2h 30m or 2.5
+													</span>
+												) : seconds !== null && seconds > entry.secondsSpent ? (
+													<span className="field__hint tone-warn" role="status">
+														More than the {formatDuration(entry.secondsSpent)} reported
+													</span>
+												) : null}
 											</div>
 											<div className="form__actions">
 												<input

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { FileSource, HurtFile } from './types'
 import { loadRepo, repoEndpoints, shipEndpoints, type RepoEndpoints } from './core/api'
 import { useLoad } from './core/useLoad'
-import { defaultFile } from './core/classify'
+import { defaultFile, pinnedGroups } from './core/classify'
 import { prepSummary, preprocess, usePrepVersion } from './core/prefetch'
 import { useSizeVersion } from './core/source'
 import { Gate, ToolButton } from './ui/parts'
@@ -18,14 +18,23 @@ interface Selection {
   file: HurtFile
 }
 
+export interface HurtGoto {
+  groups: string[]
+  at: number
+}
+
+const NO_RAW = new Set<HurtFile['kind']>(['text', 'binary', 'submodule'])
+
 export default function Hurt({
   shipId = null,
   repo,
   tools,
+  goto,
 }: {
   shipId?: string | null
   repo?: string
   tools?: ReactNode
+  goto?: HurtGoto | null
 }) {
   const endpoints = useMemo(() => (shipId === null ? repoEndpoints(repo ?? '') : shipEndpoints(shipId)), [shipId, repo])
   const loaded = useLoad(() => loadRepo(endpoints), [endpoints.files])
@@ -48,6 +57,7 @@ export default function Hurt({
           branch={snapshot.branch}
           truncated={snapshot.truncated}
           tools={tools}
+          goto={goto}
         />
       )}
     </Gate>
@@ -61,6 +71,7 @@ function Browser({
   branch,
   truncated,
   tools,
+  goto,
 }: {
   shipId: string | null
   endpoints: RepoEndpoints
@@ -68,6 +79,7 @@ function Browser({
   branch: string | null
   truncated: boolean
   tools?: ReactNode
+  goto?: HurtGoto | null
 }) {
   const root = useRef<HTMLDivElement>(null)
   const [trail, setTrail] = useState<Selection[]>([])
@@ -80,8 +92,20 @@ function Browser({
   const [sidebar, setSidebar] = useState(true)
   const [sideWidth, setSideWidth] = useStoredWidth('hurt:side-width', 304)
   const [fullscreen, setFullscreen] = useState(false)
+  const [rawKey, setRawKey] = useState<string | null>(null)
 
   useEffect(() => preprocess(source, 0), [source])
+
+  useEffect(() => {
+    if (!goto) return
+    const groups = pinnedGroups(source.files)
+    const file = goto.groups.map((t) => groups.find((g) => g.title === t)?.files[0]?.file).find(Boolean)
+    if (file) {
+      setTrail([])
+      setSelection({ source, file })
+    }
+    setPanel('files')
+  }, [goto, source])
 
   useEffect(() => {
     if (!selection) return
@@ -137,6 +161,9 @@ function Browser({
   const sha = source.id.split('@')[1] ?? ''
   const side = sidebar && panel !== 'repo'
   const github = panel === 'repo' ? githubUrl(source, sha, repoPath) : selection?.source.webUrl?.(selection.file.path)
+  const selectedKey = selection ? `${selection.source.id}|${selection.file.path}` : null
+  const raw = selectedKey !== null && rawKey === selectedKey
+  const canRaw = panel === 'files' && !!selection && selection.file.size > 0 && !NO_RAW.has(selection.file.kind)
 
   return (
     <div ref={root} className={fullscreen ? 'hurt is-fullscreen' : 'hurt'}>
@@ -182,6 +209,14 @@ function Browser({
           >
             Changes
           </button>
+          {canRaw && (
+            <ToolButton
+              icon="code"
+              label={raw ? 'Show in the viewer' : 'Show the raw file'}
+              active={raw}
+              onClick={() => setRawKey(raw ? null : selectedKey)}
+            />
+          )}
           {github && (
             <a
               className="hurt-tool"
@@ -253,7 +288,8 @@ function Browser({
                 </nav>
               )}
               <Viewer
-                key={`${selection.source.id}|${selection.file.path}`}
+                key={selectedKey}
+                raw={raw}
                 file={selection.file}
                 source={selection.source}
                 onOpen={(path, inner) =>

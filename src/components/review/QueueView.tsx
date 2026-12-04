@@ -61,7 +61,7 @@ function FacetSelect({ all, label, onChange, options, value }: FacetSelectProps)
 }
 
 /**
- * Fabricate's review queue: a search box, status tabs with counts, a kind filter, week, tier and starter pickers, "claimed by me", and a table that refreshes every fifteen seconds so claims and new hand-ins show up without a reload.
+ * Fabricate's review queue: a "Review next" button, a search box, labelled status tabs with counts, a kind filter, week, tier and starter pickers, "claimed by me", and a table that refreshes every fifteen seconds so claims and new hand-ins show up without a reload.
  *
  * The controls show what was picked straight away, and each change builds on the last pick rather than on the filters the server last rendered: a render takes a few seconds, and in that gap a picker would otherwise snap back and a second change would undo the first. The table dims until the new rows arrive, and the background refresh waits while a change is in flight.
  *
@@ -88,6 +88,10 @@ export function QueueView({
 		}, 15_000)
 		return () => window.clearInterval(id)
 	}, [pending, router])
+
+	// Fabricate's "Review next": the first ship on this page nobody has claimed, in the queue's order.
+	const nextShip = filters.status === "pending" ? queue.rows.find(row => !row.claimExpiresAt) : undefined
+	const queueQuery = queueFilterParams(rendered).toString()
 
 	// What "Save for offline" downloads: this page of the queue, the ones still to be decided. A full page load (HardLink), because the offline page runs under its own service worker.
 	const offlineIds = queue.rows.filter(row => row.status === "pending").map(row => row.id)
@@ -121,6 +125,14 @@ export function QueueView({
 						<HardLink className="btn btn--ghost btn--sm" href="/reviews/offline">
 							Offline reviews
 						</HardLink>
+						{nextShip ? (
+							<Link
+								className="btn btn--ink btn--sm"
+								href={`/reviews/${nextShip.id}${queueQuery ? `?${queueQuery}` : ""}`}
+							>
+								Review next
+							</Link>
+						) : null}
 					</>
 				}
 				eyebrow="Ships"
@@ -144,10 +156,12 @@ export function QueueView({
 					type="search"
 				/>
 			</form>
-			<div className="form__actions mb-[var(--space-2)]">
-				<div className="tabs" style={{ border: 0, margin: 0 }}>
+			<div className="form__actions queue-filters">
+				<div aria-label="Status" className="tabs queue-filters__group" role="group">
+					<span className="field__label">Status</span>
 					{STATUSES.map(status => (
 						<button
+							aria-pressed={filters.status === status}
 							className={filters.status === status ? "tabs__tab is-active" : "tabs__tab"}
 							key={status}
 							onClick={() => set({ status })}
@@ -157,9 +171,11 @@ export function QueueView({
 						</button>
 					))}
 				</div>
-				<div className="tabs" style={{ border: 0, margin: 0 }}>
+				<div aria-label="Kind" className="tabs queue-filters__group" role="group">
+					<span className="field__label">Kind</span>
 					{KINDS.map(kind => (
 						<button
+							aria-pressed={filters.kind === kind}
 							className={filters.kind === kind ? "tabs__tab is-active" : "tabs__tab"}
 							key={kind}
 							onClick={() => set({ kind })}
@@ -169,9 +185,11 @@ export function QueueView({
 						</button>
 					))}
 				</div>
-				<div className="tabs" style={{ border: 0, margin: 0 }}>
+				<div aria-label="Flagged" className="tabs queue-filters__group" role="group">
+					<span className="field__label">Flags</span>
 					{FLAGGED.map(({ label, value }) => (
 						<button
+							aria-pressed={filters.flagged === value}
 							className={filters.flagged === value ? "tabs__tab is-active" : "tabs__tab"}
 							key={label}
 							onClick={() => set({ flagged: value })}
@@ -208,7 +226,7 @@ export function QueueView({
 			</div>
 			<div aria-busy={pending} className="review-queue__rows">
 				<Paper variant="tight">
-					<ShipTable queueQuery={queueFilterParams(rendered).toString()} rows={queue.rows} />
+					<ShipTable queueQuery={queueQuery} rows={queue.rows} />
 				</Paper>
 			</div>
 			{queue.previous !== null || queue.next !== null ? (

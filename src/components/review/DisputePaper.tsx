@@ -64,7 +64,9 @@ export function DisputePaper({
 								{message.fromReviewer ? "Staff" : "Maker"} · {message.author} ·{" "}
 								{new Date(message.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
 							</p>
-							<p style={{ whiteSpace: "pre-wrap" }}>{message.body}</p>
+							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+								{message.body}
+							</p>
 						</li>
 					))}
 				</ul>

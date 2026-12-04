@@ -37,6 +37,7 @@ const VIEWERS: Record<Exclude<FileKind, 'submodule'>, ComponentType<ViewerProps>
   text: lazy(() => import('./TextViewer')),
   binary: lazy(() => import('./BinaryViewer')),
 }
+const RawBinaryViewer = lazy(() => import('./BinaryViewer'))
 
 const SNIFF_LIMIT = 8 * 1024 * 1024
 const LFS_CONFIRM_BYTES = 50 * 1024 * 1024
@@ -145,20 +146,22 @@ function LargeLfsGate({ file, source, children }: { file: HurtFile; source: File
   )
 }
 
-function Opened(props: ViewerProps) {
+function asRaw(file: HurtFile, bytes: Uint8Array): HurtFile {
+  return { ...file, kind: looksLikeText(bytes) ? 'text' : 'binary' }
+}
+
+function Opened({ raw, ...props }: ViewerProps & { raw: boolean }) {
   const { file, source } = props
   const sniffed = useLoad(
-    async ({ signal, progress }) =>
-      needsSniff(file)
-        ? sniff(
-            file,
-            await readHead(source, file.path, SNIFF_BYTES, {
-              signal,
-              onProgress: (loaded, total) => progress(total ? loaded / total : null, 'Downloading'),
-            }),
-          )
-        : file,
-    [source.id, file.path],
+    async ({ signal, progress }) => {
+      if (!raw && !needsSniff(file)) return file
+      const head = await readHead(source, file.path, SNIFF_BYTES, {
+        signal,
+        onProgress: (loaded, total) => progress(total ? loaded / total : null, 'Downloading'),
+      })
+      return raw ? asRaw(file, head) : sniff(file, head)
+    },
+    [source.id, file.path, raw],
   )
   return (
     <LoadingSize.Provider value={file.size}>
@@ -167,7 +170,11 @@ function Opened(props: ViewerProps) {
           const View = VIEWERS[resolved.kind === 'submodule' ? 'binary' : resolved.kind]
           return (
             <Suspense fallback={<Loading message="Loading viewer" />}>
-              <View {...props} file={resolved} />
+              {raw && resolved.kind === 'binary' ? (
+                <RawBinaryViewer {...props} file={resolved} raw />
+              ) : (
+                <View {...props} file={resolved} />
+              )}
             </Suspense>
           )
         }}
@@ -176,7 +183,7 @@ function Opened(props: ViewerProps) {
   )
 }
 
-export default function Viewer(props: ViewerProps) {
+export default function Viewer({ raw = false, ...props }: ViewerProps & { raw?: boolean }) {
   const { file, source } = props
   if (file.kind === 'submodule') {
     return (
@@ -208,9 +215,9 @@ export default function Viewer(props: ViewerProps) {
   }
 
   return (
-    <ErrorBoundary resetKey={`${source.id}|${file.path}`}>
+    <ErrorBoundary resetKey={`${source.id}|${file.path}|${raw}`}>
       <LargeLfsGate file={file} source={source}>
-        <Opened {...props} />
+        <Opened {...props} raw={raw} />
       </LargeLfsGate>
     </ErrorBoundary>
   )

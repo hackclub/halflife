@@ -6,7 +6,12 @@
 declare module "@review/hurt" {
 	import type { ComponentType, ReactNode } from "react"
 
-	const Hurt: ComponentType<{ repo?: string; shipId?: string | null; tools?: ReactNode }>
+	/** Opens the first file of the first pinned group (Readme, Parts list, PCB…) that has one; `at` changes on every request so the same jump can be asked for twice. */
+	export interface HurtGoto {
+		at: number
+		groups: string[]
+	}
+	const Hurt: ComponentType<{ goto?: HurtGoto | null; repo?: string; shipId?: string | null; tools?: ReactNode }>
 	export default Hurt
 	export function preprocessShip(shipId: string, rank?: number): Promise<void>
 }

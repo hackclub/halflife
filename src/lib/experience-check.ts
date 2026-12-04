@@ -17,7 +17,7 @@ import { parseDbTimestamp } from "@/lib/time"
  */
 
 const MODEL = "claude-sonnet-5-5"
-const PROMPT_VERSION = 1
+const PROMPT_VERSION = 2
 const OWNER_LIMIT = 3
 const TREE_LIMIT = 10
 const EVIDENCE_LIMIT = 8
@@ -65,13 +65,13 @@ const SYSTEM = `You help a reviewer at Half Life, Hack Club's ten-week hardware 
 
 Use only what the evidence shows. Never name a repo, tool, board, part, date, skill or achievement that isn't in it, and don't guess from what a kind of project usually involves. When the evidence is thin, say so.
 
-level, with level_evidence written first as one short sentence. Judge it only from repos created before the maker's Half Life project started; later ones can be listed but don't raise it.
+level, with level_evidence written first as one sentence of at most 15 words. Judge it only from repos created before the maker's Half Life project started; later ones can be listed but don't raise it.
 - none: no earlier repo shows hardware work of the maker's own.
 - beginner: one or two small hardware projects, such as an Arduino sketch, a kit or a single printed part, or repos that only describe hardware without design files.
 - intermediate: at least one project with the maker's own PCB or CAD design files, or several smaller ones.
 - experienced: ${EXPERIENCED_REPOS} or more projects with the maker's own PCB or CAD design files, the first and last created at least ${EXPERIENCED_SPAN_DAYS} days apart. The evidence counts these for you.
 
-projects: up to ${PROJECT_LIMIT} repos that best show the maker's hardware work, most telling first. repo is the repo's full name exactly as given. what: what it is, in at most 15 words, from its description or README. evidence: one short sentence naming the files or README text you based it on.
+projects: up to ${PROJECT_LIMIT} repos that best show the maker's hardware work, most telling first. repo is the repo's full name exactly as given. what: what the device is, in at most 10 words, from its description or README, without dates or when it was made (the reviewer sees those). evidence: a few words naming the files or README text you based it on.
 
 tools: the programs and firmware frameworks the evidence shows the maker using, such as "KiCad" when a repo has KiCad files, or "QMK" for a QMK keymap. No chips, boards, parts or programming languages. Only ones you can point at.
 
@@ -80,7 +80,7 @@ concerns: only these two kinds, each with something in the evidence you can poin
 - a README or description that says the project being reviewed, or an earlier copy of the same device, was made for another program, for a class, or by someone else. Earlier different projects made for other programs, such as other Hack Club programs, are normal and aren't concerns.
 Two projects of the same kind (two keyboards, two 3D printers) aren't a concern unless their own design files or text match, and shared off-the-shelf parts such as motors, pulleys, screws, switches or dev boards don't count as a match; say in the summary that the maker made one before. A different project by the same maker isn't a concern, even with a shared name, theme, style or parts, and neither is one of the maker's other Half Life projects. Don't guess where a repo came from or what it's for. repo is the full name of the repo the concern is about, which can be the repo being reviewed. same_device, written before the concern: true only when that repo is the project being reviewed or an earlier copy of the same device; a concern with same_device false is dropped. evidence names or quotes, in at most 15 words, what you saw. Most makers have no concerns: leave the list empty unless one of these clearly shows.
 
-summary: two or three sentences for the reviewer on the maker's earlier hardware work, naming any earlier project of the same kind as the one being reviewed.
+summary: one or two short sentences, at most 35 words, on the maker's hardware work from before the project started, naming any earlier project of the same kind as the one being reviewed. The reviewer already sees level_evidence, the project list and the dates, so don't repeat them or mention later repos.
 
 Be literal and brief. Don't judge whether text was written by AI. Never copy personal details such as names, emails, addresses or schools.`
 
@@ -154,6 +154,8 @@ const ExperienceDataSchema = z.object({
 	),
 	scannedCount: z.number(),
 	skipped: z.enum(["no_account", "no_hardware"]).optional(),
+	/** When the maker started on the project, so the card can mark repos made after it. Missing from checks stored before it was kept. */
+	startedOn: z.string().optional(),
 	summary: z.string().optional(),
 	tools: z.array(z.string()).optional(),
 })
@@ -435,6 +437,7 @@ class Check {
 			})),
 			scannedCount: this.account ? this.candidates.length : 0,
 			...(skipped ? { skipped } : {}),
+			startedOn: this.started,
 		}
 	}
 

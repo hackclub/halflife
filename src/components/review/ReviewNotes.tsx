@@ -238,7 +238,10 @@ function ClampedText({ text }: { text: string }) {
 
 	return (
 		<>
-			<p className={open ? "notes-list__text" : "notes-list__text notes-list__text--clamped"} ref={ref}>
+			<p
+				className={open ? "notes-list__text typed-text" : "notes-list__text notes-list__text--clamped typed-text"}
+				ref={ref}
+			>
 				{text}
 			</p>
 			{overflows || open ? (
