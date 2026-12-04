@@ -8,6 +8,7 @@ import {
 	grantReturnedAt,
 	HCB_SYSTEM_USER_ID,
 	MAKER_RETURN_STATUS,
+	matchLegacyExportRow,
 	memoKind,
 	returnedBy,
 	returnedById,
@@ -183,6 +184,31 @@ describe("returnedByMaker", () => {
 		expect(returnedByMaker(HCB_SYSTEM_USER_ID, "user_1")).toBe(false)
 		expect(returnedByMaker("user_2", "user_1")).toBe(false)
 		expect(returnedByMaker(null, "user_1")).toBe(false)
+	})
+})
+
+describe("matchLegacyExportRow", () => {
+	const rows = [
+		{ amountCents: 5413, email: "maker@example.com", themeProjectId: "project-a" },
+		{ amountCents: 2927, email: "maker@example.com", themeProjectId: "project-b" },
+		{ amountCents: 3000, email: "other@example.com", themeProjectId: "project-c" },
+	]
+
+	test("a grant matches the one export row with its owner's email and its original amount", () => {
+		expect(matchLegacyExportRow({ email: "Maker@Example.com", originalCents: 2927 }, rows)?.themeProjectId).toBe(
+			"project-b",
+		)
+	})
+
+	test("a grant whose amount matches no row, or whose email does not, matches nothing", () => {
+		expect(matchLegacyExportRow({ email: "maker@example.com", originalCents: 1000 }, rows)).toBeNull()
+		expect(matchLegacyExportRow({ email: "nobody@example.com", originalCents: 2927 }, rows)).toBeNull()
+		expect(matchLegacyExportRow({ email: null, originalCents: 2927 }, rows)).toBeNull()
+	})
+
+	test("two rows that fit are a guess, so neither is matched", () => {
+		const twins = [...rows, { amountCents: 2927, email: "maker@example.com", themeProjectId: "project-d" }]
+		expect(matchLegacyExportRow({ email: "maker@example.com", originalCents: 2927 }, twins)).toBeNull()
 	})
 })
 
