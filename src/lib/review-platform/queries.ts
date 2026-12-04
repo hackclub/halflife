@@ -600,7 +600,7 @@ export async function getReviewDetail(
 	// The same conditions `takeBackDecision` enforces, so the button shows only where it would work.
 	const canTakeBack =
 		standing !== null
-		&& standing.reviewerId === viewer.id
+		&& (standing.reviewerId === viewer.id || viewer.canOverride)
 		&& standing.unifiedApprovedAt === null
 		&& phaseStatus
 			=== (status === "approved"

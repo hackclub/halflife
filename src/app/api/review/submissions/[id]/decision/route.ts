@@ -65,7 +65,7 @@ export const POST = withWritePermission(
 		// Changing a decision is one step for the reviewer: the old one is taken back only here, on the way to the new one, so a ship never sits back in the queue with its coins gone and no word why. The maker is told what the new decision replaces, and the reviewer's message is the reason.
 		if ("takeBack" in body && body.takeBack) {
 			if (!message.trim()) return fail("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
-			const taken = await takeBackDecision(id, gate.user)
+			const taken = await takeBackDecision(id, gate.user, hasPermission(gate.roles, Permission.OVERRIDE_DECISIONS))
 			feedback = `${replacedNote(taken.phase, taken.takenBack, body.result)}\n\n${message}`
 		}
 		// The reviewer's internal note, which is the console's equivalent of Ari's "Justification notes".

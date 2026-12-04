@@ -362,6 +362,8 @@ const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.
 export async function takeBackDecision(
 	submissionId: string,
 	reviewer: { email: string | null; id: string },
+	/** An admin with OVERRIDE_DECISIONS may change anyone's decision, not only their own. */
+	anyReviewer = false,
 ): Promise<{ feedback: string; phase: Phase; takenBack: ReviewResult; themeProjectId: string }> {
 	const reason = "Taken back by its reviewer"
 	const taken = await db.transaction(async tx => {
@@ -374,7 +376,7 @@ export async function takeBackDecision(
 		const [standing] = submission.reviews
 		if (!submission.resolvedAt || !submission.resolvedResult || !standing)
 			throw new HttpError("CONFLICT", "This ship has no decision to take back")
-		if (standing.reviewerId !== reviewer.id)
+		if (standing.reviewerId !== reviewer.id && !anyReviewer)
 			throw new HttpError("FORBIDDEN", "Only the reviewer who decided can take it back")
 		if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
 		const expected = STATUS_FOR_RESULT[submission.resolvedResult]
