@@ -4,8 +4,10 @@ import { AuditAction, logAudit } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import type { shopPurchaseSchema, shopPurchaseUpdateSchema } from "@/lib/schemas/admin"
+import { advancedStage, orderCanAdvance, stageForPurchaseStatus } from "@/lib/shop-purchase-stage"
 import { costPairIsValid, purchaseDayToDbTimestamp } from "@/lib/shop-purchases"
 import { isVendorArchived } from "@/lib/shop-vendors"
+import { formatDbTimestamp } from "@/lib/time"
 
 interface Actor {
 	email: string | null
@@ -49,6 +51,60 @@ async function assertVendorUsable(tx: DbOrTx, vendorId: string) {
 		throw new HttpError("VALIDATION_FAILED", `${vendor.name} is archived. Restore it before buying from it`)
 }
 
+interface StageChange {
+	after: string
+	before: string
+	orderId: string
+}
+
+/**
+ * Move the orders a purchase covers along with its status, forward only. Runs in the caller's transaction, so the purchase and its orders' stages change together. Each move is returned for the audit log, which is written after the transaction commits.
+ */
+async function advanceOrdersForPurchase(
+	tx: DbOrTx,
+	status: string,
+	shopOrderIds: readonly string[],
+	actorId: string | null,
+): Promise<StageChange[]> {
+	const target = stageForPurchaseStatus(status)
+	const ids = [...new Set(shopOrderIds)]
+	if (target === null || ids.length === 0) return []
+	const orders = await tx.orm.public.ShopOrder.where(order => order.id.in(ids))
+		.select("id", "fulfillmentStage", "status")
+		.all()
+	const changes: StageChange[] = []
+	for (const order of orders) {
+		if (!orderCanAdvance(order.status)) continue
+		const next = advancedStage(order.fulfillmentStage, target)
+		if (next === null) continue
+		await tx.orm.public.ShopOrder.where({ id: order.id }).update({
+			fulfillmentStage: next,
+			fulfillmentUpdatedAt: formatDbTimestamp(new Date()),
+			lastActorId: actorId,
+		})
+		changes.push({ after: next, before: order.fulfillmentStage, orderId: order.id })
+	}
+	return changes
+}
+
+/** One audit row per order whose stage the purchase moved, so the sheet's history shows why it changed. */
+async function auditStageChanges(changes: readonly StageChange[], actor: Actor, purchaseId: string) {
+	for (const change of changes)
+		await logAudit({
+			action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
+			actorEmail: actor.email,
+			actorId: actor.id,
+			metadata: {
+				after: { stage: change.after },
+				before: { stage: change.before },
+				purchaseId,
+				reason: "Vendor purchase status",
+			},
+			targetId: change.orderId,
+			targetType: "ShopOrder",
+		})
+}
+
 /** The purchase and its lines, read back together, as the admin panel shows them. */
 export async function getShopPurchase(id: string) {
 	const purchase = await db.orm.public.ShopOrderPurchase.whereUnique({ id }).first()
@@ -90,7 +146,7 @@ export async function createShopPurchase(input: ShopPurchaseInput, actor: Actor)
 	const deliveredAt = dayOrThrow(input.deliveredAt)
 	const vendorUrl = linkOrNull(input.vendorUrl) ?? null
 
-	const purchase = await db.transaction(async tx => {
+	const { purchase, changes } = await db.transaction(async tx => {
 		await assertVendorUsable(tx, input.vendorId)
 		await assertOrdersExist(tx, input.lines)
 		const created = await tx.orm.public.ShopOrderPurchase.create({
@@ -112,8 +168,15 @@ export async function createShopPurchase(input: ShopPurchaseInput, actor: Actor)
 				quantity: line.quantity,
 				shopOrderId: line.shopOrderId,
 			})
-		return created
+		const moved = await advanceOrdersForPurchase(
+			tx,
+			input.status,
+			input.lines.map(line => line.shopOrderId),
+			actor.id,
+		)
+		return { changes: moved, purchase: created }
 	})
+	await auditStageChanges(changes, actor, purchase.id)
 
 	await logAudit({
 		action: AuditAction.ADMIN_CREATE_SHOP_PURCHASE,
@@ -161,7 +224,7 @@ export async function updateShopPurchase(id: string, input: ShopPurchaseUpdate, 
 		...(input.vendorUrl === undefined ? {} : { vendorUrl: linkOrNull(input.vendorUrl) ?? null }),
 	}
 
-	await db.transaction(async tx => {
+	const changes = await db.transaction(async tx => {
 		if (input.vendorId !== undefined && input.vendorId !== before.vendorId) await assertVendorUsable(tx, input.vendorId)
 		if (input.lines !== undefined) {
 			await assertOrdersExist(tx, input.lines)
@@ -174,7 +237,14 @@ export async function updateShopPurchase(id: string, input: ShopPurchaseUpdate, 
 				})
 		}
 		if (Object.keys(update).length > 0) await tx.orm.public.ShopOrderPurchase.where({ id }).update(update)
+		return advanceOrdersForPurchase(
+			tx,
+			input.status ?? before.status,
+			(input.lines ?? before.lines).map(line => line.shopOrderId),
+			actor.id,
+		)
 	})
+	await auditStageChanges(changes, actor, id)
 
 	const after = await getShopPurchase(id)
 	await logAudit({
