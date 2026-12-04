@@ -1,0 +1,135 @@
+[
+  {
+    "id": "addNativeEnumValue.AuditAction.ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE",
+    "label": "Add value \"ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE\" to enum type \"AuditAction\"",
+    "summary": "Adds value \"ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE\" to enum type \"AuditAction\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AuditAction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AuditAction\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"AuditAction\""
+        }
+      },
+      {
+        "description": "ensure value \"ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE\" is absent from enum type \"AuditAction\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE\" in enum type \"AuditAction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE\" to enum type \"AuditAction\"",
+        "sql": "ALTER TYPE \"public\".\"AuditAction\" ADD VALUE 'ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE\" exists on enum type \"AuditAction\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE\" in enum type \"AuditAction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.hcb_shop_grant_card.oneTimeUse",
+    "label": "Add column \"oneTimeUse\" to \"hcb_shop_grant_card\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "oneTimeUse",
+        "table": "hcb_shop_grant_card"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"oneTimeUse\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hcb_shop_grant_card",
+          "oneTimeUse"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"oneTimeUse\" on \"hcb_shop_grant_card\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"oneTimeUse\"",
+        "sql": "ALTER TABLE \"public\".\"hcb_shop_grant_card\" ADD COLUMN \"oneTimeUse\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"oneTimeUse\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hcb_shop_grant_card",
+          "oneTimeUse"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"oneTimeUse\" on \"hcb_shop_grant_card\""
+        }
+      },
+      {
+        "description": "verify column \"oneTimeUse\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "hcb_shop_grant_card",
+          "oneTimeUse",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"oneTimeUse\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "hcb_shop_grant_card",
+          "oneTimeUse",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

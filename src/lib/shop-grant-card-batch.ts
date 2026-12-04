@@ -6,9 +6,10 @@ import { normalizeMerchantIds } from "@/lib/grant-card-policy"
 import { payoutBlockReason } from "@/lib/moderation"
 import db from "@/lib/prisma8"
 import { SHOP_GRANT_CARD_BATCH_MAX } from "@/lib/schemas/admin"
-import { NO_AMOUNT_REASON, shopGrantCardBatchBlockReason } from "@/lib/shop-grant-card-policy"
+import { shopGrantCardBatchBlockReason } from "@/lib/shop-grant-card-policy"
+import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
 import { issueShopGrantCard } from "@/lib/shop-grant-cards"
-import { grantCardCentsFor, isLiveShopCard, isSettledShopCard } from "@/lib/shop-order"
+import { isLiveShopCard, isSettledShopCard } from "@/lib/shop-order"
 import { parseDbTimestamp } from "@/lib/time"
 
 /**
@@ -40,8 +41,6 @@ export interface BatchGroup {
 
 /** An order that asked for a card but cannot be sent, and why. It stays on the page rather than disappearing from the sheet. */
 export interface BatchBlockedOrder {
-	/** Whether the fill action can give this order an amount: it has none, and its item has a cost to take one from. */
-	fillable: boolean
 	itemName: string
 	orderId: string
 	orderNumber: number
@@ -81,13 +80,13 @@ export async function listShopGrantCardBatch(): Promise<ShopGrantCardBatch> {
 		.orderBy([order => order.placedAt.asc(), order => order.id.asc()])
 		.select(
 			"deliveryPreference",
-			"grantCardCents",
 			"id",
 			"itemNameSnapshot",
 			"orderNumber",
 			"placedAt",
 			"quantity",
 			"status",
+			"totalCredits",
 		)
 		.include("grantCards", cards => cards.select("status"))
 		.include("shopItem", item => item.select("costUsd", "grantCardMerchantIds", "id", "name"))
@@ -114,7 +113,6 @@ export async function listShopGrantCardBatch(): Promise<ShopGrantCardBatch> {
 		const reason = shopGrantCardBatchBlockReason({ ...row, hasLiveCard, hasSettledCard }, payoutBlockReason(row.user))
 		if (reason) {
 			blocked.push({
-				fillable: reason === NO_AMOUNT_REASON && grantCardCentsFor(row.shopItem.costUsd, row.quantity) !== null,
 				itemName: row.shopItem.name,
 				orderId: row.id,
 				orderNumber: row.orderNumber,
@@ -133,7 +131,8 @@ export async function listShopGrantCardBatch(): Promise<ShopGrantCardBatch> {
 			shopItemId: row.shopItem.id,
 			totalCents: 0,
 		}
-		const amountCents = row.grantCardCents ?? 0
+		// Only a payable order gets this far, so its coins always give an amount.
+		const amountCents = shopCardTargetCents(row.totalCredits) ?? 0
 		group.orders.push({
 			amountCents,
 			id: row.id,

@@ -506,7 +506,7 @@ Orders placed before `deliveryPreference` existed keep it null, and nothing sets
 
 `LegacyShopDm` records every DM sent or tested, and `LegacyShopDmOrder` each order a DM lists. A partial unique index on the order allows only one PENDING or SENT row, so an order is never messaged twice. A failed post releases its orders. A button press is stored on the DM's order row as the buyer's `choice`. It does not touch the order, and only the buyer the DM went to can press it while the order is still open.
 
-A shop order can ask for its value as a card instead of shipping (`ShopDeliveryPreference.GRANT_CARD`). The order carries `grantCardCents`, fixed at purchase from the item's cost to us times the quantity. An item with no cost is refused at checkout when a card is asked for, because there is no amount to put on it. The HCB purpose is `Half Life prize – <item>`, the instructions name the order and ask the buyer to purchase the item, and the invitation names the item too.
+A shop order can ask for its value as a card instead of shipping (`ShopDeliveryPreference.GRANT_CARD`). The order carries `grantCardCents`, fixed at purchase to the coins it spends, a dollar a coin. The card is issued for those coins, not the item's cost to us, so an item with no cost can still be bought as a card. Only an order with no coins is refused at checkout. The HCB purpose is `Half Life prize – <item>`, the instructions name the order and ask the buyer to purchase the item, and the invitation names the item too.
 
 `HcbShopGrantCard` is that card's record: one row per attempt, and at most one live row per order. Staff issue it from the order's panel on `/admin/fulfillment`:
 
@@ -516,7 +516,7 @@ A shop order can ask for its value as a card instead of shipping (`ShopDeliveryP
 
 The amount is the order's, not a BOM, so shop cards do not appear in the project preview, batch or CSV export. `claimedGrantIds` includes them, so a reconcile on either path cannot pair a shop grant with a project row or the other way round.
 
-**Card batch** (`/admin/fulfillment?tab=batch`) sends the waiting cards a whole item at a time. It reads only orders whose buyer chose a grant card, still pending or on hold, and not already carrying a live or settled card; an order with no amount, a card to check on HCB, or a payout block is listed as not sendable with the reason rather than dropped. Each item's orders form one panel with the item's current allowlist filled in, and that list is required: a bulk send may not leave the lock empty, because an empty lock would quietly make every card in the run unrestricted. The list is saved back to the item when the box is left ticked, so later orders inherit it. A send is capped at 25 cards.
+**Card batch** (`/admin/fulfillment?tab=batch`) sends the waiting cards a whole item at a time. It reads only orders whose buyer chose a grant card, still pending or on hold, and not already carrying a live or settled card; an order with no coins, a card to check on HCB, or a payout block is listed as not sendable with the reason rather than dropped. Each item's orders form one panel with the item's current allowlist filled in, and that list is required: a bulk send may not leave the lock empty, because an empty lock would quietly make every card in the run unrestricted. The list is saved back to the item when the box is left ticked, so later orders inherit it. A send is capped at 25 cards.
 
 Every order still goes through the single-order Issue, one after another, with the panel's allowlist passed as the attempt's lock. That keeps the claim, the HCB check, the audit row and the order's move to fulfilled per order, and one failure leaves the rest of the run alone while its order stays on the page with HCB's reason. The allowlist is stored on the attempt, so a later reconcile checks the lock the card was issued with rather than the one snapshotted at purchase.
 
@@ -528,9 +528,15 @@ A refund is refused while the order has a live card, whether the buyer cancels o
 
 Shipping is refused while a card is live, so an order is paid either by card or by post, never both. Card issue, cancel and refund all take the buyer's credit lock, the same one shipping and refunds take.
 
+### One-time cards
+
+Every card issued for a shop order is one-time. It is created with `one_time_use: true` on HCB, and `HcbShopGrantCard.oneTimeUse` records it. A one-time card works for a single purchase, so it is issued for the coins its order spent, a dollar a coin, and nothing is topped up after it. The item's cost to us does not size the card.
+
+Cards issued before this have `oneTimeUse` false and stay reusable. `scripts/backfill-shop-grant-card-one-time.ts` turns them one-time. It is a dry run unless `--apply` is passed, and it only flips a card that nothing has been spent from, that is still open and the buyer's, and that already holds its order's coins. A card that has been spent from, or is still short of its coins, stays reusable: the top-up sweep below funds it, and a later run flips it once it is funded. Each flip is made on HCB first, then recorded on the card and in the audit log as `ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE`.
+
 ### Prize card top-ups
 
-A shop card is sized at the item's cost to us, but the buyer paid coins, and a coin is a dollar. `src/lib/shop-grant-card-topup.ts` tops each live prize card up to the coins its order spent (`ShopOrder.totalCredits`), by the difference between that and what HCB has granted the card. HCB's granted amount is `amount_cents`, which includes any top-up made on HCB by hand, so nothing is paid twice, and a card that has been partly spent is still topped up by the full difference. A card is never reduced: one already at or above its coins is listed and left alone.
+Cards issued before one-time cards were sized at the item's cost to us, not the coins they were worth. `src/lib/shop-grant-card-topup.ts` tops each such reusable prize card up to the coins its order spent (`ShopOrder.totalCredits`), by the difference between that and what HCB has granted the card. One-time cards are sized at their coins up front and are never topped up. This sweep is to be retired once the backfill has flipped every card it can, so until then it keeps topping up the reusable cards that are still short. HCB's granted amount is `amount_cents`, which includes any top-up made on HCB by hand, so nothing is paid twice, and a card that has been partly spent is still topped up by the full difference. A card is never reduced: one already at or above its coins is listed and left alone.
 
 A card is topped up only when all of these hold: the card is `ISSUED`; its order is `FULFILLED`; HCB shows the grant open, owned by the buyer; the buyer is verified and not blocked; the item has a merchant list; and the card's HCB `merchant_lock` matches that list. An item with no list never tops up, because extra money on an unrestricted card could be spent anywhere.
 

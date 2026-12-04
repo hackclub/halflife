@@ -494,6 +494,8 @@ export interface CreateCardGrantInput {
 	inviteMessage: string
 	/** Stripe merchant network IDs. Empty or omitted means the card is unrestricted. */
 	merchantIds?: readonly string[]
+	/** True for a card that works for one purchase only. Omitted leaves HCB's default, a reusable card. */
+	oneTimeUse?: boolean
 	/** Constant; which project, if any, rides along in the instructions. */
 	purpose: string
 }
@@ -504,6 +506,8 @@ export interface CreateCardGrantInput {
  * A recipient with no HCB account gets an invitation; `cardId` stays null until they activate it, so a null card is a successfully issued grant rather than a failure.
  *
  * `merchant_lock` is a comma-separated string on HCB's side. Sending an array would be filtered by the endpoint's strong parameters, so the list is joined here.
+ *
+ * `one_time_use` is only sent when the card is one-time. Project cards omit it, so their request is unchanged.
  */
 export function cardGrantCreateBody(input: CreateCardGrantInput): {
 	amount_cents: number
@@ -511,6 +515,7 @@ export function cardGrantCreateBody(input: CreateCardGrantInput): {
 	instructions: string
 	invite_message: string
 	merchant_lock?: string
+	one_time_use?: boolean
 	purpose: string
 } {
 	const merchantIds = normalizeMerchantIds(input.merchantIds ?? [])
@@ -520,6 +525,7 @@ export function cardGrantCreateBody(input: CreateCardGrantInput): {
 		instructions: input.instructions,
 		invite_message: input.inviteMessage,
 		...(merchantIds.length > 0 ? { merchant_lock: merchantIds.join(",") } : {}),
+		...(input.oneTimeUse ? { one_time_use: true } : {}),
 		purpose: input.purpose,
 	}
 }
@@ -568,20 +574,38 @@ export async function readOrganizationBalanceCents(): Promise<number> {
  *
  * Sent comma-joined, the form `createCardGrant` sends, because that is the one HCB's strong parameters have been seen to accept. The lock HCB answers with is returned for the caller to check rather than trusted.
  */
-export async function updateCardGrantMerchantLock(
+export function updateCardGrantMerchantLock(
 	grantId: string,
 	merchantIds: readonly string[],
 ): Promise<HcbCardGrantSummary> {
+	return patchCardGrant(grantId, { merchant_lock: normalizeMerchantIds(merchantIds).join(",") }, "merchant lock")
+}
+
+/**
+ * Turn a card grant's one-time use on or off. Nothing else on the grant changes.
+ *
+ * A card that is one-time works for a single purchase, so turning it on is what stops a reusable card being spent again. Only ever set it on a card nobody has spent from: HCB's handling of a card that has already been used is not something this relies on.
+ */
+export function updateCardGrantOneTimeUse(grantId: string, oneTimeUse: boolean): Promise<HcbCardGrantSummary> {
+	return patchCardGrant(grantId, { one_time_use: oneTimeUse }, "one-time use")
+}
+
+/** Send a PATCH to one card grant and read back the grant HCB answers with. A refusal or an unreadable answer throws. */
+async function patchCardGrant(
+	grantId: string,
+	body: { [key: string]: unknown },
+	what: string,
+): Promise<HcbCardGrantSummary> {
 	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantId)}?expand=user`, {
-		body: JSON.stringify({ merchant_lock: normalizeMerchantIds(merchantIds).join(",") }),
+		body: JSON.stringify(body),
 		headers: { "content-type": "application/json" },
 		method: "PATCH",
 		timeoutMs: 20_000,
 	})
 	if (!res.ok) {
-		const body = await res.text().catch(() => "")
-		throw new HttpError("INTERNAL", `HCB refused the merchant lock (${res.status})`, {
-			detail: body.slice(0, 300),
+		const detail = await res.text().catch(() => "")
+		throw new HttpError("INTERNAL", `HCB refused the ${what} (${res.status})`, {
+			detail: detail.slice(0, 300),
 			hcbStatus: res.status,
 		})
 	}

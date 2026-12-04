@@ -34,7 +34,7 @@ import { formatDbTimestamp } from "@/lib/time"
 /**
  * Top prize cards up to the coins their orders spent.
  *
- * A prize card is sized at the item's cost to us, but the buyer paid coins, and a coin is a dollar. Each live prize card is topped up by the difference, `target − what HCB has granted`, so a top-up never reduces a card and never pays money the card already holds. The granted figure is HCB's own `amount_cents`, which already includes any top-up made by hand on HCB, so nothing is paid twice.
+ * A prize card issued before one-time cards was sized at the item's cost to us, but the buyer paid coins, and a coin is a dollar. Each such live card is topped up by the difference, `target − what HCB has granted`, so a top-up never reduces a card and never pays money the card already holds. The granted figure is HCB's own `amount_cents`, which already includes any top-up made by hand on HCB, so nothing is paid twice. One-time cards are sized at their coins up front, so this sweep never reaches them.
  *
  * Money moves only in `runShopGrantCardTopUps` with `dryRun: false`. The plan is the same code either way, so a dry run shows exactly what a live run would send.
  */

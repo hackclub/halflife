@@ -131,6 +131,12 @@ describe("cardGrantCreateBody", () => {
 		expect(cardGrantCreateBody(input)).not.toHaveProperty("merchant_lock")
 		expect(cardGrantCreateBody({ ...input, merchantIds: [] })).not.toHaveProperty("merchant_lock")
 	})
+
+	test("sends one_time_use only when the card is one-time", () => {
+		expect(cardGrantCreateBody({ ...input, oneTimeUse: true }).one_time_use).toBe(true)
+		expect(cardGrantCreateBody(input)).not.toHaveProperty("one_time_use")
+		expect(cardGrantCreateBody({ ...input, oneTimeUse: false })).not.toHaveProperty("one_time_use")
+	})
 })
 
 describe("reconcileCardGrantIssue with a merchant lock", () => {

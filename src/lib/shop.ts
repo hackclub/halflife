@@ -21,7 +21,8 @@ import db, { type DbOrTx } from "@/lib/prisma8"
 import { getShopAccess, SHOP_CLOSED_MESSAGE, shopGraceAccess } from "@/lib/program"
 import { countryOfTimezone } from "@/lib/regions"
 import { sanitize } from "@/lib/sanitize"
-import { canCancelOrder, cancelBlockedReason, grantCardCentsFor, isLiveShopCard } from "@/lib/shop-order"
+import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
+import { canCancelOrder, cancelBlockedReason, isLiveShopCard } from "@/lib/shop-order"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -480,16 +481,15 @@ export async function purchase(
 			throw new HttpError("NOT_FOUND", "Item not found")
 		if (fresh.stock !== null && fresh.stock < quantity) throw new HttpError("OUT_OF_STOCK", "Not enough stock left")
 
-		// A grant card pays the item's cost to us, fixed now so a later catalogue change cannot move it. An item with no cost has no amount to put on a card, so it is refused here rather than ordered and left for staff to work out.
-		const grantCardCents =
-			deliveryPreference === ShopDeliveryPreference.GRANT_CARD ? grantCardCentsFor(fresh.costUsd, quantity) : null
-		if (deliveryPreference === ShopDeliveryPreference.GRANT_CARD && grantCardCents === null)
-			throw new HttpError("VALIDATION_FAILED", "This item has no cost to put on a grant card. Ship it instead.")
-
 		await assertWithinPurchaseLimit(tx, userId, fresh, quantity)
 
 		const unitPrice = regional?.priceCredits ?? fresh.priceCredits
 		const totalCredits = unitPrice * quantity
+		// A grant card is worth the coins the order spends, a dollar a coin, fixed now so a later price change cannot move it. Only an order with no coins has nothing to put on a card.
+		const grantCardCents =
+			deliveryPreference === ShopDeliveryPreference.GRANT_CARD ? shopCardTargetCents(totalCredits) : null
+		if (deliveryPreference === ShopDeliveryPreference.GRANT_CARD && grantCardCents === null)
+			throw new HttpError("VALIDATION_FAILED", "This item has no coin price to put on a grant card. Ship it instead.")
 		const balances = await getBalances(tx, userId)
 		const payableFrom = spendableFor(balances, fresh.category)
 		if (payableFrom < totalCredits)
@@ -694,14 +694,13 @@ export async function changeDeliveryPreference(
 			throw new HttpError("CONFLICT", "A grant card for this order already exists, so its delivery cannot change")
 
 		const item = await tx.orm.public.ShopItem.whereUnique({ id: order.shopItemId })
-			.select("costUsd", "grantCardMerchantIds")
+			.select("grantCardMerchantIds")
 			.first()
+		// The card is worth the order's own coins, so the change is priced from what the buyer spent, not the item's cost.
 		const grantCardCents =
-			deliveryPreference === ShopDeliveryPreference.GRANT_CARD
-				? grantCardCentsFor(item?.costUsd ?? null, order.quantity)
-				: null
+			deliveryPreference === ShopDeliveryPreference.GRANT_CARD ? shopCardTargetCents(order.totalCredits) : null
 		if (deliveryPreference === ShopDeliveryPreference.GRANT_CARD && grantCardCents === null)
-			throw new HttpError("VALIDATION_FAILED", "This item has no cost to put on a grant card. Ship it instead.")
+			throw new HttpError("VALIDATION_FAILED", "This order has no coin value to put on a grant card. Ship it instead.")
 
 		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId, status: order.status }).updateAll({
 			deliveryPreference,
