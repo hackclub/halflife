@@ -7,6 +7,7 @@ import {
 	grantReturn,
 	grantReturnedAt,
 	HCB_SYSTEM_USER_ID,
+	legacyExportCandidates,
 	MAKER_RETURN_STATUS,
 	matchLegacyExportRow,
 	memoKind,
@@ -209,6 +210,27 @@ describe("matchLegacyExportRow", () => {
 	test("two rows that fit are a guess, so neither is matched", () => {
 		const twins = [...rows, { amountCents: 2927, email: "maker@example.com", themeProjectId: "project-d" }]
 		expect(matchLegacyExportRow({ email: "maker@example.com", originalCents: 2927 }, twins)).toBeNull()
+	})
+})
+
+describe("legacyExportCandidates", () => {
+	test("a project reissued after a superseded export row is left out, even when its live row is the only one", () => {
+		const rows = [
+			{
+				amountCents: 2711,
+				email: "a@example.com",
+				supersededAt: "2026-11-12T00:00:00.000Z",
+				themeProjectId: "reissued",
+			},
+			{ amountCents: 2711, email: "a@example.com", supersededAt: null, themeProjectId: "reissued" },
+			{ amountCents: 2927, email: "b@example.com", supersededAt: null, themeProjectId: "plain" },
+		]
+		expect(legacyExportCandidates(rows, new Set()).map(row => row.themeProjectId)).toEqual(["plain"])
+	})
+
+	test("a project with a card row is left to that row", () => {
+		const rows = [{ amountCents: 2927, email: "b@example.com", supersededAt: null, themeProjectId: "tracked" }]
+		expect(legacyExportCandidates(rows, new Set(["tracked"]))).toEqual([])
 	})
 })
 
