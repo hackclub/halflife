@@ -1,74 +1,19 @@
 "use client"
 
-import { type KeyboardEvent, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { formatDuration } from "@/components/review/format"
 import { type LapseVideo, lapseId, loadLapse } from "@/components/review/lapse"
+import { clamp, clock, play, SPEEDS, STEP_SECONDS, span } from "@/components/review/lapsePlayer"
 import { useMediaSrc } from "@/components/review/runtime"
 import { Icon, SafeLink } from "@/components/review/ui"
+import { useLapseControls } from "@/components/review/useLapseControls"
+import { useLapseElement } from "@/components/review/useLapseElement"
 
 /**
  * A Lapse timelapse played in place – Fabricate's `TimelapsePlayer`, with the same controls, keys and real-time readout.
  *
  * A timelapse compresses hours into minutes, so the scrubber and the clock also say how far into the real sitting a frame is ("1h 20m in, of 2h"), which is what a reviewer checking a claimed hour actually wants to know.
  */
-
-const SPEEDS: readonly number[] = Object.freeze([0.5, 1, 1.5, 2, 4])
-const STEP_SECONDS = 5
-const LONG_STEP_SECONDS = 10
-const FRAME_SECONDS = 1 / 30
-const IDLE_MS = 2500
-const MEDIA_EVENTS: readonly string[] = Object.freeze([
-	"play",
-	"pause",
-	"ended",
-	"timeupdate",
-	"ratechange",
-	"loadedmetadata",
-	"durationchange",
-	"progress",
-	"seeked",
-])
-const READY_EVENTS: readonly string[] = Object.freeze(["playing", "canplay", "seeked"])
-
-const clamp = (x: number, min: number, max: number): number => Math.min(Math.max(x, min), max)
-
-function clock(seconds: number): string {
-	const s = Number.isFinite(seconds) ? Math.max(Math.floor(seconds), 0) : 0
-	const h = Math.floor(s / 3600)
-	const m = Math.floor((s % 3600) / 60)
-	const sec = String(s % 60).padStart(2, "0")
-	return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`
-}
-
-const span = (seconds: number): string =>
-	seconds < 60 ? `${Math.max(Math.floor(seconds), 0)}s` : formatDuration(seconds)
-
-function readDuration(video: HTMLVideoElement): number {
-	if (Number.isFinite(video.duration) && video.duration > 0) return video.duration
-	if (video.seekable.length > 0) {
-		const end = video.seekable.end(video.seekable.length - 1)
-		if (Number.isFinite(end) && end > 0) return end
-	}
-	return 0
-}
-
-function readBufferedEnd(video: HTMLVideoElement): number {
-	const t = video.currentTime
-	for (let i = 0; i < video.buffered.length; i++)
-		if (video.buffered.start(i) <= t + 0.05 && video.buffered.end(i) >= t) return video.buffered.end(i)
-	return 0
-}
-
-function play(element: HTMLVideoElement): void {
-	void (async () => {
-		try {
-			await element.play()
-		} catch {
-			// A play() the browser refused (autoplay rules, a pause racing it) leaves the player paused, which the controls already show.
-		}
-	})()
-}
-
 export function TimelapsePlayer({
 	defaultOpen,
 	playable,
@@ -85,23 +30,10 @@ export function TimelapsePlayer({
 	const [video, setVideo] = useState<LapseVideo | null>(null)
 	const [status, setStatus] = useState<"idle" | "loading" | "failed">(open ? "loading" : "idle")
 	const [height, setHeight] = useState<number>()
-	const [playing, setPlaying] = useState(false)
-	const [ended, setEnded] = useState(false)
-	const [waiting, setWaiting] = useState(false)
-	const [time, setTime] = useState(0)
-	const [duration, setDuration] = useState(0)
-	const [buffered, setBuffered] = useState(0)
-	const [rate, setRate] = useState(1)
-	const [idle, setIdle] = useState(false)
 	const slot = useRef<HTMLDivElement>(null)
 	const player = useRef<HTMLDivElement>(null)
 	const media = useRef<HTMLDivElement>(null)
-	const idleTimer = useRef<number>(undefined)
-	// The <video> the controls drive, in a ref: seeking and changing speed write to it, which a value held in state must not be.
-	const elRef = useRef<HTMLVideoElement | null>(null)
-	const hasVideo = video !== null
 	const tracked = video?.tracked ?? 0
-	const realAt = (t: number): number => (duration > 0 ? (t / duration) * tracked : 0)
 
 	useEffect(() => {
 		if (!canPlay) return
@@ -128,46 +60,20 @@ export function TimelapsePlayer({
 		return () => window.removeEventListener("keydown", onKey)
 	}, [enlarged])
 
-	useEffect(() => {
-		const host = media.current
-		if (!open || !video || !host) return
-		const { element } = video
-		const sync = (): void => {
-			setPlaying(!element.paused && !element.ended)
-			setEnded(element.ended)
-			setTime(element.currentTime)
-			setDuration(readDuration(element))
-			setBuffered(readBufferedEnd(element))
-			setRate(element.playbackRate)
-		}
-		const wait = (): void => setWaiting(true)
-		const ready = (): void => setWaiting(false)
-		elRef.current = element
-		host.append(element)
-		for (const event of MEDIA_EVENTS) element.addEventListener(event, sync)
-		for (const event of READY_EVENTS) element.addEventListener(event, ready)
-		element.addEventListener("waiting", wait)
-		sync()
-		return () => {
-			for (const event of MEDIA_EVENTS) element.removeEventListener(event, sync)
-			for (const event of READY_EVENTS) element.removeEventListener(event, ready)
-			element.removeEventListener("waiting", wait)
-			element.pause()
-			element.remove()
-			elRef.current = null
-		}
-	}, [open, video])
-
-	useEffect(() => {
-		if (!playing || !hasVideo) return
-		let frame = requestAnimationFrame(function tick() {
-			if (elRef.current) setTime(elRef.current.currentTime)
-			frame = requestAnimationFrame(tick)
-		})
-		return () => cancelAnimationFrame(frame)
-	}, [playing, hasVideo])
-
-	useEffect(() => () => window.clearTimeout(idleTimer.current), [])
+	const { buffered, duration, elRef, ended, playing, rate, setTime, time, waiting } = useLapseElement({
+		media,
+		open,
+		video,
+	})
+	const { fullscreen, idle, onKeyDown, seek, setIdle, setSpeed, togglePlay, wake } = useLapseControls({
+		duration,
+		elRef,
+		player,
+		rate,
+		setTime,
+		time,
+	})
+	const realAt = (t: number): number => (duration > 0 ? (t / duration) * tracked : 0)
 
 	async function load(): Promise<void> {
 		setStatus("loading")
@@ -188,65 +94,6 @@ export function TimelapsePlayer({
 	function enlarge(): void {
 		setHeight(slot.current?.offsetHeight)
 		setEnlarged(true)
-	}
-
-	function wake(): void {
-		setIdle(false)
-		window.clearTimeout(idleTimer.current)
-		idleTimer.current = window.setTimeout(() => setIdle(true), IDLE_MS)
-	}
-
-	function togglePlay(): void {
-		const el = elRef.current
-		if (!el) return
-		player.current?.focus({ preventScroll: true })
-		if (el.paused || el.ended) {
-			if (el.ended || (duration > 0 && el.currentTime >= duration - 0.05)) el.currentTime = 0
-			play(el)
-		} else el.pause()
-	}
-
-	function seek(to: number): void {
-		const el = elRef.current
-		if (!el) return
-		el.currentTime = clamp(to, 0, duration)
-		setTime(el.currentTime)
-	}
-
-	function setSpeed(next: number | undefined): void {
-		if (elRef.current && next !== undefined) elRef.current.playbackRate = next
-	}
-
-	function stepSpeed(by: 1 | -1): void {
-		const i = SPEEDS.indexOf(rate)
-		setSpeed(SPEEDS[clamp((i === -1 ? 1 : i) + by, 0, SPEEDS.length - 1)])
-	}
-
-	function fullscreen(): void {
-		if (document.fullscreenElement) void document.exitFullscreen()
-		else void player.current?.requestFullscreen()
-	}
-
-	function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
-		if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
-		const k = e.key
-		if (k === " " || k === "k") togglePlay()
-		else if (k === "ArrowLeft") seek(time - STEP_SECONDS)
-		else if (k === "ArrowRight") seek(time + STEP_SECONDS)
-		else if (k === "j") seek(time - LONG_STEP_SECONDS)
-		else if (k === "l") seek(time + LONG_STEP_SECONDS)
-		else if (k === "," || k === ".") {
-			elRef.current?.pause()
-			seek(time + (k === "," ? -FRAME_SECONDS : FRAME_SECONDS))
-		} else if (k === "<") stepSpeed(-1)
-		else if (k === ">") stepSpeed(1)
-		else if (k === "Home") seek(0)
-		else if (k === "End") seek(duration)
-		else if (k === "f") fullscreen()
-		else if (/^[0-9]$/.test(k)) seek((Number(k) / 10) * duration)
-		else return
-		e.preventDefault()
-		wake()
 	}
 
 	return (

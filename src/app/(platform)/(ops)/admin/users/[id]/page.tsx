@@ -3,38 +3,32 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { CopyEmail } from "@/app/components/admin/CopyEmail"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { type TimelineEvent, UserTimeline } from "@/app/components/admin/UserTimeline"
-import { ActionButton } from "@/app/components/forms/ActionButton"
+import { UserTimeline } from "@/app/components/admin/UserTimeline"
 import { CreditGrantForm } from "@/app/components/forms/CreditGrantForm"
 import { EmailForm } from "@/app/components/forms/EmailForm"
-import { ExtensionForm } from "@/app/components/forms/ExtensionForm"
 import { PenaltyCard } from "@/app/components/forms/PenaltyCard"
 import { RoleEditor } from "@/app/components/forms/RoleEditor"
-import { Badge, EmptyState, PageHeader, Panel, Stat, statusLabel, Table } from "@/app/components/ui"
+import { Badge, EmptyState, PageHeader, Panel, Stat, statusLabel } from "@/app/components/ui"
 import { type ProjectAirtableLinks, projectAirtableLinks } from "@/lib/airtable/links"
-import { CREDIT_NAME_PLURAL, scheduledWeekFor, scheduleForWeek, TOTAL_WEEKS, themeLabel } from "@/lib/config/program"
-import { projectTierId } from "@/lib/config/tiers"
-import { formatUtcDateTime } from "@/lib/deadline"
+import { CREDIT_NAME_PLURAL, scheduledWeekFor } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { Phase, PhaseStatus } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { designFundingStates } from "@/lib/funding-state-queries"
 import { isIdentityVerified } from "@/lib/hca-profile"
-import { isHcbConfigured } from "@/lib/hcb"
 import { penaltyFor } from "@/lib/moderation"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, hasRole, Permission, permissionSummary, Role, readablePermission } from "@/lib/permissions"
-import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
-import { isPhaseDecided } from "@/lib/program"
-import { toManageDisputes } from "@/lib/project-directory"
 import { getUserDetail } from "@/lib/queries/admin-users"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { parseDbTimestamp } from "@/lib/time"
 import { getUserGrantCards } from "@/lib/user-grant-cards"
-import { ThemedProjectRow } from "./ThemedProjectRow"
+import { UserExtensionPanels, UserModerationPanel } from "./UserAccountPanels"
 import { UserGrantCards } from "./UserGrantCards"
-import { WeekExtensionForm } from "./WeekExtensionForm"
+import { UserLedgerPanel, UserOrdersPanel } from "./UserLedgerPanels"
+import { UserProjectsPanel } from "./UserProjectsPanel"
+import { historyEventsOf, weekExtensionOptionsOf } from "./user-page-model"
 
 export const metadata: Metadata = {
 	title: "User",
@@ -140,53 +134,9 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	const tab = requested && tabs.some(item => item.id === requested) ? requested : "history"
 	const grantCards = tab === "grant-cards" ? await getUserGrantCards(id) : null
 
-	const weekExtensionByWeek = new Map(user.weekExtensions.map(extension => [extension.week, extension]))
 	const now = await requestTime()
-	const weekExtensionOptions = Array.from({ length: TOTAL_WEEKS }, (_, index) => {
-		const week = index + 1
-		const slot = scheduleForWeek(week)
-		const extension = weekExtensionByWeek.get(week)
-		const state = extension ? (extension.submissionExtensionUntil > now ? " · extended" : " · expired") : ""
-		const label = slot
-			? `Week ${week} – ${themeLabel(slot.theme.id)} ${slot.phase === Phase.DESIGN ? "design" : "build"}`
-			: `Week ${week}`
-		return {
-			current: extension?.submissionExtensionUntil.toISOString() ?? null,
-			label: `${label}${state}`,
-			week,
-		}
-	})
-
-	// Everything the account has that carries a date, in one list: when it joined, what roles it was given, its printer milestones, and every ledger movement.
-	const timeline: TimelineEvent[] = [
-		{ at: user.createdAt, title: "Joined the programme" },
-		...user.roles.map(role => ({
-			at: new Date(role.grantedAt),
-			detail: role.grantedBy ? "Granted by a staff account" : undefined,
-			title: `Given the ${role.role.toLowerCase()} role`,
-		})),
-		...(user.printerAward
-			? [
-					{ at: user.printerAward.qualifiedAt, title: "Qualified for a printer" },
-					...(user.printerAward.shippedAt ? [{ at: user.printerAward.shippedAt, title: "Printer shipped" }] : []),
-					...(user.printerAward.deliveredAt ? [{ at: user.printerAward.deliveredAt, title: "Printer delivered" }] : []),
-					...(user.printerAward.revokedAt
-						? [
-								{
-									at: user.printerAward.revokedAt,
-									detail: user.printerAward.revokedReason ?? undefined,
-									title: "Printer award revoked",
-								},
-							]
-						: []),
-				]
-			: []),
-		...ledger.map(entry => ({
-			at: entry.createdAt,
-			detail: entry.note ?? undefined,
-			title: `${entry.kind.toLowerCase().replaceAll("_", " ")} ${entry.amount > 0 ? `+${entry.amount}` : entry.amount}`,
-		})),
-	]
+	const weekExtensionOptions = weekExtensionOptionsOf(user.weekExtensions, now)
+	const timeline = historyEventsOf(user, ledger)
 
 	return (
 		<div className="hl-stack">
@@ -255,45 +205,15 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 			) : null}
 
 			{tab === "moderation" && canManageUsers ? (
-				<Panel title="Moderation">
-					<div className="hl-row">
-						<ActionButton
-							body={{ fraudFlagged: !user.fraudFlagged }}
-							confirm={
-								user.fraudFlagged ? "Let this account submit again?" : "Flagging blocks all submissions. Continue?"
-							}
-							label={user.fraudFlagged ? "Clear the flag" : "Flag this account"}
-							method="PATCH"
-							tone={user.fraudFlagged ? "default" : "danger"}
-							url={`/api/admin/users/${id}`}
-							variant="default"
-						/>
-					</div>
-				</Panel>
+				<UserModerationPanel fraudFlagged={user.fraudFlagged} userId={id} />
 			) : null}
 
 			{tab === "extensions" && canManageUsers ? (
-				<Panel title="Extension">
-					<p className="hl-hint" style={{ marginTop: 0 }}>
-						Covers every project they own: passed weeks take journal entries again, and work can be submitted past a
-						global close. For one project only, use its row on the Projects tab; for one week, including a week with no
-						project yet, use the week extension below.
-					</p>
-					<ExtensionForm
-						current={user.submissionExtensionUntil?.toISOString() ?? null}
-						url={`/api/admin/users/${id}`}
-					/>
-				</Panel>
-			) : null}
-
-			{tab === "extensions" && canManageUsers ? (
-				<Panel title="Week extension">
-					<p className="hl-hint" style={{ marginTop: 0 }}>
-						Give one week more time, including a week they have not started and so have no project row for. The
-						extension stays on the week and covers its project once they begin it.
-					</p>
-					<WeekExtensionForm options={weekExtensionOptions} urlPrefix={`/api/admin/users/${id}/weeks`} />
-				</Panel>
+				<UserExtensionPanels
+					extensionUntil={user.submissionExtensionUntil}
+					options={weekExtensionOptions}
+					userId={id}
+				/>
 			) : null}
 
 			{tab === "moderation" && isAdmin && penalties ? (
@@ -334,70 +254,15 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 			) : null}
 
 			{tab === "projects" ? (
-				<Panel title="Themed projects" wide>
-					{canManageCredit && isHcbConfigured() && (
-						<p className="hl-hint" style={{ marginTop: 0 }}>
-							HCB card grants are issued in bulk from the Grant cards page. A project shows its card grant here once it
-							has been issued.
-						</p>
-					)}
-					<Table
-						className="hl-table--roomy"
-						head={[
-							"Project",
-							"Review",
-							"Tier",
-							"Grant",
-							"Hours",
-							canMoveTheme || canManageUsers || canOverride ? "Actions" : null,
-						].filter(Boolean)}
-					>
-						{projectsByWeek.map(project => (
-							<ThemedProjectRow
-								data={{
-									airtableLinks: airtableLinks.get(project.id) ?? {},
-									approvedHours: project.approvedHours,
-									buildStatus: project.buildStatus,
-									designFunding: fundingByProject.get(project.id) ?? null,
-									designStatus: project.designStatus,
-									disputes: toManageDisputes(project.disputes),
-									extension: project.submissionExtensionUntil?.toISOString() ?? null,
-									grantSent: project.hcbGrantTopUps.length > 0,
-									// A grant is decided with the design, so one on an undecided project is an artefact of an import rather than money owed.
-									grantUsd: project.designStatus === PhaseStatus.approved ? project.grantUsd : null,
-									id: project.id,
-									issuedCard: project.hcbGrantCards.find(card => card.status === "ISSUED") ?? null,
-									journal: project.workSessions.map(session => {
-										const status = statusFor(project, session.phase)
-										return {
-											decided: isPhaseDecided(status),
-											effectiveDate: session.effectiveDate,
-											hoursApproved: session.hoursApproved,
-											hoursClaimed: session.hoursClaimed,
-											id: session.id,
-											locked: status === PhaseStatus.in_review,
-											phase: session.phase,
-											title: session.title,
-										}
-									}),
-									starterProjectId: project.starterProjectId,
-									theme: project.theme,
-									themeLabel: themeLabel(project.theme),
-									tier: projectTierId(project),
-									title: project.title,
-								}}
-								flags={{
-									canEditHours: canOverride,
-									canExtend: canManageUsers,
-									canMoveTheme,
-									canOverride,
-									canSyncBom: canMoveTheme,
-								}}
-								key={project.id}
-							/>
-						))}
-					</Table>
-				</Panel>
+				<UserProjectsPanel
+					airtableLinks={airtableLinks}
+					canManageCredit={canManageCredit}
+					canManageUsers={canManageUsers}
+					canMoveTheme={canMoveTheme}
+					canOverride={canOverride}
+					fundingByProject={fundingByProject}
+					projects={projectsByWeek}
+				/>
 			) : null}
 
 			{tab === "ledger" && canManageCredit ? (
@@ -406,46 +271,11 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 				</Panel>
 			) : null}
 
-			{tab === "ledger" ? (
-				<Panel title="Ledger">
-					{ledger.length === 0 ? (
-						<EmptyState>No entries.</EmptyState>
-					) : (
-						<Table head={["When", "Kind", "Note", "Amount", "Balance"]}>
-							{ledger.map(entry => (
-								<tr key={entry.id}>
-									<td className="hl-mono">{formatUtcDateTime(entry.createdAt)}</td>
-									<td className="hl-mono">{entry.kind}</td>
-									<td>{entry.note ?? "-"}</td>
-									<td className="hl-mono">{entry.amount > 0 ? `+${entry.amount}` : entry.amount}</td>
-									<td className="hl-mono">{entry.balanceAfter}</td>
-								</tr>
-							))}
-						</Table>
-					)}
-				</Panel>
-			) : null}
+			{tab === "ledger" ? <UserLedgerPanel ledger={ledger} /> : null}
 
 			{grantCards ? <UserGrantCards cards={grantCards} userId={id} /> : null}
 
-			{tab === "orders" ? (
-				<Panel title="Orders">
-					{orders.length === 0 ? (
-						<EmptyState>No orders.</EmptyState>
-					) : (
-						<Table head={["#", "Item", "Cost", "Status"]}>
-							{orders.map(order => (
-								<tr key={order.id}>
-									<td className="hl-mono">{order.orderNumber}</td>
-									<td>{order.itemNameSnapshot}</td>
-									<td>{order.totalCredits}</td>
-									<td>{order.status.toLowerCase()}</td>
-								</tr>
-							))}
-						</Table>
-					)}
-				</Panel>
-			) : null}
+			{tab === "orders" ? <UserOrdersPanel orders={orders} /> : null}
 		</div>
 	)
 }
