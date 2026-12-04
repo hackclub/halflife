@@ -21,6 +21,14 @@ function isDeferredDecision(response: unknown): boolean {
 	return typeof response === "object" && response !== null && "deferred" in response && response.deferred === true
 }
 
+/** A whole-project deflation, recorded with an approval or a return so a resubmission with no new entries starts from it. */
+const projectFields = (
+	on: boolean,
+	hours: number | null,
+	note: string,
+): { deflationReason?: string; projectHours?: number } =>
+	on && hours !== null ? { deflationReason: note.trim(), projectHours: hours } : {}
+
 export function DecisionPanel({
 	busy,
 	detail,
@@ -76,6 +84,7 @@ export function DecisionPanel({
 		justificationAt,
 		justificationBase,
 		picked,
+		projectDeflation,
 		reason,
 		revertJustification,
 		setFeedback,
@@ -93,8 +102,8 @@ export function DecisionPanel({
 	const [uploadingImage, setUploadingImage] = useState(false)
 	const [savedNote, setSavedNote] = useState<string | null>(null)
 	const { confirm: confirmReject, dialog: rejectDialog } = useReviewConfirm()
-	// With no journal cut, the reviewer has to say why the hours stand as claimed.
-	const hoursJustificationMissing = !deflated && !hoursJustification.trim()
+	// With no journal cut, the reviewer has to say why the hours stand as claimed; a whole-project deflation always has to say what it cut and why.
+	const hoursJustificationMissing = (projectDeflation.on || !deflated) && !hoursJustification.trim()
 	// A changed decision tells the maker why, approval included: the message is all they get to explain it.
 	const messageMissing = replacing && !feedback.trim()
 
@@ -115,6 +124,10 @@ export function DecisionPanel({
 		onErrors([])
 		setSavedNote(null)
 		onActing(true)
+		const deflation =
+			action === "reject"
+				? {}
+				: projectFields(projectDeflation.on, hoursInvalid ? null : hoursValue, hoursJustification)
 		const decision: DecisionBody =
 			action === "approve"
 				? {
@@ -126,9 +139,15 @@ export function DecisionPanel({
 						result: "APPROVED",
 						...(technicalFeatures.trim() ? { technicalFeatures: technicalFeatures.trim() } : {}),
 						...(design && picked ? { tier: picked.id } : {}),
+						...deflation,
 					}
 				: action === "return"
-					? { feedback: feedback.trim(), result: "RETURNED", ...(reason.trim() ? { reason: reason.trim() } : {}) }
+					? {
+							feedback: feedback.trim(),
+							result: "RETURNED",
+							...(reason.trim() ? { reason: reason.trim() } : {}),
+							...deflation,
+						}
 					: { feedback: feedback.trim(), reason: justification ?? "", result: "REJECTED" }
 		const body: DecisionBody = replacing ? { ...decision, takeBack: true } : decision
 		try {
@@ -141,6 +160,7 @@ export function DecisionPanel({
 			clearFeedback()
 			clearTechnicalFeatures()
 			clearHoursJustification()
+			projectDeflation.clear()
 			revertJustification()
 			runtime.push(nextHref)
 			runtime.refresh()
@@ -235,7 +255,7 @@ export function DecisionPanel({
 							) : null}
 						</div>
 					) : null}
-					{detail.breakdown.hackatimeStale ? (
+					{detail.breakdown.hackatimeStale && !projectDeflation.on ? (
 						<Field
 							error={hoursInvalid ? "Hours must be 0 or more" : null}
 							hint={`Hackatime is stale, so the total has to be set by hand. Computed: ${formatHours(detail.breakdown.computedTotal)}.`}
@@ -283,9 +303,11 @@ export function DecisionPanel({
 					</Field>
 					<Field
 						hint={
-							deflated
-								? "Optional. Why the approved hours are what they are, added to the justification below."
-								: "Required to approve, since no journal was deflated. Why the approved hours are what they are, added to the justification below."
+							projectDeflation.on
+								? `Required to approve. What was deflated and why, for the whole project${hoursValue === null ? "" : ` (counting ${formatHours(hoursValue)})`}. Also on the Journal & hours tab.`
+								: deflated
+									? "Optional. Why the approved hours are what they are, added to the justification below."
+									: "Required to approve, since no journal was deflated. Why the approved hours are what they are, added to the justification below."
 						}
 						id="hours_justification"
 						label="Hours justification"

@@ -1267,6 +1267,8 @@ namespace public {
     invalidated            Boolean               @default(false)
     invalidatedAt          TimestampString(3)?
     hoursOverride          Float?
+    /// The time a whole-project deflation counts the phase as, set on the review screen instead of a time per journal entry, with `deflationReason` saying what was cut and why. On an approval it is also the hours override. Kept on returns too, so a resubmission with no new journal entries starts from it.
+    projectHours           Float?
     tierOverride           Int?
     grantUsdOverride       Int?
     frozenJournalHours     Float?

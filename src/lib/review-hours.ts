@@ -1,4 +1,5 @@
 import "server-only"
+import { and } from "@prisma/orm-postgres/orm-client"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { isTierId } from "@/lib/config/tiers"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
@@ -8,7 +9,27 @@ import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown } from
 import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
 import db from "@/lib/prisma8"
-import { formatDbTimestamp } from "@/lib/time"
+import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
+
+/**
+ * The whole-project deflation a hand-in starts from: the phase's latest decision, when it deflated the whole project and no journal entry has been written since. Null otherwise, and the reviewer starts from the raw claim.
+ */
+export async function carriedProjectDeflation(
+	themeProjectId: string,
+	phase: Phase,
+	sessions: readonly { createdAt: string }[],
+): Promise<{ hours: number; note: string } | null> {
+	const last = await db.orm.public.SubmissionReview.where(review =>
+		review.submission.some(submission => and(submission.themeProjectId.eq(themeProjectId), submission.phase.eq(phase))),
+	)
+		.orderBy(review => review.createdAt.desc())
+		.select("createdAt", "deflationReason", "projectHours")
+		.first()
+	if (last?.projectHours === null || last?.projectHours === undefined) return null
+	const decidedAt = parseDbTimestamp(last.createdAt)
+	if (sessions.some(session => parseDbTimestamp(session.createdAt) > decidedAt)) return null
+	return { hours: last.projectHours, note: last.deflationReason ?? "" }
+}
 
 export interface HoursAdjustment {
 	comments: string | null
@@ -16,24 +37,31 @@ export interface HoursAdjustment {
 	id: string
 }
 
+/** A whole-project deflation's new time and account (see `SubmissionReview.projectHours`). */
+export interface ProjectAdjustment {
+	hours: number
+	note: string
+}
+
 /**
- * Change what journal entries count as on an approval that already stands, and re-pay it at the new total.
+ * Change what journal entries count as on an approval that already stands, or the time a whole-project deflation counts it as, and re-pay it at the new total.
  *
- * The decision stays and the maker is not messaged; only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Open to the approval's own reviewer until T2 sends it on, and not to an approval whose total was set by an hours override, which deflation does not reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
+ * The decision stays and the maker is not messaged; only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Open to the approval's own reviewer until T2 sends it on. An approval deflated as a whole project takes a new project time, not entry changes, since its override replaces the entries' total; any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
  */
 export async function adjustApprovedHours(
 	submissionId: string,
 	reviewer: { email: string | null; id: string },
 	adjustments: readonly HoursAdjustment[],
-	options: { canExceedClaim: boolean },
+	options: { canExceedClaim: boolean; project?: ProjectAdjustment | null },
 ): Promise<{ approvedHours: number; phase: Phase; themeProjectId: string; unrecovered: number }> {
+	const project = options.project ?? null
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 		.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
-		.include("themeProject", owner => owner.select("buildStatus", "designStatus", "id", "userId"))
+		.include("themeProject", proj => proj.select("buildStatus", "designStatus", "id", "userId"))
 		.first()
-	const project = submission?.themeProject
-	if (!submission || !project) throw new HttpError("NOT_FOUND", "Submission not found")
-	if (project.userId === reviewer.id) throw new HttpError("FORBIDDEN", "You cannot approve hours on your own work")
+	const owner = submission?.themeProject
+	if (!submission || !owner) throw new HttpError("NOT_FOUND", "Submission not found")
+	if (owner.userId === reviewer.id) throw new HttpError("FORBIDDEN", "You cannot approve hours on your own work")
 	const { phase, themeProjectId } = submission
 	const [standing] = submission.reviews
 	if (submission.resolvedResult !== ReviewResult.APPROVED || standing?.result !== ReviewResult.APPROVED)
@@ -41,11 +69,16 @@ export async function adjustApprovedHours(
 	if (standing.reviewerId !== reviewer.id)
 		throw new HttpError("FORBIDDEN", "Only the reviewer who approved can adjust its hours")
 	if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
-	if (standing.hoursOverride !== null)
+	const wholeProject = standing.projectHours !== null
+	if (standing.hoursOverride !== null && !wholeProject)
 		throw new HttpError(
 			"CONFLICT",
 			"This approval set its hours by override, so deflation doesn't change it. Take the decision back instead",
 		)
+	if (wholeProject && adjustments.length > 0)
+		throw new HttpError("CONFLICT", "This approval was deflated as a whole project. Change the project time instead")
+	if (project && !wholeProject)
+		throw new HttpError("CONFLICT", "Only an approval deflated as a whole project has a project time to change")
 	const latest = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
 		.orderBy(row => row.createdAt.desc())
 		.select("id")
@@ -55,7 +88,7 @@ export async function adjustApprovedHours(
 	const ids = adjustments.map(adjustment => adjustment.id)
 	const nowText = formatDbTimestamp(new Date())
 	const result = await db.transaction(async tx => {
-		await lockUserCredit(tx, project.userId)
+		await lockUserCredit(tx, owner.userId)
 
 		// Under the lock: an un-approval, a take-back or T2 that committed since the read above must win.
 		const fresh = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
@@ -67,10 +100,13 @@ export async function adjustApprovedHours(
 		if (!review || review.invalidated || review.unifiedApprovedAt)
 			throw new HttpError("CONFLICT", "This approval has changed since the page loaded")
 
-		const sessions = await tx.orm.public.WorkSession.where({ deletedAt: null, phase, themeProjectId })
-			.where(session => session.id.in(ids))
-			.select("hoursApproved", "hoursClaimed", "id")
-			.all()
+		const sessions =
+			ids.length === 0
+				? []
+				: await tx.orm.public.WorkSession.where({ deletedAt: null, phase, themeProjectId })
+						.where(session => session.id.in(ids))
+						.select("hoursApproved", "hoursClaimed", "id")
+						.all()
 		if (sessions.length !== new Set(ids).size) throw new HttpError("NOT_FOUND", "One of those entries no longer exists")
 		// The same ceiling the hours route draws: cutting or restating is a reviewer's call, paying above the claim is MANAGE_CREDIT's.
 		if (!options.canExceedClaim) {
@@ -87,7 +123,14 @@ export async function adjustApprovedHours(
 			})
 
 		const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx })
-		const approvedHours = breakdown.computedTotal
+		// The decision route's ceiling for an override: up to what was logged, or what this approval already stood at.
+		if (
+			project
+			&& !options.canExceedClaim
+			&& project.hours > Math.max(breakdown.computedTotal, review.hoursOverride ?? 0)
+		)
+			throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
+		const approvedHours = project ? project.hours : breakdown.computedTotal
 		let coins: CoinSplit
 		if (phase === Phase.DESIGN) {
 			const tier = review.frozenTier
@@ -105,6 +148,7 @@ export async function adjustApprovedHours(
 		} else coins = buildCoinsFor(approvedHours)
 
 		await tx.orm.public.SubmissionReview.where({ id: review.id }).update({
+			...(project ? { deflationReason: project.note, hoursOverride: project.hours, projectHours: project.hours } : {}),
 			frozenApprovedHours: approvedHours,
 			frozenBankedCoins: coins.banked,
 			frozenEntryCount: breakdown.journalEntryCount,
@@ -135,7 +179,7 @@ export async function adjustApprovedHours(
 			note,
 			target: coins.banked,
 			themeProjectId,
-			userId: project.userId,
+			userId: owner.userId,
 		})
 		const spendable = await reconcileGrant(tx, {
 			createdById: reviewer.id,
@@ -143,9 +187,9 @@ export async function adjustApprovedHours(
 			note,
 			target: coins.spendable,
 			themeProjectId,
-			userId: project.userId,
+			userId: owner.userId,
 		})
-		await ensurePrinterAward(tx, project.userId)
+		await ensurePrinterAward(tx, owner.userId)
 
 		return {
 			approvedHours,
@@ -164,6 +208,7 @@ export async function adjustApprovedHours(
 			before: result.before,
 			entries: ids,
 			phase,
+			...(project ? { projectHours: project.hours } : {}),
 			submissionId,
 			unrecoveredCoins: result.unrecovered,
 		},

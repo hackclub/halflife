@@ -25,6 +25,7 @@ export interface ReviewRuntime {
 	adjustHours(
 		submissionId: string,
 		entries: { comments: string; hoursApproved: number; id: string }[],
+		project?: { hours: number; note: string },
 	): Promise<{ approvedHours: number; unrecovered: number }>
 	claim(submissionId: string): Promise<{ expiresAt: string }>
 	closeDispute(disputeId: string): Promise<unknown>

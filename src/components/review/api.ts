@@ -96,29 +96,34 @@ export const saveSessionHours = (
 /** `takeBack` replaces the reviewer's own standing decision with this one, in the same request. */
 export type DecisionBody = (
 	| {
+			/** A whole-project deflation's account, with `projectHours`. */
+			deflationReason?: string
 			feedback: string
 			grantUsdOverride?: number
 			hoursOverride?: number
 			/** The approval's justification without its sign-off, which the server appends (see lib/review-platform/justification). */
 			justification?: string
+			/** A whole-project deflation's time, which is also the approval's hours override. */
+			projectHours?: number
 			reason?: string
 			result: "APPROVED"
 			technicalFeatures?: string
 			tier?: number
 	  }
-	| { feedback: string; reason?: string; result: "RETURNED" }
+	| { deflationReason?: string; feedback: string; projectHours?: number; reason?: string; result: "RETURNED" }
 	| { feedback: string; reason: string; result: "REJECTED" }
 ) & { takeBack?: true }
 
 export const decide = (submissionId: string, body: DecisionBody): Promise<unknown> =>
 	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/decision`, { body })
 
-/** Re-deflate entries on your own approval and re-pay it at the new total. */
+/** Re-deflate entries on your own approval, or its whole-project time, and re-pay it at the new total. */
 export const adjustHours = (
 	submissionId: string,
 	entries: { comments: string; hoursApproved: number; id: string }[],
+	project?: { hours: number; note: string },
 ): Promise<{ approvedHours: number; unrecovered: number }> =>
-	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/hours`, { body: { entries } })
+	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/hours`, { body: { entries, project } })
 
 export const overrideDecision = (
 	projectId: string,
