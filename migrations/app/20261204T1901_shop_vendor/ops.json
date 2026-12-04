@@ -1,0 +1,225 @@
+[
+  {
+    "id": "addNativeEnumValue.AuditAction.ADMIN_CREATE_SHOP_VENDOR",
+    "label": "Add value \"ADMIN_CREATE_SHOP_VENDOR\" to enum type \"AuditAction\"",
+    "summary": "Adds value \"ADMIN_CREATE_SHOP_VENDOR\" to enum type \"AuditAction\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AuditAction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AuditAction\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"AuditAction\""
+        }
+      },
+      {
+        "description": "ensure value \"ADMIN_CREATE_SHOP_VENDOR\" is absent from enum type \"AuditAction\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_CREATE_SHOP_VENDOR"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"ADMIN_CREATE_SHOP_VENDOR\" in enum type \"AuditAction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"ADMIN_CREATE_SHOP_VENDOR\" to enum type \"AuditAction\"",
+        "sql": "ALTER TYPE \"public\".\"AuditAction\" ADD VALUE 'ADMIN_CREATE_SHOP_VENDOR'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"ADMIN_CREATE_SHOP_VENDOR\" exists on enum type \"AuditAction\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_CREATE_SHOP_VENDOR"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"ADMIN_CREATE_SHOP_VENDOR\" in enum type \"AuditAction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "addNativeEnumValue.AuditAction.ADMIN_UPDATE_SHOP_VENDOR",
+    "label": "Add value \"ADMIN_UPDATE_SHOP_VENDOR\" to enum type \"AuditAction\"",
+    "summary": "Adds value \"ADMIN_UPDATE_SHOP_VENDOR\" to enum type \"AuditAction\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AuditAction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AuditAction\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"AuditAction\""
+        }
+      },
+      {
+        "description": "ensure value \"ADMIN_UPDATE_SHOP_VENDOR\" is absent from enum type \"AuditAction\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_UPDATE_SHOP_VENDOR"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"ADMIN_UPDATE_SHOP_VENDOR\" in enum type \"AuditAction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"ADMIN_UPDATE_SHOP_VENDOR\" to enum type \"AuditAction\"",
+        "sql": "ALTER TYPE \"public\".\"AuditAction\" ADD VALUE 'ADMIN_UPDATE_SHOP_VENDOR'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"ADMIN_UPDATE_SHOP_VENDOR\" exists on enum type \"AuditAction\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_UPDATE_SHOP_VENDOR"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"ADMIN_UPDATE_SHOP_VENDOR\" in enum type \"AuditAction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.shop_vendor",
+    "label": "Create table \"shop_vendor\"",
+    "summary": "Creates table \"shop_vendor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "shop_vendor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"shop_vendor\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"shop_vendor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"shop_vendor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"shop_vendor\"",
+        "sql": "CREATE TABLE \"public\".\"shop_vendor\" (\n  \"archivedAt\" timestamp(3),\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"name\" text NOT NULL,\n  \"slug\" text NOT NULL,\n  \"sourceNote\" text DEFAULT '' NOT NULL,\n  \"updatedAt\" timestamp(3) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"shop_vendor\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"shop_vendor\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"shop_vendor\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.shop_vendor.shop_vendor_slug_key",
+    "label": "Add unique constraint on \"shop_vendor\" (slug)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "shop_vendor_slug_key",
+        "table": "shop_vendor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"shop_vendor_slug_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "shop_vendor_slug_key",
+          "public",
+          "\"public\".\"shop_vendor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"shop_vendor_slug_key\" on \"shop_vendor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"shop_vendor_slug_key\"",
+        "sql": "ALTER TABLE \"public\".\"shop_vendor\" ADD CONSTRAINT \"shop_vendor_slug_key\" UNIQUE (\"slug\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"shop_vendor_slug_key\" exists on (slug)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "shop_vendor_slug_key",
+          "public",
+          "\"public\".\"shop_vendor\"",
+          "u",
+          "[\"slug\"]"
+        ]
+      }
+    ]
+  }
+]

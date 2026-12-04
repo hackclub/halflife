@@ -1,0 +1,422 @@
+[
+  {
+    "id": "createNativeEnumType.ShopPurchaseStatus",
+    "label": "Create enum type \"ShopPurchaseStatus\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ShopPurchaseStatus"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"ShopPurchaseStatus\"",
+        "sql": "CREATE TYPE \"public\".\"ShopPurchaseStatus\" AS ENUM ('PLACED', 'SHIPPED', 'DELIVERED', 'BACKORDERED', 'CANCELLED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.shop_order_purchase",
+    "label": "Create table \"shop_order_purchase\"",
+    "summary": "Creates table \"shop_order_purchase\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "shop_order_purchase"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"shop_order_purchase\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"shop_order_purchase\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"shop_order_purchase\"",
+        "sql": "CREATE TABLE \"public\".\"shop_order_purchase\" (\n  \"costCents\" int4,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"currency\" text,\n  \"deliveredAt\" timestamp(3),\n  \"id\" text NOT NULL,\n  \"note\" text DEFAULT '' NOT NULL,\n  \"orderedAt\" timestamp(3),\n  \"status\" \"ShopPurchaseStatus\" DEFAULT 'PLACED'::\"ShopPurchaseStatus\" NOT NULL,\n  \"trackingCarrier\" text,\n  \"trackingNumber\" text,\n  \"updatedAt\" timestamp(3) NOT NULL,\n  \"vendorId\" text NOT NULL,\n  \"vendorOrderRef\" text DEFAULT '' NOT NULL,\n  \"vendorUrl\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"shop_order_purchase\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"shop_order_purchase\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.shop_order_purchase_line",
+    "label": "Create table \"shop_order_purchase_line\"",
+    "summary": "Creates table \"shop_order_purchase_line\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "shop_order_purchase_line"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"shop_order_purchase_line\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_line\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"shop_order_purchase_line\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"shop_order_purchase_line\"",
+        "sql": "CREATE TABLE \"public\".\"shop_order_purchase_line\" (\n  \"purchaseId\" text NOT NULL,\n  \"quantity\" int4 DEFAULT 1 NOT NULL,\n  \"shopOrderId\" text NOT NULL,\n  PRIMARY KEY (\"purchaseId\", \"shopOrderId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"shop_order_purchase_line\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_line\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"shop_order_purchase_line\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.shop_order_purchase.shop_order_purchase_vendorId_idx",
+    "label": "Create index \"shop_order_purchase_vendorId_idx\" on \"shop_order_purchase\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "shop_order_purchase_vendorId_idx",
+        "table": "shop_order_purchase"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"shop_order_purchase_vendorId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_vendorId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"shop_order_purchase_vendorId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"shop_order_purchase_vendorId_idx\"",
+        "sql": "CREATE INDEX \"shop_order_purchase_vendorId_idx\" ON \"public\".\"shop_order_purchase\" (\"vendorId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"shop_order_purchase_vendorId_idx\" exists on \"shop_order_purchase\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_vendorId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"shop_order_purchase\"",
+          "btree",
+          "[\"vendorId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.shop_order_purchase_line.shop_order_purchase_line_purchaseId_idx_10cddd2f",
+    "label": "Create index \"shop_order_purchase_line_purchaseId_idx_10cddd2f\" on \"shop_order_purchase_line\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "shop_order_purchase_line_purchaseId_idx_10cddd2f",
+        "table": "shop_order_purchase_line"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"shop_order_purchase_line_purchaseId_idx_10cddd2f\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_line_purchaseId_idx_10cddd2f\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"shop_order_purchase_line_purchaseId_idx_10cddd2f\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"shop_order_purchase_line_purchaseId_idx_10cddd2f\"",
+        "sql": "CREATE INDEX \"shop_order_purchase_line_purchaseId_idx_10cddd2f\" ON \"public\".\"shop_order_purchase_line\" (\"purchaseId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"shop_order_purchase_line_purchaseId_idx_10cddd2f\" exists on \"shop_order_purchase_line\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_line_purchaseId_idx_10cddd2f\"",
+          "i",
+          "I",
+          "\"public\".\"shop_order_purchase_line\"",
+          "btree",
+          "[\"purchaseId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.shop_order_purchase_line.shop_order_purchase_line_shopOrderId_idx",
+    "label": "Create index \"shop_order_purchase_line_shopOrderId_idx\" on \"shop_order_purchase_line\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "shop_order_purchase_line_shopOrderId_idx",
+        "table": "shop_order_purchase_line"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"shop_order_purchase_line_shopOrderId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_line_shopOrderId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"shop_order_purchase_line_shopOrderId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"shop_order_purchase_line_shopOrderId_idx\"",
+        "sql": "CREATE INDEX \"shop_order_purchase_line_shopOrderId_idx\" ON \"public\".\"shop_order_purchase_line\" (\"shopOrderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"shop_order_purchase_line_shopOrderId_idx\" exists on \"shop_order_purchase_line\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"shop_order_purchase_line_shopOrderId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"shop_order_purchase_line\"",
+          "btree",
+          "[\"shopOrderId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.shop_order_purchase.shop_order_purchase_vendorId_fkey",
+    "label": "Add foreign key \"shop_order_purchase_vendorId_fkey\" on \"shop_order_purchase\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "shop_order_purchase_vendorId_fkey",
+        "table": "shop_order_purchase"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"shop_order_purchase_vendorId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "shop_order_purchase_vendorId_fkey",
+          "public",
+          "\"public\".\"shop_order_purchase\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"shop_order_purchase_vendorId_fkey\" on \"shop_order_purchase\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"shop_order_purchase_vendorId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"shop_order_purchase\"\nADD CONSTRAINT \"shop_order_purchase_vendorId_fkey\"\nFOREIGN KEY (\"vendorId\")\nREFERENCES \"public\".\"shop_vendor\" (\"id\")\nON DELETE RESTRICT\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"shop_order_purchase_vendorId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "shop_order_purchase_vendorId_fkey",
+          "public",
+          "\"public\".\"shop_order_purchase\"",
+          "f",
+          "[\"vendorId\"]",
+          "\"public\".\"shop_vendor\"",
+          "[\"id\"]",
+          "r",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.shop_order_purchase_line.shop_order_purchase_line_purchaseId_fkey",
+    "label": "Add foreign key \"shop_order_purchase_line_purchaseId_fkey\" on \"shop_order_purchase_line\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "shop_order_purchase_line_purchaseId_fkey",
+        "table": "shop_order_purchase_line"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"shop_order_purchase_line_purchaseId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "shop_order_purchase_line_purchaseId_fkey",
+          "public",
+          "\"public\".\"shop_order_purchase_line\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"shop_order_purchase_line_purchaseId_fkey\" on \"shop_order_purchase_line\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"shop_order_purchase_line_purchaseId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"shop_order_purchase_line\"\nADD CONSTRAINT \"shop_order_purchase_line_purchaseId_fkey\"\nFOREIGN KEY (\"purchaseId\")\nREFERENCES \"public\".\"shop_order_purchase\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"shop_order_purchase_line_purchaseId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "shop_order_purchase_line_purchaseId_fkey",
+          "public",
+          "\"public\".\"shop_order_purchase_line\"",
+          "f",
+          "[\"purchaseId\"]",
+          "\"public\".\"shop_order_purchase\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.shop_order_purchase_line.shop_order_purchase_line_shopOrderId_fkey",
+    "label": "Add foreign key \"shop_order_purchase_line_shopOrderId_fkey\" on \"shop_order_purchase_line\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "shop_order_purchase_line_shopOrderId_fkey",
+        "table": "shop_order_purchase_line"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"shop_order_purchase_line_shopOrderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "shop_order_purchase_line_shopOrderId_fkey",
+          "public",
+          "\"public\".\"shop_order_purchase_line\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"shop_order_purchase_line_shopOrderId_fkey\" on \"shop_order_purchase_line\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"shop_order_purchase_line_shopOrderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"shop_order_purchase_line\"\nADD CONSTRAINT \"shop_order_purchase_line_shopOrderId_fkey\"\nFOREIGN KEY (\"shopOrderId\")\nREFERENCES \"public\".\"shop_order\" (\"id\")\nON DELETE RESTRICT\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"shop_order_purchase_line_shopOrderId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "shop_order_purchase_line_shopOrderId_fkey",
+          "public",
+          "\"public\".\"shop_order_purchase_line\"",
+          "f",
+          "[\"shopOrderId\"]",
+          "\"public\".\"shop_order\"",
+          "[\"id\"]",
+          "r",
+          "c"
+        ]
+      }
+    ]
+  }
+]
