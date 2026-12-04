@@ -199,10 +199,8 @@ function addressFrom(
 
 /** Read one person's identity from HCA with their access token. */
 export async function fetchHcaIdentity(accessToken: string): Promise<HcaIdentity> {
-	const [userinfo, meBody] = await Promise.all([
-		getJson(await userinfoUrl(), accessToken),
-		getJson(ME_URL, accessToken),
-	])
+	const userinfoEndpoint = await userinfoUrl()
+	const [userinfo, meBody] = await Promise.all([getJson(userinfoEndpoint, accessToken), getJson(ME_URL, accessToken)])
 	const identity = meBody?.identity
 	const me = isRecord(identity) ? identity : meBody
 
