@@ -82,7 +82,7 @@
 		"zod": "^4.6.7"
 	},
 	"dependencies": {
-		"@anthropic-ai/sdk": "^1.15.0",
+		"@anthropic-ai/sdk": "^1.16.0",
 		"@better-auth/kysely-adapter": "1.7.29",
 		"@prisma/orm-postgres": "8.0.0-rc.25",
 		"@tracespace/core": "5.0.0-alpha.0",
@@ -113,7 +113,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.9",
-		"@playwright/test": "^1.65.1",
+		"@playwright/test": "^1.65.2",
 		"@tailwindcss/postcss": "^4.3.5",
 		"@types/node": "^26.6.11",
 		"@types/papaparse": "5.5.2",
