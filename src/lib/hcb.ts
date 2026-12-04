@@ -45,6 +45,7 @@ const CardGrantBody = z.object({
 	email: z.string().nullish(),
 	id: z.string().optional(),
 	merchant_lock: z.union([z.string(), z.array(z.string())]).nullish(),
+	one_time_use: z.boolean().nullish(),
 	purpose: z.string().nullish(),
 	status: z.string().optional(),
 	user: z.object({ email: z.string().nullish(), id: z.string().nullish() }).nullish(),
@@ -422,6 +423,8 @@ export interface HcbCardGrantSummary {
 	id: string
 	/** The card's own merchant allowlist, before the organisation's setting. Null when HCB did not say. */
 	merchantLock: string[] | null
+	/** Whether the card works for one purchase only. Null when HCB did not say. */
+	oneTimeUse: boolean | null
 	/** HCB's id for the maker the grant was issued to. Null when HCB did not say. */
 	ownerId: string | null
 	purpose: string | null
@@ -452,6 +455,7 @@ function toCardGrantSummary(data: z.infer<typeof ListedCardGrantBody>): HcbCardG
 		email: readOwnerEmail(data.user) ?? readOwnerEmail({ email: data.email }),
 		id: data.id,
 		merchantLock: readMerchantList(data.merchant_lock),
+		oneTimeUse: data.one_time_use ?? null,
 		ownerId: data.user?.id ?? null,
 		purpose: data.purpose ?? null,
 		status: data.status ?? null,

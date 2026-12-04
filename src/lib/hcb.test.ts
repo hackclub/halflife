@@ -25,6 +25,7 @@ function grant(overrides: Partial<HcbCardGrantSummary> = {}): HcbCardGrantSummar
 		email: "maker@example.com",
 		id: "cdg_1",
 		merchantLock: [],
+		oneTimeUse: null,
 		ownerId: null,
 		purpose: "Half Life parts – HL:prj_123",
 		status: "active",
