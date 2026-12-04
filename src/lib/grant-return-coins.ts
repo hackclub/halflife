@@ -233,6 +233,16 @@ async function paySyncLegacyReturns(
 				.all()
 		).map(row => row.themeProjectId),
 	)
+	// A design that already has return coins belongs to a grant this pass cannot see the whole of: an earlier card, or a reissue. Its
+	// target would be for this grant alone, so reconciling it could take back coins that were paid for another. Left for a person.
+	const withReturnCoins = new Set(
+		(
+			await db.orm.public.LedgerEntry.where({ kind: LedgerKind.GRANT_RETURN_COINS })
+				.where(row => row.themeProjectId.in(ids))
+				.select("themeProjectId")
+				.all()
+		).map(row => row.themeProjectId),
+	)
 	for (const ret of legacy) {
 		const project = projects.find(row => row.id === ret.themeProjectId)
 		const skip = (reason: string): void => {
@@ -263,6 +273,10 @@ async function paySyncLegacyReturns(
 		const spentCents = ret.grantAmountCents - ret.returnedCents
 		if (spentCents < 0) {
 			skip("HCB's totals for this grant do not add up, so it is not paid")
+			continue
+		}
+		if (withReturnCoins.has(project.id)) {
+			skip("This design already has return coins on its ledger, so it is left for a person to check")
 			continue
 		}
 		const target = grantReturnCoins(capUsd, spentCents)
