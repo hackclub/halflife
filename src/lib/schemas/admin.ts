@@ -155,6 +155,22 @@ export const grantCardMerchantUpdateSchema = z
 	.partial()
 	.strict()
 
+/** A vendor prizes are bought from. Its fields have no defaults on the update schema, so an edit that sends only `archived` leaves the name and note alone. */
+const shopVendorFields = Object.freeze({
+	name: boundedText(120, 1),
+	sourceNote: z.string().trim().max(300),
+})
+
+export const shopVendorSchema = z
+	.object({ ...shopVendorFields, sourceNote: shopVendorFields.sourceNote.default("") })
+	.strict()
+
+/** An edit changes only the fields it sends, and `archived` archives or restores the vendor. */
+export const shopVendorUpdateSchema = z
+	.object({ ...shopVendorFields, archived: z.boolean() })
+	.partial()
+	.strict()
+
 /** How many buyers one legacy-order send may message. Each is a Slack call pair, so a send is kept small enough to finish in one request. */
 export const LEGACY_SHOP_DM_SEND_MAX = 25
 

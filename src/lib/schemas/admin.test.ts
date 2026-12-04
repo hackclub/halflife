@@ -22,6 +22,8 @@ import {
 	shopItemUpdateSchema,
 	shopRegionSchema,
 	shopRegionUpdateSchema,
+	shopVendorSchema,
+	shopVendorUpdateSchema,
 	subscribeSchema,
 	userFlagsSchema,
 	weekExtensionSchema,
@@ -128,6 +130,15 @@ describe("shopItemSchema / shopItemUpdateSchema", () => {
 		expect(grantCardMerchantSchema.safeParse({ name: "" }).success).toBe(false)
 		expect(grantCardMerchantSchema.safeParse({ ...merchant, merchantIds: [""] }).success).toBe(false)
 		expect(grantCardMerchantUpdateSchema.safeParse({ sourceNote: "yellow_pages" }).success).toBe(true)
+	})
+
+	test("a vendor takes a name and an optional note, and an update sends only what changes", () => {
+		expect(shopVendorSchema.safeParse({ name: "DigiKey" }).success).toBe(true)
+		expect(shopVendorSchema.safeParse({ name: "" }).success).toBe(false)
+		expect(shopVendorSchema.safeParse({ archived: true, name: "DigiKey" }).success).toBe(false)
+		const parsed = shopVendorUpdateSchema.safeParse({ archived: true })
+		expect(parsed.success).toBe(true)
+		if (parsed.success) expect(parsed.data).toEqual({ archived: true })
 	})
 
 	test("an update carries only the fields it was sent, never the create defaults", () => {
