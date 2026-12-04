@@ -1,5 +1,6 @@
 import { ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
 import { grantCardPurpose, PRIZE_GRANT_CARD_PURPOSE } from "@/lib/grant-card-policy"
+import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
 
 /**
  * The parts of shop card issuance that are pure.
@@ -17,8 +18,9 @@ export const NO_AMOUNT_REASON = "This order has no grant card amount"
 
 export interface ShopGrantCardOrder {
 	deliveryPreference: ShopDeliveryPreference | null
-	grantCardCents: number | null
 	status: ShopOrderStatus
+	/** The coins the order spent. A card is worth the same number of dollars. */
+	totalCredits: number
 }
 
 /**
@@ -34,7 +36,7 @@ export function shopGrantCardBlockReason(
 	if (order.status !== ShopOrderStatus.PENDING && order.status !== ShopOrderStatus.ON_HOLD)
 		return "Only a pending or held order can be paid by grant card"
 	if (order.deliveryPreference !== ShopDeliveryPreference.GRANT_CARD) return "This order did not ask for a grant card"
-	if (order.grantCardCents === null || order.grantCardCents <= 0) return NO_AMOUNT_REASON
+	if (shopCardTargetCents(order.totalCredits) === null) return NO_AMOUNT_REASON
 	if (payoutBlock) return payoutBlock
 	if (!verified) return "The buyer's identity is not verified"
 	return null

@@ -10,8 +10,8 @@ import {
 
 const order = (overrides: Partial<Parameters<typeof shopGrantCardBlockReason>[0]> = {}) => ({
 	deliveryPreference: ShopDeliveryPreference.GRANT_CARD,
-	grantCardCents: 1850,
 	status: ShopOrderStatus.PENDING,
+	totalCredits: 18,
 	...overrides,
 })
 
@@ -36,9 +36,14 @@ describe("shopGrantCardBlockReason", () => {
 		expect(shopGrantCardBlockReason(order({ deliveryPreference: null }), null, true)).toContain("did not ask")
 	})
 
-	test("an order with no amount cannot be paid", () => {
-		expect(shopGrantCardBlockReason(order({ grantCardCents: null }), null, true)).toContain("no grant card amount")
-		expect(shopGrantCardBlockReason(order({ grantCardCents: 0 }), null, true)).toContain("no grant card amount")
+	test("an order with no coins cannot be paid", () => {
+		expect(shopGrantCardBlockReason(order({ totalCredits: 0 }), null, true)).toContain("no grant card amount")
+		expect(shopGrantCardBlockReason(order({ totalCredits: -5 }), null, true)).toContain("no grant card amount")
+	})
+
+	test("an item with no cost to us is still payable, because the card is worth its coins", () => {
+		// The cost to us no longer appears on the order, so nothing here can refuse an order for lacking one.
+		expect(shopGrantCardBlockReason(order({ totalCredits: 40 }), null, true)).toBeNull()
 	})
 
 	test("a payout block is passed through, so the reason names the account state", () => {
@@ -73,7 +78,7 @@ describe("shopGrantCardBatchBlockReason", () => {
 	})
 
 	test("the amount and account checks are the single-order ones", () => {
-		expect(shopGrantCardBatchBlockReason({ ...ready, grantCardCents: null }, null)).toContain("no grant card amount")
+		expect(shopGrantCardBatchBlockReason({ ...ready, totalCredits: 0 }, null)).toContain("no grant card amount")
 		expect(shopGrantCardBatchBlockReason(ready, "Account is banned")).toBe("Account is banned")
 	})
 })

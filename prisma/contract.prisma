@@ -606,7 +606,7 @@ namespace public {
     totalCredits         Int
     itemNameSnapshot     String
     unitCostUsd          Float?
-    /// What a grant card for this order pays, in cents: the item's cost to us times the quantity, fixed at purchase so a later catalogue price change cannot change the card. Null on an order that is not a grant card.
+    /// What a grant card for this order pays, in cents: the coins the order spent, a dollar a coin, fixed at purchase. Null on an order that is not a grant card. Orders placed before this held the item's cost to us instead, and nothing reads that figure as the card amount any more.
     grantCardCents       Int?
     /// The item's merchant allowlist at purchase. Empty means the card is unrestricted. Snapshotted so a later catalogue edit cannot change an order already placed.
     grantCardMerchantIds String[]                        @default([])

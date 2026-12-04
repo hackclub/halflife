@@ -12,6 +12,7 @@ import { buildFulfillmentOverview, type FulfillmentOverview } from "@/lib/fulfil
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import { safeDecrypt } from "@/lib/pii"
 import db from "@/lib/prisma8"
+import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -176,7 +177,6 @@ export async function listFulfillmentOrders(
 			"fulfilledAt",
 			"fulfillmentMethod",
 			"fulfillmentStage",
-			"grantCardCents",
 			"grantCardMerchantIds",
 			"holdReason",
 			"id",
@@ -186,6 +186,7 @@ export async function listFulfillmentOrders(
 			"quantity",
 			"rejectionReason",
 			"status",
+			"totalCredits",
 			"trackingCarrier",
 			"trackingNumber",
 			"unitCostUsd",
@@ -209,7 +210,8 @@ export async function listFulfillmentOrders(
 			fulfilledAt: row.fulfilledAt,
 			fulfillmentMethod: row.fulfillmentMethod,
 			fulfillmentStage: row.fulfillmentStage,
-			grantCardCents: row.grantCardCents,
+			// What a card for this order would pay now: its coins, a dollar a coin. The stored cost is not what the buyer paid.
+			grantCardCents: shopCardTargetCents(row.totalCredits),
 			grantCardMerchantIds: row.grantCardMerchantIds,
 			grantCards: row.grantCards,
 			holdReason: row.holdReason,
