@@ -34,8 +34,8 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
 				...pages(can(Permission.VIEW_USERS), [
 					{ href: "/admin/users", label: "Users" },
 					{ href: "/admin/projects", label: "Projects" },
-					{ href: "/admin/referrals", label: "Referrals" },
 				]),
+				...pages(can(Permission.VIEW_REFERRALS), [{ href: "/admin/referrals", label: "Referrals" }]),
 			],
 			label: "People",
 		},

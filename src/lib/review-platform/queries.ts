@@ -723,6 +723,7 @@ export async function getReviewDetail(
 			repoLink: project.githubRepo,
 			requestedTier: project.requestedTier,
 			theme: themeLabel(project.theme),
+			themeKey: project.theme,
 			tier: project.tier,
 			title: projectDisplayTitle(project),
 		},

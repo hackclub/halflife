@@ -4,6 +4,7 @@
  * Plain JSON only – strings, numbers, booleans and ISO dates – because every one of these crosses the server/client boundary, and a field put here is a field any reviewer can read in their browser. Contact and risk fields are filled server-side only for the roles that may see them (`ReviewViewer`).
  */
 import type { BomLine } from "@/lib/bom-schema"
+import type { Theme } from "@/lib/enums"
 import type { HoursBreakdown } from "@/lib/hours"
 import type { JustificationContext } from "@/lib/review-platform/justification"
 
@@ -182,6 +183,8 @@ export interface ReviewProject {
 	repoLink: string | null
 	requestedTier: number | null
 	theme: string
+	/** The week's theme, which decides what the repo has to hold (see `THEME_REPO_REQUIREMENTS`). Missing from offline packs saved before it was sent. */
+	themeKey?: Theme
 	tier: number | null
 	title: string
 }

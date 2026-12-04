@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react"
 import { request } from "@/components/review/api"
+import { formatDuration } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, SafeLink, StatusTag } from "@/components/review/ui"
 import type { ReviewRobert, ReviewTelescreen } from "@/lib/review-platform/types"
@@ -123,7 +124,7 @@ export function RobertCard({
 				{robert.reviewNote ? (
 					<>
 						<dt>Reviewer note</dt>
-						<dd className="[white-space:pre-wrap]">{robert.reviewNote}</dd>
+						<dd className="typed-text [white-space:pre-wrap]">{robert.reviewNote}</dd>
 					</>
 				) : null}
 				{robert.reviewerName ? (
@@ -142,7 +143,7 @@ export function RobertCard({
 					</Fragment>
 				))}
 				<dt>Credited</dt>
-				<dd>{robert.creditedHours === null ? "Not credited yet" : `${robert.creditedHours}h`}</dd>
+				<dd>{robert.creditedHours === null ? "Not credited yet" : formatDuration(robert.creditedHours * 3600)}</dd>
 				{robert.outcomeStatus ? (
 					<>
 						<dt>Outcome</dt>
@@ -261,7 +262,7 @@ export function SporkCard({ shipId, telescreen }: { shipId: string; telescreen: 
 				<p className="field__hint tone-warn">Another person submitted this exact repo to Robert.</p>
 			) : null}
 			{matches.length > 0 ? (
-				<ul className="notes-list">
+				<ul className="notes-list notes-list--bullets">
 					{matches.map(m => (
 						<li key={m.url ?? m.repo}>
 							<SafeLink href={m.url}>{m.repo}</SafeLink>

@@ -144,9 +144,10 @@ const README = /^readme(\.|$)/i
 const JOURNAL = /^journal(\.|$)/i
 const BOM = /bom|bill[ _-]?of[ _-]?materials/i
 const FIRMWARE = /(^|\/)(main\.(c|cpp|py|rs)|code\.py|boot\.py|kb\.py|keymap\.(c|json)|[^/]+\.ino|[^/]+\.keymap)$/i
-const FIRMWARE_CONFIG = /(^|\/)(keyboard\.json|platformio\.ini)$/i
+const FIRMWARE_CONFIG = /(^|\/)(keyboard\.(json|toml)|platformio\.ini)$/i
 const FIRMWARE_IMAGE = /\.(uf2|hex)$/i
-const FIRMWARE_DIR = /(^|\/)(firmware|software|fw)(\/|$)|^(src|code)(\/|$)/i
+const FIRMWARE_ARCHIVE = /firmware|(^|[^a-z])(uf2|hex)([^a-z]|$)/i
+const FIRMWARE_DIR = /(^|\/)(firmware|firm|software|fw)(\/|$)|^(src|code)(\/|$)/i
 const PIN_LIMIT = 12
 
 const BOM_PAGE = /(^|[^a-z])i?bom([^a-z]|$)|interactive|bill[ _-]?of[ _-]?materials/i
@@ -292,7 +293,7 @@ export function pinnedGroups(files: HurtFile[]): PinGroup[] {
 function firmwareRank(f: HurtFile) {
   if (FIRMWARE.test(f.path)) return 0
   if (FIRMWARE_CONFIG.test(f.path)) return 1
-  if (FIRMWARE_IMAGE.test(f.path)) return 2
+  if (FIRMWARE_IMAGE.test(f.path) || (f.kind === 'archive' && FIRMWARE_ARCHIVE.test(f.name))) return 2
   if (FIRMWARE_DIR.test(f.dir) && (f.kind === 'text' || (f.kind === 'binary' && !f.ext))) return 3
   return Infinity
 }

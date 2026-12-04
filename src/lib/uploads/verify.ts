@@ -40,9 +40,9 @@ export async function verifyStoredUpload(
 	maxBytes = MAX_UPLOAD_BYTES,
 ): Promise<VerifiedStoredUpload> {
 	const stat = await statObject(key)
-	if (stat.size <= 0 || stat.size > maxBytes) {
+	if (stat.size === 0 || stat.size > maxBytes) {
 		await discard(key)
-		throw new HttpError("VALIDATION_FAILED", stat.size <= 0 ? DISCARDED : `Files must be under ${maxBytes} bytes`)
+		throw new HttpError("VALIDATION_FAILED", stat.size === 0 ? DISCARDED : `Files must be under ${maxBytes} bytes`)
 	}
 
 	if (stat.type !== expectedType) {

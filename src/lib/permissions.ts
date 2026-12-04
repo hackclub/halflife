@@ -30,6 +30,8 @@ export enum Permission {
 	 */
 	REVIEW_UNIFIED = "REVIEW_UNIFIED",
 	VIEW_AUDIT_LOG = "VIEW_AUDIT_LOG",
+	/** Read the referral leaderboard. Not held by REVIEWER, who has VIEW_USERS but no business reading who brought in whom. */
+	VIEW_REFERRALS = "VIEW_REFERRALS",
 	/** Read the upload bucket index; no mutation permission is implied. */
 	VIEW_UPLOADS = "VIEW_UPLOADS",
 	VIEW_USERS = "VIEW_USERS",
@@ -43,8 +45,13 @@ export enum Permission {
 const ROLE_PERMISSIONS: { [_ in Role]: Permission[] } = {
 	[Role.ADMIN]: Object.values(Permission),
 	[Role.REVIEWER]: [Permission.REVIEW_SUBMISSIONS, Permission.REVIEW_HOURS, Permission.VIEW_USERS],
-	[Role.FULFILLER]: [Permission.FULFILL_ORDERS, Permission.VIEW_USERS],
-	[Role.AUDITOR]: [Permission.VIEW_AUDIT_LOG, Permission.VIEW_USERS, Permission.VIEW_UPLOADS],
+	[Role.FULFILLER]: [Permission.FULFILL_ORDERS, Permission.VIEW_REFERRALS, Permission.VIEW_USERS],
+	[Role.AUDITOR]: [
+		Permission.VIEW_AUDIT_LOG,
+		Permission.VIEW_REFERRALS,
+		Permission.VIEW_USERS,
+		Permission.VIEW_UPLOADS,
+	],
 }
 
 export function permissionsFor(roles: Role[]): Permission[] {
@@ -70,6 +77,7 @@ export const PERMISSION_COUNT = Object.values(Permission).length
  */
 const READ_ONLY_PERMISSIONS = new Set<Permission>([
 	Permission.VIEW_AUDIT_LOG,
+	Permission.VIEW_REFERRALS,
 	Permission.VIEW_UPLOADS,
 	Permission.VIEW_USERS,
 ])

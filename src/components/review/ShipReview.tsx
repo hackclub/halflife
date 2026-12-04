@@ -5,13 +5,20 @@ import { AdjustableJournal } from "@/components/review/AdjustHours"
 import { DecidedPanel } from "@/components/review/DecidedPanel"
 import { DecisionPanel } from "@/components/review/DecisionPanel"
 import type { EntrySave } from "@/components/review/EntryReview"
+import { ExperienceCheck, useExperienceCheck } from "@/components/review/ExperienceCheck"
 import { formatDuration } from "@/components/review/format"
 import { useStoredToggle, useStoredWidth } from "@/components/review/hooks"
 import { PendingJournal } from "@/components/review/PendingJournal"
 import { ResizeHandle } from "@/components/review/ResizeHandle"
+import {
+	ReviewChecklist,
+	type ReviewStepKey,
+	reviewSteps,
+	STEP_FILES,
+	useReviewChecklist,
+} from "@/components/review/ReviewChecklist"
 import { ReviewTabs } from "@/components/review/ReviewTabs"
 import { useReviewRuntime } from "@/components/review/runtime"
-import { ShipHead } from "@/components/review/ShipHead"
 import { SubmissionTab } from "@/components/review/SubmissionTab"
 import { nextShipHref, queueHref } from "@/components/review/shipRoutes"
 import { Paper, SafeLink } from "@/components/review/ui"
@@ -25,7 +32,7 @@ const FileViewer = lazy(() => import("@/components/review/FileViewer"))
 /**
  * The review screen: Fabricate's `Admin/Ships/Show`, on Half Life's data.
  *
- * Kept from Fabricate: the three tabs, the claim and its timer, per-entry deflation, the resizable decision panel, drafts that survive a reload, and the c/s/n/d keys. Left out because Half Life has nothing they could run on: every AI check but the experience check (cart, README, follow-up, image reuse, and Claude's look at a Spork flag), the repo checklist, Slack threads, scraps and the early kit, and review telemetry. Flags and notes are kept, and take the place of the decision's internal note (see ReviewNotes). The YSWS justification composer is kept: a decision made here writes Fabricate's account to the row (see lib/review-platform/justification). Robert and Spork are kept (see lib/telescreen). Added because Half Life has them and Fabricate does not: Hackatime hours in the hours total, disputes, and the fraud and verification warnings.
+ * Kept from Fabricate: the three tabs, the review checklist, the claim and its timer, per-entry deflation, the resizable decision panel, drafts that survive a reload, and the c/s/n/d keys. Left out because Half Life has nothing they could run on: every AI check but the experience check (cart, README, follow-up, image reuse, and Claude's look at a Spork flag), the repo checklist, Slack threads, scraps and the early kit, and review telemetry. Flags and notes are kept, and take the place of the decision's internal note (see ReviewNotes). The YSWS justification composer is kept: a decision made here writes Fabricate's account to the row (see lib/review-platform/justification). Robert and Spork are kept (see lib/telescreen). Added because Half Life has them and Fabricate does not: Hackatime hours in the hours total, disputes, and the fraud and verification warnings.
  */
 export function ShipReview({
 	detail,
@@ -61,6 +68,11 @@ function ShipReviewInner({
 
 	const [now, setNow] = useState(() => Date.now())
 	const { filesOpened, showTab, tab } = useReviewTab()
+	const [hurtGoto, setHurtGoto] = useState<{ at: number; groups: string[] } | null>(null)
+	const steps = reviewSteps(detail)
+	const checklist = useReviewChecklist(ship.id)
+	const [stepsShown, setStepsShown] = useStoredToggle("halflife:review-checklist")
+	const experience = useExperienceCheck(ship.id, !runtime.offline)
 	useKeepScrollAcrossReload(ship.id)
 	const [decisionOpen, setDecisionOpen] = useStoredToggle("halflife:review-decision")
 	const [decisionWidth, setDecisionWidth] = useStoredWidth("halflife:review-decision-width", 416)
@@ -146,7 +158,7 @@ function ShipReviewInner({
 			setErrors([err instanceof Error ? err.message : "Couldn't claim this review"])
 			return false
 		}
-	}, [runtime, ship.id])
+	}, [runtime, ship.id, setErrors])
 
 	useClaimOnArrival({ canClaim, claim, mine, nextHref })
 
@@ -154,6 +166,16 @@ function ShipReviewInner({
 		if (mine) await runtime.releaseQuietly(ship.id)
 		runtime.push(nextHref)
 	}, [mine, nextHref, runtime, ship.id])
+
+	// A step opens where it is checked: the journal for time, otherwise the file viewer on the first pinned group (Readme, Parts list, PCB…) the repo has.
+	function goToStep(step: ReviewStepKey): void {
+		if (step === "time") {
+			showTab("deflation")
+			return
+		}
+		setHurtGoto(g => ({ at: (g?.at ?? 0) + 1, groups: STEP_FILES[step] }))
+		showTab("files")
+	}
 
 	const toggleDecision = useCallback(() => setDecisionOpen(!decisionOpen), [decisionOpen, setDecisionOpen])
 
@@ -189,17 +211,35 @@ function ShipReviewInner({
 
 	return (
 		<>
-			<ShipHead back={backHref} detail={detail} queueQuery={queueQuery} viewer={viewer} />
-
 			<ReviewTabs
+				back={backHref}
 				canClaim={canClaim}
+				checklist={
+					pending && !stepsShown
+						? {
+								done: steps.filter(step => checklist.done.includes(step.key)).length,
+								show: () => setStepsShown(true),
+								total: steps.length,
+							}
+						: null
+				}
 				claim={claim}
 				detail={detail}
 				pending={pending}
+				queueQuery={queueQuery}
 				showTab={showTab}
 				skip={skip}
 				tab={tab}
 			/>
+			{pending && stepsShown ? (
+				<ReviewChecklist
+					done={checklist.done}
+					onGo={goToStep}
+					onHide={() => setStepsShown(false)}
+					onToggle={step => checklist.toggle(step)}
+					steps={steps}
+				/>
+			) : null}
 
 			<div
 				className={filesView ? "review-layout review-layout--files" : "review-layout"}
@@ -209,7 +249,7 @@ function ShipReviewInner({
 					<div className="review-layout__main review-files" hidden={tab !== "files"}>
 						{project.githubRepo ? (
 							<Suspense fallback={<p className="field__hint">Loading the file viewer…</p>}>
-								<FileViewer repo={project.githubRepo} submissionId={ship.id} tools={tools} />
+								<FileViewer goto={hurtGoto} repo={project.githubRepo} submissionId={ship.id} tools={tools} />
 							</Suspense>
 						) : (
 							<Paper title="Files">
@@ -224,26 +264,37 @@ function ShipReviewInner({
 
 				<div className="review-layout__main deflation" hidden={tab !== "deflation"}>
 					<h2 className="page-head__eyebrow">
-						Journal ({entries.length} entries · {formatDuration(claimedSeconds)} claimed ·{" "}
-						{formatDuration(countedSeconds)} counted{lapseLabel})
+						Journal ({entries.length} {entries.length === 1 ? "entry" : "entries"} · {formatDuration(claimedSeconds)}{" "}
+						claimed · {formatDuration(countedSeconds)} counted{lapseLabel})
 					</h2>
 					{pending && !mine ? (
 						<p className="field__hint">Claim this review to change what an entry counts as.</p>
 					) : null}
-					{ship.canAdjustHours ? (
-						<AdjustableJournal approvedHours={ship.decision?.hours ?? null} entries={entries} shipId={ship.id} />
-					) : (
-						<PendingJournal
-							editable={pending && viewer.canReviewHours}
-							entries={entries}
-							mine={mine}
-							onSaving={entrySaving}
-						/>
-					)}
+					{/* Fabricate keeps the maker's earlier hardware beside the journal on a wide screen, to weigh the hours against. */}
+					<div className="deflation__grid">
+						{runtime.offline ? null : (
+							<div className="deflation__side">
+								<ExperienceCheck result={experience} />
+							</div>
+						)}
+						<div className="deflation__entries">
+							{ship.canAdjustHours ? (
+								<AdjustableJournal approvedHours={ship.decision?.hours ?? null} entries={entries} shipId={ship.id} />
+							) : (
+								<PendingJournal
+									editable={pending && viewer.canReviewHours}
+									entries={entries}
+									mine={mine}
+									onSaving={entrySaving}
+								/>
+							)}
+						</div>
+					</div>
 				</div>
 
 				<SubmissionTab
 					detail={detail}
+					experience={experience}
 					hidden={tab !== "submission"}
 					lapseLabel={lapseLabel}
 					mine={mine}

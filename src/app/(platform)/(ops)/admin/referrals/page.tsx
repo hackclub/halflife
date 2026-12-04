@@ -13,9 +13,9 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic"
 
 export default async function AdminReferralsPage() {
-	const { roles } = await requirePermissionPage(Permission.VIEW_USERS)
+	const { roles } = await requirePermissionPage(Permission.VIEW_REFERRALS)
 
-	// Referrer emails are landing-page sign-up PII: ADMIN/AUDITOR see them (with the user lookup), everyone else on VIEW_USERS gets the counts without the addresses.
+	// Referrer emails are landing-page sign-up PII: ADMIN/AUDITOR see them (with the user lookup), everyone else on VIEW_REFERRALS gets the counts without the addresses.
 	const showEmails = hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR)
 
 	const board = await getReferralLeaderboard()
