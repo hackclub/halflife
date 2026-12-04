@@ -1,31 +1,41 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import { z } from "zod"
 import { Badge, type BadgeTone, Button, Callout, Field, Select, TextInput } from "@/app/components/ui"
-import { type ShopPurchaseStatus as PurchaseStatus, ShopPurchaseStatus } from "@/lib/enums"
+import { ShopPurchaseStatus } from "@/lib/enums"
 import { sendJson, useAction } from "@/lib/use-action"
 
-/** What the order's purchase list returns for each vendor order that covers this shop order. */
-interface PurchaseJson {
-	costCents: number | null
-	currency: string | null
-	deliveredAt: string | null
-	id: string
-	note: string
-	orderedAt: string | null
-	quantity: number
-	status: PurchaseStatus
-	trackingCarrier: string | null
-	trackingNumber: string | null
-	vendorName: string
-	vendorOrderRef: string
-	vendorUrl: string | null
-}
+const PURCHASE_STATUSES = Object.values(ShopPurchaseStatus)
+type PurchaseStatus = (typeof PURCHASE_STATUSES)[number]
 
-interface VendorOption {
-	id: string
-	name: string
-}
+const purchaseStatusSchema = z.enum(PURCHASE_STATUSES)
+
+/** What the order's purchase list returns for each vendor order that covers this shop order. */
+const purchaseListSchema = z.object({
+	purchases: z.array(
+		z.object({
+			costCents: z.number().int().nullable(),
+			currency: z.string().nullable(),
+			deliveredAt: z.string().nullable(),
+			id: z.string(),
+			note: z.string(),
+			orderedAt: z.string().nullable(),
+			quantity: z.number().int(),
+			status: purchaseStatusSchema,
+			trackingCarrier: z.string().nullable(),
+			trackingNumber: z.string().nullable(),
+			vendorName: z.string(),
+			vendorOrderRef: z.string(),
+			vendorUrl: z.string().nullable(),
+		}),
+	),
+})
+
+const vendorOptionsSchema = z.object({ vendors: z.array(z.object({ id: z.string(), name: z.string() })) })
+
+type PurchaseJson = z.infer<typeof purchaseListSchema>["purchases"][number]
+type VendorOption = z.infer<typeof vendorOptionsSchema>["vendors"][number]
 
 const STATUS: { [_ in PurchaseStatus]: { label: string; tone: BadgeTone } } = {
 	BACKORDERED: { label: "Backordered", tone: "warning" },
@@ -35,63 +45,55 @@ const STATUS: { [_ in PurchaseStatus]: { label: string; tone: BadgeTone } } = {
 	SHIPPED: { label: "Shipped", tone: "info" },
 }
 
-const PURCHASE_STATUSES = Object.values(ShopPurchaseStatus)
-
 /** A date from a date input, or null when it's empty. */
 const dayOrNull = (value: string): string | null => (value === "" ? null : value)
 
 /** A stored timestamp as the YYYY-MM-DD a date input takes. */
 const dayOf = (timestamp: string | null): string => (timestamp ? timestamp.slice(0, 10) : "")
 
-/** A dollars-or-euros amount typed by hand, as minor units. Blank is no cost; anything that isn't a sensible amount is refused. */
-function centsFrom(value: string): { ok: true; cents: number | null } | { ok: false } {
-	if (value.trim() === "") return { cents: null, ok: true }
+/**
+ * A typed amount as minor units. Blank is no cost. `valid` is false for anything that isn't a plain, non-negative amount, so the caller can refuse it rather than save a guess.
+ */
+function parseCents(value: string): { cents: number | null; valid: boolean } {
+	if (value.trim() === "") return { cents: null, valid: true }
 	const amount = Number(value)
-	if (!Number.isFinite(amount) || amount < 0) return { ok: false }
-	return { cents: Math.round(amount * 100), ok: true }
+	if (!Number.isFinite(amount) || amount < 0) return { cents: null, valid: false }
+	return { cents: Math.round(amount * 100), valid: true }
+}
+
+/** A select's value, kept only when it is one of the statuses the server knows. */
+function statusFrom(value: string, fallback: PurchaseStatus): PurchaseStatus {
+	const parsed = purchaseStatusSchema.safeParse(value)
+	return parsed.success ? parsed.data : fallback
 }
 
 const formatCost = (cents: number | null, currency: string | null): string =>
 	cents === null || currency === null ? "No cost recorded" : `${(cents / 100).toFixed(2)} ${currency}`
-
-async function readJson<T>(url: string): Promise<T | null> {
-	try {
-		const res = await fetch(url)
-		if (!res.ok) return null
-		return (await res.json()) as T
-	} catch {
-		return null
-	}
-}
 
 /** The vendor orders that cover one shop order: each one's status and details, and a way to record another. */
 export function OrderPurchases({ orderId }: Readonly<{ orderId: string }>) {
 	const [purchases, setPurchases] = useState<PurchaseJson[] | null>(null)
 	const [vendors, setVendors] = useState<VendorOption[]>([])
 	const [loadError, setLoadError] = useState<string | null>(null)
-	const [reloadKey, setReloadKey] = useState(0)
+
+	const load = useCallback(async () => {
+		const [list, options] = await Promise.all([
+			readParsed(`/api/admin/shop/orders/${orderId}/purchases`, purchaseListSchema),
+			readParsed("/api/admin/shop/vendors/options", vendorOptionsSchema),
+		])
+		if (!list || !options) {
+			setLoadError("Could not load the vendor orders for this order")
+			return
+		}
+		setLoadError(null)
+		setPurchases(list.purchases)
+		setVendors(options.vendors)
+	}, [orderId])
 
 	useEffect(() => {
-		let cancelled = false
-		void Promise.all([
-			readJson<{ purchases: PurchaseJson[] }>(`/api/admin/shop/orders/${orderId}/purchases`),
-			readJson<{ vendors: VendorOption[] }>("/api/admin/shop/vendors/options"),
-		]).then(([list, options]) => {
-			if (cancelled) return
-			if (!list || !options) {
-				setLoadError("Could not load the vendor orders for this order")
-				return
-			}
-			setLoadError(null)
-			setPurchases(list.purchases)
-			setVendors(options.vendors)
-		})
-		return () => {
-			cancelled = true
-		}
-	}, [orderId, reloadKey])
-
-	const reload = () => setReloadKey(key => key + 1)
+		// oxlint-disable-next-line react/set-state-in-effect -- load only sets state after its await; the rule does not follow calls into async functions
+		void load()
+	}, [load])
 
 	return (
 		<div className="hl-stack hl-stack--tight" style={{ gap: "0.75rem" }}>
@@ -101,14 +103,26 @@ export function OrderPurchases({ orderId }: Readonly<{ orderId: string }>) {
 				<p className="hl-hint">No vendor order records this shop order yet.</p>
 			) : null}
 			{purchases?.map(purchase => (
-				<PurchaseEditor key={purchase.id} onSaved={reload} purchase={purchase} />
+				<PurchaseEditor key={purchase.id} onSaved={() => void load()} purchase={purchase} />
 			))}
-			<NewPurchase onCreated={reload} orderId={orderId} vendors={vendors} />
+			<NewPurchase onCreated={() => void load()} orderId={orderId} vendors={vendors} />
 		</div>
 	)
 }
 
-function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson; onSaved: () => void }>) {
+/** Fetch and check a response's shape. A failed request or a wrong shape reads as no answer. */
+async function readParsed<T>(url: string, schema: z.ZodType<T>): Promise<T | null> {
+	try {
+		const res = await fetch(url)
+		if (!res.ok) return null
+		const parsed = schema.safeParse(await res.json())
+		return parsed.success ? parsed.data : null
+	} catch {
+		return null
+	}
+}
+
+function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson; onSaved(): void }>) {
 	const { busy, error, run } = useAction()
 	const [status, setStatus] = useState<PurchaseStatus>(purchase.status)
 	const [orderedAt, setOrderedAt] = useState(dayOf(purchase.orderedAt))
@@ -120,14 +134,14 @@ function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson
 	const [note, setNote] = useState(purchase.note)
 	const [localError, setLocalError] = useState<string | null>(null)
 
-	const save = () => {
-		const amount = centsFrom(cost)
-		if (!amount.ok) {
+	const save = async () => {
+		const amount = parseCents(cost)
+		if (!amount.valid) {
 			setLocalError("The cost must be a plain amount, such as 12.99")
 			return
 		}
 		setLocalError(null)
-		void run("save", () =>
+		await run("save", () =>
 			sendJson(`/api/admin/shop/purchases/${purchase.id}`, {
 				body: {
 					costCents: amount.cents,
@@ -141,7 +155,8 @@ function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson
 				},
 				method: "PATCH",
 			}),
-		).then(() => onSaved())
+		)
+		onSaved()
 	}
 
 	const badge = STATUS[status]
@@ -165,7 +180,7 @@ function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson
 			{localError ? <Callout tone="danger">{localError}</Callout> : null}
 			<div className="hl-row" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
 				<Field label="Status">
-					<Select onChange={event => setStatus(event.target.value as PurchaseStatus)} value={status}>
+					<Select onChange={event => setStatus(statusFrom(event.target.value, status))} value={status}>
 						{PURCHASE_STATUSES.map(value => (
 							<option key={value} value={value}>
 								{STATUS[value].label}
@@ -196,7 +211,7 @@ function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson
 				<TextInput onChange={event => setNote(event.target.value)} value={note} />
 			</Field>
 			<div>
-				<Button disabled={busy !== null} onClick={save} type="button">
+				<Button disabled={busy !== null} onClick={() => void save()} type="button">
 					{busy ? "Saving…" : "Save vendor order"}
 				</Button>
 			</div>
@@ -208,7 +223,7 @@ function NewPurchase({
 	orderId,
 	vendors,
 	onCreated,
-}: Readonly<{ orderId: string; vendors: VendorOption[]; onCreated: () => void }>) {
+}: Readonly<{ orderId: string; vendors: VendorOption[]; onCreated(): void }>) {
 	const { busy, error, run } = useAction()
 	const [vendorId, setVendorId] = useState("")
 	const [vendorOrderRef, setVendorOrderRef] = useState("")
@@ -219,9 +234,9 @@ function NewPurchase({
 	const [currency, setCurrency] = useState("USD")
 	const [localError, setLocalError] = useState<string | null>(null)
 
-	const create = () => {
-		const amount = centsFrom(cost)
-		if (!amount.ok) {
+	const create = async () => {
+		const amount = parseCents(cost)
+		if (!amount.valid) {
 			setLocalError("The cost must be a plain amount, such as 12.99")
 			return
 		}
@@ -230,7 +245,7 @@ function NewPurchase({
 			return
 		}
 		setLocalError(null)
-		void run("create", () =>
+		await run("create", () =>
 			sendJson("/api/admin/shop/purchases", {
 				body: {
 					costCents: amount.cents,
@@ -247,13 +262,12 @@ function NewPurchase({
 					vendorUrl: vendorUrl === "" ? null : vendorUrl,
 				},
 			}),
-		).then(() => {
-			setVendorOrderRef("")
-			setVendorUrl("")
-			setOrderedAt("")
-			setCost("")
-			onCreated()
-		})
+		)
+		setVendorOrderRef("")
+		setVendorUrl("")
+		setOrderedAt("")
+		setCost("")
+		onCreated()
 	}
 
 	return (
@@ -279,7 +293,7 @@ function NewPurchase({
 					<TextInput onChange={event => setVendorUrl(event.target.value)} placeholder="https://" value={vendorUrl} />
 				</Field>
 				<Field label="Status">
-					<Select onChange={event => setStatus(event.target.value as PurchaseStatus)} value={status}>
+					<Select onChange={event => setStatus(statusFrom(event.target.value, status))} value={status}>
 						{PURCHASE_STATUSES.map(value => (
 							<option key={value} value={value}>
 								{STATUS[value].label}
@@ -298,7 +312,7 @@ function NewPurchase({
 				</Field>
 			</div>
 			<div>
-				<Button disabled={busy !== null} onClick={create} type="button">
+				<Button disabled={busy !== null} onClick={() => void create()} type="button">
 					{busy ? "Recording…" : "Record vendor order"}
 				</Button>
 			</div>
