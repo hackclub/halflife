@@ -202,3 +202,65 @@ export async function updateShopPurchase(id: string, input: ShopPurchaseUpdate, 
 	})
 	return after
 }
+
+/** A purchase is still open while its goods are on the way or not yet placed. */
+const OPEN_PURCHASE_STATUSES = new Set<string>(["PLACED", "SHIPPED", "BACKORDERED"])
+
+export type PurchaseState = "all" | "open" | "delivered"
+
+/**
+ * Every purchase for the Purchases tab, newest first, with its vendor's name and the orders it covers by number and item. Participants' names and addresses aren't read here: the tab links to the order instead.
+ */
+export async function listShopPurchases(filters: { vendorId?: string; state: PurchaseState }) {
+	const purchases = await db.orm.public.ShopOrderPurchase.orderBy(purchase => purchase.createdAt.desc()).all()
+	const kept = purchases.filter(purchase => {
+		if (filters.vendorId && purchase.vendorId !== filters.vendorId) return false
+		if (filters.state === "open") return OPEN_PURCHASE_STATUSES.has(purchase.status)
+		if (filters.state === "delivered") return purchase.status === "DELIVERED"
+		return true
+	})
+	if (kept.length === 0) return []
+
+	const ids = kept.map(purchase => purchase.id)
+	const [vendors, lines] = await Promise.all([
+		db.orm.public.ShopVendor.select("id", "name").all(),
+		db.orm.public.ShopOrderPurchaseLine.where(line => line.purchaseId.in(ids))
+			.select("purchaseId", "quantity", "shopOrderId")
+			.all(),
+	])
+	const orderIds = [...new Set(lines.map(line => line.shopOrderId))]
+	const orders =
+		orderIds.length > 0
+			? await db.orm.public.ShopOrder.where(order => order.id.in(orderIds))
+					.select("id", "itemNameSnapshot", "orderNumber")
+					.all()
+			: []
+	const vendorNames = new Map(vendors.map(vendor => [vendor.id, vendor.name]))
+	const orderById = new Map(orders.map(order => [order.id, order]))
+
+	return kept.map(purchase => ({
+		costCents: purchase.costCents,
+		covers: lines
+			.filter(line => line.purchaseId === purchase.id)
+			.map(line => {
+				const order = orderById.get(line.shopOrderId)
+				return {
+					item: order?.itemNameSnapshot ?? "",
+					orderId: line.shopOrderId,
+					orderNumber: order?.orderNumber ?? 0,
+					quantity: line.quantity,
+				}
+			}),
+		currency: purchase.currency,
+		deliveredAt: purchase.deliveredAt,
+		id: purchase.id,
+		orderedAt: purchase.orderedAt,
+		status: purchase.status,
+		trackingCarrier: purchase.trackingCarrier,
+		trackingNumber: purchase.trackingNumber,
+		vendorId: purchase.vendorId,
+		vendorName: vendorNames.get(purchase.vendorId) ?? "",
+		vendorOrderRef: purchase.vendorOrderRef,
+		vendorUrl: purchase.vendorUrl,
+	}))
+}
