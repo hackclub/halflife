@@ -7,6 +7,7 @@ import {
 	ShopFulfillmentMethod,
 	ShopFulfillmentStage,
 	ShopItemCategory,
+	ShopPurchaseStatus,
 	Theme,
 } from "@/lib/enums"
 import { isSlackUserId } from "@/lib/legacy-shop-dm-policy"
@@ -170,6 +171,68 @@ export const shopVendorUpdateSchema = z
 	.object({ ...shopVendorFields, archived: z.boolean() })
 	.partial()
 	.strict()
+
+/** A purchase's date, as a date input sends it: YYYY-MM-DD, or nothing. */
+const purchaseDay = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date as YYYY-MM-DD")
+	.nullable()
+
+/** One shop order a purchase covers, and how many of the item it takes. */
+const purchaseLineSchema = z.object({ quantity: z.number().int().min(1).max(100), shopOrderId: cuid }).strict()
+
+/** A purchase's fields with no defaults, so the create and update schemas can each decide what an absent field means. */
+const shopPurchaseFields = Object.freeze({
+	costCents: z.number().int().min(0).max(100_000_000).nullable(),
+	currency: z
+		.string()
+		.regex(/^[A-Z]{3}$/, "Use a three-letter currency code, such as EUR")
+		.nullable(),
+	deliveredAt: purchaseDay,
+	lines: z.array(purchaseLineSchema).min(1, "A purchase covers at least one order").max(50),
+	note: z.string().trim().max(1000),
+	orderedAt: purchaseDay,
+	status: z.enum(ShopPurchaseStatus),
+	trackingCarrier: z.string().trim().max(120),
+	trackingNumber: z.string().trim().max(120),
+	vendorId: cuid,
+	vendorOrderRef: z.string().trim().max(120),
+	/** An empty link is no link. */
+	vendorUrl: z.union([httpsUrl, z.literal("")]).nullable(),
+})
+
+/** A cost is an amount and a currency together, or neither. */
+const costHasCurrency = (v: { costCents?: number | null; currency?: string | null }) =>
+	(v.costCents === null || v.costCents === undefined) === (v.currency === null || v.currency === undefined)
+
+/** Each shop order appears once: a purchase can't count the same order twice. */
+const linesAreUnique = (v: { lines?: { shopOrderId: string }[] }) =>
+	!v.lines || new Set(v.lines.map(line => line.shopOrderId)).size === v.lines.length
+
+export const shopPurchaseSchema = z
+	.object({
+		...shopPurchaseFields,
+		costCents: shopPurchaseFields.costCents.default(null),
+		currency: shopPurchaseFields.currency.default(null),
+		deliveredAt: shopPurchaseFields.deliveredAt.default(null),
+		note: shopPurchaseFields.note.default(""),
+		orderedAt: shopPurchaseFields.orderedAt.default(null),
+		status: shopPurchaseFields.status.default(ShopPurchaseStatus.PLACED),
+		trackingCarrier: shopPurchaseFields.trackingCarrier.default(""),
+		trackingNumber: shopPurchaseFields.trackingNumber.default(""),
+		vendorOrderRef: shopPurchaseFields.vendorOrderRef.default(""),
+		vendorUrl: shopPurchaseFields.vendorUrl.default(null),
+	})
+	.strict()
+	.refine(costHasCurrency, "A cost needs a currency, and a currency needs a cost")
+	.refine(linesAreUnique, "Each order can appear only once in a purchase")
+
+/** An edit changes only the fields it sends. A `lines` list replaces the whole set of orders. */
+export const shopPurchaseUpdateSchema = z
+	.object(shopPurchaseFields)
+	.partial()
+	.strict()
+	.refine(linesAreUnique, "Each order can appear only once in a purchase")
 
 /** How many buyers one legacy-order send may message. Each is a Slack call pair, so a send is kept small enough to finish in one request. */
 export const LEGACY_SHOP_DM_SEND_MAX = 25
