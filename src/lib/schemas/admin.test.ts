@@ -134,6 +134,17 @@ describe("shopItemSchema / shopItemUpdateSchema", () => {
 		expect(grantCardMerchantUpdateSchema.safeParse({ sourceNote: "yellow_pages" }).success).toBe(true)
 	})
 
+	test("a hold reason can be changed, and only with a reason", () => {
+		expect(
+			orderDecisionSchema.safeParse({
+				action: "UPDATE_HOLD",
+				reason: "We can't ship this item to Bahrain at the moment.",
+			}).success,
+		).toBe(true)
+		expect(orderDecisionSchema.safeParse({ action: "UPDATE_HOLD", reason: "" }).success).toBe(false)
+		expect(orderDecisionSchema.safeParse({ action: "UPDATE_HOLD" }).success).toBe(false)
+	})
+
 	test("a vendor takes a name and an optional note, and an update sends only what changes", () => {
 		expect(shopVendorSchema.safeParse({ name: "DigiKey" }).success).toBe(true)
 		expect(shopVendorSchema.safeParse({ name: "" }).success).toBe(false)
