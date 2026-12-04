@@ -28,6 +28,7 @@ Repeat per job with the cron from the table below. To change an existing job's s
 | `slack-ticket-summary` | `0 9 * * *` | public ingress |
 | `slack-review-summary` | `0 9 * * *` | public ingress |
 | `hcb-buffer-sync` | `20 * * * *` | cluster-internal |
+| `shop-grant-topup` | `35 * * * *` | cluster-internal |
 | `airtable-phone-backfill` | `30 6 * * *` | app step, runs in the image (`scripts/backfill-airtable-phone.ts --commit`) |
 
 ## Three things that decide whether this works
@@ -61,6 +62,8 @@ Do not wait for the first scheduled fire to discover a typo. Most routes accept 
 ## CLI quirk
 
 `orchard job get <name>` and `--project <slug>` both return a 500 (`project "…" not found by slug or id`). Pass UUIDs, not names or slugs. The UUIDs in this directory are the ones these jobs were created against.
-## Ready, not scheduled: `shop-grant-topup`
+## `shop-grant-topup`
 
-`jobs/steps/shop-grant-topup.json` tops live prize cards up to the coins their orders spent, and replaces their merchant locks when an item's list changes. It is not created yet. Run `?dryRun=true` first and check the plan, then create it with `orchard job create` as above, on whatever cron the team agrees. It has no retries, because each run re-plans from HCB and a second run would only repeat what the first one decided.
+`jobs/steps/shop-grant-topup.json` tops live prize cards up to the coins their orders spent, and replaces their merchant locks when an item's list changes. It runs hourly at 35 past, UTC. It has no retries, because each run re-plans from HCB and a second run would only repeat what the first one decided.
+
+To check a change to what it would do, run the endpoint with `?dryRun=true` before the schedule picks it up. The dry run's plan is in the run logs, and it is long, so read the counts rather than the whole body.

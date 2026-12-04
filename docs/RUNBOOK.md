@@ -111,6 +111,7 @@ The step files these jobs were created from are committed in `jobs/steps/`, with
 | `telescreen-sync` | `*/10 * * * *` | `POST /api/integrations/telescreen-sync` | **internal** |
 | `airtable-retry` | `17 * * * *` | `POST /api/integrations/airtable-retry` | ingress |
 | `loops-sync` | `41 * * * *` | `POST /api/integrations/loops-sync` | **internal** |
+| `shop-grant-topup` | `35 * * * *` | `POST /api/integrations/shop-grant-topup` | **internal** |
 | `printer-reconcile` | `0 8 * * *` | `POST /api/integrations/printer-reconcile` | ingress |
 | `slack-ticket-summary` | `0 9 * * *` | `POST /api/integrations/slack-ticket-summary` | ingress |
 | `slack-review-summary` | `0 9 * * *` | `POST /api/integrations/slack-review-summary` | ingress |
