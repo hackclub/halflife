@@ -291,6 +291,41 @@ export interface UnifiedField {
 	value: string
 }
 
+export type UnifiedStatus = "waiting" | "sent"
+
+/** The T2 dashboard's filters, each "" for everything. */
+export interface UnifiedFilters {
+	kind: "" | ReviewKind
+	q: string
+	/** The approving reviewer's user id. */
+	reviewer: string
+	/** The admin who sent it from T2, or "base" for one ticked by hand in Airtable. Only on the sent tab. */
+	sender: string
+	status: UnifiedStatus
+}
+
+/** One website approval on the T2 dashboard. */
+export interface UnifiedRow {
+	ageDays: number
+	approvedAt: string
+	id: string
+	kind: ReviewKind
+	makerName: string
+	projectName: string
+	reviewerName: string
+	sentAt: string | null
+	sentBy: string | null
+	tier: number | null
+}
+
+export interface UnifiedList {
+	counts: { [_ in UnifiedStatus]: number }
+	/** The pickers' options, counted over the current tab. */
+	reviewers: ReviewOption[]
+	rows: UnifiedRow[]
+	senders: ReviewOption[]
+}
+
 /** A website approval as T2 checks it before it goes to the unified database. */
 export interface UnifiedReviewDetail {
 	/** Why the row can't be written from here, or null when it can. */

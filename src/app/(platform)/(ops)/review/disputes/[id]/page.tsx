@@ -127,7 +127,7 @@ export default async function AdminDisputePage({ params }: Props) {
 			</Panel>
 
 			<DisputeThread
-				closeUrl={`/api/review/disputes/${dispute.id}/close`}
+				closeUrl={`/api/admin/disputes/${dispute.id}/close`}
 				dispute={{
 					at: dispute.createdAt.getTime(),
 					id: dispute.id,
@@ -142,10 +142,10 @@ export default async function AdminDisputePage({ params }: Props) {
 					outcome: dispute.outcome,
 					resolvedAt: dispute.resolvedAt?.getTime() ?? null,
 				}}
-				replyUrl={`/api/review/disputes/${dispute.id}/messages`}
+				replyUrl={`/api/admin/disputes/${dispute.id}/messages`}
 				sendBackUrl={
 					hasPermission(roles, Permission.OVERRIDE_DECISIONS)
-						? `/api/review/disputes/${dispute.id}/send-back`
+						? `/api/admin/disputes/${dispute.id}/send-back`
 						: undefined
 				}
 				surface="console"

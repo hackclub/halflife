@@ -15,7 +15,7 @@ import { getProgramSettings } from "@/lib/program"
 import { approvalStamp, type JustificationContext, justificationSignOff } from "@/lib/review-platform/justification"
 import { renderReviewMarkdown } from "@/lib/review-platform/markdown"
 import type { QueueFacets, QueueFilters } from "@/lib/review-platform/queue-filters"
-import { searchCondition } from "@/lib/review-platform/queue-search"
+import { resubmissionIds, roundCondition, searchCondition } from "@/lib/review-platform/queue-search"
 import { githubRepoFrom } from "@/lib/review-platform/repo"
 import type {
 	ReviewDetail,
@@ -306,6 +306,7 @@ export async function getQueue(opts: {
 	kind: "" | "design" | "build"
 	mine: boolean
 	q: string
+	round: QueueFilters["round"]
 	status: ReviewStatus
 	viewer: ReviewViewer
 }): Promise<ReviewQueue> {
@@ -313,6 +314,7 @@ export async function getQueue(opts: {
 	const live = formatDbTimestamp(new Date())
 	const phase = opts.kind === "" ? null : opts.kind === "design" ? Phase.DESIGN : Phase.BUILD
 	const everything: QueueFacets = { starter: "", tier: null, week: null }
+	const resubs = opts.round ? await resubmissionIds() : []
 
 	// One filter for the page and for every tab's count, so a count can never disagree with the list it labels.
 	const scoped = (status: ReviewStatus, narrow: QueueFacets = facets) =>
@@ -351,6 +353,8 @@ export async function getQueue(opts: {
 			if (narrow.week !== null) conditions.push(submission.scheduledWeek.eq(narrow.week))
 			const search = searchCondition(submission, opts.q, viewer)
 			if (search) conditions.push(search)
+			const round = roundCondition(submission, opts.round, resubs)
+			if (round) conditions.push(round)
 			if (opts.mine)
 				conditions.push(submission.claim.some(claim => and(claim.reviewerId.eq(viewer.id), claim.expiresAt.gt(live))))
 			return and(...conditions)
@@ -409,6 +413,7 @@ async function nextPending(
 	filters: QueueFilters | null,
 ): Promise<string | null> {
 	const live = formatDbTimestamp(new Date())
+	const resubs = filters?.round ? await resubmissionIds() : []
 	const next = await db.orm.public.PhaseSubmission.where({ resolvedAt: null })
 		.where(submission => {
 			const conditions = [
@@ -446,6 +451,8 @@ async function nextPending(
 			if (filters && filters.week !== null) conditions.push(submission.scheduledWeek.eq(filters.week))
 			const search = filters ? searchCondition(submission, filters.q, viewer) : null
 			if (search) conditions.push(search)
+			const round = filters ? roundCondition(submission, filters.round, resubs) : null
+			if (round) conditions.push(round)
 			return and(...conditions)
 		})
 		// Skips work someone else is already in the middle of.

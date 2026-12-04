@@ -393,7 +393,7 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 				className="page-head--pinned page-head--compact"
 				eyebrow={
 					<>
-						<Link href="/reviews">←</Link> ·{" "}
+						<Link href="/reviews/unified">←</Link> ·{" "}
 						{detail.position === null ? "T2 review" : `T2 review ${detail.position} of ${detail.total}`} ·{" "}
 						<Link href={`/reviews/${detail.submissionId}`}>Review</Link> · {detail.makerName} · approved by{" "}
 						{detail.reviewerName} on {detail.reviewedAt} · {detail.claimedHours}h claimed{" "}

@@ -8,7 +8,7 @@ import { type ReviewTab, TAB_LABELS } from "@/components/review/useReviewTab"
 import type { ReviewDetail } from "@/lib/review-platform/types"
 
 /**
- * The review's tab bar, which leads the page now that Fabricate's review has no page head: back to the queue (and to the ship decided last), the three tabs, and the repo, Telescreen, skip and claim buttons. While the checklist is hidden, a button here brings it back.
+ * The review's tab bar, which leads the page now that Fabricate's review has no page head: back to the queue, the three tabs, a quiet link to the ship decided last, and the repo, Telescreen, skip and claim buttons. While the checklist is hidden, a button here brings it back.
  */
 export function ReviewTabs({
 	back,
@@ -40,15 +40,6 @@ export function ReviewTabs({
 			<Link aria-label="Back to reviews" className="tabs__back" href={back}>
 				←
 			</Link>
-			{detail.lastDecisionId ? (
-				<Link
-					className="tabs__back"
-					href={shipHref(detail.lastDecisionId, queueQuery)}
-					title="The ship you decided last"
-				>
-					↩ last review
-				</Link>
-			) : null}
 			{TAB_LABELS.map(([id, label]) => (
 				<button
 					aria-pressed={tab === id}
@@ -61,6 +52,15 @@ export function ReviewTabs({
 				</button>
 			))}
 			<div className="tabs__aside">
+				{detail.lastDecisionId ? (
+					<Link
+						className="tabs__last"
+						href={shipHref(detail.lastDecisionId, queueQuery)}
+						title="The ship you decided last"
+					>
+						↩ last review
+					</Link>
+				) : null}
 				{checklist ? (
 					<button className="btn btn--outline" onClick={() => checklist.show()} type="button">
 						Checklist {checklist.done}/{checklist.total}
