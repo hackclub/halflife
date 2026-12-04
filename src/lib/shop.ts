@@ -534,7 +534,7 @@ export async function purchase(
 /** One order row as writes return it: scalars only, no relations loaded. */
 export type ShopOrderRow = Omit<
 	Models.public_ShopOrder,
-	"grantCards" | "ledgerEntries" | "legacyShopDmOrders" | "notes" | "shopItem" | "user"
+	"grantCards" | "ledgerEntries" | "legacyShopDmOrders" | "notes" | "purchaseLines" | "shopItem" | "user"
 >
 
 /**
