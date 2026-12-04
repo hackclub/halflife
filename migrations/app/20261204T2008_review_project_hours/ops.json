@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.submission_review.projectHours",
+    "label": "Add column \"projectHours\" to \"submission_review\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "projectHours",
+        "table": "submission_review"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"projectHours\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "projectHours"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"projectHours\" on \"submission_review\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"projectHours\"",
+        "sql": "ALTER TABLE \"public\".\"submission_review\" ADD COLUMN \"projectHours\" float8"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"projectHours\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "projectHours"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"projectHours\" on \"submission_review\""
+        }
+      },
+      {
+        "description": "verify column \"projectHours\" has type \"double precision\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "projectHours",
+          "double precision"
+        ]
+      }
+    ]
+  }
+]
