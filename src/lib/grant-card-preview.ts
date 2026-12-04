@@ -5,7 +5,7 @@ import { recordIdsFromSyncEvents } from "@/lib/airtable/sync"
 import { readUnifiedSubmitted } from "@/lib/airtable/ysws"
 import { starterProjectsFor } from "@/lib/config/onboarding"
 import { displayName } from "@/lib/display-name"
-import { HcbGrantCardStatus, PayoutSource, Phase, PhaseStatus, Theme } from "@/lib/enums"
+import { HcbGrantCardStatus, Phase, PhaseStatus, Theme } from "@/lib/enums"
 import { messageOf } from "@/lib/errors"
 import {
 	grantCardAmountCents,
@@ -16,7 +16,6 @@ import {
 import { isHcbConfigured, readOrganizationBalanceCents } from "@/lib/hcb"
 import { payoutBlockReason } from "@/lib/moderation"
 import db, { type DbOrTx } from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 import { readStarterFundingGiven } from "@/lib/starter-funding-sheet"
 
 export interface GrantCardProjectRow {
@@ -56,7 +55,6 @@ export interface GrantCardPreview {
 	eligible: GrantCardProjectRow[]
 	excluded: GrantCardExclusion[]
 	fingerprint: string
-	payoutSource: PayoutSource
 	totalCents: number
 }
 
@@ -320,7 +318,6 @@ async function applyUnifiedGate(
 
 /** Everything the admin needs to decide whether to press the button. */
 export async function previewCardGrants(): Promise<GrantCardPreview> {
-	const settings = await getProgramSettings()
 	const preview = await buildPreview(db)
 	const configured = isHcbConfigured()
 	let balanceCents: number | null = null
@@ -337,13 +334,11 @@ export async function previewCardGrants(): Promise<GrantCardPreview> {
 		balanceCents,
 		balanceError,
 		canIssue:
-			settings.payoutSource === PayoutSource.HCB
-			&& configured
+			configured
 			&& balanceCents !== null
 			&& preview.eligible.length > 0
 			&& preview.totalCents > 0
 			&& preview.totalCents <= balanceCents,
 		configured,
-		payoutSource: settings.payoutSource,
 	}
 }

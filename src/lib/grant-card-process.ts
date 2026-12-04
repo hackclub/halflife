@@ -1,7 +1,7 @@
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
 import { requestInfo } from "@/lib/audit"
-import { HcbGrantCardStatus, PayoutSource, Phase, PhaseStatus } from "@/lib/enums"
+import { HcbGrantCardStatus, Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import {
 	GRANT_CARD_INVITE_MESSAGE,
@@ -37,7 +37,6 @@ import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { configuredOrigin } from "@/lib/origin"
 import db from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 
@@ -156,9 +155,6 @@ function identityVerifiedCheck(): (userId: string) => Promise<boolean> {
  * A row is claimed with a compare-and-set before HCB is called, so two requests cannot both pay it. A failed create is never retried in place: the reconciliation below either finds the grant HCB made or leaves the row for a human.
  */
 export async function processCardGrantBatch(input: ProcessGrantCardBatchInput): Promise<ProcessGrantCardBatchResult> {
-	const settings = await getProgramSettings()
-	if (settings.payoutSource !== PayoutSource.HCB)
-		throw new HttpError("CONFLICT", "Payouts are not set to HCB card grants")
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 
 	const batch = await db.orm.public.HcbGrantCardBatch.whereUnique({ id: input.batchId }).first()

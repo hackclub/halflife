@@ -35,7 +35,6 @@ const PreviewSchema = z.object({
 	eligible: z.array(PreviewRow),
 	excluded: z.array(ExclusionRow),
 	fingerprint: z.string(),
-	payoutSource: z.string(),
 	totalCents: z.number(),
 })
 
@@ -77,8 +76,6 @@ function statusLabel(status: string): string {
 
 /** What the preview is missing, in words an admin can act on. */
 function blockedReason(preview: PreviewData): string | null {
-	if (preview.payoutSource !== "HCB")
-		return "Payout source is still Airtable. Switch it to HCB card grants in Program settings."
 	if (!preview.configured) return "HCB is not configured on this deployment."
 	if (preview.balanceCents === null) return preview.balanceError ?? "HCB balance could not be read."
 	if (preview.eligible.length === 0) return "No approved project is ready for a card grant."
@@ -99,7 +96,6 @@ export function IssueGrantCardsForm({ initial }: Readonly<{ initial: PreviewData
 	const [batchTotal, setBatchTotal] = useState(0)
 	const [finished, setFinished] = useState(false)
 	const blocked = blockedReason(preview)
-	const blockedByPayoutSource = preview.payoutSource !== "HCB"
 
 	async function processBatch(id: string): Promise<SendResult<unknown>> {
 		for (let round = 0; round < 200; round++) {
@@ -164,17 +160,7 @@ export function IssueGrantCardsForm({ initial }: Readonly<{ initial: PreviewData
 	return (
 		<div className="hl-stack hl-stack--tight">
 			{error ? <Callout tone="danger">{error}</Callout> : null}
-			{blocked ? (
-				<Callout tone="warning">
-					{blocked}
-					{blockedByPayoutSource ? (
-						<>
-							{" "}
-							<Link href="/admin/program">Open Program settings</Link>
-						</>
-					) : null}
-				</Callout>
-			) : null}
+			{blocked ? <Callout tone="warning">{blocked}</Callout> : null}
 
 			<div className="hl-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
 				<Button disabled={busy !== null || blocked !== null} onClick={() => setConfirming(true)} variant="primary">

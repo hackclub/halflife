@@ -4,8 +4,7 @@ import { or } from "@prisma/orm-postgres/orm-client"
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { yswsFieldsFor } from "@/lib/airtable/submission-fields"
 import { deleteUnifiedRecords, deleteYswsRecord, updateYswsRecord, writeYswsRecord } from "@/lib/airtable/ysws"
-import { bomTotalUsd } from "@/lib/bom-policy"
-import { PayoutSource, Phase, PhaseStatus } from "@/lib/enums"
+import { Phase, PhaseStatus } from "@/lib/enums"
 import { lockKey } from "@/lib/locks"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -145,10 +144,9 @@ export async function syncProjectBomToYsws(
 
 	const recordId = await lastRecordId(themeProjectId, Phase.DESIGN)
 	if (!recordId) return { skipped: "no_row" }
-	const requestedFunding =
-		settings.payoutSource === PayoutSource.AIRTABLE ? bomTotalUsd(project.bomItems, project.bomTaxShippingUsd) : 0
+	// Payouts are card grants, so a row never shows a payable figure: requested funding is always zero.
 	const result = await updateYswsRecord(recordId, {
-		[fieldKey(YSWS_SUBMISSION.fields.requestedFunding)]: requestedFunding,
+		[fieldKey(YSWS_SUBMISSION.fields.requestedFunding)]: 0,
 	})
 	if (!result.ok) throw new Error(`Could not update the parts funding on the design row: ${result.reason}`)
 	return { updated: [Phase.DESIGN] }

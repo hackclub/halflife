@@ -428,6 +428,21 @@
 	.hl-badge--sand {
 		color: var(--color-sand-ink);
 	}
+	/* A badge that is a link answers like a control. Its fill is its own border colour, so hover tints it, pressing deepens the tint, and the badge a filter is narrowed to (aria-current) stays filled, so the active filter is visible on the list. */
+	a > .hl-badge {
+		transition: background-color 120ms ease;
+	}
+	a:hover > .hl-badge,
+	a:focus-visible > .hl-badge {
+		background-color: color-mix(in oklab, currentColor 14%, transparent);
+	}
+	a:active > .hl-badge,
+	a[aria-current="true"] > .hl-badge {
+		background-color: color-mix(in oklab, currentColor 26%, transparent);
+	}
+	a[aria-current="true"] > .hl-badge {
+		border-width: 2px;
+	}
 
 	.hl-callout {
 		padding: 0.85rem 1rem;
@@ -558,6 +573,33 @@
 	}
 	.hl-admin-dashboard:hover {
 		text-decoration: underline;
+	}
+	/* The review console's sections, in the header where the admin console keeps its sidebar. The current section is underlined in the accent, as the sidebar's current page is. */
+	.hl-admin-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		min-width: 0;
+	}
+	.hl-admin-links a {
+		padding: 0.15rem 0;
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--color-ink);
+		text-decoration: none;
+		border-bottom: 2px solid transparent;
+	}
+	.hl-admin-links a:hover {
+		color: var(--color-ink-strong);
+		border-bottom-color: var(--color-border);
+	}
+	.hl-admin-links a[aria-current="page"] {
+		color: var(--color-ink-strong);
+		border-bottom-color: var(--color-accent);
+	}
+	/* The dashboard link sits in the same row, so it takes the row's hover rule rather than the admin header's underline. */
+	.hl-admin-links .hl-admin-dashboard:hover {
+		text-decoration: none;
 	}
 	.hl-admin-email {
 		min-width: 0;
@@ -1550,6 +1592,13 @@
 	a.hl-chip:hover {
 		border-color: var(--color-accent);
 	}
+	/* A link tab that is not the selected one takes the badges' treatment: hover tints it with the accent, and pressing deepens the tint. The tint is mixed onto the tab's own surface so the label stays as legible as it was. The selected tab stays a solid fill. */
+	a.hl-chip:hover:not([aria-current="true"]) {
+		background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-raised));
+	}
+	a.hl-chip:active:not([aria-current="true"]) {
+		background: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface-raised));
+	}
 	button.hl-chip:hover:not([aria-pressed="true"]) {
 		background: color-mix(in srgb, var(--color-surface-raised), var(--color-ink) 8%);
 	}
@@ -1913,6 +1962,24 @@ html:has(.hl-admin) {
 .hl-shell .hl-input[type="number"] {
 	width: min(100%, 9rem);
 }
+/* A date, or a date with a time, is a short value like a number and a select: it takes its own width up to a limit rather than the whole form's, so every date in the console is the same width whichever form it sits in. */
+.hl-admin-main .hl-input:is([type="date"], [type="datetime-local"]),
+.hl-shell .hl-input:is([type="date"], [type="datetime-local"]) {
+	width: min(100%, 16rem);
+	align-self: flex-start;
+}
+/* A date with a time needs the extra room for its clock. */
+.hl-admin-main .hl-input[type="datetime-local"],
+.hl-shell .hl-input[type="datetime-local"] {
+	width: min(100%, 18rem);
+}
+/* Dates that belong together sit in tiles: as many across the form as fit, and the tiles share the row's width, so each one's hint text runs the full width of its tile. The inputs keep their own fixed widths, so the dates stay the same size whichever tile they sit in. */
+.hl-date-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+	gap: 1rem 1.25rem;
+	align-items: start;
+}
 /* Two short fields beside each other once there is room for both, stacked when there is not. */
 .hl-field-pair {
 	display: grid;
@@ -1974,7 +2041,7 @@ html:has(.hl-admin) {
 }
 
 /*
- * The console's dark mode, switched by the store in `lib/admin-theme.ts` on the html element. The `:has(.hl-admin)` keeps it on the pages that carry the toggle: the review queue shares this wrapper, and a dark page with no way back to light is a trap. Every override is a token, so the `.hl-*` classes and the charts' inline `var()` fills follow without a second stylesheet.
+ * The console's dark mode, switched by the store in `lib/admin-theme.ts` on the html element. The `:has(.hl-admin)` keeps it on the pages that carry the toggle: the admin frame, which the review console shares, so a dark page always has a way back to light. Every override is a token, so the `.hl-*` classes and the charts' inline `var()` fills follow without a second stylesheet.
  */
 html[data-theme="dark"] .ops-root:has(.hl-admin) {
 	--color-surface: #000000; /* the ground: pure black, with the raised cards still a step above it */

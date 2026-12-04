@@ -1,11 +1,7 @@
 "use client"
 import { useState } from "react"
-import { Button, Callout, Field, Select, TextInput } from "@/app/components/ui"
-import { PayoutSource } from "@/lib/enums"
+import { Button, Callout, Field, TextInput } from "@/app/components/ui"
 import { sendJson, useAction } from "@/lib/use-action"
-
-const isPayoutSource = (value: string): value is PayoutSource =>
-	value === PayoutSource.AIRTABLE || value === PayoutSource.HCB
 
 export function ProgramSettingsForm({
 	initial,
@@ -21,7 +17,6 @@ export function ProgramSettingsForm({
 		shopGraceDays: number
 		reviewClaimTtlMinutes: number
 		airtableSyncEnabled: boolean
-		payoutSource: PayoutSource
 		repoSyncEnabled: boolean
 	}
 }>) {
@@ -41,7 +36,6 @@ export function ProgramSettingsForm({
 						airtableSyncEnabled: form.airtableSyncEnabled,
 						buildSubmissionsLastDay: form.buildSubmissionsLastDay,
 						designSubmissionsLastDay: form.designSubmissionsLastDay,
-						payoutSource: form.payoutSource,
 						programTimezone: form.programTimezone,
 						repoSyncEnabled: form.repoSyncEnabled,
 						reviewClaimTtlMinutes: form.reviewClaimTtlMinutes,
@@ -75,39 +69,6 @@ export function ProgramSettingsForm({
 				<span>Submissions open</span>
 			</label>
 
-			<Field
-				hint="Closes submissions at this instant even while the toggle is on. Blank never closes."
-				label="Submissions close (UTC, optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, submissionsCloseAt: e.target.value || null })}
-					type="datetime-local"
-					value={form.submissionsCloseAt ?? ""}
-				/>
-			</Field>
-
-			<Field
-				hint="Build weeks close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank leaves them on the schedule."
-				label="Build deadline (optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, buildSubmissionsLastDay: e.target.value || null })}
-					type="date"
-					value={form.buildSubmissionsLastDay ?? ""}
-				/>
-			</Field>
-
-			<Field
-				hint="Design hand-ins close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank removes the deadline."
-				label="Design deadline (optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, designSubmissionsLastDay: e.target.value || null })}
-					type="date"
-					value={form.designSubmissionsLastDay ?? ""}
-				/>
-			</Field>
-
 			<label className="hl-row" style={{ gap: "0.5rem" }}>
 				<input
 					checked={form.shopOpen}
@@ -117,32 +78,48 @@ export function ProgramSettingsForm({
 				<span>Shop open</span>
 			</label>
 
-			<Field
-				hint="Closes the shop at this instant; the grace window still applies after a review."
-				label="Shop closes (UTC, optional)"
-			>
-				<TextInput
-					onChange={e => setForm({ ...form, shopClosesAt: e.target.value || null })}
-					type="datetime-local"
-					value={form.shopClosesAt ?? ""}
-				/>
-			</Field>
-
-			<Field
-				hint="Which path pays grants. Airtable keeps the submission evidence and Loops columns either way; under HCB its Requested funding column is written as zero, so the row never shows a payable figure."
-				label="Payout source"
-			>
-				<Select
-					onChange={e => {
-						const source = e.target.value
-						if (isPayoutSource(source)) setForm({ ...form, payoutSource: source })
-					}}
-					value={form.payoutSource}
+			<div className="hl-date-grid">
+				<Field
+					hint="Closes submissions at this instant even while the toggle is on. Blank never closes."
+					label="Submissions close (UTC, optional)"
 				>
-					<option value={PayoutSource.AIRTABLE}>Airtable (legacy)</option>
-					<option value={PayoutSource.HCB}>HCB card grants</option>
-				</Select>
-			</Field>
+					<TextInput
+						onChange={e => setForm({ ...form, submissionsCloseAt: e.target.value || null })}
+						type="datetime-local"
+						value={form.submissionsCloseAt ?? ""}
+					/>
+				</Field>
+				<Field
+					hint="Build weeks close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank leaves them on the schedule."
+					label="Build deadline (optional)"
+				>
+					<TextInput
+						onChange={e => setForm({ ...form, buildSubmissionsLastDay: e.target.value || null })}
+						type="date"
+						value={form.buildSubmissionsLastDay ?? ""}
+					/>
+				</Field>
+				<Field
+					hint="Design hand-ins close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank removes the deadline."
+					label="Design deadline (optional)"
+				>
+					<TextInput
+						onChange={e => setForm({ ...form, designSubmissionsLastDay: e.target.value || null })}
+						type="date"
+						value={form.designSubmissionsLastDay ?? ""}
+					/>
+				</Field>
+				<Field
+					hint="Closes the shop at this instant; the grace window still applies after a review."
+					label="Shop closes (UTC, optional)"
+				>
+					<TextInput
+						onChange={e => setForm({ ...form, shopClosesAt: e.target.value || null })}
+						type="datetime-local"
+						value={form.shopClosesAt ?? ""}
+					/>
+				</Field>
+			</div>
 
 			<label className="hl-row" style={{ gap: "0.5rem" }}>
 				<input

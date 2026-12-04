@@ -103,7 +103,9 @@ async function SeasonTab() {
 			closes: formatDeadline(closesAt, settings.programTimezone, "short"),
 			label: slot ? `${themeLabel(slot.theme.id)} · ${slot.phase === Phase.DESIGN ? "design" : "build"}` : "-",
 			opens: formatDeadline(opensAt, settings.programTimezone, "short"),
+			phase: slot ? (slot.phase === Phase.DESIGN ? "design" : "build") : "-",
 			state: now >= closesAt ? "passed" : now >= opensAt ? "current" : "upcoming",
+			theme: slot ? themeLabel(slot.theme.id) : "-",
 			week: n,
 		}
 	})
@@ -115,12 +117,13 @@ async function SeasonTab() {
 			</Panel>
 
 			<Panel title="Schedule">
-				<Table head={["Week", "Theme", "Opens", "Closes", ""]}>
+				<Table head={["Week", "Theme", "Phase", "Opens", "Closes", "Status"]}>
 					{schedule.map(w => (
 						<tr key={w.week}>
 							<td className="hl-mono">{w.week}</td>
-							<td>{w.label}</td>
-							<td>{w.opens}</td>
+							<td>{w.theme}</td>
+							<td>{w.phase}</td>
+							<td className="hl-mono">{w.opens}</td>
 							<td className="hl-mono">{w.closes}</td>
 							<td>
 								<Badge tone={w.state === "passed" ? "muted" : w.state === "current" ? "success" : "warning"}>
@@ -143,7 +146,6 @@ async function SeasonTab() {
 						airtableSyncEnabled: settings.airtableSyncEnabled,
 						buildSubmissionsLastDay: settings.buildSubmissionsLastDay,
 						designSubmissionsLastDay: settings.designSubmissionsLastDay,
-						payoutSource: settings.payoutSource,
 						programTimezone: settings.programTimezone,
 						repoSyncEnabled: settings.repoSyncEnabled,
 						reviewClaimTtlMinutes: settings.reviewClaimTtlMinutes,
@@ -258,7 +260,7 @@ async function QueueTab() {
 				)}
 			</Panel>
 
-			<Panel title="Open review disputes">
+			<Panel actions={<Link href="/review/disputes">All disputes</Link>} title="Open review disputes">
 				{disputes.length === 0 ? (
 					<EmptyState>No maker is waiting on a second look.</EmptyState>
 				) : (
@@ -271,7 +273,7 @@ async function QueueTab() {
 								<td className="hl-mono">{d.messageCount}</td>
 								<td className="hl-mono">{formatUtcDate(d.createdAt)}</td>
 								<td className="hl-row">
-									<Link href={`/review/${d.submissionId}`}>Open thread</Link>
+									<Link href={`/review/disputes/${d.submissionId}`}>Open thread</Link>
 								</td>
 							</tr>
 						))}

@@ -9,7 +9,7 @@ import {
 	scheduledWeekFor,
 	TOTAL_WEEKS,
 } from "@/lib/config/program"
-import { type PayoutSource, Phase, PhaseStatus, Role, type Theme } from "@/lib/enums"
+import { Phase, PhaseStatus, Role, type Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { getUserRoles, hasRole } from "@/lib/permissions"
 import db, { type DbOrTx } from "@/lib/prisma8"
@@ -32,7 +32,6 @@ export interface ProgramSettings {
 	designSubmissionsLastDay: string | null
 	eventStartDate: Date
 	id: string
-	payoutSource: PayoutSource
 	programTimezone: string
 	repoSyncEnabled: boolean
 	reviewClaimTtlMinutes: number
@@ -51,7 +50,6 @@ function toProgramSettings(row: Models.public_ProgramSettings): ProgramSettings 
 		designSubmissionsLastDay: row.designSubmissionsLastDay ?? null,
 		eventStartDate: parseDbTimestamp(row.eventStartDate),
 		id: row.id,
-		payoutSource: row.payoutSource,
 		programTimezone: row.programTimezone,
 		repoSyncEnabled: row.repoSyncEnabled,
 		reviewClaimTtlMinutes: row.reviewClaimTtlMinutes,

@@ -1,7 +1,7 @@
 import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
 import { lockUserCredit } from "@/lib/currency"
-import { HcbGrantCardStatus, PayoutSource, ShopOrderStatus } from "@/lib/enums"
+import { HcbGrantCardStatus, ShopOrderStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { merchantIdsEqual, normalizeMerchantIds } from "@/lib/grant-card-policy"
 import { ABANDONED_CARD_ATTEMPT_MS, claimedGrantIds } from "@/lib/grant-card-state"
@@ -20,7 +20,6 @@ import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 import {
 	shopGrantCardBlockReason,
 	shopGrantCardInstructions,
@@ -84,10 +83,7 @@ function listCards(client: DbOrTx, orderId: string) {
 
 type ShopGrantCardRow = Awaited<ReturnType<typeof listCards>>[number]
 
-async function assertReadyToIssue(): Promise<void> {
-	const settings = await getProgramSettings()
-	if (settings.payoutSource !== PayoutSource.HCB)
-		throw new HttpError("CONFLICT", "Payouts are not set to HCB card grants")
+function assertReadyToIssue(): void {
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 }
 
@@ -225,7 +221,7 @@ export async function issueShopGrantCard(
 	if (overrideMerchantIds !== null && overrideMerchantIds.length === 0)
 		throw new HttpError("VALIDATION_FAILED", "A grant card needs at least one merchant ID")
 
-	await assertReadyToIssue()
+	assertReadyToIssue()
 
 	const order = await loadOrder(db, orderId)
 	if (!order) throw new HttpError("NOT_FOUND", "Order not found")

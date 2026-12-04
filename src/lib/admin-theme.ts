@@ -1,7 +1,7 @@
 /**
  * The staff console's remembered light/dark mode.
  *
- * This is a browser preference: no account field, no migration, no request. `browser-storage` keeps the write for the visit even where storage is blocked, and a `storage` event from another tab reads the mode afresh here. The attribute on `<html>` is what CSS reads; `ops.css` scopes its dark overrides to the admin frame, so leaving the console leaves the rest of the platform light. `ThemeBootScript` puts the remembered attribute on `<html>` before the first paint.
+ * This is a browser preference: no account field, no migration, no request. `browser-storage` keeps the write for the visit even where storage is blocked, and a `storage` event from another tab reads the mode afresh here. The attribute on `<html>` is what CSS reads; `ops.css` scopes its dark overrides to the console frame, which the admin and review consoles share, so leaving it leaves the rest of the platform light. `ThemeBootScript` puts the remembered attribute on `<html>` before the first paint.
  */
 
 import { readStored, subscribeStorage, writeStored } from "./browser-storage"

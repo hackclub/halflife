@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { z } from "zod"
@@ -18,7 +17,6 @@ const ExportSchema = z.object({
 interface ExportProps {
 	eligibleCount: number
 	fingerprint: string
-	payoutSource: string
 	totalCents: number
 }
 
@@ -37,12 +35,7 @@ export function ExportGrantCardsCsvForm({ initial }: Readonly<{ initial: ExportP
 	const { busy, error, run } = useAction()
 	const [confirming, setConfirming] = useState(false)
 	const [batchId, setBatchId] = useState<string | null>(null)
-	const blockedByPayoutSource = initial.payoutSource !== "HCB"
-	const blocked = blockedByPayoutSource
-		? "Payouts are not set to HCB card grants, so nothing can be exported."
-		: initial.eligibleCount === 0
-			? "No approved project is ready for a card grant."
-			: null
+	const blocked = initial.eligibleCount === 0 ? "No approved project is ready for a card grant." : null
 
 	function generate() {
 		setConfirming(false)
@@ -61,17 +54,7 @@ export function ExportGrantCardsCsvForm({ initial }: Readonly<{ initial: ExportP
 	return (
 		<div className="hl-stack hl-stack--tight">
 			{error ? <Callout tone="danger">{error}</Callout> : null}
-			{blocked ? (
-				<Callout tone="warning">
-					{blocked}
-					{blockedByPayoutSource ? (
-						<>
-							{" "}
-							<Link href="/admin/program">Open Program settings</Link>
-						</>
-					) : null}
-				</Callout>
-			) : null}
+			{blocked ? <Callout tone="warning">{blocked}</Callout> : null}
 
 			<div className="hl-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
 				<Button disabled={busy !== null || blocked !== null} onClick={() => setConfirming(true)} variant="primary">

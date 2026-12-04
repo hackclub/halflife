@@ -1,0 +1,74 @@
+[
+  {
+    "id": "dropColumn.program_settings.payoutSource",
+    "label": "Drop column \"payoutSource\" from \"program_settings\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "payoutSource",
+        "table": "program_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"payoutSource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "payoutSource"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"payoutSource\" on \"program_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"payoutSource\"",
+        "sql": "ALTER TABLE \"public\".\"program_settings\" DROP COLUMN \"payoutSource\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"payoutSource\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "payoutSource"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"payoutSource\" on \"program_settings\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropNativeEnumType.PayoutSource",
+    "label": "Drop enum type \"PayoutSource\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "PayoutSource"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "drop enum type \"PayoutSource\"",
+        "sql": "DROP TYPE \"public\".\"PayoutSource\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  }
+]

@@ -217,13 +217,6 @@ export const ParticipantGoal = {
 
 export type ParticipantGoal = (typeof ParticipantGoal)[keyof typeof ParticipantGoal]
 
-export const PayoutSource = {
-	AIRTABLE: "AIRTABLE",
-	HCB: "HCB",
-} as const satisfies { [K in Members<"PayoutSource">]: K }
-
-export type PayoutSource = (typeof PayoutSource)[keyof typeof PayoutSource]
-
 export const Phase = {
 	BUILD: "BUILD",
 	DESIGN: "DESIGN",

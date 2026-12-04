@@ -1,28 +1,23 @@
-import Link from "next/link"
-import { OpsShell } from "@/app/components/OpsShell"
-import { HardLink } from "@/components/site/HardLink"
+import type { AdminNavItem } from "@/app/components/admin/admin-nav"
+import { ReviewFrame } from "@/app/components/admin/ReviewFrame"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 
 export const dynamic = "force-dynamic"
+
+/** The review console's sections, in its header: the disputes queue, and the review platform, which is its own root layout so it is a full page load. */
+const links: AdminNavItem[] = [
+	{ href: "/review/disputes", label: "Disputes" },
+	{ hard: true, href: "/reviews", label: "Review queue" },
+]
 
 export default async function ReviewLayout({ children }: Readonly<{ children: React.ReactNode }>) {
 	// 404s rather than 403s for anyone without the permission, so guessing at /review tells you nothing about whether it exists.
 	const { user } = await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
 
 	return (
-		<OpsShell
-			email={user.email}
-			nav={
-				<>
-					{/* The review platform is its own root layout, so crossing to it is a full page load. */}
-					<HardLink href="/reviews">Review platform</HardLink>
-					<Link href="/dashboard">Dashboard</Link>
-				</>
-			}
-			title="Half-Life review"
-		>
+		<ReviewFrame email={user.email} links={links}>
 			{children}
-		</OpsShell>
+		</ReviewFrame>
 	)
 }

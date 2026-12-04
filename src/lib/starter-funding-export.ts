@@ -14,10 +14,9 @@ import { listBom } from "@/lib/bom"
 import { bomTotalUsd } from "@/lib/bom-policy"
 import { starterProjectsFor } from "@/lib/config/onboarding"
 import { displayName } from "@/lib/display-name"
-import { PayoutSource, Phase, PhaseStatus, Theme } from "@/lib/enums"
+import { Phase, PhaseStatus, Theme } from "@/lib/enums"
 import { payoutBlockReason } from "@/lib/moderation"
 import db from "@/lib/prisma8"
-import { getProgramSettings } from "@/lib/program"
 import { liveRecordedCents, liveWaveCardCents } from "@/lib/starter-card-records"
 import { paidSoFarUsd, type StarterFulfilment, starterAction, starterFundingFor } from "@/lib/starter-funding"
 
@@ -88,11 +87,8 @@ async function readSheet(config: AirtableConfig, recordIds: readonly string[]): 
 	return sheet
 }
 
-/** Every approved Week 1 starter, with what it is owed. Refuses to answer when the payout source is not HCB. */
+/** Every approved Week 1 starter, with what it is owed. */
 export async function starterFundingDecisions(): Promise<StarterFundingDecision[]> {
-	const settings = await getProgramSettings()
-	if (settings.payoutSource !== PayoutSource.HCB)
-		throw new Error("The payout source is not HCB. Starter cards are only issued under HCB card grants.")
 	const config = getAirtableConfig()
 	if (!config) throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
 
