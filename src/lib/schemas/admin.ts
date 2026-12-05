@@ -342,6 +342,8 @@ export const orderDecisionSchema = z.discriminatedUnion("action", [
 		.strict(),
 	z.object({ action: z.literal("REJECT"), reason: boundedText(1000, 1) }).strict(),
 	z.object({ action: z.literal("HOLD"), reason: boundedText(1000, 1) }).strict(),
+	/** Change the reason an order on hold shows the participant. Only an order already on hold can take it. */
+	z.object({ action: z.literal("UPDATE_HOLD"), reason: boundedText(1000, 1) }).strict(),
 ])
 
 /** Either or both; `method: null` clears a choice made by mistake. */

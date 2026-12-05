@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { ManageButton, ManageRow, ManageSection } from "@/app/components/admin/ProjectManage"
 import { ActionButton } from "@/app/components/forms/ActionButton"
+import { HoldReasonForm } from "@/app/components/forms/HoldReasonForm"
 import { OrderDecision } from "@/app/components/forms/OrderDecision"
 import { OrderFulfillment } from "@/app/components/forms/OrderFulfillment"
 import { OrderPurchases } from "@/app/components/forms/OrderPurchases"
@@ -278,7 +279,10 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 
 				<ManageSection title="Decision">
 					{active ? (
-						<OrderDecision orderId={order.id} />
+						<>
+							{order.status === "ON_HOLD" ? <HoldReasonForm holdReason={order.holdReason} orderId={order.id} /> : null}
+							<OrderDecision orderId={order.id} />
+						</>
 					) : (
 						<p className="hl-hint">
 							{order.status === "CANCELLED"

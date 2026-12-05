@@ -22,7 +22,7 @@ export const POST = withWritePermission(
 		if (parsed.error) return parsed.error
 		const body = parsed.data
 
-		const before = await db.orm.public.ShopOrder.whereUnique({ id }).select("status").first()
+		const before = await db.orm.public.ShopOrder.whereUnique({ id }).select("holdReason", "status").first()
 		if (!before) return fail("NOT_FOUND", "Order not found")
 
 		if (body.action === "FULFILL") {
@@ -53,6 +53,31 @@ export const POST = withWritePermission(
 					before: { status: before.status },
 					reason: body.reason,
 					refunded: order.totalCredits,
+				},
+				targetId: id,
+				targetType: "ShopOrder",
+			})
+			return ok({ order: await getStaffOrder(id) })
+		}
+
+		if (body.action === "UPDATE_HOLD") {
+			if (before.status !== ShopOrderStatus.ON_HOLD)
+				return fail("CONFLICT", "Only an order on hold has a hold reason to change")
+			// Conditional on the status just read, so an order released or decided meanwhile is not written to.
+			const reason = sanitize(body.reason)
+			const updated = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.ON_HOLD }).updateAndCount({
+				holdReason: reason,
+				lastActorId: gate.user.id,
+			})
+			if (updated !== 1) return fail("CONFLICT", "This order was decided by someone else")
+			await logAudit({
+				action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
+				actorEmail: gate.user.email,
+				actorId: gate.user.id,
+				metadata: {
+					after: { holdReason: reason },
+					before: { holdReason: before.holdReason },
+					reason: "Hold reason changed",
 				},
 				targetId: id,
 				targetType: "ShopOrder",
