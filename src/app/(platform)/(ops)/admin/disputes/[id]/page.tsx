@@ -49,6 +49,14 @@ export default async function AdminDisputePage({ params }: Props) {
 	const later = position === -1 ? undefined : queue[position + 1]
 	const resolved = dispute.resolvedAt !== null
 	const participant = displayName(project.user) ?? "-"
+	// A send-back can invalidate the decision, but it is still the review the maker disputed.
+	const disputedReview = submission.reviews.find(
+		review =>
+			review.pass === "FINAL"
+			&& review.result !== "APPROVED"
+			&& review.createdAt.getTime() <= dispute.createdAt.getTime(),
+	)
+	const feedback = disputedReview?.feedback.trim()
 
 	return (
 		<div className="hl-stack">
@@ -124,6 +132,14 @@ export default async function AdminDisputePage({ params }: Props) {
 						</td>
 					</tr>
 				</Table>
+			</Panel>
+
+			<Panel title="Original review feedback">
+				{feedback ? (
+					<p className="wrap-anywhere whitespace-pre-wrap">{feedback}</p>
+				) : (
+					<p className="hl-hint">No written feedback was recorded for this review.</p>
+				)}
 			</Panel>
 
 			<DisputeThread
