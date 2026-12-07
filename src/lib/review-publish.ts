@@ -37,13 +37,15 @@ export async function publishReviewDecision(
 			// Undefined from a page that composed none, which leaves the column to the formula.
 			outcome.result === ReviewResult.APPROVED ? (decision.justification ?? undefined) : undefined,
 		)
-	await notifyReviewOutcome({
-		// A console reviewer always writes the note themselves, so an empty one is an empty one rather than a missing field.
-		note: decision.feedback || null,
-		phase: outcome.phase,
-		result: outcome.result,
-		themeProjectId: outcome.themeProjectId,
-	})
+	// An approval is not the maker's to hear about until T2 sends it on (see `notifyApprovalSentOn`).
+	if (outcome.result !== ReviewResult.APPROVED)
+		await notifyReviewOutcome({
+			// A console reviewer always writes the note themselves, so an empty one is an empty one rather than a missing field.
+			note: decision.feedback || null,
+			phase: outcome.phase,
+			result: outcome.result,
+			themeProjectId: outcome.themeProjectId,
+		})
 	// An approval sends the project to Robert again, so its journal there is the one that was approved (see lib/telescreen).
 	if (outcome.result === ReviewResult.APPROVED && isRobertConfigured()) await resendToRobert(outcome.themeProjectId)
 }

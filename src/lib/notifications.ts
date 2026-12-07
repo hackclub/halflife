@@ -217,6 +217,31 @@ export async function notifyReviewOutcome(notice: ReviewOutcomeNotice): Promise<
 	}
 }
 
+/** Website approvals decided before this were messaged when they were decided, so T2 sending them on must not message them again. */
+const APPROVAL_NOTICE_AT_T2_FROM = "2026-12-07T16:54:00Z"
+
+/**
+ * Tell the makers of website approvals that T2 has just sent on, which is when a website approval is announced: the decision route holds it back (see `publishReviewDecision`), so a maker is not told before an admin has checked it. Best-effort, like every notice here.
+ */
+export async function notifyApprovalSentOn(reviewIds: readonly string[]): Promise<void> {
+	if (reviewIds.length === 0) return
+	const reviews = await db.orm.public.SubmissionReview.where(review => review.id.in([...reviewIds]))
+		.select("createdAt", "feedback", "invalidated", "result")
+		.include("submission", handIn => handIn.select("phase", "themeProjectId"))
+		.all()
+	const from = new Date(APPROVAL_NOTICE_AT_T2_FROM)
+	for (const review of reviews) {
+		if (!review.submission || review.invalidated || review.result !== ReviewResult.APPROVED) continue
+		if (parseDbTimestamp(review.createdAt) < from) continue
+		await notifyReviewOutcome({
+			note: review.feedback || null,
+			phase: review.submission.phase,
+			result: ReviewResult.APPROVED,
+			themeProjectId: review.submission.themeProjectId,
+		})
+	}
+}
+
 async function deliverReviewOutcome(notice: ReviewOutcomeNotice): Promise<void> {
 	const project = await db.orm.public.ThemeProject.whereUnique({ id: notice.themeProjectId })
 		.select("submissionExtensionUntil", "theme", "title")
