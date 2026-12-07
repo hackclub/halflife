@@ -1,24 +1,53 @@
 import "server-only"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import type { Phase } from "@/lib/enums"
+import { type Phase, ReviewPass, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { DAY_MS, parseDbTimestamp } from "@/lib/time"
 
 /** Open disputes are the ones with no resolution; closed ones have one. */
 export type DisputeState = "all" | "closed" | "open"
 
+/** The key the decision-reviewer filter uses for a decision no Half Life account made, such as one of Ari's. */
+const NO_ACCOUNT_REVIEWER = "ari"
+
 export interface DisputeFilters {
 	/** Only disputes whose last activity is strictly before this instant. */
 	activityBefore?: Date
+	/** Only disputes a reviewer's reply or closing action ties to this person. */
+	handler?: string
 	/** Only disputes opened strictly before this instant. */
 	openedBefore?: Date
 	phase?: Phase
 	/** Matched against the project's title, its theme and the participant's name. */
 	query?: string
+	/** Only disputes whose challenged decision this reviewer made. */
+	reviewer?: string
 	state: DisputeState
 	/** Only the open disputes waiting on staff's reply, or only the ones waiting on the maker's. */
 	waiting?: "maker" | "staff"
+}
+
+/** A reviewer the filters can pick, with how many disputes in the queue they account for. */
+export interface DisputeReviewer {
+	count: number
+	id: string
+	name: string
+}
+
+/** A reviewer who answered or closed a dispute. */
+export interface DisputeHandler {
+	id: string
+	name: string
+}
+
+export interface DisputeList {
+	/** Reviewers whose decisions were challenged, most disputes first. */
+	decisionReviewers: DisputeReviewer[]
+	/** Reviewers who replied to or closed a dispute, most disputes first. */
+	handlers: DisputeReviewer[]
+	rows: DisputeRow[]
+	summary: DisputeSummary
 }
 
 /**
@@ -27,6 +56,11 @@ export interface DisputeFilters {
 export interface DisputeRow {
 	awaitingStaff: boolean
 	createdAt: Date
+	/** The reviewer whose decision the maker challenged; null for a decision with no account behind it. */
+	decisionReviewerId: string | null
+	decisionReviewerName: string | null
+	/** The reviewers who replied in the thread or closed it, by name. */
+	handlers: DisputeHandler[]
 	id: string
 	lastActivityAt: Date
 	messageCount: number
@@ -65,35 +99,77 @@ const byQueue = (a: DisputeRow, b: DisputeRow): number => {
  *
  * Participants are named, not addressed: the queue is open to every REVIEWER, so their emails stay out of it, the way the review queue keeps them out.
  */
-export async function listDisputes(
-	filters: DisputeFilters,
-	now: Date = new Date(),
-): Promise<{ rows: DisputeRow[]; summary: DisputeSummary }> {
+export async function listDisputes(filters: DisputeFilters, now: Date = new Date()): Promise<DisputeList> {
 	const found = await db.orm.public.ReviewDispute.include("messages", messages =>
-		messages.select("createdAt", "fromReviewer"),
+		messages
+			.select("authorId", "createdAt", "fromReviewer")
+			.include("author", author => author.select("displayName", "id", "name")),
 	)
 		.include("user", user => user.select("displayName", "id", "name"))
 		.include("submission", submission =>
-			submission.select("id", "phase").include("themeProject", project => project.select("id", "theme", "title")),
+			submission
+				.select("id", "phase")
+				.include("themeProject", project => project.select("id", "theme", "title"))
+				.include("reviews", reviews =>
+					reviews
+						.select("createdAt", "pass", "result", "reviewerId", "reviewerName")
+						.include("reviewer", reviewer => reviewer.select("displayName", "id", "name")),
+				),
 		)
 		.all()
+
+	// A closing reviewer is stored by id alone, so the names that no message carries are looked up together.
+	const closers = [...new Set(found.flatMap(dispute => (dispute.resolvedById ? [dispute.resolvedById] : [])))]
+	const closerNames = new Map(
+		(closers.length === 0
+			? []
+			: await db.orm.public.User.where(user => user.id.in(closers))
+					.select("displayName", "id", "name")
+					.all()
+		).map(user => [user.id, displayName(user, "A reviewer")]),
+	)
 
 	const everything: DisputeRow[] = found.flatMap(dispute => {
 		const { submission, user } = dispute
 		const project = submission?.themeProject
 		// A dispute whose submission or project has gone is not something the queue can act on, so it is left out rather than failing the page.
 		if (!submission || !project || !user) return []
+		const createdAt = parseDbTimestamp(dispute.createdAt)
 		const messages = dispute.messages
 			.map(message => ({ at: parseDbTimestamp(message.createdAt), fromReviewer: message.fromReviewer }))
 			.toSorted((a, b) => a.at.getTime() - b.at.getTime())
 		const last = messages.at(-1)
 		const resolvedAt = dispute.resolvedAt ? parseDbTimestamp(dispute.resolvedAt) : null
+		// The decision the maker challenged: the latest final review that was not an approval, from before they opened the dispute. The dispute page reads it the same way.
+		const [decided] = submission.reviews
+			.map(review => ({ ...review, at: parseDbTimestamp(review.createdAt) }))
+			.filter(
+				review =>
+					review.pass === ReviewPass.FINAL
+					&& review.result !== ReviewResult.APPROVED
+					&& review.at.getTime() <= createdAt.getTime(),
+			)
+			.toSorted((a, b) => b.at.getTime() - a.at.getTime())
+		const handlerNames = new Map<string, string>()
+		for (const message of dispute.messages) {
+			if (!message.fromReviewer || !message.author) continue
+			handlerNames.set(message.author.id, displayName(message.author, "A reviewer"))
+		}
+		if (dispute.resolvedById && !handlerNames.has(dispute.resolvedById))
+			handlerNames.set(dispute.resolvedById, closerNames.get(dispute.resolvedById) ?? "A reviewer")
 		return [
 			{
 				awaitingStaff: resolvedAt === null && (last === undefined || !last.fromReviewer),
-				createdAt: parseDbTimestamp(dispute.createdAt),
+				createdAt,
+				decisionReviewerId: decided?.reviewerId ?? null,
+				decisionReviewerName: decided
+					? (displayName(decided.reviewer) ?? (decided.reviewerId ? "A reviewer" : "Ari"))
+					: null,
+				handlers: [...handlerNames]
+					.map(([id, name]) => ({ id, name }))
+					.toSorted((a, b) => a.name.localeCompare(b.name)),
 				id: dispute.id,
-				lastActivityAt: last?.at ?? parseDbTimestamp(dispute.createdAt),
+				lastActivityAt: last?.at ?? createdAt,
 				messageCount: messages.length,
 				outcome: dispute.outcome,
 				participant: displayName(user) ?? "-",
@@ -124,19 +200,67 @@ export async function listDisputes(
 	}
 
 	const query = filters.query?.trim().toLowerCase() ?? ""
-	const rows = everything
+	// Everything except the two reviewer pickers, so their options hold every reviewer the other filters leave, with the disputes each one accounts for.
+	const scoped = everything.filter(row => {
+		if (filters.state === "open" && row.resolvedAt !== null) return false
+		if (filters.state === "closed" && row.resolvedAt === null) return false
+		if (filters.phase && row.phase !== filters.phase) return false
+		if (filters.activityBefore && row.lastActivityAt.getTime() >= filters.activityBefore.getTime()) return false
+		if (filters.openedBefore && row.createdAt.getTime() >= filters.openedBefore.getTime()) return false
+		if (filters.waiting === "staff" && !row.awaitingStaff) return false
+		if (filters.waiting === "maker" && (row.resolvedAt !== null || row.awaitingStaff)) return false
+		if (!query) return true
+		return [row.projectTitle, row.themeLabel, row.participant].some(text => text.toLowerCase().includes(query))
+	})
+
+	const decisionCounts = new Map<string, DisputeReviewer>()
+	const handlerCounts = new Map<string, DisputeReviewer>()
+	for (const row of scoped) {
+		if (row.decisionReviewerName !== null) {
+			const id = row.decisionReviewerId ?? NO_ACCOUNT_REVIEWER
+			const listed = decisionCounts.get(id)
+			if (listed) listed.count++
+			else decisionCounts.set(id, { count: 1, id, name: row.decisionReviewerName })
+		}
+		for (const handler of row.handlers) {
+			const listed = handlerCounts.get(handler.id)
+			if (listed) listed.count++
+			else handlerCounts.set(handler.id, { count: 1, id: handler.id, name: handler.name })
+		}
+	}
+	// A picker keeps its chosen reviewer even when the other filters leave none of their disputes, so the control shows the filter rather than falling back to "Any".
+	if (filters.reviewer) {
+		const chosen = everything.find(
+			row => row.decisionReviewerName !== null && (row.decisionReviewerId ?? NO_ACCOUNT_REVIEWER) === filters.reviewer,
+		)
+		if (chosen?.decisionReviewerName && !decisionCounts.has(filters.reviewer)) {
+			const id = chosen.decisionReviewerId ?? NO_ACCOUNT_REVIEWER
+			decisionCounts.set(id, { count: 0, id, name: chosen.decisionReviewerName })
+		}
+	}
+	if (filters.handler) {
+		const chosen = everything.flatMap(row => row.handlers).find(person => person.id === filters.handler)
+		if (chosen && !handlerCounts.has(chosen.id))
+			handlerCounts.set(chosen.id, { count: 0, id: chosen.id, name: chosen.name })
+	}
+	const byCount = (a: DisputeReviewer, b: DisputeReviewer): number => b.count - a.count || a.name.localeCompare(b.name)
+
+	const rows = scoped
 		.filter(row => {
-			if (filters.state === "open" && row.resolvedAt !== null) return false
-			if (filters.state === "closed" && row.resolvedAt === null) return false
-			if (filters.phase && row.phase !== filters.phase) return false
-			if (filters.activityBefore && row.lastActivityAt.getTime() >= filters.activityBefore.getTime()) return false
-			if (filters.openedBefore && row.createdAt.getTime() >= filters.openedBefore.getTime()) return false
-			if (filters.waiting === "staff" && !row.awaitingStaff) return false
-			if (filters.waiting === "maker" && (row.resolvedAt !== null || row.awaitingStaff)) return false
-			if (!query) return true
-			return [row.projectTitle, row.themeLabel, row.participant].some(text => text.toLowerCase().includes(query))
+			if (
+				filters.reviewer
+				&& (row.decisionReviewerName === null || (row.decisionReviewerId ?? NO_ACCOUNT_REVIEWER) !== filters.reviewer)
+			)
+				return false
+			if (filters.handler && !row.handlers.some(handler => handler.id === filters.handler)) return false
+			return true
 		})
 		.toSorted(byQueue)
 
-	return { rows, summary }
+	return {
+		decisionReviewers: [...decisionCounts.values()].toSorted(byCount),
+		handlers: [...handlerCounts.values()].toSorted(byCount),
+		rows,
+		summary,
+	}
 }

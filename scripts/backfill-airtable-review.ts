@@ -4,7 +4,7 @@ import { type DisputeMark, disputeMarkFor } from "../src/lib/airtable/dispute-ma
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { reviewerTechnicalFeaturesCell } from "../src/lib/airtable/justification"
 import { type CurrentReviewColumns, currentReviewColumns } from "../src/lib/airtable/review-columns"
-import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
+import { fieldKey, YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
 import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { reviewStatusFor } from "../src/lib/airtable/sync-labels"
 import { updateYswsRecord } from "../src/lib/airtable/ysws"
@@ -41,10 +41,14 @@ function defaultFeedback(result: ReviewResult): string {
  * Read-only unless `--commit` is passed. Run with `bun --conditions=react-server scripts/backfill-airtable-review.ts [--commit]`. In production run it where `DATABASE_URL` and the Airtable secrets both point at the live base, not from a dev machine against a local Postgres.
  *
  * `--disputes-only` writes just the dispute cells and never touches the review side, so nothing it does can send Loops an email. Use it when the review side should wait.
+ *
+ * `--list` prints every row that would change, not the first ten. `--no-email` limits a commit to the writes that cannot trigger a Loops email: a status moving to `Pending Review`, the note on a row that is (or becomes) `Pending Review` (the workflow sends for the three decisions, not for pending), and the non-Loops technical-features column on any row where a decision stands, whatever its status cell says. It never writes a note on a row with a decision standing, and never moves a status to a decision; those wait for a run that accepts the email.
  */
 
 const commit = process.argv.includes("--commit")
 const disputesOnly = process.argv.includes("--disputes-only")
+const listAll = process.argv.includes("--list")
+const noEmail = process.argv.includes("--no-email")
 
 /** The decision that still holds for a phase, as far as the note and technical-features reconstructions need it. */
 interface StandingReview {
@@ -130,6 +134,76 @@ function disputeCells(mark: DisputeMark | null): { [_: string]: unknown } {
 		[fieldKey(disputeStatus)]: mark?.status ?? null,
 		[fieldKey(disputeRaisedAt)]: mark?.raisedAt.toISOString() ?? null,
 	}
+}
+
+interface NoEmailResult {
+	failed: number
+	featuresMoved: number
+	notesCleared: number
+	rowGone: number
+	statusesMoved: number
+	unsafeSkipped: number
+}
+
+/**
+ * The `--no-email` writes: a status to Pending Review, the note on a row that is (or becomes) pending, and the technical features of a decided row whose status already agrees. None of them can trigger the Loops workflow, so the maker is not emailed.
+ */
+async function applyNoEmailUpdates(
+	updates: readonly PendingUpdate[],
+	current: ReadonlyMap<string, CurrentReviewColumns>,
+	keys: { featuresKey: string; notesKey: string; statusKey: string },
+): Promise<NoEmailResult> {
+	const result: NoEmailResult = {
+		failed: 0,
+		featuresMoved: 0,
+		notesCleared: 0,
+		rowGone: 0,
+		statusesMoved: 0,
+		unsafeSkipped: 0,
+	}
+	for (const t of updates) {
+		if (t.reviewAligned) continue
+		const row = current.get(t.recordId)
+		const pendingTarget = t.status === YSWS_REVIEW_STATUS.pending
+		const statusDiffers = row !== undefined && row.status !== t.status
+		let pendingNow = row !== undefined && row.status === YSWS_REVIEW_STATUS.pending
+		let wrote = false
+		if (pendingTarget && statusDiffers) {
+			const moved = await updateYswsRecord(t.recordId, { [keys.statusKey]: t.status })
+			if (moved.ok) {
+				result.statusesMoved++
+				pendingNow = true
+				wrote = true
+			} else if (moved.reason === "row_gone") result.rowGone++
+			else {
+				result.failed++
+				console.error(`  ${t.phase}  ${t.title} (${t.recordId}) failed: ${moved.reason}`)
+			}
+		}
+		// Clearing the note is safe only while the row is (or has just become) Pending Review: the workflow does not send for pending.
+		if (pendingTarget && pendingNow && row !== undefined && row.note !== t.note) {
+			const noted = await updateYswsRecord(t.recordId, { [keys.notesKey]: t.note })
+			if (noted.ok) {
+				result.notesCleared++
+				wrote = true
+			} else if (noted.reason !== "row_gone") {
+				result.failed++
+				console.error(`  ${t.phase}  ${t.title} (${t.recordId}) note failed: ${noted.reason}`)
+			}
+		}
+		if (!pendingTarget && row !== undefined && t.features !== null && row.features !== t.features) {
+			const featured = await updateYswsRecord(t.recordId, { [keys.featuresKey]: t.features })
+			if (featured.ok) {
+				result.featuresMoved++
+				wrote = true
+			} else if (featured.reason !== "row_gone") {
+				result.failed++
+				console.error(`  ${t.phase}  ${t.title} (${t.recordId}) technical features failed: ${featured.reason}`)
+			}
+		}
+		if (!wrote) result.unsafeSkipped++
+	}
+	return result
 }
 
 async function main() {
@@ -255,11 +329,32 @@ async function main() {
 	console.log(
 		`aligned: ${aligned}, to update: ${updates.length} (review columns: ${updates.filter(u => !u.reviewAligned).length}, dispute columns: ${updates.filter(u => !u.disputeAligned).length})`,
 	)
-	for (const t of updates.slice(0, 10))
+	for (const t of listAll ? updates : updates.slice(0, 10)) {
+		const row = current.get(t.recordId)
+		// A status moving to a decision is the one write the Loops workflow sends an email for; anything else is a note or a technical-features correction.
+		const emails = row !== undefined && row.status !== t.status && t.status !== YSWS_REVIEW_STATUS.pending
 		console.log(
-			`  ${t.phase}  ${t.title}  →  ${t.status}  /  ${JSON.stringify(t.note)}${t.disputeAligned ? "" : `  /  dispute ${t.dispute?.status ?? "(cleared)"}`}`,
+			`  ${t.phase}  ${t.title}  →  ${t.status}  /  ${JSON.stringify(t.note)}${t.disputeAligned ? "" : `  /  dispute ${t.dispute?.status ?? "(cleared)"}`}${row ? `  [was ${row.status || "(blank)"}${emails ? ", emails" : ""}]` : ""}`,
 		)
-	if (updates.length > 10) console.log(`  …and ${updates.length - 10} more`)
+	}
+	if (!listAll && updates.length > 10) console.log(`  …and ${updates.length - 10} more (--list to see all)`)
+
+	if (noEmail) {
+		let safeRows = 0
+		let wouldEmail = 0
+		for (const t of updates) {
+			const row = current.get(t.recordId)
+			if (!row || t.reviewAligned) continue
+			if (t.status === YSWS_REVIEW_STATUS.pending) safeRows++
+			else {
+				if (row.status !== t.status) wouldEmail++
+				if (t.features !== null && row.features !== t.features) safeRows++
+			}
+		}
+		console.log(
+			`no-email: ${safeRows} row(s) can be written now (status to pending, pending notes, technical features); ${wouldEmail} status change(s) would email; notes on decided rows wait too`,
+		)
+	}
 
 	if (!commit) {
 		console.log("Dry run. Pass --commit to write these columns on these rows.")
@@ -270,37 +365,58 @@ async function main() {
 	let noteFailed = 0
 	let rowGone = 0
 	let failed = 0
-	// The review side first, as before: a row whose status and note already agree is never written again, so a dispute-only mismatch cannot re-send Loops anything.
-	for (const t of updates) {
-		if (t.reviewAligned) continue
-		const moved = await updateYswsRecord(t.recordId, { [statusKey]: t.status })
-		if (!moved.ok) {
-			if (moved.reason === "row_gone") rowGone++
-			else {
-				failed++
-				console.error(`  ${t.phase}  ${t.title} (${t.recordId}) failed: ${moved.reason}`)
-			}
-			continue
-		}
-		// A second request, like the live mirror: the status is the load-bearing column, and a notes value the base refuses must not cost it its update.
-		const noted = await updateYswsRecord(t.recordId, { [notesKey]: t.note })
-		if (!noted.ok && noted.reason !== "row_gone") {
-			noteFailed++
-			console.error(`  ${t.phase}  ${t.title} (${t.recordId}) moved but the note failed: ${noted.reason}`)
-		}
-		// Third, where a decision stands: the reviewer's own technical-features box, written verbatim. A phase
-		// in review has no decision to quote for it and keeps exactly what was recorded.
-		if (t.features !== null) {
-			const featured = await updateYswsRecord(t.recordId, { [featuresKey]: t.features })
-			if (!featured.ok && featured.reason !== "row_gone") {
-				noteFailed++
-				console.error(
-					`  ${t.phase}  ${t.title} (${t.recordId}) moved but the technical features failed: ${featured.reason}`,
-				)
-			}
-		}
-		updated++
+	let statusesMoved = 0
+	let notesCleared = 0
+	let featuresMoved = 0
+	let unsafeSkipped = 0
+	if (noEmail) {
+		const {
+			failed: noEmailFailed,
+			featuresMoved: noEmailFeatures,
+			notesCleared: noEmailNotes,
+			rowGone: noEmailGone,
+			statusesMoved: noEmailStatuses,
+			unsafeSkipped: noEmailSkipped,
+		} = await applyNoEmailUpdates(updates, current, { featuresKey, notesKey, statusKey })
+		failed = noEmailFailed
+		featuresMoved = noEmailFeatures
+		notesCleared = noEmailNotes
+		rowGone = noEmailGone
+		statusesMoved = noEmailStatuses
+		unsafeSkipped = noEmailSkipped
 	}
+	// The review side first, as before: a row whose status and note already agree is never written again, so a dispute-only mismatch cannot re-send Loops anything.
+	else
+		for (const t of updates) {
+			if (t.reviewAligned) continue
+			const moved = await updateYswsRecord(t.recordId, { [statusKey]: t.status })
+			if (!moved.ok) {
+				if (moved.reason === "row_gone") rowGone++
+				else {
+					failed++
+					console.error(`  ${t.phase}  ${t.title} (${t.recordId}) failed: ${moved.reason}`)
+				}
+				continue
+			}
+			// A second request, like the live mirror: the status is the load-bearing column, and a notes value the base refuses must not cost it its update.
+			const noted = await updateYswsRecord(t.recordId, { [notesKey]: t.note })
+			if (!noted.ok && noted.reason !== "row_gone") {
+				noteFailed++
+				console.error(`  ${t.phase}  ${t.title} (${t.recordId}) moved but the note failed: ${noted.reason}`)
+			}
+			// Third, where a decision stands: the reviewer's own technical-features box, written verbatim. A phase
+			// in review has no decision to quote for it and keeps exactly what was recorded.
+			if (t.features !== null) {
+				const featured = await updateYswsRecord(t.recordId, { [featuresKey]: t.features })
+				if (!featured.ok && featured.reason !== "row_gone") {
+					noteFailed++
+					console.error(
+						`  ${t.phase}  ${t.title} (${t.recordId}) moved but the technical features failed: ${featured.reason}`,
+					)
+				}
+			}
+			updated++
+		}
 
 	// The dispute side second, on its own request, so a refused dispute cell cannot cost a review update or the other way round.
 	let disputed = 0
@@ -315,7 +431,9 @@ async function main() {
 		}
 	}
 	console.log(
-		`updated: ${updated}, note failed: ${noteFailed}, row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`,
+		noEmail
+			? `no-email: statuses updated: ${statusesMoved}, notes cleared: ${notesCleared}, technical features updated: ${featuresMoved}, left alone: ${unsafeSkipped}; row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`
+			: `updated: ${updated}, note failed: ${noteFailed}, row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`,
 	)
 }
 

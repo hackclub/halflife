@@ -18,7 +18,7 @@ import { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
-import { type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
+import { type DisputeReviewer, type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS } from "@/lib/time"
 
@@ -30,9 +30,11 @@ export const dynamic = "force-dynamic"
 
 interface Search {
 	activityBefore?: SearchParamValue
+	handler?: SearchParamValue
 	openedBefore?: SearchParamValue
 	phase?: SearchParamValue
 	q?: SearchParamValue
+	reviewer?: SearchParamValue
 	state?: SearchParamValue
 	status?: SearchParamValue
 }
@@ -79,27 +81,31 @@ function statusOf(row: DisputeRow): { label: string; tone: BadgeTone; waiting: "
 }
 
 /**
- * The disputes queue: every maker's challenge to a review decision, waiting ones first. The filters take the state, the phase and a search over the project and the participant, and the figures above count the whole queue so they do not move as the list is narrowed.
+ * The disputes queue: every maker's challenge to a review decision, waiting ones first. The filters take the state, the phase, the reviewer behind the challenged decision, the reviewer who answered it and a search over the project and the participant, and the figures above count the whole queue so they do not move as the list is narrowed.
  */
 export default async function AdminDisputesPage({ searchParams }: Props) {
-	await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
+	const { user } = await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
 	const search = firstValues(await searchParams)
 	const state: DisputeState = STATES.find(value => value === search.state) ?? "open"
 	const phase = Object.values(Phase).find(value => value === search.phase)
 	const query = search.q?.trim() || undefined
 	const statusFilter = search.status === "staff" || search.status === "maker" ? search.status : undefined
+	const reviewer = search.reviewer?.trim() || undefined
+	const handler = search.handler?.trim() || undefined
 	// A cell's time, as a moment: the queue narrows to what was last touched, or opened, before it.
 	const activityBefore = momentOf(search.activityBefore)
 	const openedBefore = momentOf(search.openedBefore)
 
-	// The queue's address with these filters, keeping the others: a badge changes the state and the status, and the search and the phase stay.
+	// The queue's address with these filters, keeping the others: a badge changes the state and the status, and the search, the phase and the reviewer pickers stay.
 	const queueHref = (overrides: { [_: string]: string | undefined }): Route => {
 		const params = new URLSearchParams()
 		const merged: { [_: string]: string | undefined } = {
 			activityBefore: activityBefore?.toISOString(),
+			handler,
 			openedBefore: openedBefore?.toISOString(),
 			phase,
 			q: query,
+			reviewer,
 			state,
 			status: statusFilter,
 			...overrides,
@@ -114,10 +120,28 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 		badge.waiting === null ? state === "closed" : badge.waiting === statusFilter
 
 	const now = new Date()
-	const { rows, summary } = await listDisputes(
-		{ activityBefore, openedBefore, phase, query, state, waiting: statusFilter },
+	const { decisionReviewers, handlers, rows, summary } = await listDisputes(
+		{ activityBefore, handler, openedBefore, phase, query, reviewer, state, waiting: statusFilter },
 		now,
 	)
+
+	/** The reviewer picker's options: anyone already in the queue, with the current user as an easy "only me" pick. */
+	const personOptions = (people: DisputeReviewer[], anyLabel: string) => {
+		const mine = people.find(person => person.id === user.id)?.count
+		return (
+			<>
+				<option value="">{anyLabel}</option>
+				<option value={user.id}>Only me{mine === undefined ? "" : ` (${mine})`}</option>
+				{people
+					.filter(person => person.id !== user.id)
+					.map(person => (
+						<option key={person.id} value={person.id}>
+							{person.name} ({person.count})
+						</option>
+					))}
+			</>
+		)
+	}
 
 	return (
 		<div className="hl-stack hl-page-wide">
@@ -166,6 +190,16 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 								))}
 							</Select>
 						</Field>
+						<Field label="Decision by">
+							<Select defaultValue={reviewer ?? ""} name="reviewer">
+								{personOptions(decisionReviewers, "Any reviewer")}
+							</Select>
+						</Field>
+						<Field label="Handled by">
+							<Select defaultValue={handler ?? ""} name="handler">
+								{personOptions(handlers, "Any reviewer")}
+							</Select>
+						</Field>
 						<Field label="Search">
 							<TextInput defaultValue={query ?? ""} name="q" placeholder="Project or participant" />
 						</Field>
@@ -193,14 +227,17 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 				) : null}
 				{rows.length === 0 ? (
 					<EmptyState>
-						{query || phase
+						{query || phase || reviewer || handler
 							? "No disputes match these filters."
 							: state === "open"
 								? "Nothing is waiting on a decision."
 								: "No disputes here yet."}
 					</EmptyState>
 				) : (
-					<Table className="hl-table--roomy" head={["Project", "Participant", "Status", "Last activity", "Opened"]}>
+					<Table
+						className="hl-table--roomy"
+						head={["Project", "Participant", "Reviewers", "Status", "Last activity", "Opened"]}
+					>
 						{rows.map(row => {
 							const status = statusOf(row)
 							return (
@@ -213,6 +250,12 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 									</td>
 									<td>
 										<Link href={`/u/${row.participantId}`}>{row.participant}</Link>
+									</td>
+									<td>
+										{row.decisionReviewerName ?? "-"}
+										{row.handlers.length > 0 ? (
+											<div className="hl-hint">Handled by {row.handlers.map(person => person.name).join(", ")}</div>
+										) : null}
 									</td>
 									<td>
 										<Link

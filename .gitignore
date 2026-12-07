@@ -110,3 +110,10 @@ yarn.lock
 starter-cards.csv
 starter-kits.tsv
 starter-report.tsv
+
+# Lapse review handoff materials (local only)
+/HANDOFF.md
+/HANDOFF_v2.md
+/lapse-review/
+/zip.zip
+/zip2.zip
