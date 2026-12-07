@@ -32,6 +32,8 @@ export interface ProjectDirectoryRow {
 	grantSent: boolean
 	grantUsd: number | null
 	id: string
+	/** The newest hand-in, whose review page is what the project's link to the review platform opens. Null until the maker has handed a phase in. */
+	latestSubmissionId: string | null
 	requestedTier: number | null
 	starterProjectId: string | null
 	submissionExtensionUntil: Date | null
@@ -237,6 +239,7 @@ export async function listProjects(
 			grantSent: row.hcbGrantTopUps.length > 0,
 			grantUsd: row.grantUsd,
 			id: row.id,
+			latestSubmissionId: row.submissions.at(-1)?.id ?? null,
 			requestedTier: row.requestedTier,
 			starterProjectId: row.starterProjectId,
 			submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),

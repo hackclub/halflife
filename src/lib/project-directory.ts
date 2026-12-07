@@ -112,6 +112,7 @@ export function toProjectRow(project: ProjectDirectoryRow, now: Date): ProjectRo
 				title: session.title,
 			}
 		}),
+		latestSubmissionId: project.latestSubmissionId,
 		ownerId: project.user.id,
 		ownerName: displayName(project.user) ?? "-",
 		requestedTier: project.requestedTier,

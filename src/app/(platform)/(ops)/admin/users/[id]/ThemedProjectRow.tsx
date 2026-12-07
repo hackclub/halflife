@@ -10,6 +10,7 @@ import {
 	ProjectManageSections,
 } from "@/app/components/admin/ProjectManagePanel"
 import { ReviewStages } from "@/app/components/admin/ReviewStages"
+import { HardLink } from "@/components/site/HardLink"
 import type { FundingState } from "@/lib/funding-state"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 
@@ -22,15 +23,19 @@ export interface ThemedProjectRowData extends ProjectManageData {
 	designFunding: FundingState | null
 	/** The issued card grant, when there is one: linked to its row on the grant cards page, and to its HCB grant. */
 	issuedCard: { hcbCardGrantId: string | null; id: string } | null
+	/** The newest hand-in, whose review page is what "Review platform" opens. Null until a phase has been handed in. */
+	latestSubmissionId: string | null
 	themeLabel: string
 	tier: number | null
 	title: string
 }
 
 export function ThemedProjectRow({
+	canReview,
 	flags,
 	data,
 }: Readonly<{
+	canReview: boolean
 	flags: ProjectManageFlags
 	data: ThemedProjectRowData
 }>) {
@@ -46,6 +51,9 @@ export function ThemedProjectRow({
 					<div className="hl-hint">{data.title}</div>
 					<div className="hl-entity-links">
 						<Link href={`/projects/${data.id}`}>Public project</Link>
+						{canReview && data.latestSubmissionId ? (
+							<HardLink href={`/reviews/${data.latestSubmissionId}`}>Review platform</HardLink>
+						) : null}
 						{data.airtableLinks.DESIGN ? (
 							<a href={data.airtableLinks.DESIGN} rel="noopener noreferrer" target="_blank">
 								Airtable design

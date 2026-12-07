@@ -151,6 +151,8 @@ export interface UserDetail {
 		hcbGrantCards: { hcbCardGrantId: string | null; id: string; status: string }[]
 		hcbGrantTopUps: { id: string }[]
 		id: string
+		/** The newest hand-in, whose review page is what the project's link to the review platform opens. */
+		latestSubmissionId: string | null
 		requestedTier: number | null
 		starterProjectId: string | null
 		submissionExtensionUntil: Date | null
@@ -306,6 +308,7 @@ export async function getUserDetail(
 		themeProjects: row.themeProjects.map(({ submissions, ...project }) => ({
 			...project,
 			disputes: projectDisputesOf(submissions),
+			latestSubmissionId: submissions.at(-1)?.id ?? null,
 			submissionExtensionUntil: parseNullableTimestamp(project.submissionExtensionUntil),
 		})),
 		verificationStatus: row.verificationStatus,

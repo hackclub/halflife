@@ -23,12 +23,15 @@ const isProjectPage = (value: unknown): value is ProjectPage =>
  */
 export function ProjectList({
 	baseUrl,
+	canReview,
 	filters,
 	flags,
 	initialCursor,
 	initialRows,
 }: Readonly<{
 	baseUrl: string
+	/** Whether the viewer may open the review platform, so a row offers its link only when it would not 404. */
+	canReview: boolean
 	/** The filters as a query string, so a row's theme, tier or status can link to the list filtered by it. */
 	filters: string
 	flags: ProjectManageFlags
@@ -53,7 +56,7 @@ export function ProjectList({
 				head={["Project", "Owner", "Theme", "Tier", "Review", canManage ? "Actions" : "Extension"]}
 			>
 				{rows.map(data => (
-					<ProjectRow data={data} filters={filters} flags={flags} key={data.id} />
+					<ProjectRow canReview={canReview} data={data} filters={filters} flags={flags} key={data.id} />
 				))}
 			</Table>
 			<div aria-live="polite" className="hl-directory-footer">

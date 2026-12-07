@@ -95,6 +95,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	const canManageUsers = hasPermission(roles, Permission.MANAGE_USERS)
 	const canOverride = hasPermission(roles, Permission.OVERRIDE_DECISIONS)
 	const canMoveTheme = hasPermission(roles, Permission.MANAGE_PROGRAM)
+	const canReview = hasPermission(roles, Permission.REVIEW_SUBMISSIONS)
 	// Where each approved design's money stands (queued, awaiting funding, funded), read the same way the maker's own pages read it.
 	const fundingByProject = await designFundingStates(user.themeProjects)
 	// A theme's design and build share one row, so ordering the rows by the design week reads 1 & 6, 2 & 7, … with a warm-up (week 0) first.
@@ -260,6 +261,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 					canManageUsers={canManageUsers}
 					canMoveTheme={canMoveTheme}
 					canOverride={canOverride}
+					canReview={canReview}
 					fundingByProject={fundingByProject}
 					projects={projectsByWeek}
 				/>

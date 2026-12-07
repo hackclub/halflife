@@ -17,6 +17,7 @@ export function UserProjectsPanel({
 	canManageUsers,
 	canMoveTheme,
 	canOverride,
+	canReview,
 	fundingByProject,
 	projects,
 }: {
@@ -25,6 +26,8 @@ export function UserProjectsPanel({
 	canManageUsers: boolean
 	canMoveTheme: boolean
 	canOverride: boolean
+	/** Whether the viewer may open the review platform, so a row offers its link only when it would not 404. */
+	canReview: boolean
 	fundingByProject: Map<string, FundingState>
 	projects: UserDetail["themeProjects"]
 }) {
@@ -49,6 +52,7 @@ export function UserProjectsPanel({
 			>
 				{projects.map(project => (
 					<ThemedProjectRow
+						canReview={canReview}
 						data={{
 							airtableLinks: airtableLinks.get(project.id) ?? {},
 							approvedHours: project.approvedHours,
@@ -75,6 +79,7 @@ export function UserProjectsPanel({
 									title: session.title,
 								}
 							}),
+							latestSubmissionId: project.latestSubmissionId,
 							starterProjectId: project.starterProjectId,
 							theme: project.theme,
 							themeLabel: themeLabel(project.theme),
