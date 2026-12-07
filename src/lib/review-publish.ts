@@ -17,19 +17,26 @@ export interface PublishedDecision {
 
 /**
  * Everything a committed decision sends outside Postgres. Called after the decision has committed, from the decision route and from a deferred build approval being applied, so both publish the same way.
+ *
+ * `skipMirror` is for an approval T2 applied: the row was written by the T2 save itself (the status and note are part of that write), so only the maker's notice and the Robert resend are left.
  */
-export async function publishReviewDecision(outcome: FinalizeOutcome, decision: PublishedDecision): Promise<void> {
-	await mirrorReviewDecision(
-		outcome.themeProjectId,
-		outcome.phase,
-		reviewStatusForResult(outcome.result),
-		decision.feedback || null,
-		decision.reviewerEmail,
-		decision.deflationReason,
-		decision.reason,
-		// Undefined from a page that composed none, which leaves the column to the formula.
-		outcome.result === ReviewResult.APPROVED ? (decision.justification ?? undefined) : undefined,
-	)
+export async function publishReviewDecision(
+	outcome: FinalizeOutcome,
+	decision: PublishedDecision,
+	opts: { skipMirror?: boolean } = {},
+): Promise<void> {
+	if (!opts.skipMirror)
+		await mirrorReviewDecision(
+			outcome.themeProjectId,
+			outcome.phase,
+			reviewStatusForResult(outcome.result),
+			decision.feedback || null,
+			decision.reviewerEmail,
+			decision.deflationReason,
+			decision.reason,
+			// Undefined from a page that composed none, which leaves the column to the formula.
+			outcome.result === ReviewResult.APPROVED ? (decision.justification ?? undefined) : undefined,
+		)
 	await notifyReviewOutcome({
 		// A console reviewer always writes the note themselves, so an empty one is an empty one rather than a missing field.
 		note: decision.feedback || null,

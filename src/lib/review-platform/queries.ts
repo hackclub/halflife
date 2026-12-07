@@ -598,22 +598,25 @@ export async function getReviewDetail(
 	const claimLive = status === "pending" && claimExpires !== null && claimExpires > now
 	const standing = row.reviews.find(review => !review.invalidated) ?? null
 	const phaseStatus = statusFor(project, row.phase)
+	// An approval the console held for T2 is still `in_review`: its reviewer can change it or adjust its hours until T2 applies it.
+	const heldApproval = status === "approved" && phaseStatus === PhaseStatus.in_review
 	// The same conditions `takeBackDecision` enforces, so the button shows only where it would work.
 	const canTakeBack =
 		standing !== null
 		&& (standing.reviewerId === viewer.id || viewer.canOverride)
 		&& standing.unifiedApprovedAt === null
-		&& phaseStatus
-			=== (status === "approved"
-				? PhaseStatus.approved
-				: status === "rejected"
-					? PhaseStatus.rejected
-					: PhaseStatus.update_requested)
+		&& (heldApproval
+			|| phaseStatus
+				=== (status === "approved"
+					? PhaseStatus.approved
+					: status === "rejected"
+						? PhaseStatus.rejected
+						: PhaseStatus.update_requested))
 		&& !history.some(other => other.phase === row.phase && other.createdAt > row.createdAt)
 	const canAdjustHours =
 		viewer.canReviewHours
 		&& status === "approved"
-		&& phaseStatus === PhaseStatus.approved
+		&& (phaseStatus === PhaseStatus.approved || heldApproval)
 		&& standing?.reviewerId === viewer.id
 		&& standing.unifiedApprovedAt === null
 		&& (standing.hoursOverride === null || standing.projectHours !== null)

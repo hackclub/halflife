@@ -380,7 +380,10 @@ export async function takeBackDecision(
 			throw new HttpError("FORBIDDEN", "Only the reviewer who decided can take it back")
 		if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
 		const expected = STATUS_FOR_RESULT[submission.resolvedResult]
-		if (statusFor(submission.themeProject, phase) !== expected)
+		// A held approval (see `holdForT2` in lib/review-finalize) is still `in_review`: its reviewer can take it back before T2, and there is no credit or status to unwind.
+		const current = statusFor(submission.themeProject, phase)
+		const heldApproval = expected === PhaseStatus.approved && current === PhaseStatus.in_review
+		if (current !== expected && !heldApproval)
 			throw new HttpError("CONFLICT", "The project has moved on since this decision")
 		const latest = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId })
 			.orderBy(row => row.createdAt.desc())
@@ -390,21 +393,23 @@ export async function takeBackDecision(
 			throw new HttpError("CONFLICT", "The maker has handed in again since this decision")
 
 		const unrecovered =
-			expected === PhaseStatus.approved
+			expected === PhaseStatus.approved && !heldApproval
 				? await unapproveInTransaction(tx, themeProjectId, phase, reviewer.id, reason, {})
 				: 0
 		if (expected === PhaseStatus.rejected) await reopenInTransaction(tx, themeProjectId, phase, reason, {})
 
 		const nowText = formatDbTimestamp(new Date())
-		// Conditional on the state the steps above leave, so a resubmission or an override in between is not overwritten.
-		const moved = await tx.orm.public.ThemeProject.where({ id: themeProjectId })
-			.where(row =>
-				phase === Phase.DESIGN
-					? row.designStatus.eq(PhaseStatus.update_requested)
-					: row.buildStatus.eq(PhaseStatus.update_requested),
-			)
-			.updateAndCount(phaseStatusUpdate(phase, PhaseStatus.in_review))
-		if (moved !== 1) throw new HttpError("CONFLICT", "The project moved while the decision was being taken back")
+		// Conditional on the state the steps above leave, so a resubmission or an override in between is not overwritten. A held approval is already `in_review`, so there is no move to make.
+		if (!heldApproval) {
+			const moved = await tx.orm.public.ThemeProject.where({ id: themeProjectId })
+				.where(row =>
+					phase === Phase.DESIGN
+						? row.designStatus.eq(PhaseStatus.update_requested)
+						: row.buildStatus.eq(PhaseStatus.update_requested),
+				)
+				.updateAndCount(phaseStatusUpdate(phase, PhaseStatus.in_review))
+			if (moved !== 1) throw new HttpError("CONFLICT", "The project moved while the decision was being taken back")
+		}
 		await tx.orm.public.SubmissionReview.where({ invalidated: false, submissionId }).updateAll({
 			invalidated: true,
 			invalidatedAt: nowText,
@@ -414,6 +419,7 @@ export async function takeBackDecision(
 		return {
 			expected,
 			feedback: standing.feedback,
+			held: heldApproval,
 			phase,
 			takenBack: submission.resolvedResult,
 			themeProjectId,
@@ -421,7 +427,8 @@ export async function takeBackDecision(
 		}
 	})
 
-	if (taken.expected === PhaseStatus.approved)
+	// A held approval was never applied, so there is no un-approval to record: the reopen row below is the whole story.
+	if (taken.expected === PhaseStatus.approved && !taken.held)
 		await auditUnapprove(taken.themeProjectId, taken.phase, reviewer.id, reviewer.email, reason, taken.unrecovered)
 	else if (taken.expected === PhaseStatus.rejected)
 		await auditReopen(taken.themeProjectId, taken.phase, reviewer.id, reviewer.email, reason)
