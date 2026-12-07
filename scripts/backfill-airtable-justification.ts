@@ -50,6 +50,15 @@ const COLUMNS = {
 	lapseLinks: YSWS_SUBMISSION.fields.lapseLinks,
 }
 
+/** The keys `COLUMNS` fills, in the order they are reported. `specificTechnicalFeatures` is deliberately absent. */
+const COLUMN_KEYS: (keyof typeof COLUMNS)[] = [
+	"additionalJustification",
+	"alternateTracking",
+	"hackatimeId",
+	"hackatimeProjects",
+	"lapseLinks",
+]
+
 /** A string cell, or "" when Airtable has nothing there. */
 const text = (value: unknown): string => (typeof value === "string" ? value : "")
 
@@ -226,8 +235,9 @@ async function main() {
 			continue
 		}
 		const fields: { [_: string]: string } = {}
-		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verification script over an untyped source
-		for (const [key, value] of Object.entries(target.values) as [string, string | undefined][]) {
+		// Only the columns this script reads and fills. `specificTechnicalFeatures` belongs to the decision mirror; writing the hand-in marker here would put it back on a decided row whose reviewer left the box empty.
+		for (const key of COLUMN_KEYS) {
+			const value = target.values[key]
 			if (value === undefined) continue
 			if (row.cells.get(key)) continue
 			fields[keys.get(key) ?? key] = value
