@@ -249,6 +249,8 @@ async function hideAllContent(tx: DbOrTx, userId: string, moderatorId: string, r
 		.where(post => post.status.eq(PostStatus.PUBLISHED))
 		.where(post => post.hiddenAt.isNull())
 		.updateAndCount({
+			autoHiddenAt: null,
+			autoHideReportCount: null,
 			hiddenAt: now,
 			hiddenByBanAt: now,
 			hiddenById: moderatorId,
@@ -258,7 +260,14 @@ async function hideAllContent(tx: DbOrTx, userId: string, moderatorId: string, r
 
 	await tx.orm.public.PostComment.where({ deletedAt: null, userId })
 		.where(comment => comment.hiddenAt.isNull())
-		.updateAndCount({ hiddenAt: now, hiddenByBanAt: now, hiddenById: moderatorId, hiddenReason: reason })
+		.updateAndCount({
+			autoHiddenAt: null,
+			autoHideReportCount: null,
+			hiddenAt: now,
+			hiddenByBanAt: now,
+			hiddenById: moderatorId,
+			hiddenReason: reason,
+		})
 
 	await resyncCommentCounts(tx, userId)
 }
@@ -268,6 +277,8 @@ async function restoreAllContent(tx: DbOrTx, userId: string): Promise<void> {
 	await tx.orm.public.Post.where({ deletedAt: null, userId })
 		.where(post => post.hiddenByBanAt.isNotNull())
 		.updateAndCount({
+			autoHiddenAt: null,
+			autoHideReportCount: null,
 			hiddenAt: null,
 			hiddenByBanAt: null,
 			hiddenById: null,
@@ -277,7 +288,14 @@ async function restoreAllContent(tx: DbOrTx, userId: string): Promise<void> {
 
 	await tx.orm.public.PostComment.where({ deletedAt: null, userId })
 		.where(comment => comment.hiddenByBanAt.isNotNull())
-		.updateAndCount({ hiddenAt: null, hiddenByBanAt: null, hiddenById: null, hiddenReason: null })
+		.updateAndCount({
+			autoHiddenAt: null,
+			autoHideReportCount: null,
+			hiddenAt: null,
+			hiddenByBanAt: null,
+			hiddenById: null,
+			hiddenReason: null,
+		})
 
 	await resyncCommentCounts(tx, userId)
 }

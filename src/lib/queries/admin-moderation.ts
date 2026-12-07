@@ -1,6 +1,6 @@
 import "server-only"
 import type { Models } from "@/app/generated/prisma8/contract.d"
-import type { ReportStatus } from "@/lib/enums"
+import type { ReportStatus, ReportTarget } from "@/lib/enums"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -8,6 +8,8 @@ import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/l
 /** Recent live reels, newest first, for the moderation panel. */
 /** One row of the listRecentPostsForModeration list. */
 export interface ModeratedPost {
+	autoHiddenAt: Date | null
+	autoHideReportCount: number | null
 	caption: string
 	createdAt: Date
 	hiddenAt: Date | null
@@ -23,7 +25,17 @@ export async function listRecentPostsForModeration(limit = 25): Promise<Moderate
 	const rows = await db.orm.public.Post.where({ deletedAt: null })
 		.orderBy([post => post.publishedAt.desc(), post => post.id.desc()])
 		.limit(limit)
-		.select("caption", "createdAt", "hiddenAt", "hiddenReason", "id", "kind", "publishedAt")
+		.select(
+			"autoHiddenAt",
+			"autoHideReportCount",
+			"caption",
+			"createdAt",
+			"hiddenAt",
+			"hiddenReason",
+			"id",
+			"kind",
+			"publishedAt",
+		)
 		.include("themeProject", project => project.select("id", "title"))
 		.include("user", user => user.select("displayName", "email", "id", "name"))
 		.all()
@@ -31,6 +43,8 @@ export async function listRecentPostsForModeration(limit = 25): Promise<Moderate
 		// The foreign key is required, so a missing user is a data-integrity error rather than a row to render without an author.
 		if (!post.user) throw new Error(`post ${post.id} has no author`)
 		return {
+			autoHiddenAt: parseNullableTimestamp(post.autoHiddenAt),
+			autoHideReportCount: post.autoHideReportCount,
 			caption: post.caption,
 			createdAt: parseDbTimestamp(post.createdAt),
 			hiddenAt: parseNullableTimestamp(post.hiddenAt),
@@ -49,6 +63,8 @@ export async function listRecentPostsForModeration(limit = 25): Promise<Moderate
  */
 /** One row of the listRecentCommentsForModeration list. */
 export interface ModeratedComment {
+	autoHiddenAt: Date | null
+	autoHideReportCount: number | null
 	body: string
 	createdAt: Date
 	hiddenAt: Date | null
@@ -63,7 +79,7 @@ export async function listRecentCommentsForModeration(limit = 25): Promise<Moder
 		.where(comment => comment.post.some(post => post.deletedAt.isNull()))
 		.orderBy([comment => comment.createdAt.desc(), comment => comment.id.desc()])
 		.limit(limit)
-		.select("body", "createdAt", "hiddenAt", "hiddenReason", "id")
+		.select("autoHiddenAt", "autoHideReportCount", "body", "createdAt", "hiddenAt", "hiddenReason", "id")
 		.include("post", post => post.select("caption", "id"))
 		.include("user", user => user.select("displayName", "email", "id", "name"))
 		.all()
@@ -71,6 +87,8 @@ export async function listRecentCommentsForModeration(limit = 25): Promise<Moder
 		if (!comment.post) throw new Error(`comment ${comment.id} has no post`)
 		if (!comment.user) throw new Error(`comment ${comment.id} has no author`)
 		return {
+			autoHiddenAt: parseNullableTimestamp(comment.autoHiddenAt),
+			autoHideReportCount: comment.autoHideReportCount,
 			body: comment.body,
 			createdAt: parseDbTimestamp(comment.createdAt),
 			hiddenAt: parseNullableTimestamp(comment.hiddenAt),
@@ -120,6 +138,125 @@ export async function listRecentPublicReels(limit = 100): Promise<PublicReelRow[
 
 export type ReportStatusFilter = ReportStatus | "ALL"
 
+/** `type:id` keys let one map answer a report count regardless of which row its target names. */
+type OpenReportCounts = Map<string, number>
+
+const countKey = (type: string, id: string): string => `${type}:${id}`
+
+/**
+ * How many open reports each target in a page has.
+ *
+ * The queue's rows are reports, not targets: five reports on one reel arrive as five rows, so the
+ * count has to be gathered separately. Five small reads are cheaper than a correlated subquery per
+ * row, and the queue is capped at 50.
+ */
+async function openReportCountsFor(
+	rows: {
+		commentId: string | null
+		postId: string | null
+		targetUserId: string | null
+		themeProjectId: string | null
+		workSessionId: string | null
+	}[],
+): Promise<OpenReportCounts> {
+	const ids = (column: "commentId" | "postId" | "targetUserId" | "themeProjectId" | "workSessionId") => {
+		const found = new Set<string>()
+		for (const row of rows) {
+			const value = row[column]
+			if (value) found.add(value)
+		}
+		return [...found]
+	}
+	const postIds = ids("postId")
+	const commentIds = ids("commentId")
+	const projectIds = ids("themeProjectId")
+	const userIds = ids("targetUserId")
+	const sessionIds = ids("workSessionId")
+
+	const counts: OpenReportCounts = new Map()
+	const add = (type: string, values: (string | null)[]) => {
+		for (const value of values)
+			if (value) counts.set(countKey(type, value), (counts.get(countKey(type, value)) ?? 0) + 1)
+	}
+
+	if (postIds.length > 0)
+		add(
+			"REEL",
+			(
+				await db.orm.public.ContentReport.where({ status: "OPEN" })
+					.where(report => report.postId.in(postIds))
+					.select("postId")
+					.all()
+			).map(report => report.postId),
+		)
+	if (commentIds.length > 0)
+		add(
+			"REEL_COMMENT",
+			(
+				await db.orm.public.ContentReport.where({ status: "OPEN" })
+					.where(report => report.commentId.in(commentIds))
+					.select("commentId")
+					.all()
+			).map(report => report.commentId),
+		)
+	if (projectIds.length > 0)
+		add(
+			"PROJECT",
+			(
+				await db.orm.public.ContentReport.where({ status: "OPEN" })
+					.where(report => report.themeProjectId.in(projectIds))
+					.select("themeProjectId")
+					.all()
+			).map(report => report.themeProjectId),
+		)
+	if (userIds.length > 0)
+		add(
+			"USER",
+			(
+				await db.orm.public.ContentReport.where({ status: "OPEN" })
+					.where(report => report.targetUserId.in(userIds))
+					.select("targetUserId")
+					.all()
+			).map(report => report.targetUserId),
+		)
+	if (sessionIds.length > 0)
+		add(
+			"DEVLOG",
+			(
+				await db.orm.public.ContentReport.where({ status: "OPEN" })
+					.where(report => report.workSessionId.in(sessionIds))
+					.select("workSessionId")
+					.all()
+			).map(report => report.workSessionId),
+		)
+
+	return counts
+}
+
+function openReportsFor(
+	row: {
+		commentId: string | null
+		postId: string | null
+		target: ReportTarget
+		targetUserId: string | null
+		themeProjectId: string | null
+		workSessionId: string | null
+	},
+	counts: OpenReportCounts,
+): number {
+	const id =
+		row.target === "REEL"
+			? row.postId
+			: row.target === "REEL_COMMENT"
+				? row.commentId
+				: row.target === "PROJECT"
+					? row.themeProjectId
+					: row.target === "USER"
+						? row.targetUserId
+						: row.workSessionId
+	return id ? (counts.get(countKey(row.target, id)) ?? 0) : 0
+}
+
 /**
  * The moderation queue for user reports: who flagged what, why, and what staff did about it. Newest first, with the reported row's own preview and author alongside, so a report reads without opening five tabs. Cursor- paged like the audit log, so a busy queue never silently drops its tail.
  */
@@ -137,15 +274,29 @@ export async function listContentReports(
 	const paged = position?.at ? ordered.cursor({ createdAt: formatDbTimestamp(position.at), id: position.id }) : ordered
 	const rows = await paged
 		.limit(limit + 1)
-		.select("createdAt", "details", "id", "reason", "resolvedAt", "resolvedById", "status", "target")
+		.select(
+			"commentId",
+			"createdAt",
+			"details",
+			"id",
+			"postId",
+			"reason",
+			"resolvedAt",
+			"resolvedById",
+			"status",
+			"target",
+			"targetUserId",
+			"themeProjectId",
+			"workSessionId",
+		)
 		.include("comment", comment =>
 			comment
-				.select("body", "deletedAt", "hiddenAt", "id", "postId")
+				.select("autoHiddenAt", "autoHideReportCount", "body", "deletedAt", "hiddenAt", "id", "postId")
 				.include("user", user => user.select("displayName", "id", "name")),
 		)
 		.include("post", post =>
 			post
-				.select("caption", "deletedAt", "hiddenAt", "id")
+				.select("autoHiddenAt", "autoHideReportCount", "caption", "deletedAt", "hiddenAt", "id")
 				.include("user", user => user.select("displayName", "id", "name")),
 		)
 		.include("reporter", reporter => reporter.select("displayName", "email", "id", "name"))
@@ -161,7 +312,8 @@ export async function listContentReports(
 		)
 		.include("targetUser", user => user.select("displayName", "id", "name"))
 		.all()
-	const items = rows.slice(0, limit)
+	const counts = await openReportCountsFor(rows)
+	const items = rows.slice(0, limit).map(row => ({ ...row, openReports: openReportsFor(row, counts) }))
 	const last = items.at(-1)
 	return {
 		items,

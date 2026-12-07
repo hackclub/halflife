@@ -5,12 +5,12 @@ import { Modal, ModalTitle } from "@/components/platform/modals/Modal"
 import { Button, borderedInputClass, Field, OptionRow } from "@/components/platform/ui"
 import { errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
-import { REPORT_REASONS, type ReportReason, type ReportTargetInput } from "@/lib/reports"
+import { isAutoTakedownTarget, REPORT_REASONS, type ReportReason, type ReportTargetInput } from "@/lib/reports"
 
 /**
  * Report something for staff: a reason picker, an optional note, and a send.
  *
- * One shared dialog for every surface (reels, comments, projects, users, devlogs), so reporting reads the same everywhere. It changes no state – the row stays up and the queue gains a row – and says so, so nobody files a report expecting an instant takedown.
+ * One shared dialog for every surface (reels, comments, projects, users, devlogs), so reporting reads the same everywhere. A reel or comment can leave the feed automatically once enough distinct people report it; projects, users and devlogs only queue. The dialog says which, so nobody files a report expecting the wrong outcome.
  */
 export function ReportDialog({
 	open,
@@ -32,6 +32,7 @@ export function ReportDialog({
 	const [sending, setSending] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const [done, setDone] = useState<string | null>(null)
+	const autoModerated = isAutoTakedownTarget(target.type)
 
 	function close() {
 		onClose()
@@ -64,7 +65,13 @@ export function ReportDialog({
 				setError(errorMessage(await res.json().catch(() => null), "That report did not send. Try again."))
 				return
 			}
-			setDone("Thanks, staff will take a look.")
+			const result: unknown = await res.json().catch(() => null)
+			const hidden = typeof result === "object" && result !== null && "hidden" in result && result.hidden === true
+			setDone(
+				hidden
+					? "Thanks. Enough people reported it, so it is hidden from feeds while staff review it."
+					: "Thanks, staff will take a look.",
+			)
 		} catch {
 			setError("Could not reach the server. Try again.")
 		} finally {
@@ -76,7 +83,13 @@ export function ReportDialog({
 		<Modal accent="var(--color-coral)" onClose={close} open={open} size="md">
 			{done ? (
 				<>
-					<ModalTitle sub="Nothing changes right away. A report puts it in front of staff, and it never takes anything down by itself.">
+					<ModalTitle
+						sub={
+							autoModerated
+								? "Enough reports remove this from feeds while staff review it."
+								: "Nothing changes right away. A report puts it in front of staff."
+						}
+					>
 						Report sent
 					</ModalTitle>
 					<p className="hand text-[0.9rem] text-navy">{done}</p>
@@ -88,7 +101,15 @@ export function ReportDialog({
 				</>
 			) : (
 				<>
-					<ModalTitle sub="Tell staff what is wrong. Nothing is taken down by reporting alone.">{title}</ModalTitle>
+					<ModalTitle
+						sub={
+							autoModerated
+								? "Tell staff what is wrong. Enough reports will hide this from feeds while staff review it."
+								: "Tell staff what is wrong. Nothing is taken down by reporting alone."
+						}
+					>
+						{title}
+					</ModalTitle>
 					{context && (
 						<blockquote className="mb-4 max-w-[62ch] rounded-xl bg-black/[.04] px-4 py-3 text-[0.86rem] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] text-navy-soft">
 							{context}

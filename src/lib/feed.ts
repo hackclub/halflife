@@ -527,6 +527,9 @@ export async function deleteOwnPost(postId: string, userId: string): Promise<voi
 
 export async function hidePost(postId: string, moderatorId: string, reason: string): Promise<void> {
 	const count = await db.orm.public.Post.where({ deletedAt: null, id: postId }).updateAndCount({
+		// A staff decision replaces an automatic one, so the report threshold no longer explains the hide.
+		autoHiddenAt: null,
+		autoHideReportCount: null,
 		hiddenAt: formatDbTimestamp(new Date()),
 		// A moderator's own hide supersedes the ban's stamp, so lifting the ban cannot undo this separate decision.
 		hiddenByBanAt: null,
@@ -535,6 +538,26 @@ export async function hidePost(postId: string, moderatorId: string, reason: stri
 		status: PostStatus.HIDDEN,
 	})
 	if (count === 0) throw new HttpError("NOT_FOUND", "Post not found")
+}
+
+/**
+ * Hide a reel after enough people reported it.
+ *
+ * The caller owns the transaction and the advisory lock, so the open-report count it acted on cannot move between reading it and this write. `hiddenById` stays null: no person made this decision, and the audit row records the threshold instead. A run that returns false means someone else already hid or deleted the reel, so staff keep the reason they gave rather than it being overwritten by the count.
+ */
+export async function autoHidePost(tx: DbOrTx, postId: string, reportCount: number): Promise<boolean> {
+	const now = formatDbTimestamp(new Date())
+	const count = await tx.orm.public.Post.where({ deletedAt: null, id: postId })
+		.where(post => post.hiddenAt.isNull())
+		.updateAndCount({
+			autoHiddenAt: now,
+			autoHideReportCount: reportCount,
+			hiddenAt: now,
+			hiddenById: null,
+			hiddenReason: `Automatically hidden after ${reportCount} reports`,
+			status: PostStatus.HIDDEN,
+		})
+	return count > 0
 }
 
 export async function restorePost(postId: string): Promise<void> {
@@ -546,6 +569,8 @@ export async function restorePost(postId: string): Promise<void> {
 	})
 		.where(post => post.hiddenByBanAt.isNull())
 		.updateAndCount({
+			autoHiddenAt: null,
+			autoHideReportCount: null,
 			hiddenAt: null,
 			hiddenByBanAt: null,
 			hiddenById: null,
@@ -560,6 +585,8 @@ export async function hideComment(commentId: string, moderatorId: string, reason
 		const count = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId })
 			.where(target => target.hiddenAt.isNull())
 			.updateAndCount({
+				autoHiddenAt: null,
+				autoHideReportCount: null,
 				hiddenAt: formatDbTimestamp(new Date()),
 				hiddenByBanAt: null,
 				hiddenById: moderatorId,
@@ -572,6 +599,24 @@ export async function hideComment(commentId: string, moderatorId: string, reason
 	})
 }
 
+/** The comment counterpart of `autoHidePost`: the caller holds the lock, and the parent's count comes down with the hide. */
+export async function autoHideComment(tx: DbOrTx, commentId: string, reportCount: number): Promise<boolean> {
+	const now = formatDbTimestamp(new Date())
+	const count = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId })
+		.where(entry => entry.hiddenAt.isNull())
+		.updateAndCount({
+			autoHiddenAt: now,
+			autoHideReportCount: reportCount,
+			hiddenAt: now,
+			hiddenById: null,
+			hiddenReason: `Automatically hidden after ${reportCount} reports`,
+		})
+	if (count === 0) return false
+	const commentRow = await tx.orm.public.PostComment.whereUnique({ id: commentId }).select("postId").firstOrThrow()
+	await bumpPostCount(tx, commentRow.postId, "commentCount", -count)
+	return true
+}
+
 /** Put a hidden comment back. The mirror of `hideComment`, count included: a comment in the feed is a comment in the count. */
 export async function restoreComment(commentId: string): Promise<void> {
 	await db.transaction(async tx => {
@@ -580,6 +625,8 @@ export async function restoreComment(commentId: string): Promise<void> {
 			.where(target => target.hiddenAt.isNotNull())
 			.where(target => target.hiddenByBanAt.isNull())
 			.updateAndCount({
+				autoHiddenAt: null,
+				autoHideReportCount: null,
 				hiddenAt: null,
 				hiddenById: null,
 				hiddenReason: null,

@@ -449,6 +449,8 @@ const lastDay = z
 export const programSettingsSchema = z
 	.object({
 		airtableSyncEnabled: z.boolean().optional(),
+		/** Open reports that remove one reel or comment from the feed. 0 turns automatic takedown off. */
+		autoTakedownReportThreshold: z.number().int().min(0).max(100).optional(),
 		/** The last day build weeks take work. No extension moves it. */
 		buildSubmissionsLastDay: lastDay,
 		/** The last day a design can be handed in. No extension moves it. */

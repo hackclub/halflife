@@ -56,6 +56,8 @@ Reels bind to their node by `Post.checkpointKey`, not by counting posts of a kin
 
 **Uploads store keys, never URLs**, minted at read time so the bucket can move. Keys are `<folder>/<userId>/<uuid>.<ext>` and are **not secrets** – the feed returns a full video URL for every reel. Anywhere a client hands a key back, check `isOwnedKey()`, or a stranger's timelapse becomes evidence for hours nobody worked.
 
+**Reports can take feed content down, but only feed content.** The database keeps at most one open report per reporter per row. Once `ProgramSettings.autoTakedownReportThreshold` distinct people have one on a reel or comment (default 3; 0 turns it off), the report route hides that row in the same `report:<target>:<id>` advisory-locked transaction that creates the report, stamping `autoHiddenAt` and `autoHideReportCount` and writing a `SYSTEM_AUTO_HIDE_POST` or `SYSTEM_AUTO_HIDE_COMMENT` audit row. The threshold is edited on `/admin/program` and shown on `/admin/reports`. Staff restoring the row clears the stamp; deciding a report never restores content, so dismissing a report cannot force a takedown reversal. Projects, users and devlogs have no feed row to hide, so they only queue for manual review.
+
 **Nobody reviews their own work**, and a build cannot be approved before its design.
 
 **The submit gate is server-side.** `submitPhase` re-runs `checkRepo` rather than trusting the submit sheet: a missing README, too little text or too few photos, or a missing required file blocks, while the README BOM table is only a warning. The CAD source list accepts editable files from accepted tools only – Tinkercad, OpenSCAD, Blender and STL-only fail – and a starter project still carrying the starter's own description is refused. See `docs/ARCHITECTURE.md`.

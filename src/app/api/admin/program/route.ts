@@ -47,6 +47,7 @@ export const PATCH = withWritePermission(Permission.MANAGE_PROGRAM, async (req: 
 		metadata: {
 			after: {
 				airtableSyncEnabled: settings.airtableSyncEnabled,
+				autoTakedownReportThreshold: settings.autoTakedownReportThreshold,
 				buildSubmissionsLastDay: settings.buildSubmissionsLastDay,
 				designSubmissionsLastDay: settings.designSubmissionsLastDay,
 				eventStartDate: settings.eventStartDate,
@@ -61,6 +62,7 @@ export const PATCH = withWritePermission(Permission.MANAGE_PROGRAM, async (req: 
 			},
 			before: {
 				airtableSyncEnabled: before.airtableSyncEnabled,
+				autoTakedownReportThreshold: before.autoTakedownReportThreshold,
 				buildSubmissionsLastDay: before.buildSubmissionsLastDay,
 				designSubmissionsLastDay: before.designSubmissionsLastDay,
 				eventStartDate: before.eventStartDate.toISOString(),

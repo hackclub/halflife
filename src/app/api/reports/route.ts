@@ -1,7 +1,10 @@
 import { fail, ok, parseBody, rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { withWriteSession } from "@/lib/guards"
+import { lockKey } from "@/lib/locks"
 import db, { isUniqueViolation } from "@/lib/prisma8"
+import { getProgramSettings } from "@/lib/program"
+import { maybeAutoHideReportedContent } from "@/lib/report-takedown"
 import { REPORT_TARGET_LABELS } from "@/lib/reports"
 import { createReportSchema } from "@/lib/schemas/report"
 
@@ -10,7 +13,13 @@ export const dynamic = "force-dynamic"
 /**
  * A participant flagging a reel, reel comment, project, user or devlog for staff.
  *
- * It changes no state: the row stays up and the queue gains a row. Taking something down stays a separate admin action, so a report is never a silent takedown – and, because an open report per reporter per row is the most the queue holds, neither is it a flood.
+ * A report is never a permanent takedown on its own, but it is no longer purely inert either: once
+ * enough distinct people have an open report on one reel or comment, that row leaves the feed until
+ * staff restore it. The threshold lives in `ProgramSettings.autoTakedownReportThreshold`, where an
+ * admin can turn automatic takedown off (0) without a deploy.
+ *
+ * Because an open report per reporter per row is the most the queue holds, the count cannot be
+ * flooded by one person pressing twice.
  */
 export const POST = withWriteSession(async (req: Request, { gate }) => {
 	const parsed = await parseBody(req, createReportSchema)
@@ -73,16 +82,38 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 		.first()
 	if (dupe) return fail("CONFLICT", `You have already reported this ${label}. Staff will take a look`)
 
+	const targetType =
+		target === "REEL"
+			? "Post"
+			: target === "REEL_COMMENT"
+				? "PostComment"
+				: target === "PROJECT"
+					? "ThemeProject"
+					: target === "USER"
+						? "User"
+						: "WorkSession"
+
 	// The friendly check above races a second press in flight: the partial unique indexes are the real guard, and their violation reads as the same conflict rather than a 500.
+	//
+	// The row and the decision to take it down share one transaction, serialised on the target. Without the lock two last reports could each count the open set before the other commits and neither would reach the threshold; with it, the second count sees the first report.
+	const settings = await getProgramSettings()
 	let report: { id: string }
+	let autoTakedown: Awaited<ReturnType<typeof maybeAutoHideReportedContent>> = null
 	try {
-		report = await db.orm.public.ContentReport.create({
-			details: details?.trim() ? details.trim() : null,
-			reason,
-			reporterId: gate.user.id,
-			target,
-			...field,
+		const result = await db.transaction(async tx => {
+			await lockKey(tx, `report:${target}:${targetId}`)
+			const created = await tx.orm.public.ContentReport.create({
+				details: details?.trim() ? details.trim() : null,
+				reason,
+				reporterId: gate.user.id,
+				target,
+				...field,
+			})
+			const auto = await maybeAutoHideReportedContent(tx, target, targetId, settings.autoTakedownReportThreshold)
+			return { auto, created }
 		})
+		report = result.created
+		autoTakedown = result.auto
 	} catch (err) {
 		if (isUniqueViolation(err))
 			return fail("CONFLICT", `You have already reported this ${label}. Staff will take a look`)
@@ -95,17 +126,21 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 		actorId: gate.user.id,
 		metadata: { reason, reportId: report.id },
 		targetId,
-		targetType:
-			target === "REEL"
-				? "Post"
-				: target === "REEL_COMMENT"
-					? "PostComment"
-					: target === "PROJECT"
-						? "ThemeProject"
-						: target === "USER"
-							? "User"
-							: "WorkSession",
+		targetType,
 	})
 
-	return ok({ reported: true }, { status: 201 })
+	if (autoTakedown?.hidden) {
+		await logAudit({
+			action: target === "REEL" ? AuditAction.SYSTEM_AUTO_HIDE_POST : AuditAction.SYSTEM_AUTO_HIDE_COMMENT,
+			metadata: {
+				openReportCount: autoTakedown.openReportCount,
+				reportId: report.id,
+				threshold: autoTakedown.threshold,
+			},
+			targetId,
+			targetType,
+		})
+	}
+
+	return ok({ hidden: autoTakedown?.hidden ?? false, reported: true }, { status: 201 })
 })
