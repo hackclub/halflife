@@ -115,7 +115,7 @@ export function QueueView({
 			<PageHead
 				actions={
 					<>
-						<HardLink className="btn btn--outline btn--sm" href="/review/disputes">
+						<HardLink className="btn btn--outline btn--sm" href="/admin/disputes">
 							Disputes
 						</HardLink>
 						{canReviewUnified ? (
