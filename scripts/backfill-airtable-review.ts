@@ -4,7 +4,7 @@ import { type DisputeMark, disputeMarkFor } from "../src/lib/airtable/dispute-ma
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { reviewerTechnicalFeaturesCell } from "../src/lib/airtable/justification"
 import { type CurrentReviewColumns, currentReviewColumns } from "../src/lib/airtable/review-columns"
-import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
+import { fieldKey, YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
 import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { reviewStatusFor } from "../src/lib/airtable/sync-labels"
 import { updateYswsRecord } from "../src/lib/airtable/ysws"
@@ -41,10 +41,14 @@ function defaultFeedback(result: ReviewResult): string {
  * Read-only unless `--commit` is passed. Run with `bun --conditions=react-server scripts/backfill-airtable-review.ts [--commit]`. In production run it where `DATABASE_URL` and the Airtable secrets both point at the live base, not from a dev machine against a local Postgres.
  *
  * `--disputes-only` writes just the dispute cells and never touches the review side, so nothing it does can send Loops an email. Use it when the review side should wait.
+ *
+ * `--list` prints every row that would change, not the first ten. `--no-email` limits a commit to the writes that cannot trigger a Loops email: a status moving to `Pending Review` (the workflow sends for the three decisions, not for pending), and the non-Loops technical-features and dispute columns. It never writes the reviewer's note, and never moves a status to a decision; those wait for a run that accepts the email.
  */
 
 const commit = process.argv.includes("--commit")
 const disputesOnly = process.argv.includes("--disputes-only")
+const listAll = process.argv.includes("--list")
+const noEmail = process.argv.includes("--no-email")
 
 /** The decision that still holds for a phase, as far as the note and technical-features reconstructions need it. */
 interface StandingReview {
@@ -255,11 +259,32 @@ async function main() {
 	console.log(
 		`aligned: ${aligned}, to update: ${updates.length} (review columns: ${updates.filter(u => !u.reviewAligned).length}, dispute columns: ${updates.filter(u => !u.disputeAligned).length})`,
 	)
-	for (const t of updates.slice(0, 10))
+	for (const t of listAll ? updates : updates.slice(0, 10)) {
+		const row = current.get(t.recordId)
+		// A status moving to a decision is the one write the Loops workflow sends an email for; anything else is a note or a technical-features correction.
+		const emails = row !== undefined && row.status !== t.status && t.status !== YSWS_REVIEW_STATUS.pending
 		console.log(
-			`  ${t.phase}  ${t.title}  →  ${t.status}  /  ${JSON.stringify(t.note)}${t.disputeAligned ? "" : `  /  dispute ${t.dispute?.status ?? "(cleared)"}`}`,
+			`  ${t.phase}  ${t.title}  →  ${t.status}  /  ${JSON.stringify(t.note)}${t.disputeAligned ? "" : `  /  dispute ${t.dispute?.status ?? "(cleared)"}`}${row ? `  [was ${row.status || "(blank)"}${emails ? ", emails" : ""}]` : ""}`,
 		)
-	if (updates.length > 10) console.log(`  …and ${updates.length - 10} more`)
+	}
+	if (!listAll && updates.length > 10) console.log(`  …and ${updates.length - 10} more (--list to see all)`)
+
+	if (noEmail) {
+		const safe = updates.filter(t => {
+			const row = current.get(t.recordId)
+			if (!row || t.reviewAligned) return false
+			const statusSafe = row.status !== t.status && t.status === YSWS_REVIEW_STATUS.pending
+			const featuresSafe = row.status === t.status && t.features !== null && row.features !== t.features
+			return statusSafe || featuresSafe
+		})
+		const wouldEmail = updates.filter(t => {
+			const row = current.get(t.recordId)
+			return row !== undefined && !t.reviewAligned && row.status !== t.status && t.status !== YSWS_REVIEW_STATUS.pending
+		})
+		console.log(
+			`no-email: ${safe.length} row(s) can be written now; ${wouldEmail.length} status change(s) would email; note-only rows wait too`,
+		)
+	}
 
 	if (!commit) {
 		console.log("Dry run. Pass --commit to write these columns on these rows.")
@@ -270,9 +295,38 @@ async function main() {
 	let noteFailed = 0
 	let rowGone = 0
 	let failed = 0
+	// A no-email run writes only what cannot trigger the Loops workflow: a status to Pending Review (it does not send for pending) and the technical-features column (not a Loops column). The reviewer's note is a Loops column, and a status to a decision sends, so both wait.
+	let statusesMoved = 0
+	let featuresMoved = 0
+	let unsafeSkipped = 0
 	// The review side first, as before: a row whose status and note already agree is never written again, so a dispute-only mismatch cannot re-send Loops anything.
 	for (const t of updates) {
 		if (t.reviewAligned) continue
+		const row = current.get(t.recordId)
+		if (noEmail) {
+			const statusSafe = row !== undefined && row.status !== t.status && t.status === YSWS_REVIEW_STATUS.pending
+			const featuresSafe =
+				row !== undefined && row.status === t.status && t.features !== null && row.features !== t.features
+			if (statusSafe) {
+				const moved = await updateYswsRecord(t.recordId, { [statusKey]: t.status })
+				if (moved.ok) statusesMoved++
+				else if (moved.reason === "row_gone") rowGone++
+				else {
+					failed++
+					console.error(`  ${t.phase}  ${t.title} (${t.recordId}) failed: ${moved.reason}`)
+				}
+			}
+			if (featuresSafe) {
+				const featured = await updateYswsRecord(t.recordId, { [featuresKey]: t.features })
+				if (featured.ok) featuresMoved++
+				else if (featured.reason !== "row_gone") {
+					failed++
+					console.error(`  ${t.phase}  ${t.title} (${t.recordId}) technical features failed: ${featured.reason}`)
+				}
+			}
+			if (!statusSafe && !featuresSafe) unsafeSkipped++
+			continue
+		}
 		const moved = await updateYswsRecord(t.recordId, { [statusKey]: t.status })
 		if (!moved.ok) {
 			if (moved.reason === "row_gone") rowGone++
@@ -315,7 +369,9 @@ async function main() {
 		}
 	}
 	console.log(
-		`updated: ${updated}, note failed: ${noteFailed}, row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`,
+		noEmail
+			? `no-email: statuses updated: ${statusesMoved}, technical features updated: ${featuresMoved}, left alone: ${unsafeSkipped}; row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`
+			: `updated: ${updated}, note failed: ${noteFailed}, row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`,
 	)
 }
 
