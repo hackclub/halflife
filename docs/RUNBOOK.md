@@ -173,6 +173,8 @@ A run whose `matched` count is far below `users` sets `degraded: true` in the re
 
 The `Loops - halfLifeReviewStatus` and `Loops - halfLifeReviewerNotes` columns on `YSWS Project Submission` are what the review email triggers on. They are not enough on their own: email-tools only forwards a `Loops - …` field when its value **changed** on that row, and the project name and week were written at submit, so a decision on an older project never re-sent them and the contact kept the project from the maker's most recent submission.
 
+An approval writes those columns at **T2**, not at the reviewer's decision. The console records the approval and freezes its numbers at T1; the T2 save that sends the row applies them and writes `Approved` and the note with the send. A held approval's row therefore stays `Pending Review` until T2, and the maker is not emailed at T1. Rows approved before that behaviour keep the `Approved` they already have: they were applied and emailed under the old rule, so leave them alone. Rewriting one to `Pending Review` would email a contradiction, and T2 would then email the approval again. Reconcile only a row whose status disagrees with the phase it mirrors, with `scripts/backfill-airtable-review.ts` (dry run first); an approved phase stays `Approved` there.
+
 Two extra columns on that table fix it:
 
 - `Loops - Override - halfLifeProjectName`
@@ -213,7 +215,7 @@ It only fills cells that are empty, so a value already on the row is never overw
 
 ### Reviewer columns on the review rows
 
-`T1 Reviewer` and `T2 Reviewer` are single-line text fields on `YSWS Project Submission`. The live mirror fills `T1 Reviewer` from the address of the reviewer who made the latest decision (`reviewerEmail`). `T2 Reviewer` is the admin who approved the row at T2 and sent it to the unified database; any later decision or hand-in clears it.
+`T1 Reviewer` and `T2 Reviewer` are single-line text fields on `YSWS Project Submission`. The live mirror fills `T1 Reviewer` from the address of the reviewer who made the latest decision (`reviewerEmail`). `T2 Reviewer` is the admin who approved the row at T2 and sent it to the unified database; any later decision or hand-in clears it. An approval is mirrored at T2, so its `T1 Reviewer` appears with the send; a held approval's row has it blank until then.
 
 Rows written before the live mirror wrote them are filled by:
 

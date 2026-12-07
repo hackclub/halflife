@@ -91,6 +91,8 @@ export interface FinalizeOutcome {
  * Record a review decision and move everything that depends on it.
  *
  * The whole thing is one transaction because a partial application – status moved but credit not written, or credit written twice – is the failure that costs real money.
+ *
+ * An approval can be held for T2 (`holdForT2`): the review and its frozen numbers are written and the submission is resolved, but the phase, credit and grant wait for `applyHeldApproval` at T2. A return or rejection is never held.
  */
 export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutcome> {
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: input.submissionId })

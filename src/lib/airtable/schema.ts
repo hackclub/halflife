@@ -131,7 +131,7 @@ export const YSWS_PENDING_REVIEW = "Pending Review"
 /**
  * The rest of what `Loops - halfLifeReviewStatus` can say, one per decision the console reaches.
  *
- * The column is Loops': it is how a maker hears their work was decided, and it is written by the mirror every committed decision makes (see `mirrorReviewDecision` in lib/airtable/review-decision). A later rewrite of the row derives the status from the phase state rather than resetting it, so the two cannot disagree.
+ * The column is Loops': it is how a maker hears their work was decided, and it is written by the mirror a decision makes (see `mirrorReviewDecision` in lib/airtable/review-decision). An approval's is written at T2, when the row is sent, so the maker hears it after the final check. A later rewrite of the row derives the status from the phase state rather than resetting it, so the two cannot disagree.
  *
  * Written with `typecast: false`, so each string has to already be an option in the base: a new word here is a 422 the update reports, not an option invented in the base (see the note on typecast in lib/airtable/ysws).
  */

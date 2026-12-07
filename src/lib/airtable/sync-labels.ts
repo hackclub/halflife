@@ -15,7 +15,7 @@ export function reviewStatusFor(status: PhaseStatus): string {
 }
 
 /**
- * The Loops status for a decision, read off the phase state it lands on rather than a second mapping: an approval moves the phase to `approved`, changes to `update_requested`, a rejection to `rejected` (see `finalizeReview`). One table, so a status can never disagree with the state it mirrors.
+ * The Loops status for a decision, read off the phase state it lands on rather than a second mapping: an approval moves the phase to `approved` (at T2 for a console approval, see `applyHeldApproval`), changes to `update_requested`, a rejection to `rejected` (see `finalizeReview`). One table, so a status can never disagree with the state it mirrors.
  */
 export function reviewStatusForResult(result: ReviewResult): string {
 	const after =
