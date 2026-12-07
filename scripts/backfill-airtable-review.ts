@@ -42,7 +42,7 @@ function defaultFeedback(result: ReviewResult): string {
  *
  * `--disputes-only` writes just the dispute cells and never touches the review side, so nothing it does can send Loops an email. Use it when the review side should wait.
  *
- * `--list` prints every row that would change, not the first ten. `--no-email` limits a commit to the writes that cannot trigger a Loops email: a status moving to `Pending Review`, the note on a row that is (or becomes) `Pending Review` (the workflow sends for the three decisions, not for pending), and the non-Loops technical-features and dispute columns. It never writes a note on a row with a decision standing, and never moves a status to a decision; those wait for a run that accepts the email.
+ * `--list` prints every row that would change, not the first ten. `--no-email` limits a commit to the writes that cannot trigger a Loops email: a status moving to `Pending Review`, the note on a row that is (or becomes) `Pending Review` (the workflow sends for the three decisions, not for pending), and the non-Loops technical-features column on any row where a decision stands, whatever its status cell says. It never writes a note on a row with a decision standing, and never moves a status to a decision; those wait for a run that accepts the email.
  */
 
 const commit = process.argv.includes("--commit")
@@ -191,13 +191,7 @@ async function applyNoEmailUpdates(
 				console.error(`  ${t.phase}  ${t.title} (${t.recordId}) note failed: ${noted.reason}`)
 			}
 		}
-		if (
-			!pendingTarget
-			&& row !== undefined
-			&& row.status === t.status
-			&& t.features !== null
-			&& row.features !== t.features
-		) {
+		if (!pendingTarget && row !== undefined && t.features !== null && row.features !== t.features) {
 			const featured = await updateYswsRecord(t.recordId, { [keys.featuresKey]: t.features })
 			if (featured.ok) {
 				result.featuresMoved++
@@ -352,8 +346,10 @@ async function main() {
 			const row = current.get(t.recordId)
 			if (!row || t.reviewAligned) continue
 			if (t.status === YSWS_REVIEW_STATUS.pending) safeRows++
-			else if (row.status !== t.status) wouldEmail++
-			else if (t.features !== null && row.features !== t.features) safeRows++
+			else {
+				if (row.status !== t.status) wouldEmail++
+				if (t.features !== null && row.features !== t.features) safeRows++
+			}
 		}
 		console.log(
 			`no-email: ${safeRows} row(s) can be written now (status to pending, pending notes, technical features); ${wouldEmail} status change(s) would email; notes on decided rows wait too`,
