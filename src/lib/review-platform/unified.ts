@@ -21,6 +21,7 @@ import { displayName } from "@/lib/display-name"
 import { Phase, PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { round2 } from "@/lib/money"
+import { notifyApprovalSentOn } from "@/lib/notifications"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
@@ -123,10 +124,17 @@ async function settleAlreadySent(waiting: readonly Waiting[]): Promise<Set<strin
 		const recordId = recordOf(item)
 		return recordId !== undefined && submitted.has(recordId)
 	})
-	if (settled.length > 0)
-		await db.orm.public.SubmissionReview.where(review => review.id.in(settled.map(item => item.id)))
-			.where(review => review.unifiedApprovedAt.isNull())
-			.updateAll({ unifiedApprovedAt: formatDbTimestamp(new Date()) })
+	if (settled.length > 0) {
+		// One at a time, so only the read that stamps a row tells its maker: sent on by hand in the base is still sent on.
+		const stamped: string[] = []
+		for (const item of settled) {
+			const count = await db.orm.public.SubmissionReview.where({ id: item.id })
+				.where(review => review.unifiedApprovedAt.isNull())
+				.updateAndCount({ unifiedApprovedAt: formatDbTimestamp(new Date()) })
+			if (count > 0) stamped.push(item.id)
+		}
+		await notifyApprovalSentOn(stamped)
+	}
 	return new Set(settled.map(item => item.id))
 }
 
@@ -537,8 +545,9 @@ export async function saveUnifiedReview(
 		)
 
 	if (!input.approve) return { sent: false }
-	await db.orm.public.SubmissionReview.where({ id: review.id })
+	const stamped = await db.orm.public.SubmissionReview.where({ id: review.id })
 		.where(row => row.unifiedApprovedAt.isNull())
-		.updateAll({ unifiedApprovedAt: formatDbTimestamp(new Date()), unifiedApprovedById: adminId })
+		.updateAndCount({ unifiedApprovedAt: formatDbTimestamp(new Date()), unifiedApprovedById: adminId })
+	if (stamped > 0) await notifyApprovalSentOn([review.id])
 	return { sent: true }
 }
