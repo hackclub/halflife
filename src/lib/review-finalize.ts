@@ -45,6 +45,12 @@ export interface FinalizeInput {
 	 */
 	grantExtension?: boolean
 	grantUsdOverride?: number | null
+	/**
+	 * Whether an approval waits for T2 before it moves the phase, pays anything or tells the maker.
+	 *
+	 * The console sets this for every approval: the reviewer's decision is recorded and its numbers frozen, and `applyHeldApproval` applies them when an admin sends the row on at T2. Left off by callers that are not a maker-facing approval (the ledger verification script, and a base with no Airtable to send to), which apply immediately as before.
+	 */
+	holdForT2?: boolean
 	/** Replaces the computed hours total outright. */
 	hoursOverride?: number | null
 	/** An approval's signed account in Fabricate's format, from the review screen (see lib/review-platform/justification). Null for Ari's decisions and for anything but an approval. */
@@ -72,6 +78,8 @@ export interface FinalizeOutcome {
 	/** Coins this decision minted, by pot. Null when not approving. */
 	coins: CoinSplit | null
 	grantUsd: number | null
+	/** True when an approval was recorded and frozen but not applied, because it waits for T2 (see `applyHeldApproval`). */
+	held?: boolean
 	phase: Phase
 	printerQualified: boolean
 	result: ReviewResult
@@ -83,6 +91,8 @@ export interface FinalizeOutcome {
  * Record a review decision and move everything that depends on it.
  *
  * The whole thing is one transaction because a partial application – status moved but credit not written, or credit written twice – is the failure that costs real money.
+ *
+ * An approval can be held for T2 (`holdForT2`): the review and its frozen numbers are written and the submission is resolved, but the phase, credit and grant wait for `applyHeldApproval` at T2. A return or rejection is never held.
  */
 export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutcome> {
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: input.submissionId })
@@ -111,6 +121,8 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 	if (statusFor(project, phase) !== PhaseStatus.in_review)
 		throw new HttpError("PHASE_LOCKED", "This phase is not awaiting a review")
 	const approving = input.result === ReviewResult.APPROVED
+	// An approval the console holds for T2 records the reviewer's decision and freezes its numbers now, but moves no status, credit or grant until an admin sends the row on at T2 (see `applyHeldApproval`). A return or rejection still applies straight away.
+	const held = approving && input.holdForT2 === true
 
 	// A build cannot be approved before its design is. Submitting out of order is fine – see canSubmitPhase – but paying out of order is not. A warm-up project has no design to wait for: its one phase is whatever the form collected.
 	if (
@@ -191,6 +203,22 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 			resolvedResult: input.result,
 		})
 
+		await tx.orm.public.ReviewClaim.where({ submissionId: input.submissionId }).deleteAndCount()
+
+		// A held approval stops here: the review and its frozen numbers are written, the submission is resolved, and the project keeps its `in_review` state, its credit and its grant until T2 (see `applyHeldApproval`). Everything below is the application the admin's T2 approval performs.
+		if (held)
+			return {
+				approvedHours,
+				coins: decided.coins,
+				grantUsd: decided.grantUsd,
+				held: true,
+				phase,
+				printerQualified: false,
+				result: input.result,
+				themeProjectId: project.id,
+				tier: decided.tier,
+			}
+
 		await tx.orm.public.ThemeProject.where({ id: project.id }).update(
 			projectDecisionUpdate(input, project, phase, nextStatus, approving, decided),
 		)
@@ -198,8 +226,6 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 		// Credit is reconciled to a target rather than appended, so approving the same build five times converges instead of compounding.
 		if (phase === Phase.DESIGN) await reconcileDesignCredit(tx, input, project, approving, decided)
 		if (phase === Phase.BUILD) await reconcileBuildCredit(tx, input, project, approving, decided)
-
-		await tx.orm.public.ReviewClaim.where({ submissionId: input.submissionId }).deleteAndCount()
 
 		const award = approving ? await ensurePrinterAward(tx, project.userId) : null
 
@@ -229,7 +255,8 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 				approvedHours: outcome.approvedHours,
 				coins: outcome.coins,
 				grantUsd: outcome.grantUsd,
-				status: nextStatus,
+				// A held approval has not moved the phase: T2 applies it, and its own audit row says so.
+				status: held ? PhaseStatus.in_review : nextStatus,
 				tier: outcome.tier,
 			},
 			before: {
@@ -238,6 +265,7 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 				status: statusFor(project, phase),
 				tier: project.tier,
 			},
+			heldForT2: held,
 			phase,
 			submissionId: input.submissionId,
 		},
@@ -245,8 +273,8 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 		targetType: "ThemeProject",
 	})
 
-	// A design approval is what a kept build approval was waiting for. The design has committed, so this runs after it and cannot undo it.
-	if (approving && phase === Phase.DESIGN)
+	// A design approval is what a kept build approval was waiting for. The design has committed, so this runs after it and cannot undo it. A held design approval has not been applied yet: T2 applies it, and the kept build waits for that (see `applyHeldApproval`).
+	if (approving && phase === Phase.DESIGN && !held)
 		await applyDeferredBuildApproval(project.id).catch(err =>
 			console.error(`[review] deferred build approval for ${project.id} failed:`, err),
 		)
@@ -255,7 +283,7 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 }
 
 /** The project fields a decision reads and writes. */
-type DecisionProject = Pick<
+export type DecisionProject = Pick<
 	Models.public_ThemeProject,
 	| "buildStatus"
 	| "designStatus"
@@ -271,7 +299,7 @@ type DecisionProject = Pick<
 /**
  * A design un-approved with its grant kept still has that grant out, and no send path will pay it again. Re-approving it at other terms would leave the maker holding the old grant against a new tier: more than the tier pays, or less with nothing to top it up. So the re-approval is held to the tier and figure the grant was given at, which the un-approval left on the project, and changing them means cancelling the grant first. The cancelled card's spend is then netted off the new one.
  */
-async function assertKeptGrantTerms(
+export async function assertKeptGrantTerms(
 	tx: DbOrTx,
 	themeProjectId: string,
 	terms: { grantUsd: number | null; tier: number | null },
@@ -305,7 +333,7 @@ interface TierTerms {
 }
 
 /** What a decision freezes and pays, once its hours and tier are settled inside the transaction. */
-interface DecidedValues extends TierTerms {
+export interface DecidedValues extends TierTerms {
 	approvedHours: number | null
 	coins: CoinSplit | null
 	fundedHours: number
@@ -541,7 +569,7 @@ async function createSubmissionReview(
 /**
  * The project columns a decision writes: the phase's review, its status and, on an approval, its hours and coins.
  */
-function projectDecisionUpdate(
+export function projectDecisionUpdate(
 	input: FinalizeInput,
 	project: DecisionProject,
 	phase: Phase,
@@ -592,7 +620,7 @@ function projectDecisionUpdate(
 /**
  * The design's two credit kinds, each reconciled to the target the decision sets.
  */
-async function reconcileDesignCredit(
+export async function reconcileDesignCredit(
 	tx: DbOrTx,
 	input: FinalizeInput,
 	project: DecisionProject,
@@ -633,7 +661,7 @@ async function reconcileDesignCredit(
 /**
  * The build's three credit kinds, each reconciled to the target the decision sets.
  */
-async function reconcileBuildCredit(
+export async function reconcileBuildCredit(
 	tx: DbOrTx,
 	input: FinalizeInput,
 	project: DecisionProject,
@@ -687,7 +715,7 @@ function isDeferredDecision(value: unknown): value is DeferredDecision {
  *
  * A kept decision is removed once it applies, or once a refusal says it never will (the hand-in is gone or decided). A claim another reviewer holds keeps it for the next design approval, and so does a failure that is not a refusal.
  */
-async function applyDeferredBuildApproval(themeProjectId: string): Promise<void> {
+export async function applyDeferredBuildApproval(themeProjectId: string): Promise<void> {
 	const build = await db.orm.public.PhaseSubmission.where({ phase: Phase.BUILD, resolvedAt: null, themeProjectId })
 		.orderBy(sub => sub.createdAt.desc())
 		.include("deferredApproval")
@@ -709,5 +737,6 @@ async function applyDeferredBuildApproval(themeProjectId: string): Promise<void>
 		throw err
 	}
 	await db.orm.public.DeferredBuildApproval.where({ id: kept.id }).deleteAndCount()
-	await publishReviewDecision(outcome, published)
+	// A held build approval is recorded here and waits for its own T2; its notice goes out then, not at the design's.
+	if (!outcome.held) await publishReviewDecision(outcome, published)
 }

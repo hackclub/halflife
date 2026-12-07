@@ -19,6 +19,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
 		Permission.MANAGE_PROGRAM,
 		Permission.MANAGE_FEED,
 		Permission.MANAGE_CREDIT,
+		Permission.REVIEW_SUBMISSIONS,
 	)
 
 	const can = (permission: Permission): boolean => hasPermission(roles, permission)
@@ -45,6 +46,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
 					{ href: "/admin/reports", label: "Reports" },
 					{ href: "/admin/feed", label: "Feed" },
 				]),
+				...pages(can(Permission.REVIEW_SUBMISSIONS), [{ href: "/admin/disputes", label: "Disputes" }]),
 			],
 			label: "Moderation",
 		},

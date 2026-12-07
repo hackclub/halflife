@@ -11,12 +11,15 @@ import {
 	ProjectManageSections,
 } from "@/app/components/admin/ProjectManagePanel"
 import { ReviewStages } from "@/app/components/admin/ReviewStages"
+import { HardLink } from "@/components/site/HardLink"
 
 /** One project row, with the controls folded into a panel under it. */
 export interface ProjectRowData extends ProjectManageData {
 	/** The same instant as `extension`, already formatted for display. */
 	extensionLabel: string | null
 	githubRepo: string | null
+	/** The newest hand-in, whose review page is what "Review platform" opens. Null until a phase has been handed in. */
+	latestSubmissionId: string | null
 	ownerId: string
 	ownerName: string
 	requestedTier: number | null
@@ -33,10 +36,11 @@ function filteredHref(filters: string, key: string, value: string): Route {
 }
 
 export function ProjectRow({
+	canReview,
 	data,
 	filters,
 	flags,
-}: Readonly<{ data: ProjectRowData; filters: string; flags: ProjectManageFlags }>) {
+}: Readonly<{ canReview: boolean; data: ProjectRowData; filters: string; flags: ProjectManageFlags }>) {
 	const [open, setOpen] = useState(false)
 	const panelId = `manage-${data.id}`
 	const hasActions = hasProjectActions(data, flags)
@@ -53,6 +57,9 @@ export function ProjectRow({
 					</Link>
 					<div className="hl-entity-links">
 						<Link href={`/projects/${data.id}`}>Public project</Link>
+						{canReview && data.latestSubmissionId ? (
+							<HardLink href={`/reviews/${data.latestSubmissionId}`}>Review platform</HardLink>
+						) : null}
 					</div>
 					{/* One line for where the project lives: its repository when it has one, otherwise its ID. The full ID stays in the tooltip. */}
 					<div className="hl-hint hl-mono" title={data.id}>

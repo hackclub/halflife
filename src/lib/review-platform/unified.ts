@@ -2,7 +2,8 @@ import "server-only"
 import { getAirtableConfig } from "@/lib/airtable/client"
 import { deflationFor, numberCell } from "@/lib/airtable/deflation"
 import { columnExists } from "@/lib/airtable/field-probe"
-import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
+import { syncReviewDecisionToYsws } from "@/lib/airtable/review-decision"
+import { fieldKey, YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { yswsFieldsFor } from "@/lib/airtable/submission-fields"
 import { lastRecordId, recordIdsFromSyncEvents } from "@/lib/airtable/sync"
 import {
@@ -25,6 +26,7 @@ import { notifyApprovalSentOn } from "@/lib/notifications"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { applyHeldApproval } from "@/lib/review-apply"
 import type {
 	ReviewOption,
 	UnifiedFilters,
@@ -32,6 +34,7 @@ import type {
 	UnifiedReviewDetail,
 	UnifiedRow,
 } from "@/lib/review-platform/types"
+import { publishReviewDecision } from "@/lib/review-publish"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 import { publicUrlFor } from "@/lib/uploads/r2"
@@ -39,7 +42,7 @@ import { publicUrlFor } from "@/lib/uploads/r2"
 /**
  * T2: the admin's look at a website approval before it goes to the unified database – Fabricate's `Admin::UnifiedReviewsController` and `AirtableFieldMapper`, on Half Life's row.
  *
- * A website approval is decided and paid in Half Life, and its row is written to the YSWS base, but nothing sends it on until an admin has checked the fields the unified database receives – who the maker is, where to ship to, the hours and the justification – corrected any of them, and approved it here, which ticks `Automation - Submit to Unified YSWS`. Grant cards wait on the row reaching the unified database (see `readUnifiedSubmitted`), so this is also the step a funded design waits on.
+ * A website approval is decided at T1 and applied here: the phase moves to `approved`, the frozen hours, coins and grant land, and the row is written to the YSWS base. Nothing sends it on until an admin has checked the fields the unified database receives – who the maker is, where to ship to, the hours and the justification – corrected any of them, and approved it here, which writes the row's `Approved` status and ticks `Automation - Submit to Unified YSWS`. Grant cards wait on the row reaching the unified database (see `readUnifiedSubmitted`), so this is also the step a funded design waits on.
  *
  * Ari's decisions are not part of it: Ari has its own second pass, and those rows are still sent on by hand in the base.
  */
@@ -56,6 +59,8 @@ const shortStamp = (at: string): string => parseDbTimestamp(at).toLocaleString("
 
 interface Waiting {
 	createdAt: string
+	/** True for an approval the console held for T2: the phase is still `in_review` and nothing has been paid yet. */
+	held: boolean
 	id: string
 	phase: Phase
 	reviewerId: string | null
@@ -88,9 +93,12 @@ async function waitingApprovals(): Promise<Waiting[]> {
 	for (const review of reviews) {
 		const project = review.submission?.themeProject
 		if (!review.submission || !project || project.deletedAt) continue
-		if (statusFor(project, review.submission.phase) !== PhaseStatus.approved) continue
+		const status = statusFor(project, review.submission.phase)
+		// An approval the console made waits here as `in_review` until an admin applies it (see `applyHeldApproval`). One made before the hold existed is already `approved`; both are sent from here.
+		if (status !== PhaseStatus.approved && status !== PhaseStatus.in_review) continue
 		waiting.push({
 			createdAt: review.createdAt,
+			held: status === PhaseStatus.in_review,
 			id: review.id,
 			phase: review.submission.phase,
 			reviewerId: review.reviewerId,
@@ -121,6 +129,8 @@ async function settleAlreadySent(waiting: readonly Waiting[]): Promise<Set<strin
 	)
 	if (!submitted) return new Set()
 	const settled = waiting.filter(item => {
+		// A held approval has not been applied, so finding its row already in the base (ticked by hand, say) must not retire it: an admin still has to apply it here, and T2 is the only place that pays it.
+		if (item.held) return false
 		const recordId = recordOf(item)
 		return recordId !== undefined && submitted.has(recordId)
 	})
@@ -297,6 +307,7 @@ interface Generated {
  * The hours are the decision's figure – the approved total when the review cut the claim, else the claim – which is what `Optional - Override Hours Spent` holds after the decision (see `deflationColumns` in lib/airtable/review-decision). The justification is the approval's own account (see lib/review-platform/justification).
  */
 async function generatedValues(review: {
+	frozenApprovedHours: number | null
 	justification: string | null
 	phase: Phase
 	themeProjectId: string
@@ -309,7 +320,9 @@ async function generatedValues(review: {
 	])
 	if (!cells || !project) throw new HttpError("NOT_FOUND", "The project behind this approval is gone")
 	const claimed = numberCell(cells[fieldKey(YSWS_SUBMISSION.fields.hoursSelfReported)])
-	const approved = review.phase === Phase.DESIGN ? project.designApprovedHours : project.approvedHours
+	// The decision's own figure, not the project's: an approval held for T2 has not written the approved hours onto the project yet, and the admin must check the number that will pay.
+	const approved =
+		review.frozenApprovedHours ?? (review.phase === Phase.DESIGN ? project.designApprovedHours : project.approvedHours)
 	const hours =
 		approved === null ? claimed : (deflationFor(approved, claimed)?.approvedHours ?? claimed ?? round2(approved))
 	const fields: { [_: string]: string } = Object.fromEntries(
@@ -380,7 +393,12 @@ export async function getUnifiedReview(reviewId: string, viewerId: string): Prom
 	if (project.userId === viewerId) return null
 
 	const [generated, options, problem, queue] = await Promise.all([
-		generatedValues({ justification: review.justification, phase: submission.phase, themeProjectId: project.id }),
+		generatedValues({
+			frozenApprovedHours: review.frozenApprovedHours,
+			justification: review.justification,
+			phase: submission.phase,
+			themeProjectId: project.id,
+		}),
 		screenshotOptions(submission),
 		airtableProblem(project.id, submission.phase),
 		review.unifiedApprovedAt ? Promise.resolve(null) : unifiedQueue(viewerId),
@@ -465,7 +483,19 @@ export async function saveUnifiedReview(
 	input: UnifiedSaveInput,
 ): Promise<{ sent: boolean }> {
 	const review = await db.orm.public.SubmissionReview.whereUnique({ id: reviewId })
-		.select("id", "invalidated", "justification", "result", "reviewerId", "unifiedApprovedAt")
+		.select(
+			"deflationReason",
+			"feedback",
+			"frozenApprovedHours",
+			"id",
+			"invalidated",
+			"justification",
+			"reason",
+			"result",
+			"reviewerEmail",
+			"reviewerId",
+			"unifiedApprovedAt",
+		)
 		.include("submission", handIn =>
 			handIn
 				.select("phase", "themeProjectId")
@@ -478,13 +508,25 @@ export async function saveUnifiedReview(
 		throw new HttpError("NOT_FOUND", "No such website approval")
 	if (review.invalidated || review.result !== ReviewResult.APPROVED)
 		throw new HttpError("CONFLICT", "This approval no longer stands")
-	if (statusFor(project, submission.phase) !== PhaseStatus.approved)
-		throw new HttpError("PHASE_LOCKED", "This phase is no longer approved")
+	// A held approval still has its phase `in_review`: this save is what applies it. A legacy approval is already `approved`.
+	const status = statusFor(project, submission.phase)
+	const held = status === PhaseStatus.in_review
+	if (status !== PhaseStatus.approved && !held)
+		throw new HttpError("PHASE_LOCKED", "This phase is no longer waiting for its approval")
 	if (project.userId === adminId) throw new HttpError("FORBIDDEN", "You can't send your own project to Unified")
 	if (input.approve && review.unifiedApprovedAt)
 		throw new HttpError("ALREADY_RESOLVED", "This approval was already sent to Unified")
 
+	// Check the row can be sent before applying: an approval must not pay a maker whose row has nowhere to go. The write itself can still fail after this, which the retry handles.
+	const problem = await airtableProblem(submission.themeProjectId, submission.phase)
+	const recordId = await lastRecordId(submission.themeProjectId, submission.phase)
+	if (problem || !recordId) throw new HttpError("NOT_CONFIGURED", problem ?? "This hand-in has no Airtable row")
+
+	// Applying the approval is what moves the phase, pays the coins and the grant, and makes the row's own status `Approved`. A legacy approval paid at T1 returns null and is left alone.
+	const applied = input.approve ? await applyHeldApproval(review.id, adminId) : null
+
 	const generated = await generatedValues({
+		frozenApprovedHours: review.frozenApprovedHours,
 		justification: review.justification,
 		phase: submission.phase,
 		themeProjectId: submission.themeProjectId,
@@ -519,9 +561,35 @@ export async function saveUnifiedReview(
 				: null,
 	})
 
-	const problem = await airtableProblem(submission.themeProjectId, submission.phase)
-	const recordId = await lastRecordId(submission.themeProjectId, submission.phase)
-	if (problem || !recordId) throw new HttpError("NOT_CONFIGURED", problem ?? "This hand-in has no Airtable row")
+	// The status and the note travel with the send, so the decision the maker hears is the one that was checked. On a held approval the row moves from Pending Review to Approved here and Loops sends the email; on a legacy row the values already stand, so this only refreshes them and sends nothing new. Written before the send so a refusal leaves the approval waiting rather than half-sent.
+	if (input.approve) {
+		const mirrored = await syncReviewDecisionToYsws(
+			submission.themeProjectId,
+			submission.phase,
+			YSWS_REVIEW_STATUS.approved,
+			review.feedback || null,
+			review.reviewerEmail,
+			review.deflationReason,
+			review.reason,
+			review.justification,
+		)
+		if (!mirrored.updated && mirrored.reason !== "no_row" && mirrored.reason !== "sync_disabled")
+			throw new HttpError("UNAVAILABLE", `Airtable refused the approval's status: ${mirrored.reason ?? "unknown"}`)
+	}
+
+	// The approval was applied by this save, so the maker's notice is due now. A retry finds it already applied and does not send it again.
+	if (applied)
+		await publishReviewDecision(
+			applied,
+			{
+				deflationReason: review.deflationReason,
+				feedback: review.feedback,
+				justification: review.justification,
+				reason: review.reason,
+				reviewerEmail: review.reviewerEmail,
+			},
+			{ skipMirror: true },
+		)
 
 	const cells: { [_: string]: unknown } = {}
 	for (const key of UNIFIED_EDITABLE) cells[fieldKey(YSWS_SUBMISSION.fields[key])] = unifiedCell(key, values[key])

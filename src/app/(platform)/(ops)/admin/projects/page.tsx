@@ -4,7 +4,7 @@ import { IconSearch } from "@/app/components/ui/icons"
 import { THEMES, themeLabel } from "@/lib/config/program"
 import { PhaseStatus, Theme } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
-import { Permission } from "@/lib/permissions"
+import { hasPermission, Permission } from "@/lib/permissions"
 import { PROJECT_PAGE_SIZE, projectAccessFor, projectFiltersFrom, toProjectRow } from "@/lib/project-directory"
 import { listProjects } from "@/lib/queries/admin-projects"
 import { requestTime } from "@/lib/request-time"
@@ -38,6 +38,7 @@ export default async function AdminProjectsPage({ searchParams }: Props) {
 	const search = firstValues(await searchParams)
 	const filters = projectFiltersFrom(search)
 	const { flags, includePii } = projectAccessFor(roles)
+	const canReview = hasPermission(roles, Permission.REVIEW_SUBMISSIONS)
 	const now = await requestTime()
 	const { items, nextCursor } = await listProjects({ ...filters, limit: PROJECT_PAGE_SIZE }, { includePii })
 	const rows = items.map(project => toProjectRow(project, now))
@@ -145,6 +146,7 @@ export default async function AdminProjectsPage({ searchParams }: Props) {
 				{/* Keyed on the filters, so a new search starts a new list rather than appending to the old one. */}
 				<ProjectList
 					baseUrl={`/api/admin/projects?${listParams}`}
+					canReview={canReview}
 					filters={filterKey}
 					flags={flags}
 					initialCursor={nextCursor}

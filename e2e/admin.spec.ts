@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises"
-import { readAudit, readGrantExports, readProgramSettings, seedApprovedProject, seedUser } from "./db"
+import { readAudit, readGrantExports, readProgramSettings, seedApprovedProject, seedSubmission, seedUser } from "./db"
+import { e2eBaseUrl } from "./env"
 import { expect, test } from "./fixtures"
 import { waitForHydration } from "./hydration"
 
@@ -76,4 +77,31 @@ test("an admin can generate and re-download an HCB grant CSV", async ({ openAs }
 		exportRow.getByRole("link", { name: "Download CSV" }).click(),
 	])
 	expect(await readFile(await again.path(), "utf8")).toBe(firstBody)
+})
+
+test("a reviewer can open a project's hand-in on the review platform from the admin lists", async ({ reviewer }) => {
+	const { projectTitle, submissionId, user } = await seedSubmission()
+
+	await reviewer.goto(`/admin/projects?q=${encodeURIComponent(projectTitle)}&unstarted=1`)
+	const projectRow = reviewer.getByRole("row").filter({ hasText: projectTitle })
+	const projectLink = projectRow.getByRole("link", { name: "Review platform" })
+	await expect(projectLink).toHaveAttribute("href", `/reviews/${submissionId}`)
+	await waitForHydration(projectLink)
+	await projectLink.click()
+	await expect(reviewer).toHaveURL(`${e2eBaseUrl}/reviews/${submissionId}`)
+
+	await reviewer.goto(`/admin/users/${user.id}?tab=projects`)
+	await expect(reviewer.getByRole("link", { name: "Review platform" })).toHaveAttribute(
+		"href",
+		`/reviews/${submissionId}`,
+	)
+})
+
+test("a fulfiller is not offered the review platform link", async ({ openAs }) => {
+	const { page } = await openAs({ onboarding: "complete", role: "FULFILLER" })
+	const { projectTitle } = await seedSubmission()
+
+	await page.goto(`/admin/projects?q=${encodeURIComponent(projectTitle)}&unstarted=1`)
+	await expect(page.getByRole("row").filter({ hasText: projectTitle })).toBeVisible()
+	await expect(page.getByRole("link", { name: "Review platform" })).toHaveCount(0)
 })

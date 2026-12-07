@@ -33,7 +33,7 @@ test("a forged session cookie is rejected and cleared", async ({ page }) => {
 })
 
 test("a participant cannot reach staff pages", async ({ participant }) => {
-	for (const path of ["/admin", "/review"]) {
+	for (const path of ["/admin", "/admin/disputes"]) {
 		const response = await participant.goto(path)
 		expect(response?.status()).toBe(404)
 	}
@@ -60,6 +60,21 @@ test("a reviewer sees the review queue", async ({ reviewer }) => {
 
 	expect(response?.status()).toBe(200)
 	await expect(reviewer.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible()
+})
+
+test("a reviewer can open the disputes queue in the admin panel", async ({ reviewer }) => {
+	const response = await reviewer.goto("/admin/disputes")
+
+	expect(response?.status()).toBe(200)
+	await expect(reviewer.getByRole("heading", { level: 1, name: "Disputes" })).toBeVisible()
+	// The admin frame's own sidebar is the way in, and it carries the section for a reviewer.
+	await expect(reviewer.getByRole("link", { exact: true, name: "Disputes" })).toBeVisible()
+})
+
+test("the review console's old disputes address forwards to the admin panel", async ({ reviewer }) => {
+	await reviewer.goto("/review/disputes")
+
+	await expect(reviewer).toHaveURL(`${e2eBaseUrl}/admin/disputes`)
 })
 
 test("a participant can sign out", async ({ participant }) => {

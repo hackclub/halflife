@@ -1,4 +1,5 @@
 import { after } from "next/server"
+import { getAirtableConfig } from "@/lib/airtable/client"
 import { fail, ok, parseBody } from "@/lib/api"
 import { ENTRY_TIER } from "@/lib/config/tiers"
 import { displayName } from "@/lib/display-name"
@@ -6,6 +7,7 @@ import { Phase, ReviewResult } from "@/lib/enums"
 import { type AuthedContext, withWritePermission } from "@/lib/guards"
 import { hasPermission, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
+import { getProgramSettings } from "@/lib/program"
 import { deferBuildApproval, isDesignNotApproved } from "@/lib/review-deferred"
 import { type FinalizeInput, type FinalizeOutcome, finalizeReview } from "@/lib/review-finalize"
 import { signedJustification } from "@/lib/review-platform/justification"
@@ -85,6 +87,11 @@ export const POST = withWritePermission(
 			enforceClaimCeiling: !hasPermission(gate.roles, Permission.MANAGE_CREDIT),
 			feedback,
 			grantUsdOverride: "grantUsdOverride" in body ? (body.grantUsdOverride ?? null) : null,
+			// An approval waits for T2 when there is a base the row can be sent on from. A deployment with no Airtable has no T2 to wait for, so it applies as before.
+			holdForT2:
+				body.result === ReviewResult.APPROVED
+				&& (await getProgramSettings()).airtableSyncEnabled
+				&& getAirtableConfig() !== null,
 			hoursOverride: body.result === ReviewResult.APPROVED ? (projectHours ?? body.hoursOverride ?? null) : null,
 			projectHours,
 			reason,
@@ -108,8 +115,9 @@ export const POST = withWritePermission(
 			return ok({ deferred: true })
 		}
 
-		// After the response: moving the row and telling the maker must not hold up the reviewer, and a Slack or Airtable outage must not fail a decision that has already committed.
+		// After the response: moving the row and telling the maker must not hold up the reviewer, and a Slack or Airtable outage must not fail a decision that has already committed. A held approval tells nobody yet: T2 sends the row and its notice when an admin applies it.
 		after(async () => {
+			if (outcome.held) return
 			await publishReviewDecision(outcome, published)
 		})
 

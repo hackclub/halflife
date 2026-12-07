@@ -70,19 +70,20 @@ export const POST = withWritePermission(
 			}
 		}
 
-		// Same status, note and reviewer as the approval, so the row only picks up the new hours and account.
-		after(() =>
-			mirrorReviewDecision(
-				outcome.themeProjectId,
-				outcome.phase,
-				reviewStatusForResult(ReviewResult.APPROVED),
-				review?.feedback || null,
-				gate.user.email,
-				null,
-				review?.reason ?? null,
-				justification,
-			),
-		)
+		// Same status, note and reviewer as the approval, so the row only picks up the new hours and account. A held approval has not moved its row yet: it stays Pending Review until T2, which writes the new account with the send.
+		if (!outcome.held)
+			after(() =>
+				mirrorReviewDecision(
+					outcome.themeProjectId,
+					outcome.phase,
+					reviewStatusForResult(ReviewResult.APPROVED),
+					review?.feedback || null,
+					gate.user.email,
+					null,
+					review?.reason ?? null,
+					justification,
+				),
+			)
 
 		return ok({ approvedHours: outcome.approvedHours, unrecovered: outcome.unrecovered })
 	},

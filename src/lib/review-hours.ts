@@ -53,7 +53,7 @@ export async function adjustApprovedHours(
 	reviewer: { email: string | null; id: string },
 	adjustments: readonly HoursAdjustment[],
 	options: { canExceedClaim: boolean; project?: ProjectAdjustment | null },
-): Promise<{ approvedHours: number; phase: Phase; themeProjectId: string; unrecovered: number }> {
+): Promise<{ approvedHours: number; held: boolean; phase: Phase; themeProjectId: string; unrecovered: number }> {
 	const project = options.project ?? null
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 		.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
@@ -94,7 +94,10 @@ export async function adjustApprovedHours(
 		const fresh = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
 			.select("buildStatus", "designStatus")
 			.first()
-		if (!fresh || statusFor(fresh, phase) !== PhaseStatus.approved)
+		const status = fresh ? statusFor(fresh, phase) : null
+		// An approval the console held for T2 has not been applied yet. Its hours can still change, and the adjusted numbers are what T2 then applies; nothing is paid here, so the ledger is left alone.
+		const held = status === PhaseStatus.in_review
+		if (!fresh || (status !== PhaseStatus.approved && !held))
 			throw new HttpError("CONFLICT", "This phase is no longer approved")
 		const review = await tx.orm.public.SubmissionReview.whereUnique({ id: standing.id }).first()
 		if (!review || review.invalidated || review.unifiedApprovedAt)
@@ -157,44 +160,50 @@ export async function adjustApprovedHours(
 			frozenSpendableCoins: coins.spendable,
 			frozenTimelapseSeconds: breakdown.timelapseSeconds,
 		})
-		await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update(
-			phase === Phase.DESIGN
-				? {
-						designApprovedHours: approvedHours,
-						designBankedCoins: coins.banked,
-						designSpendableCoins: coins.spendable,
-					}
-				: { approvedHours, buildCoins: coins.spendable },
-		)
+		// A held approval has no project figures or credit to move yet: the review's frozen values are the whole record until T2 applies them.
+		let unrecovered = 0
+		if (!held) {
+			await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update(
+				phase === Phase.DESIGN
+					? {
+							designApprovedHours: approvedHours,
+							designBankedCoins: coins.banked,
+							designSpendableCoins: coins.spendable,
+						}
+					: { approvedHours, buildCoins: coins.spendable },
+			)
 
-		const note = `Hours adjusted after approval: ${approvedHours}h`
-		const [bankedKind, spendableKind] =
-			phase === Phase.DESIGN
-				? [LedgerKind.DESIGN_BANKED_HOURS, LedgerKind.DESIGN_EXCESS_HOURS]
-				: [LedgerKind.BUILD_BANKED_HOURS, LedgerKind.BUILD_HOURS]
-		const banked = await reconcileGrant(tx, {
-			bucket: CoinBucket.BANKED,
-			createdById: reviewer.id,
-			kind: bankedKind,
-			note,
-			target: coins.banked,
-			themeProjectId,
-			userId: owner.userId,
-		})
-		const spendable = await reconcileGrant(tx, {
-			createdById: reviewer.id,
-			kind: spendableKind,
-			note,
-			target: coins.spendable,
-			themeProjectId,
-			userId: owner.userId,
-		})
-		await ensurePrinterAward(tx, owner.userId)
+			const note = `Hours adjusted after approval: ${approvedHours}h`
+			const [bankedKind, spendableKind] =
+				phase === Phase.DESIGN
+					? [LedgerKind.DESIGN_BANKED_HOURS, LedgerKind.DESIGN_EXCESS_HOURS]
+					: [LedgerKind.BUILD_BANKED_HOURS, LedgerKind.BUILD_HOURS]
+			const banked = await reconcileGrant(tx, {
+				bucket: CoinBucket.BANKED,
+				createdById: reviewer.id,
+				kind: bankedKind,
+				note,
+				target: coins.banked,
+				themeProjectId,
+				userId: owner.userId,
+			})
+			const spendable = await reconcileGrant(tx, {
+				createdById: reviewer.id,
+				kind: spendableKind,
+				note,
+				target: coins.spendable,
+				themeProjectId,
+				userId: owner.userId,
+			})
+			await ensurePrinterAward(tx, owner.userId)
+			unrecovered = banked.unrecovered + spendable.unrecovered
+		}
 
 		return {
 			approvedHours,
 			before: review.frozenApprovedHours,
-			unrecovered: banked.unrecovered + spendable.unrecovered,
+			held,
+			unrecovered,
 		}
 	})
 
@@ -207,6 +216,7 @@ export async function adjustApprovedHours(
 			after: result.approvedHours,
 			before: result.before,
 			entries: ids,
+			heldForT2: result.held,
 			phase,
 			...(project ? { projectHours: project.hours } : {}),
 			submissionId,
@@ -216,5 +226,11 @@ export async function adjustApprovedHours(
 		targetType: "ThemeProject",
 	})
 
-	return { approvedHours: result.approvedHours, phase, themeProjectId, unrecovered: result.unrecovered }
+	return {
+		approvedHours: result.approvedHours,
+		held: result.held,
+		phase,
+		themeProjectId,
+		unrecovered: result.unrecovered,
+	}
 }
