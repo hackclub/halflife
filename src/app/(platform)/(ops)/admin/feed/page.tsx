@@ -59,7 +59,10 @@ export default async function AdminFeedPage() {
 									</td>
 									<td>
 										{post.autoHiddenAt ? (
-											<Badge tone="danger">auto-hidden ({post.autoHideReportCount ?? 0} reports)</Badge>
+											<Badge tone="danger">
+												auto-hidden ({post.autoHideReportCount ?? 0}{" "}
+												{post.autoHideReportCount === 1 ? "report" : "reports"})
+											</Badge>
 										) : post.hiddenAt ? (
 											<Badge tone="danger">hidden</Badge>
 										) : post.kind === "ANNOUNCEMENT" ? (
@@ -108,7 +111,10 @@ export default async function AdminFeedPage() {
 									<td>{displayName(comment.user, comment.user.email)}</td>
 									<td>
 										{comment.autoHiddenAt ? (
-											<Badge tone="danger">auto-hidden ({comment.autoHideReportCount ?? 0} reports)</Badge>
+											<Badge tone="danger">
+												auto-hidden ({comment.autoHideReportCount ?? 0}{" "}
+												{comment.autoHideReportCount === 1 ? "report" : "reports"})
+											</Badge>
 										) : comment.hiddenAt ? (
 											<Badge tone="danger">hidden</Badge>
 										) : null}

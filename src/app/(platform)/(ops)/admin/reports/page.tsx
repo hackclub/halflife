@@ -102,7 +102,7 @@ export default async function AdminReportsPage({
 				compact
 				subtitle={
 					threshold > 0
-						? `A reel or comment leaves the feed automatically when ${threshold} distinct people have an open report on it.`
+						? `A reel or comment leaves the feed automatically when ${threshold} distinct ${threshold === 1 ? "person has" : "people have"} an open report on it.`
 						: "Automatic takedown is off. Reels and comments stay up until staff hide them."
 				}
 				title="Reports"
@@ -189,12 +189,18 @@ function ReportDetail({ report, threshold }: { report: ContentReportRow; thresho
 				<Badge tone={report.openReports > 0 ? "warning" : "muted"}>
 					{report.openReports} open {report.openReports === 1 ? "report" : "reports"}
 				</Badge>
-				{subject.autoHidden ? <Badge tone="danger">hidden automatically</Badge> : null}
+				{subject.autoHidden ? (
+					<>
+						{" "}
+						<Badge tone="danger">hidden automatically</Badge>
+					</>
+				) : null}
 			</div>
 			{subject.autoHidden ? (
 				<p className="hl-hint" style={{ margin: 0 }}>
-					Removed from the feed after {subject.autoHideReportCount ?? "enough"} open reports, and stays down until staff
-					restore it. Restoring clears the automatic marker. Current threshold: {threshold > 0 ? threshold : "off"}.
+					Removed from the feed after {subject.autoHideReportCount ?? "enough"} open{" "}
+					{subject.autoHideReportCount === 1 ? "report" : "reports"}, and stays down until staff restore it. Restoring
+					clears the automatic marker. Current threshold: {threshold > 0 ? threshold : "off"}.
 				</p>
 			) : null}
 			{subject.gone ? (

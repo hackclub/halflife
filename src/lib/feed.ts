@@ -554,7 +554,7 @@ export async function autoHidePost(tx: DbOrTx, postId: string, reportCount: numb
 			autoHideReportCount: reportCount,
 			hiddenAt: now,
 			hiddenById: null,
-			hiddenReason: `Automatically hidden after ${reportCount} reports`,
+			hiddenReason: `Automatically hidden after ${reportCount} ${reportCount === 1 ? "report" : "reports"}`,
 			status: PostStatus.HIDDEN,
 		})
 	return count > 0
@@ -609,7 +609,7 @@ export async function autoHideComment(tx: DbOrTx, commentId: string, reportCount
 			autoHideReportCount: reportCount,
 			hiddenAt: now,
 			hiddenById: null,
-			hiddenReason: `Automatically hidden after ${reportCount} reports`,
+			hiddenReason: `Automatically hidden after ${reportCount} ${reportCount === 1 ? "report" : "reports"}`,
 		})
 	if (count === 0) return false
 	const commentRow = await tx.orm.public.PostComment.whereUnique({ id: commentId }).select("postId").firstOrThrow()
