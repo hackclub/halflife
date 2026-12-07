@@ -1661,8 +1661,8 @@
 	}
 	[data-dispute-message] {
 		padding: 0.625rem 0.75rem;
-		border-radius: var(--radius-button);
 		overflow-wrap: anywhere;
+		border-radius: var(--radius-button);
 	}
 	[data-dispute-message="maker"] {
 		background: color-mix(in srgb, var(--color-mint) 24%, var(--color-surface-raised));
