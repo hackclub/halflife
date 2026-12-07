@@ -129,7 +129,7 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 		targetType,
 	})
 
-	if (autoTakedown?.hidden) 
+	if (autoTakedown?.hidden)
 		await logAudit({
 			action: target === "REEL" ? AuditAction.SYSTEM_AUTO_HIDE_POST : AuditAction.SYSTEM_AUTO_HIDE_COMMENT,
 			metadata: {
@@ -140,7 +140,6 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 			targetId,
 			targetType,
 		})
-	
 
 	return ok({ hidden: autoTakedown?.hidden ?? false, reported: true }, { status: 201 })
 })
