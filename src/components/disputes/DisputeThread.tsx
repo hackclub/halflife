@@ -16,7 +16,7 @@ import { sendJson, useAction } from "@/lib/use-action"
 const SKINS = {
 	console: {
 		actions: "hl-row",
-		body: "hl-dispute-body whitespace-pre-wrap",
+		body: "whitespace-pre-wrap",
 		error: "hl-callout hl-callout--danger",
 		form: "hl-stack hl-stack--tight",
 		input: "hl-textarea",
@@ -75,7 +75,10 @@ export function DisputeThread({
 
 	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here.
 	const who = (part: { fromReviewer: boolean; reviewerName?: string | null }): string => {
-		if (part.fromReviewer && viewer === "reviewer") return part.reviewerName ?? "A reviewer"
+		if (part.fromReviewer && viewer === "reviewer") {
+			if (surface === "console" && part.reviewerName) return `Reviewer: ${part.reviewerName}`
+			return part.reviewerName ?? "A reviewer"
+		}
 		return part.fromReviewer === (viewer === "reviewer") ? "You" : part.fromReviewer ? "A reviewer" : "The maker"
 	}
 
@@ -103,7 +106,11 @@ export function DisputeThread({
 			{dialog}
 			<ol className={skin.list}>
 				{parts.map(part => (
-					<li className={skin.item} key={part.id}>
+					<li
+						className={skin.item}
+						data-dispute-message={surface === "console" ? (part.fromReviewer ? "reviewer" : "maker") : undefined}
+						key={part.id}
+					>
 						<span className={skin.meta}>
 							{who(part)} · {fmtDate(part.at)}
 						</span>

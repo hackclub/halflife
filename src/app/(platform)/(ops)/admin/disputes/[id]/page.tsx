@@ -136,7 +136,9 @@ export default async function AdminDisputePage({ params }: Props) {
 
 			<Panel title="Original review feedback">
 				{feedback ? (
-					<p className="wrap-anywhere whitespace-pre-wrap">{feedback}</p>
+					<p className="whitespace-pre-wrap" data-dispute-message="decision">
+						{feedback}
+					</p>
 				) : (
 					<p className="hl-hint">No written feedback was recorded for this review.</p>
 				)}
