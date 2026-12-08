@@ -54,6 +54,19 @@ export const REVIEW_STATUS_TEXT: { [_ in PhaseStatus]: string } = {
 	update_requested: "needs changes",
 }
 
+/**
+ * The same five states as the disputes screens word them, where one has to be told apart from the other as the decision a maker was handed.
+ *
+ * The console's own `statusLabel` says "update requested" and `REVIEW_STATUS_TEXT` says "needs changes"; a reviewer settling a dispute is reading the phase against the review the maker challenged, so it says what happened to it: the review returned it, or rejected it. Both disputes screens read this map, so the queue and the dispute it opens cannot disagree.
+ */
+export const DISPUTE_PHASE_STATUS_TEXT: { [_ in PhaseStatus]: string } = {
+	approved: "approved",
+	draft: "not submitted",
+	in_review: "in review",
+	rejected: "rejected",
+	update_requested: "returned for changes",
+}
+
 /** Tailwind background for a state's dot, in the platform's own state colours. */
 export const REVIEW_STATUS_DOT: { [_ in PhaseStatus]: string } = {
 	approved: "bg-teal",

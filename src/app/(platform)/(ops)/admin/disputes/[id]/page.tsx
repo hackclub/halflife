@@ -7,11 +7,12 @@ import { textWithImages } from "@/components/platform/Markdown"
 import { HardLink } from "@/components/site/HardLink"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
-import type { Phase, PhaseStatus } from "@/lib/enums"
+import type { Phase } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
 import { getSubmissionDetail } from "@/lib/queries/review"
+import { DISPUTE_PHASE_STATUS_TEXT } from "@/lib/review-state"
 
 export const metadata: Metadata = {
 	title: "Dispute",
@@ -26,19 +27,6 @@ interface Props {
 const PHASE_LABEL: { [_ in Phase]: string } = {
 	BUILD: "Build",
 	DESIGN: "Design",
-}
-
-/**
- * Where the disputed phase stands now, in a maker's words rather than the database's. The console's `statusLabel` would say "update requested" for the same row, which is the name of a column value, not the decision the maker was handed.
- *
- * This is not the decision the dispute is about – that review sits in the panel below and never changes. A phase moves on without it: the maker resubmits, a reviewer sends the hand-in back, an admin approves over an old rejection. The row says which, so a reviewer knows whether upholding this dispute still has anything to send back.
- */
-const PHASE_STATUS_LABEL: { [_ in PhaseStatus]: string } = {
-	approved: "approved",
-	draft: "not submitted",
-	in_review: "in review",
-	rejected: "rejected",
-	update_requested: "returned for changes",
 }
 
 /**
@@ -137,7 +125,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Phase status</td>
 						<td>
-							<Badge tone={statusTone(phaseStatus)}>{PHASE_STATUS_LABEL[phaseStatus]}</Badge>
+							<Badge tone={statusTone(phaseStatus)}>{DISPUTE_PHASE_STATUS_TEXT[phaseStatus]}</Badge>
 						</td>
 					</tr>
 					<tr>
