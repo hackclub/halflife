@@ -43,7 +43,7 @@ export default async function AdminFeedPage() {
 					</LinkButton>
 				}
 				compact
-				subtitle="Everything posted to the Doomscroller, and where a reel or comment needs to be taken down. Announcements are pinned above every other reel."
+				subtitle="Everything posted to the Doomscroller, and where a reel or comment needs to be taken down. Enough reports hide one automatically; restore it here. Announcements are pinned above every other reel."
 				title="Feed"
 			/>
 			<div className="hl-stack">
@@ -58,7 +58,12 @@ export default async function AdminFeedPage() {
 										<Link href={`/admin/users/${post.user.id}`}>{displayName(post.user, post.user.email)}</Link>
 									</td>
 									<td>
-										{post.hiddenAt ? (
+										{post.autoHiddenAt ? (
+											<Badge tone="danger">
+												auto-hidden ({post.autoHideReportCount ?? 0}{" "}
+												{post.autoHideReportCount === 1 ? "report" : "reports"})
+											</Badge>
+										) : post.hiddenAt ? (
 											<Badge tone="danger">hidden</Badge>
 										) : post.kind === "ANNOUNCEMENT" ? (
 											<Badge tone="warning">announcement</Badge>
@@ -105,7 +110,14 @@ export default async function AdminFeedPage() {
 								<tr key={comment.id}>
 									<td>{displayName(comment.user, comment.user.email)}</td>
 									<td>
-										{comment.hiddenAt ? <Badge tone="danger">hidden</Badge> : null}
+										{comment.autoHiddenAt ? (
+											<Badge tone="danger">
+												auto-hidden ({comment.autoHideReportCount ?? 0}{" "}
+												{comment.autoHideReportCount === 1 ? "report" : "reports"})
+											</Badge>
+										) : comment.hiddenAt ? (
+											<Badge tone="danger">hidden</Badge>
+										) : null}
 										<span className="hl-hint"> {preview(comment.body)}</span>
 										{isTruthy(comment.post) ? (
 											<div className="hl-hint">on {preview(comment.post.caption, 60) || "a reel"}</div>

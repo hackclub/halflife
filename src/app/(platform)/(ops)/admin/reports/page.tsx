@@ -8,6 +8,7 @@ import { displayName } from "@/lib/display-name"
 import type { ReportReason, ReportStatus } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
+import { getProgramSettings } from "@/lib/program"
 import {
 	type ContentReportRow,
 	countContentReports,
@@ -46,7 +47,13 @@ const FILTERS: { id: Filter; label: string; status: ReportStatusFilter }[] = [
 ]
 
 /**
- * Where user reports land. A report changes nothing by itself – it puts a reel, comment, project, user or devlog in front of staff. Deciding one closes it as resolved or dismissed; taking the thing down stays the existing hide action next to it, so a report is never a silent takedown.
+ * Where user reports land. A report puts a reel, comment, project, user or devlog in front of staff.
+ *
+ * Reels and comments are also removed from the feed automatically once enough distinct people have
+ * an open report on them; projects, users and devlogs only queue, because they have no feed row to
+ * hide. Staff can still hide anything by hand, and restoring an automatically hidden row puts it
+ * back with the auto marker cleared. Deciding a report closes it as resolved or dismissed and never
+ * restores content by itself, so dismissing a report cannot be used to force a takedown reversal.
  */
 export default async function AdminReportsPage({
 	searchParams,
@@ -60,10 +67,12 @@ export default async function AdminReportsPage({
 	const filter: Filter = filterFor(status)
 	const active = FILTERS.find(f => f.id === filter) ?? ({ id: "open", label: "Open", status: "OPEN" } as const)
 
-	const [counts, { items: reports, nextCursor }] = await Promise.all([
+	const [counts, { items: reports, nextCursor }, settings] = await Promise.all([
 		countContentReports(),
 		listContentReports(active.status, { cursor }),
+		getProgramSettings(),
 	])
+	const threshold = settings.autoTakedownReportThreshold
 
 	// The report the detail pane shows: the one named in the URL if it is in this queue, otherwise the first one in it.
 	const selected = reports.find(report => report.id === id) ?? reports[0] ?? null
@@ -91,6 +100,11 @@ export default async function AdminReportsPage({
 					</div>
 				}
 				compact
+				subtitle={
+					threshold > 0
+						? `A reel or comment leaves the feed automatically when ${threshold} distinct ${threshold === 1 ? "person has" : "people have"} an open report on it.`
+						: "Automatic takedown is off. Reels and comments stay up until staff hide them."
+				}
 				title="Reports"
 			/>
 			<TabKeys
@@ -121,6 +135,7 @@ export default async function AdminReportsPage({
 										key={report.id}
 									>
 										<Badge tone={reasonTone(report.reason)}>{REASON_LABELS[report.reason]}</Badge>
+										{subject.autoHidden ? <Badge tone="danger">auto-hidden</Badge> : null}
 										<span>{subject.gone ? "Removed" : preview(subject.preview, 70) || "Open"}</span>
 										<span className="hl-hint">{formatUtcDateTime(parseDbTimestamp(report.createdAt))}</span>
 									</Link>
@@ -145,7 +160,7 @@ export default async function AdminReportsPage({
 
 				{selected ? (
 					<Panel title="Report">
-						<ReportDetail report={selected} />
+						<ReportDetail report={selected} threshold={threshold} />
 					</Panel>
 				) : (
 					<Panel title="Report">
@@ -162,7 +177,7 @@ function filterFor(status: string | undefined): Filter {
 }
 
 /** The chosen report in full: what it is about, who sent it, when, and the decisions open to staff. */
-function ReportDetail({ report }: { report: ContentReportRow }) {
+function ReportDetail({ report, threshold }: { report: ContentReportRow; threshold: number }) {
 	const subject = subjectOf(report)
 	const reporterName = displayName(report.reporter, report.reporter?.email ?? "")
 	return (
@@ -170,8 +185,24 @@ function ReportDetail({ report }: { report: ContentReportRow }) {
 			<div>
 				<Badge tone="muted">{REPORT_TARGET_LABELS[report.target]}</Badge>{" "}
 				<Badge tone={reasonTone(report.reason)}>{REASON_LABELS[report.reason]}</Badge>{" "}
-				<Badge tone={statusTone(report.status)}>{REPORT_STATUS_LABELS[report.status]}</Badge>
+				<Badge tone={statusTone(report.status)}>{REPORT_STATUS_LABELS[report.status]}</Badge>{" "}
+				<Badge tone={report.openReports > 0 ? "warning" : "muted"}>
+					{report.openReports} open {report.openReports === 1 ? "report" : "reports"}
+				</Badge>
+				{subject.autoHidden ? (
+					<>
+						{" "}
+						<Badge tone="danger">hidden automatically</Badge>
+					</>
+				) : null}
 			</div>
+			{subject.autoHidden ? (
+				<p className="hl-hint" style={{ margin: 0 }}>
+					Removed from the feed after {subject.autoHideReportCount ?? "enough"} open{" "}
+					{subject.autoHideReportCount === 1 ? "report" : "reports"}, and stays down until staff restore it. Restoring
+					clears the automatic marker. Current threshold: {threshold > 0 ? threshold : "off"}.
+				</p>
+			) : null}
 			{subject.gone ? (
 				<p className="hl-hint">This {REPORT_TARGET_LABELS[report.target].toLowerCase()} has been removed.</p>
 			) : (
@@ -241,6 +272,8 @@ function ReportActions({ report, subject }: { report: ContentReportRow; subject:
 
 interface Subject {
 	author: string
+	autoHidden: boolean
+	autoHideReportCount: number | null
 	gone: boolean
 	hidden: boolean
 	hideLabel: string
@@ -254,6 +287,8 @@ interface Subject {
 function subjectOf(report: ContentReportRow): Subject {
 	const none: Subject = {
 		author: "-",
+		autoHidden: false,
+		autoHideReportCount: null,
 		gone: true,
 		hidden: false,
 		hideLabel: "Hide",
@@ -267,6 +302,8 @@ function subjectOf(report: ContentReportRow): Subject {
 		const { post } = report
 		return {
 			author: displayName(post.user) ?? "a maker",
+			autoHidden: post.autoHiddenAt !== null,
+			autoHideReportCount: post.autoHideReportCount,
 			gone: post.deletedAt !== null,
 			hidden: post.hiddenAt !== null,
 			hideLabel: "Hide",
@@ -281,6 +318,8 @@ function subjectOf(report: ContentReportRow): Subject {
 		const { comment } = report
 		return {
 			author: displayName(comment.user) ?? "a maker",
+			autoHidden: comment.autoHiddenAt !== null,
+			autoHideReportCount: comment.autoHideReportCount,
 			gone: comment.deletedAt !== null,
 			hidden: comment.hiddenAt !== null,
 			hideLabel: "Hide",
@@ -295,6 +334,8 @@ function subjectOf(report: ContentReportRow): Subject {
 		const project = report.themeProject
 		return {
 			author: displayName(project.user) ?? "a maker",
+			autoHidden: false,
+			autoHideReportCount: null,
 			gone: project.deletedAt !== null,
 			hidden: false,
 			hideLabel: "Hide",
@@ -309,6 +350,8 @@ function subjectOf(report: ContentReportRow): Subject {
 		const user = report.targetUser
 		return {
 			author: displayName(user) ?? "a maker",
+			autoHidden: false,
+			autoHideReportCount: null,
 			gone: false,
 			hidden: false,
 			hideLabel: "Hide",
@@ -325,6 +368,8 @@ function subjectOf(report: ContentReportRow): Subject {
 		if (!project) return none
 		return {
 			author: displayName(project.user) ?? "a maker",
+			autoHidden: false,
+			autoHideReportCount: null,
 			gone: session.deletedAt !== null,
 			hidden: false,
 			hideLabel: "Hide",

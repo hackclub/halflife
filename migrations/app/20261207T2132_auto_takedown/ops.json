@@ -1,0 +1,438 @@
+[
+  {
+    "id": "addNativeEnumValue.AuditAction.SYSTEM_AUTO_HIDE_POST",
+    "label": "Add value \"SYSTEM_AUTO_HIDE_POST\" to enum type \"AuditAction\"",
+    "summary": "Adds value \"SYSTEM_AUTO_HIDE_POST\" to enum type \"AuditAction\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AuditAction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AuditAction\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"AuditAction\""
+        }
+      },
+      {
+        "description": "ensure value \"SYSTEM_AUTO_HIDE_POST\" is absent from enum type \"AuditAction\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "SYSTEM_AUTO_HIDE_POST"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"SYSTEM_AUTO_HIDE_POST\" in enum type \"AuditAction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"SYSTEM_AUTO_HIDE_POST\" to enum type \"AuditAction\"",
+        "sql": "ALTER TYPE \"public\".\"AuditAction\" ADD VALUE 'SYSTEM_AUTO_HIDE_POST'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"SYSTEM_AUTO_HIDE_POST\" exists on enum type \"AuditAction\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "SYSTEM_AUTO_HIDE_POST"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"SYSTEM_AUTO_HIDE_POST\" in enum type \"AuditAction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "addNativeEnumValue.AuditAction.SYSTEM_AUTO_HIDE_COMMENT",
+    "label": "Add value \"SYSTEM_AUTO_HIDE_COMMENT\" to enum type \"AuditAction\"",
+    "summary": "Adds value \"SYSTEM_AUTO_HIDE_COMMENT\" to enum type \"AuditAction\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AuditAction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AuditAction\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"AuditAction\""
+        }
+      },
+      {
+        "description": "ensure value \"SYSTEM_AUTO_HIDE_COMMENT\" is absent from enum type \"AuditAction\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "SYSTEM_AUTO_HIDE_COMMENT"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"SYSTEM_AUTO_HIDE_COMMENT\" in enum type \"AuditAction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"SYSTEM_AUTO_HIDE_COMMENT\" to enum type \"AuditAction\"",
+        "sql": "ALTER TYPE \"public\".\"AuditAction\" ADD VALUE 'SYSTEM_AUTO_HIDE_COMMENT'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"SYSTEM_AUTO_HIDE_COMMENT\" exists on enum type \"AuditAction\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "SYSTEM_AUTO_HIDE_COMMENT"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"SYSTEM_AUTO_HIDE_COMMENT\" in enum type \"AuditAction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.post.autoHiddenAt",
+    "label": "Add column \"autoHiddenAt\" to \"post\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "autoHiddenAt",
+        "table": "post"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"autoHiddenAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post",
+          "autoHiddenAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"autoHiddenAt\" on \"post\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"autoHiddenAt\"",
+        "sql": "ALTER TABLE \"public\".\"post\" ADD COLUMN \"autoHiddenAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"autoHiddenAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post",
+          "autoHiddenAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"autoHiddenAt\" on \"post\""
+        }
+      },
+      {
+        "description": "verify column \"autoHiddenAt\" has type \"timestamp(3) without time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "post",
+          "autoHiddenAt",
+          "timestamp(3) without time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.post.autoHideReportCount",
+    "label": "Add column \"autoHideReportCount\" to \"post\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "autoHideReportCount",
+        "table": "post"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"autoHideReportCount\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post",
+          "autoHideReportCount"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"autoHideReportCount\" on \"post\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"autoHideReportCount\"",
+        "sql": "ALTER TABLE \"public\".\"post\" ADD COLUMN \"autoHideReportCount\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"autoHideReportCount\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post",
+          "autoHideReportCount"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"autoHideReportCount\" on \"post\""
+        }
+      },
+      {
+        "description": "verify column \"autoHideReportCount\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "post",
+          "autoHideReportCount",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.post_comment.autoHiddenAt",
+    "label": "Add column \"autoHiddenAt\" to \"post_comment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "autoHiddenAt",
+        "table": "post_comment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"autoHiddenAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post_comment",
+          "autoHiddenAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"autoHiddenAt\" on \"post_comment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"autoHiddenAt\"",
+        "sql": "ALTER TABLE \"public\".\"post_comment\" ADD COLUMN \"autoHiddenAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"autoHiddenAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post_comment",
+          "autoHiddenAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"autoHiddenAt\" on \"post_comment\""
+        }
+      },
+      {
+        "description": "verify column \"autoHiddenAt\" has type \"timestamp(3) without time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "post_comment",
+          "autoHiddenAt",
+          "timestamp(3) without time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.post_comment.autoHideReportCount",
+    "label": "Add column \"autoHideReportCount\" to \"post_comment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "autoHideReportCount",
+        "table": "post_comment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"autoHideReportCount\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post_comment",
+          "autoHideReportCount"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"autoHideReportCount\" on \"post_comment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"autoHideReportCount\"",
+        "sql": "ALTER TABLE \"public\".\"post_comment\" ADD COLUMN \"autoHideReportCount\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"autoHideReportCount\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "post_comment",
+          "autoHideReportCount"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"autoHideReportCount\" on \"post_comment\""
+        }
+      },
+      {
+        "description": "verify column \"autoHideReportCount\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "post_comment",
+          "autoHideReportCount",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.program_settings.autoTakedownReportThreshold",
+    "label": "Add column \"autoTakedownReportThreshold\" to \"program_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "autoTakedownReportThreshold",
+        "table": "program_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"autoTakedownReportThreshold\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "autoTakedownReportThreshold"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"autoTakedownReportThreshold\" on \"program_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"autoTakedownReportThreshold\"",
+        "sql": "ALTER TABLE \"public\".\"program_settings\" ADD COLUMN \"autoTakedownReportThreshold\" int4 DEFAULT 3 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"autoTakedownReportThreshold\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "autoTakedownReportThreshold"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"autoTakedownReportThreshold\" on \"program_settings\""
+        }
+      },
+      {
+        "description": "verify column \"autoTakedownReportThreshold\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "autoTakedownReportThreshold",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"autoTakedownReportThreshold\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "autoTakedownReportThreshold",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

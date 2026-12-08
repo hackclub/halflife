@@ -275,6 +275,8 @@ namespace public {
     hiddenById      String?
     hiddenReason    String?
     hiddenByBanAt   TimestampString(3)?
+    autoHiddenAt    TimestampString(3)?
+    autoHideReportCount Int?
     weekNumber      Int?
     createdAt       TimestampString(3)  @default(now())
     updatedAt       TimestampString(3)  @onCreate(now()) @onUpdate(now())
@@ -304,6 +306,8 @@ namespace public {
     hiddenById    String?
     hiddenReason  String?
     hiddenByBanAt TimestampString(3)?
+    autoHiddenAt  TimestampString(3)?
+    autoHideReportCount Int?
     createdAt     TimestampString(3)  @default(now())
     updatedAt     TimestampString(3)  @onCreate(now()) @onUpdate(now())
     deletedAt     TimestampString(3)?
@@ -1002,6 +1006,7 @@ namespace public {
     shopClosesAt          TimestampString(3)?
     shopGraceDays         Int                   @default(7)
     reviewClaimTtlMinutes Int                   @default(45)
+    autoTakedownReportThreshold Int              @default(3)
     airtableSyncEnabled   Boolean               @default(true)
     repoSyncEnabled       Boolean               @default(true)
     updatedAt             TimestampString(3)    @onCreate(now()) @onUpdate(now())
@@ -1716,6 +1721,8 @@ namespace public {
     ADMIN_UPDATE_SHOP_VENDOR = "ADMIN_UPDATE_SHOP_VENDOR"
     ADMIN_CREATE_SHOP_PURCHASE = "ADMIN_CREATE_SHOP_PURCHASE"
     ADMIN_UPDATE_SHOP_PURCHASE = "ADMIN_UPDATE_SHOP_PURCHASE"
+    SYSTEM_AUTO_HIDE_POST = "SYSTEM_AUTO_HIDE_POST"
+    SYSTEM_AUTO_HIDE_COMMENT = "SYSTEM_AUTO_HIDE_COMMENT"
   }
 
   native_enum ReviewDisputeOutcome {

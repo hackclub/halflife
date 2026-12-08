@@ -7,6 +7,7 @@ export function ProgramSettingsForm({
 	initial,
 }: Readonly<{
 	initial: {
+		autoTakedownReportThreshold: number
 		programTimezone: string
 		submissionsOpen: boolean
 		submissionsCloseAt: string | null
@@ -34,6 +35,7 @@ export function ProgramSettingsForm({
 					// The start date has its own form (ProgramStartForm): moving it moves every week's lock, so it is not something to change in passing.
 					body: {
 						airtableSyncEnabled: form.airtableSyncEnabled,
+						autoTakedownReportThreshold: form.autoTakedownReportThreshold,
 						buildSubmissionsLastDay: form.buildSubmissionsLastDay,
 						designSubmissionsLastDay: form.designSubmissionsLastDay,
 						programTimezone: form.programTimezone,
@@ -157,6 +159,19 @@ export function ProgramSettingsForm({
 						onChange={e => setForm({ ...form, reviewClaimTtlMinutes: Number(e.target.value) })}
 						type="number"
 						value={form.reviewClaimTtlMinutes}
+					/>
+				</Field>
+
+				<Field
+					hint="Open reports that hide one reel or comment from the feed until staff restore it. 0 turns automatic takedown off."
+					label="Report takedown threshold"
+				>
+					<TextInput
+						max="100"
+						min="0"
+						onChange={e => setForm({ ...form, autoTakedownReportThreshold: Number(e.target.value) })}
+						type="number"
+						value={form.autoTakedownReportThreshold}
 					/>
 				</Field>
 			</div>

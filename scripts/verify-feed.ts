@@ -40,7 +40,7 @@ const key = (userId: string) => `posts/${userId}/${crypto.randomUUID()}.mp4`
 async function main() {
 	const feed = await import("../src/lib/feed")
 	const { createPost, getFeed, recordView, setLike, addComment, getComments } = feed
-	const { deleteOwnComment, hidePost, restorePost, hideComment, deleteOwnPost } = feed
+	const { autoHideComment, autoHidePost, deleteOwnComment, hidePost, restorePost, hideComment, deleteOwnPost } = feed
 
 	const stamp = Date.now()
 	const author = await db.orm.public.User.create({
@@ -217,6 +217,35 @@ async function main() {
 	await restorePost(post.id)
 	const restoredFeed = await getFeed(viewer.id, { limit: 25 })
 	check("restoring puts it back", restoredFeed.items.length, 1)
+
+	// Automatic takedown uses the same visible predicate, and restoring it clears the marker so a later staff restore is not mistaken for a report decision.
+	const autoHidden = await db.transaction(tx => autoHidePost(tx, post.id, 3))
+	check("the threshold hides the reel", autoHidden, true)
+	const autoRow = await db.orm.public.Post.whereUnique({ id: post.id })
+		.select("autoHiddenAt", "autoHideReportCount", "hiddenById", "status")
+		.firstOrThrow()
+	check("the hide is stamped as automatic", autoRow.autoHiddenAt !== null, true)
+	check("with the count that did it", autoRow.autoHideReportCount, 3)
+	check("and no staff member behind it", autoRow.hiddenById, null)
+	check("it leaves the feed", (await getFeed(viewer.id, { limit: 25 })).items.length, 0)
+	await restorePost(post.id)
+	const restoredAuto = await db.orm.public.Post.whereUnique({ id: post.id })
+		.select("autoHiddenAt", "autoHideReportCount", "status")
+		.firstOrThrow()
+	check(
+		"restoring clears the automatic marker",
+		[restoredAuto.autoHiddenAt, restoredAuto.autoHideReportCount],
+		[null, null],
+	)
+	check("and publishes it again", restoredAuto.status, PostStatus.PUBLISHED)
+
+	const autoComment = await addComment(post.id, viewer.id, "auto hidden comment")
+	check("a comment can be auto-hidden too", await db.transaction(tx => autoHideComment(tx, autoComment.id, 3)), true)
+	const autoCommentRow = await db.orm.public.PostComment.whereUnique({ id: autoComment.id })
+		.select("autoHiddenAt", "hiddenAt")
+		.firstOrThrow()
+	check("the comment carries the marker", autoCommentRow.autoHiddenAt !== null, true)
+	check("and leaves the thread", (await getComments(post.id, viewer.id, { limit: 25 })).items.length, 0)
 
 	await deleteOwnPost(post.id, author.id)
 	const deletedFeed = await getFeed(viewer.id, { limit: 25 })

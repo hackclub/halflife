@@ -28,6 +28,7 @@ import {
 /** The program settings row, with timestamps as Dates. Parsed from the PostgreSQL text Prisma 8 returns. */
 export interface ProgramSettings {
 	airtableSyncEnabled: boolean
+	autoTakedownReportThreshold: number
 	buildSubmissionsLastDay: string | null
 	designSubmissionsLastDay: string | null
 	eventStartDate: Date
@@ -46,6 +47,7 @@ export interface ProgramSettings {
 function toProgramSettings(row: Models.public_ProgramSettings): ProgramSettings {
 	return {
 		airtableSyncEnabled: row.airtableSyncEnabled,
+		autoTakedownReportThreshold: row.autoTakedownReportThreshold,
 		buildSubmissionsLastDay: row.buildSubmissionsLastDay ?? null,
 		designSubmissionsLastDay: row.designSubmissionsLastDay ?? null,
 		eventStartDate: parseDbTimestamp(row.eventStartDate),
