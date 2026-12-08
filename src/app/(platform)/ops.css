@@ -432,7 +432,7 @@
 		color: var(--color-accent-ink);
 	}
 	.hl-badge--info {
-		color: var(--color-sky-ink);
+		color: var(--color-info-ink);
 	}
 	.hl-badge--violet {
 		color: var(--color-violet-dark);
