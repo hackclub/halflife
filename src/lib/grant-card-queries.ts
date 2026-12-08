@@ -1,5 +1,5 @@
 import "server-only"
-import { HcbGrantCardStatus, PhaseStatus } from "@/lib/enums"
+import { HcbGrantCardBatchStatus, HcbGrantCardStatus, PhaseStatus } from "@/lib/enums"
 import { type GrantCardBatchSummary, type GrantCardOutcome, toBatchSummary, toOutcome } from "@/lib/grant-card-state"
 import db from "@/lib/prisma8"
 import { parseNullableTimestamp } from "@/lib/time"
@@ -35,6 +35,19 @@ export async function listGrantCardBatches(limit = 10): Promise<GrantCardBatchSu
 		.limit(limit)
 		.all()
 	return rows.map(toBatchSummary)
+}
+
+/**
+ * How many batches still have rows waiting, so the tab can show the runs that need resuming.
+ *
+ * A batch settles to COMPLETED, PARTIAL or FAILED once nothing is pending, so PROCESSING is exactly the set a person
+ * still has work to do in, however old it is and however many batches have run since.
+ */
+export async function countIncompleteGrantCardBatches(): Promise<number> {
+	const { count } = await db.orm.public.HcbGrantCardBatch.where({
+		status: HcbGrantCardBatchStatus.PROCESSING,
+	}).aggregate(aggregate => ({ count: aggregate.count() }))
+	return count
 }
 
 export interface IssuedGrantCardRow {
