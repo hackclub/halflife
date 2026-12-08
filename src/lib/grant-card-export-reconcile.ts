@@ -76,9 +76,18 @@ export function reconcileExportRows(
 	for (const group of groups.values()) {
 		const sameAmount = live.filter(grant => available(grant) && grant.amountCents === group.amountCents)
 		const hidden = sameAmount.some(grant => grant.email === null || grant.purpose === null)
-		const mine = sameAmount.filter(
-			grant => normalEmail(grant.email) === group.email && isHalfLifePurpose(grant.purpose ?? ""),
-		)
+		// The caller can offer one grant at more than one amount (its current figure, its buffered net, the amount it
+		// was first given). A group only matches one amount, but the same form can arrive twice, and counting it twice
+		// would report a payment as surplus.
+		const mineById = new Map<string, HcbCardGrantSummary>()
+		for (const grant of sameAmount) {
+			const id = bareId(grant.id)
+			if (mineById.has(id)) continue
+			if (normalEmail(grant.email) !== group.email) continue
+			if (!isHalfLifePurpose(grant.purpose ?? "")) continue
+			mineById.set(id, grant)
+		}
+		const mine = [...mineById.values()]
 		// Every grant not canceled for this maker and amount, including ones the site already tracks, whatever their purpose. A canceled grant is left out unless it was returned: admins cancel and reissue cards, so a reissue is the payment, while a return is a payment that came back. A row is only missing when no live grant of this maker and amount exists.
 		const sameMaker = grants.filter(
 			grant => grant.amountCents === group.amountCents && normalEmail(grant.email) === group.email && evidence(grant),
