@@ -245,17 +245,24 @@ export function Table({
 	)
 }
 
-/** Status → tone, in one place so every surface agrees. */
+/**
+ * Status → tone, in one place so every surface agrees.
+ *
+ * Covers the states a review leaves a phase in and the ones HCA reports for a maker's identity, which share no values but read the same way: settled is success, waiting is warning, refused is danger. A status neither list knows is muted rather than guessed at.
+ */
 export function statusTone(status: string): BadgeTone {
 	switch (status) {
 		case "approved":
+		case "verified":
 			return "success"
 		case "in_review":
-			return "warning"
-		case "rejected":
-			return "danger"
+		case "needs_submission":
+		case "pending":
 		case "update_requested":
 			return "warning"
+		case "ineligible":
+		case "rejected":
+			return "danger"
 		default:
 			return "muted"
 	}

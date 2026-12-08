@@ -19,8 +19,8 @@ export interface DisputeFilters {
 	/** Only disputes opened strictly before this instant. */
 	openedBefore?: Date
 	phase?: Phase
-	/** Only disputes whose phase is in this state now – not the state its challenged decision was made in, which may since have moved on. */
-	phaseStatus?: PhaseStatus
+	/** Only disputes whose phase is in this state now – not the state its challenged decision was made in, which may since have moved on. `not_approved` keeps every phase but the approved ones. */
+	phaseStatus?: PhaseStatus | "not_approved"
 	/** Matched against the project's title, its theme and the participant's name. */
 	query?: string
 	/** Only disputes whose challenged decision this reviewer made. */
@@ -210,7 +210,10 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		if (filters.state === "open" && row.resolvedAt !== null) return false
 		if (filters.state === "closed" && row.resolvedAt === null) return false
 		if (filters.phase && row.phase !== filters.phase) return false
-		if (filters.phaseStatus && row.phaseStatus !== filters.phaseStatus) return false
+		// "Not approved" is the one option that is not a status: it keeps the phases still carrying something to answer for, which is every phase whose disputed decision has not since been settled by an approval.
+		if (filters.phaseStatus === "not_approved") {
+			if (row.phaseStatus === "approved") return false
+		} else if (filters.phaseStatus && row.phaseStatus !== filters.phaseStatus) return false
 		if (filters.activityBefore && row.lastActivityAt.getTime() >= filters.activityBefore.getTime()) return false
 		if (filters.openedBefore && row.createdAt.getTime() >= filters.openedBefore.getTime()) return false
 		if (filters.waiting === "staff" && !row.awaitingStaff) return false

@@ -8,7 +8,7 @@ import { CreditGrantForm } from "@/app/components/forms/CreditGrantForm"
 import { EmailForm } from "@/app/components/forms/EmailForm"
 import { PenaltyCard } from "@/app/components/forms/PenaltyCard"
 import { RoleEditor } from "@/app/components/forms/RoleEditor"
-import { Badge, EmptyState, PageHeader, Panel, Stat, statusLabel } from "@/app/components/ui"
+import { Badge, EmptyState, PageHeader, Panel, Stat, statusLabel, statusTone } from "@/app/components/ui"
 import { type ProjectAirtableLinks, projectAirtableLinks } from "@/lib/airtable/links"
 import { CREDIT_NAME_PLURAL, scheduledWeekFor } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
@@ -189,7 +189,14 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 				<Stat label="Projects shipped" value={`${printer.shippedCount} / ${printer.required}`} />
 				<Stat
 					label="Verified"
-					value={<span style={{ fontSize: "1.1rem" }}>{statusLabel(user.verificationStatus ?? "unverified")}</span>}
+					value={
+						<span
+							className={`hl-ink--${statusTone(user.verificationStatus ?? "unverified")}`}
+							style={{ fontSize: "1.1rem" }}
+						>
+							{statusLabel(user.verificationStatus ?? "unverified")}
+						</span>
+					}
 				/>
 			</div>
 

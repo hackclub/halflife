@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
+import { HcbGrantCardStatus } from "@/lib/enums"
 import {
 	applyReviewedDecisions,
+	cardRecordForExportRow,
 	type ExportRowForReconcile,
 	isHalfLifePurpose,
 	reconcileExportRows,
@@ -187,5 +189,42 @@ describe("reconcileExportRows with a buffered grant offered twice", () => {
 			none,
 		)
 		expect(result.verdicts.map(verdict => verdict.kind).toSorted()).toEqual(["ambiguous", "landed"])
+	})
+})
+
+describe("cardRecordForExportRow", () => {
+	const project = { grantUsd: 30, userId: "user_1" }
+	const source = { amountCents: 2756, email: "maker@example.com", themeProjectId: "project_1" }
+
+	test("a grant HCB still holds is an issued card, carrying the grant's own purpose and time", () => {
+		const record = cardRecordForExportRow({
+			grant: { createdAt: "2026-11-10T16:29:00.000Z", id: "cdg_live", purpose: "Half Life parts", status: "active" },
+			project,
+			returned: null,
+			row: source,
+		})
+		expect(record.status).toBe(HcbGrantCardStatus.ISSUED)
+		expect(record.returnedAt).toBeNull()
+		expect(record.spentCents).toBeNull()
+		expect(record.hcbCardGrantId).toBe("cdg_live")
+		expect(record.hcbStatus).toBe("active")
+		expect(record.issuedAt).toBe("2026-11-10 16:29:00.000")
+		expect(record.grantUsdCents).toBe(3000)
+		expect(record.amountCents).toBe(2756)
+		expect(record.error).toBeNull()
+	})
+
+	test("a grant whose balance went back is a returned card, with its return recorded", () => {
+		const record = cardRecordForExportRow({
+			grant: { createdAt: "2026-11-10T16:29:00.000Z", id: "cdg_back", purpose: null, status: "canceled" },
+			project,
+			returned: { hcbStatus: "canceled by maker", returnedAt: "2026-11-25T10:00:00.000Z", spentCents: 1731 },
+			row: source,
+		})
+		expect(record.status).toBe(HcbGrantCardStatus.RETURNED)
+		expect(record.returnedAt).toBe("2026-11-25 10:00:00.000")
+		expect(record.spentCents).toBe(1731)
+		expect(record.hcbStatus).toBe("canceled by maker")
+		expect(record.error).toContain("went back to HCB")
 	})
 })

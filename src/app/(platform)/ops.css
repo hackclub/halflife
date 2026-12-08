@@ -364,6 +364,21 @@
 	.hl-muted {
 		color: var(--color-ink-muted);
 	}
+	/*
+	 * A status named as text rather than as a badge: the stats row's "Verified" is a word in the same place as three numbers, so a chip there would shrink it out of the row. Each tone is the badge tone's ink, so a state reads the same colour whether it is a chip or a value.
+	 */
+	.hl-ink--success {
+		color: var(--color-success-ink);
+	}
+	.hl-ink--warning {
+		color: var(--color-warning-ink);
+	}
+	.hl-ink--danger {
+		color: var(--color-danger-ink);
+	}
+	.hl-ink--muted {
+		color: var(--color-ink-muted);
+	}
 	.hl-mono {
 		font-family: var(--font-mono);
 		font-size: 0.85rem;
