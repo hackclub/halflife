@@ -267,6 +267,19 @@ async function main() {
 		if (!standing.has(key)) standing.set(key, review)
 	}
 
+	// The latest hand-in per phase: one resolved as approved while the phase is still `in_review` is an approval held for T2, which reads `T1 Approved`.
+	const latestHandIns = await db.orm.public.PhaseSubmission.where(submission =>
+		submission.themeProjectId.in(projects.map(p => p.id)),
+	)
+		.orderBy(submission => submission.createdAt.desc())
+		.select("phase", "resolvedResult", "themeProjectId")
+		.all()
+	const latestResult = new Map<string, ReviewResult | null>()
+	for (const handIn of latestHandIns) {
+		const key = `${handIn.themeProjectId}:${handIn.phase}`
+		if (!latestResult.has(key)) latestResult.set(key, handIn.resolvedResult)
+	}
+
 	const targets: BackfillTarget[] = []
 	let withoutRow = 0
 	for (const project of projects)
@@ -294,7 +307,7 @@ async function main() {
 				),
 				phase,
 				recordId,
-				status: reviewStatusFor(status),
+				status: reviewStatusFor(status, latestResult.get(`${project.id}:${phase}`) === ReviewResult.APPROVED),
 				title: project.title,
 			})
 		}
