@@ -1,6 +1,7 @@
 "use client"
 import { useState } from "react"
-import { useConfirm } from "@/components/platform/modals/useConfirm"
+import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
+import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import { fmtDate } from "@/lib/projects"
 import type { PhaseDispute } from "@/lib/queries/project-page"
 import { sendJson, useAction } from "@/lib/use-action"
@@ -92,7 +93,10 @@ export function DisputeThread({
 		)
 	}
 
-	const { confirm, dialog } = useConfirm()
+	// The thread is shared by both worlds, so both confirers are held: hooks cannot be called conditionally, and only the caller's surface's dialog is shown. The console's own is used there so a confirmation looks like every other admin dialog rather than a platform card.
+	const consoleConfirm = useConsoleConfirm()
+	const platformConfirm = usePlatformConfirm()
+	const { confirm, dialog } = surface === "console" ? consoleConfirm : platformConfirm
 
 	async function act(key: string, url: string, question: string) {
 		if ((await confirm({ message: question, title: "Are you sure?", tone: "danger" })) === null) return
