@@ -55,6 +55,32 @@ describe("reconcileExportRows", () => {
 		expect(reconcileExportRows([row("r1")], [grant({ status: "canceled" })], none).verdicts[0]?.kind).toBe("missing")
 	})
 
+	test("a canceled grant HCB returned the balance of is a payment, so the row is not superseded and reissued", () => {
+		const result = reconcileExportRows(
+			[row("r1")],
+			[grant({ id: "cdg_returned", status: "canceled" })],
+			none,
+			new Set(["returned"]),
+		)
+		expect(result.verdicts[0]?.kind).toBe("landed")
+		expect(result.verdicts[0]?.grantId).toBe("cdg_returned")
+	})
+
+	test("a landed row names the grant that paid it, one per row", () => {
+		const result = reconcileExportRows([row("r1"), row("r2")], [grant({ id: "cdg_a" }), grant({ id: "cdg_b" })], none)
+		expect(result.verdicts.map(verdict => verdict.grantId)).toEqual(["cdg_a", "cdg_b"])
+	})
+
+	test("a returned grant with another purpose still blocks a missing verdict", () => {
+		const result = reconcileExportRows(
+			[row("r1")],
+			[grant({ id: "cdg_returned", purpose: "Bike repair", status: "canceled" })],
+			none,
+			new Set(["returned"]),
+		)
+		expect(result.verdicts[0]?.kind).toBe("ambiguous")
+	})
+
 	test("a grant reissued after an admin cancelled the first is the payment", () => {
 		const result = reconcileExportRows(
 			[row("r1")],
@@ -119,9 +145,9 @@ describe("reconcileExportRows", () => {
 
 describe("applyReviewedDecisions", () => {
 	const missing = [
-		{ kind: "missing" as const, reason: "no grant", rowId: "a" },
-		{ kind: "missing" as const, reason: "no grant", rowId: "b" },
-		{ kind: "ambiguous" as const, reason: "unclear", rowId: "c" },
+		{ grantId: null, kind: "missing" as const, reason: "no grant", rowId: "a" },
+		{ grantId: null, kind: "missing" as const, reason: "no grant", rowId: "b" },
+		{ grantId: null, kind: "ambiguous" as const, reason: "unclear", rowId: "c" },
 	]
 
 	test("a confirmed-paid row becomes landed, whatever the matcher said", () => {

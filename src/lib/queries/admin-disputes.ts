@@ -1,7 +1,7 @@
 import "server-only"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { type Phase, ReviewPass, ReviewResult } from "@/lib/enums"
+import { Phase, type PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { DAY_MS, parseDbTimestamp } from "@/lib/time"
 
@@ -19,6 +19,8 @@ export interface DisputeFilters {
 	/** Only disputes opened strictly before this instant. */
 	openedBefore?: Date
 	phase?: Phase
+	/** Only disputes whose phase is in this state now – not the state its challenged decision was made in, which may since have moved on. */
+	phaseStatus?: PhaseStatus
 	/** Matched against the project's title, its theme and the participant's name. */
 	query?: string
 	/** Only disputes whose challenged decision this reviewer made. */
@@ -68,6 +70,8 @@ export interface DisputeRow {
 	participant: string
 	participantId: string
 	phase: Phase
+	/** Where the phase stands now, which a dispute can outlive: an open one can sit on a phase that has since been resubmitted, sent back or approved. */
+	phaseStatus: PhaseStatus
 	projectTitle: string
 	resolvedAt: Date | null
 	submissionId: string
@@ -109,7 +113,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		.include("submission", submission =>
 			submission
 				.select("id", "phase")
-				.include("themeProject", project => project.select("id", "theme", "title"))
+				.include("themeProject", project => project.select("id", "theme", "title", "buildStatus", "designStatus"))
 				.include("reviews", reviews =>
 					reviews
 						.select("createdAt", "pass", "result", "reviewerId", "reviewerName")
@@ -175,6 +179,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 				participant: displayName(user) ?? "-",
 				participantId: user.id,
 				phase: submission.phase,
+				phaseStatus: submission.phase === Phase.DESIGN ? project.designStatus : project.buildStatus,
 				projectTitle: projectDisplayTitle(project),
 				resolvedAt,
 				submissionId: submission.id,
@@ -205,6 +210,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		if (filters.state === "open" && row.resolvedAt !== null) return false
 		if (filters.state === "closed" && row.resolvedAt === null) return false
 		if (filters.phase && row.phase !== filters.phase) return false
+		if (filters.phaseStatus && row.phaseStatus !== filters.phaseStatus) return false
 		if (filters.activityBefore && row.lastActivityAt.getTime() >= filters.activityBefore.getTime()) return false
 		if (filters.openedBefore && row.createdAt.getTime() >= filters.openedBefore.getTime()) return false
 		if (filters.waiting === "staff" && !row.awaitingStaff) return false

@@ -10,15 +10,17 @@ import {
 	Panel,
 	Select,
 	Stat,
+	statusTone,
 	Table,
 	TextInput,
 } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
-import { Phase } from "@/lib/enums"
+import { Phase, PhaseStatus } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { type DisputeReviewer, type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
+import { DISPUTE_PHASE_STATUS_TEXT } from "@/lib/review-state"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS } from "@/lib/time"
 
@@ -33,6 +35,7 @@ interface Search {
 	handler?: SearchParamValue
 	openedBefore?: SearchParamValue
 	phase?: SearchParamValue
+	phaseStatus?: SearchParamValue
 	q?: SearchParamValue
 	reviewer?: SearchParamValue
 	state?: SearchParamValue
@@ -81,13 +84,14 @@ function statusOf(row: DisputeRow): { label: string; tone: BadgeTone; waiting: "
 }
 
 /**
- * The disputes queue: every maker's challenge to a review decision, waiting ones first. The filters take the state, the phase, the reviewer behind the challenged decision, the reviewer who answered it and a search over the project and the participant, and the figures above count the whole queue so they do not move as the list is narrowed.
+ * The disputes queue: every maker's challenge to a review decision, waiting ones first. The filters take the state, the phase, where the phase stands now, the reviewer behind the challenged decision, the reviewer who answered it and a search over the project and the participant, and the figures above count the whole queue so they do not move as the list is narrowed.
  */
 export default async function AdminDisputesPage({ searchParams }: Props) {
 	const { user } = await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
 	const search = firstValues(await searchParams)
 	const state: DisputeState = STATES.find(value => value === search.state) ?? "open"
 	const phase = Object.values(Phase).find(value => value === search.phase)
+	const phaseStatus = Object.values(PhaseStatus).find(value => value === search.phaseStatus)
 	const query = search.q?.trim() || undefined
 	const statusFilter = search.status === "staff" || search.status === "maker" ? search.status : undefined
 	const reviewer = search.reviewer?.trim() || undefined
@@ -104,6 +108,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 			handler,
 			openedBefore: openedBefore?.toISOString(),
 			phase,
+			phaseStatus,
 			q: query,
 			reviewer,
 			state,
@@ -121,7 +126,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 
 	const now = new Date()
 	const { decisionReviewers, handlers, rows, summary } = await listDisputes(
-		{ activityBefore, handler, openedBefore, phase, query, reviewer, state, waiting: statusFilter },
+		{ activityBefore, handler, openedBefore, phase, phaseStatus, query, reviewer, state, waiting: statusFilter },
 		now,
 	)
 
@@ -160,7 +165,12 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 
 			<Panel>
 				<FilterBar
-					footer={<span className="hl-hint">Open shows every dispute still waiting on a decision.</span>}
+					footer={
+						<span className="hl-hint">
+							Open shows every dispute still waiting on a decision. Phase status is where the phase stands now, which a
+							dispute can outlive: its decision may since have been resubmitted, sent back or approved.
+						</span>
+					}
 					resetHref="/admin/disputes"
 				>
 					<div className="hl-filter-group">
@@ -173,9 +183,9 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 								))}
 							</Select>
 						</Field>
-						<Field label="Status">
+						<Field label="Dispute">
 							<Select defaultValue={statusFilter ?? ""} name="status">
-								<option value="">Any status</option>
+								<option value="">Any dispute</option>
 								<option value="staff">Awaiting you</option>
 								<option value="maker">Awaiting maker</option>
 							</Select>
@@ -186,6 +196,16 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 								{Object.values(Phase).map(value => (
 									<option key={value} value={value}>
 										{PHASE_LABEL[value]}
+									</option>
+								))}
+							</Select>
+						</Field>
+						<Field label="Phase status">
+							<Select defaultValue={phaseStatus ?? ""} name="phaseStatus">
+								<option value="">Any phase status</option>
+								{Object.values(PhaseStatus).map(value => (
+									<option key={value} value={value}>
+										{DISPUTE_PHASE_STATUS_TEXT[value]}
 									</option>
 								))}
 							</Select>
@@ -227,7 +247,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 				) : null}
 				{rows.length === 0 ? (
 					<EmptyState>
-						{query || phase || reviewer || handler
+						{query || phase || phaseStatus || reviewer || handler
 							? "No disputes match these filters."
 							: state === "open"
 								? "Nothing is waiting on a decision."
@@ -236,7 +256,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 				) : (
 					<Table
 						className="hl-table--roomy"
-						head={["Project", "Participant", "Reviewers", "Status", "Last activity", "Opened"]}
+						head={["Project", "Participant", "Phase", "Reviewers", "Dispute", "Last activity", "Opened"]}
 					>
 						{rows.map(row => {
 							const status = statusOf(row)
@@ -244,12 +264,22 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 								<tr key={row.id}>
 									<td>
 										<Link href={`/admin/disputes/${row.submissionId}`}>{row.projectTitle}</Link>
-										<div className="hl-hint">
-											{row.themeLabel} · {PHASE_LABEL[row.phase]}
-										</div>
+										<div className="hl-hint">{row.themeLabel}</div>
 									</td>
 									<td>
 										<Link href={`/u/${row.participantId}`}>{row.participant}</Link>
+									</td>
+									<td>
+										{PHASE_LABEL[row.phase]}
+										<div>
+											<Link
+												aria-current={phaseStatus === row.phaseStatus ? "true" : undefined}
+												href={queueHref({ phaseStatus: row.phaseStatus })}
+												title={`Show only disputes whose phase is ${DISPUTE_PHASE_STATUS_TEXT[row.phaseStatus]}`}
+											>
+												<Badge tone={statusTone(row.phaseStatus)}>{DISPUTE_PHASE_STATUS_TEXT[row.phaseStatus]}</Badge>
+											</Link>
+										</div>
 									</td>
 									<td>
 										{row.decisionReviewerName ?? "-"}
