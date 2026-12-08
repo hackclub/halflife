@@ -373,6 +373,16 @@ export async function syncHcaProfile(userId: string, { profile = false } = {}): 
 }
 
 /**
+ * This account's verification status as HCA reports it now, or null when HCA cannot be asked.
+ *
+ * Where `isIdentityVerified` stops at a stored yes, this always asks: the admin user page shows the word itself, so a status HCA has since withdrawn must stop reading as verified there. It writes what it hears, so the rest of the app sees the same answer.
+ */
+export async function verificationStatusFromHca(userId: string): Promise<string | null> {
+	if (process.env.SKIP_YSWS_VERIFICATION_CHECK === "true") return "verified"
+	return await syncHcaProfile(userId)
+}
+
+/**
  * Whether this account has cleared Hack Club Auth's identity check, asking HCA again when the stored answer is not yes.
  *
  * The stored status is from the last sign-in, so someone who verified since is verified now rather than turned away for a stale `pending`. HCA is only asked when the answer would otherwise be a refusal, so a verified account costs no extra call. `syncHcaProfile` never throws and resolves to null when HCA cannot be asked, so an outage degrades to the last known status rather than failing the action that asked.
