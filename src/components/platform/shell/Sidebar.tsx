@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { useState } from "react"
 import { Avatar } from "@/components/platform/Avatar"
 import { IconClock, IconLogout } from "@/components/platform/icons"
+import { DesignDeadlineCard } from "@/components/platform/shell/DesignDeadline"
 import { Panel } from "@/components/platform/ui"
 import { HardLink } from "@/components/site/HardLink"
 import { signOut } from "@/lib/auth-client"
@@ -60,6 +61,9 @@ export function Sidebar({ className }: { className?: string }) {
 					src={logoArt}
 				/>
 			</Link>
+
+			{/* The design deadline, at the top of the rail on a laptop. On a phone there is no rail, so AppShell pins the same countdown under the header instead. */}
+			<DesignDeadlineCard />
 
 			<Panel className="relative bg-cream/60 pt-7 pb-5" radius={18} tone="line">
 				<span aria-hidden="true" className="torn-soft absolute -top-3.5 left-8 h-8 w-20 rounded-t-lg bg-coral" />

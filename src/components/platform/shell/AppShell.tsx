@@ -22,6 +22,7 @@ import { AddressReminder } from "@/components/platform/modals/AddressReminder"
 import { GoalModal } from "@/components/platform/modals/GoalModal"
 import { IdentityReminder } from "@/components/platform/modals/IdentityReminder"
 import { Overlays } from "@/components/platform/onboarding/Overlays"
+import { DesignDeadlineStrip } from "@/components/platform/shell/DesignDeadline"
 import { EventScheduleButton } from "@/components/platform/shell/EventScheduleButton"
 import { cx } from "@/lib/cx"
 import type { CalendarEvent } from "@/lib/events"
@@ -257,6 +258,9 @@ export function AppShell({
 						{/* The rail owns the account on a desktop; on a phone this is the only way to a profile or to signing out. */}
 						<AccountMenu className="lg:hidden" />
 					</header>
+
+					{/* Pinned under the header below lg, where the rail has no room to hold it. */}
+					<DesignDeadlineStrip />
 
 					<div className="flex min-w-0 flex-1">
 						<main className="min-w-0 flex-1 pb-28 lg:pb-10" id="main">

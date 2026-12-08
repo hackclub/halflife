@@ -61,6 +61,21 @@ describe("the design deadline over the trail", () => {
 		expect(deriveTrail(passedWeek({ designDeadlineAt: null }), NOW).isUnlocked("w2-submit")).toBe(true)
 	})
 
+	test("the trail names the design deadline for the shell, and says when it has passed", () => {
+		const ahead = deriveTrail(passedWeek({ designDeadlineAt: NOW + 5_000 }), NOW)
+		expect(ahead.designDeadlineAt).toBe(NOW + 5_000)
+		expect(ahead.designDeadline).toContain("at")
+		expect(ahead.designDeadlinePassed).toBe(false)
+
+		const behind = deriveTrail(passedWeek({ designDeadlineAt: NOW - 1 }), NOW)
+		expect(behind.designDeadlinePassed).toBe(true)
+
+		const none = deriveTrail(passedWeek({ designDeadlineAt: null }), NOW)
+		expect(none.designDeadline).toBeNull()
+		expect(none.designDeadlineAt).toBeNull()
+		expect(none.designDeadlinePassed).toBe(false)
+	})
+
 	test("a build week's Submit is not held by the design deadline", () => {
 		const trail = deriveTrail(
 			snapshot({
