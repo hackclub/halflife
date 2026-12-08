@@ -1,10 +1,9 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { formatDuration, formatHours, isVideoUrl, parseDuration } from "@/components/review/format"
 import { useDraft } from "@/components/review/hooks"
 import { ImageGallery } from "@/components/review/ImageGallery"
-import { clamp, play } from "@/components/review/lapsePlayer"
 import { useMediaSrc, useReviewRuntime } from "@/components/review/runtime"
 import { TimelapsePlayer } from "@/components/review/TimelapsePlayer"
 import { Paper } from "@/components/review/ui"
@@ -251,56 +250,13 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 	)
 }
 
-/** Every timelapse in the phase in one grid, each labelled with the entry it belongs to. ← and → move to the previous or next one and play it. */
+/** Every timelapse in the phase in one grid, each labelled with the entry it belongs to. */
 export function ProjectLapses({ entries }: { entries: readonly ReviewEntry[] }) {
 	const mediaSrc = useMediaSrc()
-	const grid = useRef<HTMLDivElement>(null)
-	const current = useRef(-1)
 	const lapses = entries.flatMap(entry => entry.timelapseUrls.map(url => ({ entry, url })))
-
-	useEffect(() => {
-		const root = grid.current
-		if (!root || lapses.length === 0) return
-		const items = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".project-lapses__item")]
-		// Whichever lapse was played last, by click or key, is where the arrows move on from.
-		const onPlay = (e: Event): void => {
-			const t = e.target
-			if (!(t instanceof Node)) return
-			const i = items().findIndex(item => item.contains(t))
-			if (i !== -1) current.current = i
-		}
-		// Captured on the window so the arrows switch lapses even while a player, which would otherwise seek with them, has focus.
-		const onKey = (e: KeyboardEvent): void => {
-			if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
-			if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-			const t = e.target
-			if (t instanceof HTMLElement && (t.isContentEditable || t.closest("input, textarea, select"))) return
-			e.preventDefault()
-			e.stopPropagation()
-			const list = items()
-			const next = clamp(current.current + (e.key === "ArrowRight" ? 1 : -1), 0, list.length - 1)
-			if (next === current.current) return
-			current.current = next
-			for (const v of root.querySelectorAll("video")) v.pause()
-			const item = list[next]
-			if (!item) return
-			item.scrollIntoView({ behavior: "smooth", block: "center" })
-			const video = item.querySelector("video")
-			if (!video) return
-			;(item.querySelector<HTMLElement>(".lapse-player") ?? video).focus({ preventScroll: true })
-			play(video)
-		}
-		root.addEventListener("play", onPlay, true)
-		window.addEventListener("keydown", onKey, true)
-		return () => {
-			root.removeEventListener("play", onPlay, true)
-			window.removeEventListener("keydown", onKey, true)
-		}
-	}, [lapses.length])
-
 	if (lapses.length === 0) return <p className="field__hint">No timelapses linked.</p>
 	return (
-		<div className="project-lapses" ref={grid}>
+		<div className="project-lapses">
 			{lapses.map(({ entry, url }) => (
 				<div className="project-lapses__item" key={`${entry.id}:${url}`}>
 					<p className="project-lapses__label">

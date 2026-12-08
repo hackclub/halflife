@@ -1,6 +1,6 @@
 "use client"
 
-import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from "react"
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { AdjustableJournal } from "@/components/review/AdjustHours"
 import { DecidedPanel } from "@/components/review/DecidedPanel"
 import { DecisionPanel } from "@/components/review/DecisionPanel"
@@ -32,7 +32,9 @@ import { nextShipHref, queueHref } from "@/components/review/shipRoutes"
 import { Paper, SafeLink } from "@/components/review/ui"
 import { useClaimOnArrival } from "@/components/review/useClaimOnArrival"
 import { useKeepScrollAcrossReload } from "@/components/review/useKeepScrollAcrossReload"
+import { useLapseKeys } from "@/components/review/useLapseKeys"
 import { useReviewTab } from "@/components/review/useReviewTab"
+import { hoursJustificationIn } from "@/lib/review-platform/justification"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 const FileViewer = lazy(() => import("@/components/review/FileViewer"))
@@ -211,12 +213,19 @@ function ShipReviewInner({
 	const lapseSeconds = entries.reduce((sum, e) => sum + e.timelapseSeconds, 0)
 	const lapseLabel = lapseSeconds > 0 ? ` · ${formatDuration(lapseSeconds)} recorded` : ""
 	const projectDeflation = useProjectDeflation(detail)
+	const deflationRef = useRef<HTMLDivElement>(null)
+	useLapseKeys(deflationRef, tab === "deflation")
 	// The same draft the decision panel's "Hours justification" edits, so the account written here is the one it sends.
 	const [hoursJustification, setHoursJustification] = useHoursJustification(detail)
 	const canDeflateProject = pending && viewer.canReviewHours
 	// A decided ship shows the whole-project view when its decision was one.
 	const decidedProject = !pending && (ship.decision?.projectHours ?? null) !== null
 	const projectMode = (canDeflateProject && projectDeflation.on) || decidedProject
+	// A decided ship deflated per entry still shows why its hours were cut beside the journal.
+	const decidedDeflation =
+		pending || decidedProject
+			? ""
+			: (ship.decision?.deflationReason || hoursJustificationIn(ship.decision?.justification ?? "")).trim()
 
 	const tools = (
 		<button aria-pressed={decisionOpen} className="review-files__tool" onClick={toggleDecision} type="button">
@@ -277,7 +286,7 @@ function ShipReviewInner({
 					</div>
 				) : null}
 
-				<div className="review-layout__main deflation" hidden={tab !== "deflation"}>
+				<div className="review-layout__main deflation" hidden={tab !== "deflation"} ref={deflationRef}>
 					<div className="deflation__head">
 						<h2 className="page-head__eyebrow">
 							Journal ({entries.length} {entries.length === 1 ? "entry" : "entries"} · {formatDuration(claimedSeconds)}{" "}
@@ -304,8 +313,13 @@ function ShipReviewInner({
 					) : null}
 					{/* Fabricate keeps the maker's earlier hardware beside the journal on a wide screen, to weigh the hours against. */}
 					<div className={projectMode ? "deflation__grid deflation__grid--project" : "deflation__grid"}>
-						{runtime.offline && !projectMode ? null : (
+						{runtime.offline && !projectMode && !decidedDeflation ? null : (
 							<div className="deflation__side">
+								{decidedDeflation ? (
+									<Paper title="Deflation justification" variant="tight">
+										<p style={{ whiteSpace: "pre-wrap" }}>{decidedDeflation}</p>
+									</Paper>
+								) : null}
 								{decidedProject ? (
 									<ProjectTimeDecided detail={detail} lapseLabel={lapseLabel} />
 								) : projectMode ? (
