@@ -299,7 +299,7 @@ export function AppShell({
 			</div>
 
 			{/* The design deadline, over a corner of the page rather than in the rail: it has to be readable on every route and on a phone, where the rail is not drawn at all. */}
-			<DesignDeadlineCard />
+			<DesignDeadlineCard besideRail={railOpen} />
 
 			{/* ---------- mobile tab bar ---------- */}
 			<nav

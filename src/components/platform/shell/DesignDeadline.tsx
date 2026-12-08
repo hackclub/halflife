@@ -4,6 +4,7 @@ import { IconClock } from "@/components/platform/icons"
 import { DEADLINE_COPY } from "@/components/platform/path/WeekCountdown"
 import { onAccent } from "@/components/platform/ui"
 import { useClock } from "@/lib/browser-state"
+import { cx } from "@/lib/cx"
 import { countdownParts, pad2 } from "@/lib/site/countdown"
 import { useStore } from "@/lib/store"
 
@@ -46,17 +47,24 @@ function spoken(deadline: string, parts: { days: number; hours: number; minutes:
 }
 
 /**
- * The pinned card: a corner of the screen, over the trail rather than beside it.
+ * The pinned card: a corner of the screen, over the page rather than in a column.
  *
- * A corner rather than the rail because the rail scrolls with its own column and, on a phone, is not there at all. Bottom right keeps it clear of the trail's own "current week" control in the bottom left, and it sits above the phone's tab bar.
+ * Below xl it takes the bottom right, clear of the trail's own "current week" control in the bottom left and above the phone's tab bar. From xl it moves to the top right, and steps left of the status rail when that rail is open – beside the goal panel rather than on top of the Doomscroller.
  */
-export function DesignDeadlineCard() {
+export function DesignDeadlineCard({ besideRail }: { besideRail: boolean }) {
 	const design = useDesignDeadline()
 	if (design === null) return null
 	const { pill, text } = onAccent(ACCENT)
 
 	return (
-		<div className="fixed right-3 bottom-20 z-30 w-48 drop-shadow-[0_10px_18px_rgba(28,26,89,0.28)] sm:w-52 lg:right-6 lg:bottom-6 lg:w-56">
+		<div
+			className={cx(
+				"fixed right-3 bottom-20 z-30 w-48 drop-shadow-[0_10px_18px_rgba(28,26,89,0.28)] sm:w-52 lg:w-56 xl:top-20 xl:bottom-auto",
+				"transition-[right] duration-[420ms] ease-out-expo motion-reduce:transition-none",
+				// The rail is w-79 (19.75rem) and 2xl:w-88 (22rem); a clear rem beside it is the gap the panels use.
+				besideRail ? "xl:right-[20.75rem] 2xl:right-[23rem]" : "xl:right-6",
+			)}
+		>
 			<div className="relative px-3.5 py-3.5 text-center">
 				<div aria-hidden="true" className="torn absolute inset-0 rounded-[16px]" style={{ background: ACCENT }} />
 				<div className="relative" style={{ color: text }}>
