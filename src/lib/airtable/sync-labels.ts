@@ -7,7 +7,9 @@ import { PhaseStatus, ReviewResult } from "@/lib/enums"
  *
  * A row is not only written at hand-in: a re-submission and an admin refresh write it again, and both used to stamp "Pending Review" unconditionally – which would put a decided row back to pending and have Loops tell the maker it was never reviewed. Reading the state means the column always says what the phase is, whichever write last touched it. `draft` never has a row at all, and reads as pending only so this is total.
  */
-export function reviewStatusFor(status: PhaseStatus): string {
+export function reviewStatusFor(status: PhaseStatus, heldApproval = false): string {
+	// A console approval held for T2 leaves the phase `in_review` (see `holdForT2` in lib/review-finalize), so the caller says whether its latest hand-in was approved.
+	if (status === PhaseStatus.in_review && heldApproval) return YSWS_REVIEW_STATUS.t1Approved
 	if (status === PhaseStatus.approved) return YSWS_REVIEW_STATUS.approved
 	if (status === PhaseStatus.rejected) return YSWS_REVIEW_STATUS.rejected
 	if (status === PhaseStatus.update_requested) return YSWS_REVIEW_STATUS.changesRequested

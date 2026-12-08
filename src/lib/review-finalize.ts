@@ -25,7 +25,7 @@ import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { extensionUpdate } from "@/lib/review-extension"
-import { type PublishedDecision, publishReviewDecision } from "@/lib/review-publish"
+import { type PublishedDecision, publishHeldApproval, publishReviewDecision } from "@/lib/review-publish"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 
@@ -738,5 +738,6 @@ export async function applyDeferredBuildApproval(themeProjectId: string): Promis
 	}
 	await db.orm.public.DeferredBuildApproval.where({ id: kept.id }).deleteAndCount()
 	// A held build approval is recorded here and waits for its own T2; its notice goes out then, not at the design's.
-	if (!outcome.held) await publishReviewDecision(outcome, published)
+	if (outcome.held) await publishHeldApproval(outcome)
+	else await publishReviewDecision(outcome, published)
 }

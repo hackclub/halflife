@@ -140,6 +140,8 @@ export const YSWS_REVIEW_STATUS = {
 	changesRequested: "Changes Requested",
 	pending: YSWS_PENDING_REVIEW,
 	rejected: "Rejected",
+	/** A console approval held for T2: recorded at T1, not yet applied or sent on. Loops does not email on it; T2 moves the row to `Approved`, which does. */
+	t1Approved: "T1 Approved",
 } as const
 
 /**
