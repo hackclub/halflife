@@ -379,7 +379,7 @@ export async function syncHcaProfile(userId: string, { profile = false } = {}): 
  */
 export async function verificationStatusFromHca(userId: string): Promise<string | null> {
 	if (process.env.SKIP_YSWS_VERIFICATION_CHECK === "true") return "verified"
-	return await syncHcaProfile(userId)
+	return syncHcaProfile(userId)
 }
 
 /**

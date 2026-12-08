@@ -62,8 +62,8 @@ describe("the design deadline over the trail", () => {
 	})
 
 	test("the trail names the design deadline for the shell, and says when it has passed", () => {
-		const ahead = deriveTrail(passedWeek({ designDeadlineAt: NOW + 5_000 }), NOW)
-		expect(ahead.designDeadlineAt).toBe(NOW + 5_000)
+		const ahead = deriveTrail(passedWeek({ designDeadlineAt: NOW + 5000 }), NOW)
+		expect(ahead.designDeadlineAt).toBe(NOW + 5000)
 		expect(ahead.designDeadline).toContain("at")
 		expect(ahead.designDeadlinePassed).toBe(false)
 
