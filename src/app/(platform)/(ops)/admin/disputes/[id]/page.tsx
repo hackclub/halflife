@@ -3,6 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Badge, PageHeader, Panel, Table } from "@/app/components/ui"
 import { DisputeThread } from "@/components/disputes/DisputeThread"
+import { textWithImages } from "@/components/platform/Markdown"
 import { HardLink } from "@/components/site/HardLink"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
@@ -136,8 +137,9 @@ export default async function AdminDisputePage({ params }: Props) {
 
 			<Panel title="Original review feedback">
 				{feedback ? (
+					// A reviewer's note is plain text, its line breaks worth keeping, but a screenshot pasted into it is a Markdown image and has to draw: this is the note a dispute is argued against, and reading `![shot](https://…)` instead of the shot is no use to the reviewer deciding it.
 					<p className="whitespace-pre-wrap" data-dispute-message="decision">
-						{feedback}
+						{textWithImages(feedback, "feedback")}
 					</p>
 				) : (
 					<p className="hl-hint">No written feedback was recorded for this review.</p>
