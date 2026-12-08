@@ -176,9 +176,9 @@ export function WeekCountdown({ week }: { week: Week }) {
 }
 
 /**
- * The design deadline, at the end of every week of the trail.
+ * The design deadline, at the end of every design week.
  *
- * The build deadline closes the build weeks, and each of those names it (see `BuildDeadlineLine`). The design deadline is not a week's own close: designs stop for everyone on one day, and that day can fall while the build weeks are already running – which is exactly when a late design is still handed in. So every week ends naming it, the first design week and the last build one alike.
+ * The build deadline closes the build weeks, so each of those ends naming it (see `BuildDeadlineLine`). The design deadline is the same kind of fact one half of the trail earlier: it closes the design weeks for everyone, whatever extension a week carries, so every design week ends with it – including one that has passed, whose Submit can still take a late hand-in until this moment. The build weeks keep to the build deadline, so no week ever draws both.
  *
  * A week whose own countdown already names this deadline draws it there, so this steps aside rather than printing the same date twice.
  */
@@ -186,7 +186,8 @@ export function DesignDeadlineLine({ week }: { week: Week }) {
 	const { designDeadline, designDeadlineAt, designDeadlinePassed, weekExtension } = useStore()
 	// The store's clock only moves at week boundaries, so the second the deadline passes is the tick's job, not its.
 	const now = useClock()
-	if (designDeadline === null || designDeadlineAt === null || designDeadlinePassed) return null
+	if (week.phase !== "design" || designDeadline === null || designDeadlineAt === null || designDeadlinePassed)
+		return null
 	if (now !== null && now.getTime() >= designDeadlineAt) return null
 	if (weekExtension(week.id) === "deadline") return null
 
