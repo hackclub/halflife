@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation"
 import { useState } from "react"
 import { Avatar } from "@/components/platform/Avatar"
 import { IconClock, IconLogout } from "@/components/platform/icons"
-import { DesignDeadlineCard } from "@/components/platform/shell/DesignDeadline"
 import { Panel } from "@/components/platform/ui"
 import { HardLink } from "@/components/site/HardLink"
 import { signOut } from "@/lib/auth-client"
@@ -62,9 +61,6 @@ export function Sidebar({ className }: { className?: string }) {
 				/>
 			</Link>
 
-			{/* The design deadline, at the top of the rail on a laptop. On a phone there is no rail, so AppShell pins the same countdown under the header instead. */}
-			<DesignDeadlineCard />
-
 			<Panel className="relative bg-cream/60 pt-7 pb-5" radius={18} tone="line">
 				<span aria-hidden="true" className="torn-soft absolute -top-3.5 left-8 h-8 w-20 rounded-t-lg bg-coral" />
 				<nav className="relative px-5">
@@ -88,8 +84,8 @@ export function Sidebar({ className }: { className?: string }) {
 								</HardLink>
 							</li>
 						)}
-						{/* Admins only: the ADMIN role, not staff permissions in general. The console still guards itself server-side. */}
-						{viewer.isAdmin && (
+						{/* Anything the staff console holds for this person: a reviewer's disputes queue counts, so the test is the console's own permissions rather than the ADMIN role. The console still guards itself server-side. */}
+						{viewer.canAccessAdmin && (
 							<li className="relative">
 								<Link className={navLinkClass(false)} href="/admin">
 									<span className="truncate">Admin</span>

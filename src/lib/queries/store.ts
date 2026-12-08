@@ -17,7 +17,7 @@ import { HardwareExperience, HoursSource, type ParticipantGoal, Phase, PhaseStat
 import { designFundingStates } from "@/lib/funding-state-queries"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
 import { round2 } from "@/lib/money"
-import { getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
+import { canAccessAdmin, getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import {
 	deadlineForWeek,
@@ -127,9 +127,16 @@ export interface StoreSnapshot {
 	projects: Project[]
 	streak: number
 	/**
-	 * Who is signed in. Display fields only, never an email or a Slack id. `isAdmin` decides whether admin-only tools (redo onboarding) are offered, and `isReviewer` whether the sidebar links to the review platform; the routes behind them check the permission themselves.
+	 * Who is signed in. Display fields only, never an email or a Slack id. `isAdmin` decides whether admin-only tools (redo onboarding) are offered, `isReviewer` whether the sidebar links to the review platform, and `canAccessAdmin` whether it links to the staff console – which a plain reviewer needs, because the disputes queue lives there. The routes behind them check the permission themselves.
 	 */
-	viewer: { id: string; name: string; image: string | null; isAdmin: boolean; isReviewer: boolean }
+	viewer: {
+		id: string
+		name: string
+		image: string | null
+		isAdmin: boolean
+		isReviewer: boolean
+		canAccessAdmin: boolean
+	}
 	/**
 	 * Every warm-up project, by id: the one phase it is handed in as, the hours it has from somewhere other than its entries (Hackatime, reviewer adjustments), and when its journal closes. A maker may hold several, so each is addressed by its id – its entries and submit are `wu-<id>-…` keys in `progress` – never by a week number.
 	 */
@@ -570,6 +577,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		}),
 		streak: streakAsOf(user, effectiveDateFor(new Date(), settings.programTimezone)),
 		viewer: {
+			canAccessAdmin: canAccessAdmin(roles),
 			id: userId,
 			image: avatarUrl(user),
 			isAdmin: hasRole(roles, Role.ADMIN),

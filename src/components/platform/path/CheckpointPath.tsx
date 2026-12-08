@@ -313,13 +313,11 @@ function CheckpointNode({
 }
 
 function WeekBanner({ week, index }: { week: Week; index: number }) {
-	const { stateOf, designDeadline, designDeadlineAt, designDeadlinePassed } = useStore()
+	const { stateOf } = useStore()
 	const done = week.checkpoints.filter(c => stateOf(c.id).done).length
-	// The design deadline strip is pinned under the header below lg, so the banner parks below it instead of sliding under it. See DesignDeadlineStrip.
-	const strip = designDeadline !== null && designDeadlineAt !== null && !designDeadlinePassed
 
 	return (
-		<div className={cx("sticky z-10 -mx-1 px-1 pt-4 pb-3 lg:top-16", strip ? "top-24" : "top-16")} data-week-banner="">
+		<div className="sticky top-16 z-10 -mx-1 px-1 pt-4 pb-3" data-week-banner="">
 			<div className="relative">
 				<div
 					aria-hidden="true"
