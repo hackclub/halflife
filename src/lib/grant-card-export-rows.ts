@@ -1,15 +1,31 @@
 import "server-only"
-import { HcbGrantCardStatus, Phase } from "@/lib/enums"
+import { AuditAction, logAuditTx } from "@/lib/audit"
+import { HcbGrantCardBatchStatus, HcbGrantCardStatus, Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { applyReviewedDecisions, type ExportRowVerdict, reconcileExportRows } from "@/lib/grant-card-export-reconcile"
+import {
+	applyReviewedDecisions,
+	cardRecordForExportRow,
+	type ExportRowCardRecord,
+	type ExportRowVerdict,
+	reconcileExportRows,
+} from "@/lib/grant-card-export-reconcile"
+import { grantCardFingerprint } from "@/lib/grant-card-policy"
 import { isWeekOneStarter } from "@/lib/grant-card-preview"
 import { claimedGrantIds } from "@/lib/grant-card-state"
-import { isHcbConfigured, listOrganizationCardGrants } from "@/lib/hcb"
-import { bareGrantId, bufferTopUpCentsByGrant } from "@/lib/hcb-buffer-topups"
-import db from "@/lib/prisma8"
+import { type HcbCardGrantSummary, isHcbConfigured, listOrganizationCardGrants } from "@/lib/hcb"
+import {
+	bareGrantId,
+	bufferTopUpCentsByGrant,
+	type GrantReturnFacts,
+	readGrantReturn,
+	spentFromReturn,
+} from "@/lib/hcb-buffer-topups"
+import { lockKey } from "@/lib/locks"
+import db, { isUniqueViolation } from "@/lib/prisma8"
 import { restoreExportRows, supersedeLiveCards } from "@/lib/starter-card-records"
 import { STARTER_TIER_ID } from "@/lib/starter-funding"
 import { readStarterFundingGiven, setStarterFundingGiven, starterRecordIds } from "@/lib/starter-funding-sheet"
+import { formatDbTimestamp } from "@/lib/time"
 
 export interface CsvExportReconcileRow {
 	amountCents: number
@@ -31,6 +47,10 @@ export interface CsvExportFundingWrite {
 
 export interface CsvExportReconcileReport {
 	applied: boolean
+	/** How many landed rows became a card row: applied, or what an apply would record. */
+	cardsRecorded: number
+	/** Landed rows left alone because their project already holds a live card. */
+	cardsSkipped: number
 	fundingWrites: CsvExportFundingWrite[]
 	/** How many of those are not canceled. This is the figure to compare with HCB's own card grant count, which leaves cancelled grants out. */
 	grantsNotCanceled: number
@@ -55,15 +75,15 @@ export interface ReconcileCsvExportRowsInput {
 /**
  * Check every live CSV row against the card grants HCB holds, and bring the site in line with HCB.
  *
- * A row HCB holds a grant for stays live, and a Week 1 starter's `Funding given` is raised to that card. A row no grant can be is superseded, so its project can be paid again. Ambiguous rows are left alone for a person to check.
+ * A row HCB holds a grant for stays live, and a Week 1 starter's `Funding given` is raised to that card. The card row the CSV import never wrote is recorded too, so the project's funding stage reads funded and a returned card earns its coins. A row no grant can be is superseded, so its project can be paid again. Ambiguous rows are left alone for a person to check.
  *
- * Dry run unless `apply` is set. Every read happens before the first write, so an unreadable HCB list or Airtable stops the run with nothing changed.
+ * Dry run unless `apply` is set. Every read happens before the first write, so an unreadable HCB list, grant or Airtable stops the run with nothing changed.
  */
 export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput): Promise<CsvExportReconcileReport> {
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 
 	const rows = await db.orm.public.HcbCardGrantExportRow.where(row => row.supersededAt.isNull())
-		.include("themeProject", project => project.select("starterProjectId", "tier", "title"))
+		.include("themeProject", project => project.select("grantUsd", "starterProjectId", "tier", "title", "userId"))
 		.select("amountCents", "email", "id", "themeProjectId")
 		.all()
 	// Every HCB grant the site has ever recorded, live or not, is already accounted for, so none of them can confirm a CSV row.
@@ -80,10 +100,14 @@ export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput)
 		if (topUp === 0) return [grant]
 		return [grant, { ...grant, amountCents: grant.amountCents - topUp }]
 	})
+	// A canceled grant is a payment only when its balance came back, and the card row records what that left spent.
+	// Asked only about grants that could be one of these rows' payments, before the first write as every read is.
+	const returns = await readReturnsForRows(rows, candidates)
 	const { surplus, verdicts } = reconcileExportRows(
 		rows.map(row => ({ amountCents: row.amountCents, email: row.email, id: row.id })),
 		candidates,
 		claimed,
+		new Set(returns.keys()),
 	)
 	const confirmPaid = new Set(input.confirmPaid)
 	const supersedeList = new Set(input.supersede)
@@ -152,6 +176,57 @@ export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput)
 		})
 	}
 
+	// A landed row's payment becomes the card row the CSV import never wrote. The grant is the full one HCB listed,
+	// not the net form offered to the matcher, so a returned card's spend is measured against what it was given.
+	const grantById = new Map<string, HcbCardGrantSummary>()
+	for (const grant of candidates) {
+		const id = bareGrantId(grant.id)
+		if (!grantById.has(id)) grantById.set(id, grant)
+	}
+	const cardRows = new Map<string, ExportRowCardRecord>()
+	for (const row of rows) {
+		const verdict = verdictById.get(row.id)
+		if (verdict?.kind !== "landed" || verdict.grantId === null || !row.themeProject) continue
+		if (cardRows.has(row.themeProjectId)) continue
+		const grant = grantById.get(bareGrantId(verdict.grantId))
+		if (!grant) continue
+		const found = returns.get(bareGrantId(grant.id)) ?? null
+		cardRows.set(
+			row.themeProjectId,
+			cardRecordForExportRow({
+				grant,
+				project: row.themeProject,
+				returned:
+					found === null
+						? null
+						: {
+								hcbStatus: found.hcbStatus,
+								returnedAt: found.returnedAt,
+								spentCents: spentFromReturn(grant.amountCents, found.returnedCents),
+							},
+				row,
+			}),
+		)
+	}
+	// A project that already holds a live card is left to that row: a second live row would break the card index and
+	// pay the project twice.
+	const liveProjects = new Set(
+		cardRows.size === 0
+			? []
+			: (
+					await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN })
+						.where(card =>
+							card.status.in([HcbGrantCardStatus.PENDING, HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]),
+						)
+						.where(card => card.supersededAt.isNull())
+						.where(card => card.themeProjectId.in([...cardRows.keys()]))
+						.select("themeProjectId")
+						.all()
+				).map(card => card.themeProjectId),
+	)
+	const toRecord = [...cardRows.values()].filter(row => !liveProjects.has(row.themeProjectId))
+	const cardsRecorded = input.apply && toRecord.length > 0 ? await recordExportCards(toRecord) : toRecord.length
+
 	const missing = reported
 		.filter(row => row.verdict === "missing" && supersedeList.has(row.rowId))
 		.map(row => row.rowId)
@@ -163,6 +238,8 @@ export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput)
 
 	return {
 		applied: input.apply,
+		cardsRecorded,
+		cardsSkipped: cardRows.size - toRecord.length,
 		fundingWrites,
 		grantsNotCanceled: list.rows.filter(grant => grant.status?.toLowerCase() !== "canceled").length,
 		grantsRead: list.rows.length,
@@ -171,6 +248,80 @@ export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput)
 		superseded: input.apply ? superseded : missing.length,
 		surplusGrants: surplus.length,
 	}
+}
+
+/**
+ * The grants a row's payment could have been, asked what HCB shows going back. Only a grant HCB no longer calls
+ * active can have returned anything, and only one with a row's maker and amount could be that row's payment; every
+ * other grant is left to the matcher. Keyed by bare grant id.
+ */
+async function readReturnsForRows(
+	rows: readonly { amountCents: number; email: string }[],
+	grants: readonly HcbCardGrantSummary[],
+): Promise<Map<string, GrantReturnFacts>> {
+	const worthAsking = new Map<string, HcbCardGrantSummary>()
+	for (const grant of grants) {
+		if (grant.status?.toLowerCase() === "active") continue
+		const id = bareGrantId(grant.id)
+		if (worthAsking.has(id)) continue
+		const email = grant.email?.trim().toLowerCase() ?? null
+		if (email === null) continue
+		if (!rows.some(row => row.email.trim().toLowerCase() === email && row.amountCents === grant.amountCents)) continue
+		worthAsking.set(id, grant)
+	}
+	const returns = new Map<string, GrantReturnFacts>()
+	for (const [id, grant] of worthAsking) {
+		const found = await readGrantReturn(grant)
+		if (found !== null) returns.set(id, found)
+	}
+	return returns
+}
+
+/**
+ * Record the cards a CSV import made. One batch holds the run's rows, in one transaction and under the same lock the
+ * waves take, so a wave and this cannot each claim the same project. The batch is completed on creation: every card
+ * is already paid, and a returned one was paid before it came back.
+ */
+function recordExportCards(records: readonly ExportRowCardRecord[]): Promise<number> {
+	return db.transaction(async tx => {
+		await lockKey(tx, "grant-cards:issue")
+		const totalCents = records.reduce((total, record) => total + record.amountCents, 0)
+		const batch = await tx.orm.public.HcbGrantCardBatch.create({
+			completedAt: formatDbTimestamp(new Date()),
+			createdById: null,
+			fingerprint: grantCardFingerprint(
+				records.map(record => ({
+					amountCents: record.amountCents,
+					email: record.email,
+					projectId: record.themeProjectId,
+				})),
+			),
+			issuedCount: records.length,
+			status: HcbGrantCardBatchStatus.COMPLETED,
+			totalCents,
+		})
+		try {
+			await tx.orm.public.HcbGrantCard.createAll(records.map(record => ({ ...record, batchId: batch.id })))
+		} catch (err) {
+			if (isUniqueViolation(err))
+				throw new HttpError("CONFLICT", "A live card row already claims one of these projects; nothing was recorded")
+			throw err
+		}
+		await logAuditTx(tx, {
+			action: AuditAction.ADMIN_CREATE_GRANT_CARD_BATCH,
+			actorEmail: null,
+			actorId: null,
+			metadata: {
+				cards: records.length,
+				grants: records.map(record => bareGrantId(record.hcbCardGrantId)),
+				source: "csv-import-reconcile",
+				totalCents,
+			},
+			targetId: batch.id,
+			targetType: "HcbGrantCardBatch",
+		})
+		return records.length
+	})
 }
 
 /** Put superseded CSV rows back to live, for projects a later check found paid. Refuses unknown ids. */

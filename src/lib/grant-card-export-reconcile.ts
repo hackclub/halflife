@@ -1,5 +1,7 @@
+import { HcbGrantCardStatus, Phase } from "@/lib/enums"
 import { GRANT_CARD_PURPOSE } from "@/lib/grant-card-policy"
 import type { HcbCardGrantSummary } from "@/lib/hcb"
+import { formatDbTimestamp } from "@/lib/time"
 
 /**
  * Matches the live CSV export rows against the card grants HCB actually holds.
@@ -141,4 +143,65 @@ export function applyReviewedDecisions(
 			return { ...verdict, reason: `${verdict.reason}. Not on the reviewed supersede list, so left live` }
 		return verdict
 	})
+}
+
+/** A card row the site keeps for a payment a CSV import made, in the shape `hcb_grant_card` takes. */
+export interface ExportRowCardRecord {
+	amountCents: number
+	email: string
+	error: string | null
+	grantUsdCents: number | null
+	hcbCardGrantId: string
+	hcbStatus: string | null
+	issuedAt: string
+	phase: Phase
+	purpose: string | null
+	returnedAt: string | null
+	spentCents: number | null
+	status: HcbGrantCardStatus
+	themeProjectId: string
+	userId: string
+}
+
+/** The timestamp a Prisma 8 column takes, falling back to now when HCB's text is not a date. */
+const dbTimestamp = (value: string | null): string => {
+	const at = value === null ? new Date() : new Date(value)
+	return formatDbTimestamp(Number.isNaN(at.getTime()) ? new Date() : at)
+}
+
+/**
+ * The card row for a CSV export HCB confirmed.
+ *
+ * A file's upload is what creates the cards, so the site records nothing at generation time; the reconcile is the
+ * first moment a grant can be named. The row is ISSUED while HCB still holds the grant and RETURNED once the balance
+ * has gone back, which is what makes a returned card count as funded and what lets the coin pass read its spend.
+ *
+ * Pure, so the fields can be tested without HCB or the database. `spentCents` comes from the caller, which has the
+ * grant's full amount before top-ups.
+ */
+export function cardRecordForExportRow(input: {
+	grant: { createdAt: string | null; id: string; purpose: string | null; status: string | null }
+	project: { grantUsd: number | null; userId: string }
+	returned: { hcbStatus: string | null; returnedAt: string; spentCents: number | null } | null
+	row: { amountCents: number; email: string; themeProjectId: string }
+}): ExportRowCardRecord {
+	return {
+		amountCents: input.row.amountCents,
+		email: input.row.email,
+		error:
+			input.returned === null
+				? null
+				: "The grant's balance went back to HCB; the maker was paid once, so the project is not offered again",
+		grantUsdCents: input.project.grantUsd === null ? null : Math.round(input.project.grantUsd * 100),
+		hcbCardGrantId: input.grant.id,
+		hcbStatus: input.returned === null ? input.grant.status : input.returned.hcbStatus,
+		issuedAt: dbTimestamp(input.grant.createdAt),
+		phase: Phase.DESIGN,
+		purpose: input.grant.purpose,
+		returnedAt: input.returned === null ? null : dbTimestamp(input.returned.returnedAt),
+		spentCents: input.returned?.spentCents ?? null,
+		status: input.returned === null ? HcbGrantCardStatus.ISSUED : HcbGrantCardStatus.RETURNED,
+		themeProjectId: input.row.themeProjectId,
+		userId: input.project.userId,
+	}
 }

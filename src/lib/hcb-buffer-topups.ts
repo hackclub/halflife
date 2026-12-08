@@ -1,7 +1,12 @@
 import "server-only"
 import { HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { type GrantDisbursement, listCardGrantDisbursements, listOrganizationCardGrants } from "@/lib/hcb"
+import {
+	type GrantDisbursement,
+	type HcbCardGrantSummary,
+	listCardGrantDisbursements,
+	listOrganizationCardGrants,
+} from "@/lib/hcb"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp } from "@/lib/time"
 
@@ -335,6 +340,48 @@ export async function returnedAtForGrant(grantHashid: string): Promise<string | 
 	if (read.kind === "unreadable")
 		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grantHashid)} could not be read`)
 	return grantReturnedAt(read.rows)
+}
+
+/** What HCB shows going back from a grant: when, how much, and the status the site's own row should carry. */
+export interface GrantReturnFacts {
+	/** True when the balance came back because the grant expired, not because anyone handed it back. */
+	expired: boolean
+	/** The status to store on the site's card row, by the same rules the buffer sync uses. */
+	hcbStatus: string | null
+	returnedAt: string
+	/** What went back to the organisation, in cents. */
+	returnedCents: number
+}
+
+/**
+ * Read what went back from one grant, or null when nothing did. This is one HCB request per grant, so the caller
+ * decides which grants are worth asking about.
+ *
+ * A grant issued from a CSV file has no card row of its own, and its return is the only evidence it was paid and
+ * spent from. Throws when the disbursements cannot be read: a grant that may have paid must never be recorded as
+ * one that did not.
+ */
+export async function readGrantReturn(grant: HcbCardGrantSummary): Promise<GrantReturnFacts | null> {
+	const read = await listCardGrantDisbursements(grant.id)
+	if (read.kind === "unreadable")
+		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read`)
+	// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance
+	// under its own memo, which a hand-back and a conversion never use.
+	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
+	const found =
+		grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
+	const returnedAt = found?.disbursement.createdAt ?? null
+	if (found === null || returnedAt === null) return null
+	return {
+		expired: found.expired,
+		hcbStatus: returnHcbStatus({
+			grantStatus: grant.status,
+			makerRequested: !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
+			preActivation: beforeActivation !== null && found.disbursement === beforeActivation,
+		}),
+		returnedAt,
+		returnedCents: found.disbursement.amountCents,
+	}
 }
 
 /**

@@ -9,7 +9,9 @@ import { reconcileCsvExportRows, restoreCsvExportRows } from "../src/lib/grant-c
  *       Dry run. Prints what would change and writes nothing.
  *
  *   bun run grants:reconcile-csv -- --apply
- *       Supersedes the rows no HCB grant can be, so their projects are eligible again. Raises Funding given for confirmed Week 1 starters whose card is higher than what Airtable holds.
+ *       Supersedes the rows no HCB grant can be, so their projects are eligible again. Records the card row HCB's
+ *       grant confirms for each landed row, so the project's funding stage reads funded and a returned card earns
+ *       its coins. Raises Funding given for confirmed Week 1 starters whose card is higher than what Airtable holds.
  *
  * Rows HCB holds a grant for stay live. Rows with a grant HCB will not show in full are reported as ambiguous and left alone.
  *
@@ -77,8 +79,12 @@ console.error(
 	`HCB listed ${report.grantsRead} card grant(s), ${report.grantsNotCanceled} not canceled (compare the latter with HCB's own count); ${report.surplusGrants} grant(s) match no CSV row`,
 )
 const fundingCount = report.fundingWrites.length
+const recorded =
+	report.cardsSkipped > 0
+		? `${report.cardsRecorded} card row(s) recorded from HCB, ${report.cardsSkipped} left to a live card that already exists`
+		: `${report.cardsRecorded} card row(s) recorded from HCB`
 console.error(
 	apply
-		? `Applied: ${report.superseded} row(s) superseded, ${fundingCount} Funding given write(s) attempted. ${report.leftLive} missing row(s) not on the --supersede list stay live`
-		: `Dry run: nothing written. Would supersede ${report.superseded} row(s) on the --supersede list, and would write ${fundingCount} Funding given value(s). ${report.leftLive} missing row(s) not on the --supersede list would stay live`,
+		? `Applied: ${report.superseded} row(s) superseded, ${recorded}, ${fundingCount} Funding given write(s) attempted. ${report.leftLive} missing row(s) not on the --supersede list stay live`
+		: `Dry run: nothing written. Would supersede ${report.superseded} row(s) on the --supersede list, record ${report.cardsRecorded} card row(s) from HCB, and write ${fundingCount} Funding given value(s). ${report.leftLive} missing row(s) not on the --supersede list would stay live`,
 )
