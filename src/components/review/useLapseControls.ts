@@ -84,8 +84,9 @@ export function useLapseControls({
 		if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
 		const k = e.key
 		if (k === " " || k === "k") togglePlay()
-		else if (k === "ArrowLeft") seek(time - STEP_SECONDS)
-		else if (k === "ArrowRight") seek(time + STEP_SECONDS)
+		// Shift with an arrow switches timelapses instead (see useLapseKeys).
+		else if (k === "ArrowLeft" && !e.shiftKey) seek(time - STEP_SECONDS)
+		else if (k === "ArrowRight" && !e.shiftKey) seek(time + STEP_SECONDS)
 		else if (k === "j") seek(time - LONG_STEP_SECONDS)
 		else if (k === "l") seek(time + LONG_STEP_SECONDS)
 		else if (k === "," || k === ".") {

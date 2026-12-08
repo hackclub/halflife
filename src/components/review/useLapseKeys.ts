@@ -7,9 +7,9 @@ import { clamp, play } from "@/components/review/lapsePlayer"
 const LAPSE = ".entry__lapse-video, .lapse"
 
 /**
- * ← and → move to the previous or next timelapse inside `root` and play it, pausing the rest.
+ * Shift+← and Shift+→ move to the previous or next timelapse inside `root` and play it, pausing the rest.
  *
- * Captured on the window so the arrows switch timelapses even while a player, which would otherwise seek with them, has focus. Whichever timelapse was played last, by click or key, is where the arrows move on from.
+ * Captured on the window so they switch timelapses even while a player, which seeks with the bare arrows, has focus. Whichever timelapse was played last, by click or key, is where the arrows move on from.
  */
 export function useLapseKeys(root: RefObject<HTMLElement | null>, active: boolean): void {
 	useEffect(() => {
@@ -25,7 +25,7 @@ export function useLapseKeys(root: RefObject<HTMLElement | null>, active: boolea
 		}
 		const onKey = (e: KeyboardEvent): void => {
 			if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
-			if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+			if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return
 			const t = e.target
 			if (t instanceof HTMLElement && (t.isContentEditable || t.closest("input, textarea, select"))) return
 			const list = lapses()
