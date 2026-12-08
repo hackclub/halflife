@@ -39,19 +39,24 @@ export default async function AdminGrantCardMerchantsPage({
 			<p>
 				<Link href="/admin/shop">← Shop items</Link>
 			</p>
-			<PageHeader compact title="Grant card merchants" />
-			<div className="hl-chips">
-				{TABS.map(item => (
-					<Link
-						aria-current={item.archived === archived || undefined}
-						className="hl-chip"
-						href={item.href as Route}
-						key={item.label}
-					>
-						{item.label}
-					</Link>
-				))}
-			</div>
+			<PageHeader
+				actions={
+					<div className="hl-row">
+						{TABS.map(item => (
+							<Link
+								aria-current={item.archived === archived || undefined}
+								className="hl-chip"
+								href={item.href as Route}
+								key={item.label}
+							>
+								{item.label}
+							</Link>
+						))}
+					</div>
+				}
+				compact
+				title="Grant card merchants"
+			/>
 			<p className="hl-hint" style={{ margin: 0 }}>
 				A grant card for an item may be spent at any merchant linked to that item. Each merchant&apos;s IDs are entered
 				once here, not on each item.
