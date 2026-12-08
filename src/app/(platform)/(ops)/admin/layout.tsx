@@ -1,7 +1,7 @@
 import { AdminFrame } from "@/app/components/admin/AdminFrame"
 import type { AdminNavGroup, AdminNavItem } from "@/app/components/admin/admin-nav"
 import { requireAnyPermissionPage } from "@/lib/page-guards"
-import { hasPermission, Permission } from "@/lib/permissions"
+import { ADMIN_PANEL_PERMISSIONS, hasPermission, Permission } from "@/lib/permissions"
 import { uncheckedRoute } from "@/lib/routes"
 
 export const dynamic = "force-dynamic"
@@ -10,17 +10,7 @@ export const dynamic = "force-dynamic"
 const pages = (allowed: boolean, items: AdminNavItem[]): AdminNavItem[] => (allowed ? items : [])
 
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-	const { user, roles } = await requireAnyPermissionPage(
-		Permission.VIEW_USERS,
-		Permission.MANAGE_SHOP,
-		Permission.FULFILL_ORDERS,
-		Permission.VIEW_AUDIT_LOG,
-		Permission.VIEW_UPLOADS,
-		Permission.MANAGE_PROGRAM,
-		Permission.MANAGE_FEED,
-		Permission.MANAGE_CREDIT,
-		Permission.REVIEW_SUBMISSIONS,
-	)
+	const { user, roles } = await requireAnyPermissionPage(...ADMIN_PANEL_PERMISSIONS)
 
 	const can = (permission: Permission): boolean => hasPermission(roles, permission)
 

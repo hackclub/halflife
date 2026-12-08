@@ -29,7 +29,7 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 		projectIdByWeek: {},
 		projects: [],
 		streak: 0,
-		viewer: { id: "u1", image: null, isAdmin: false, isReviewer: false, name: "Maker" },
+		viewer: { canAccessAdmin: false, id: "u1", image: null, isAdmin: false, isReviewer: false, name: "Maker" },
 		warmups: {},
 		warmupsCloseAt: NOW + 1_000_000,
 		weekClosesAt: {},
@@ -59,6 +59,21 @@ describe("the design deadline over the trail", () => {
 
 	test("a passed design week still takes a late hand-in when no deadline is set", () => {
 		expect(deriveTrail(passedWeek({ designDeadlineAt: null }), NOW).isUnlocked("w2-submit")).toBe(true)
+	})
+
+	test("the trail names the design deadline for the shell, and says when it has passed", () => {
+		const ahead = deriveTrail(passedWeek({ designDeadlineAt: NOW + 5000 }), NOW)
+		expect(ahead.designDeadlineAt).toBe(NOW + 5000)
+		expect(ahead.designDeadline).toContain("at")
+		expect(ahead.designDeadlinePassed).toBe(false)
+
+		const behind = deriveTrail(passedWeek({ designDeadlineAt: NOW - 1 }), NOW)
+		expect(behind.designDeadlinePassed).toBe(true)
+
+		const none = deriveTrail(passedWeek({ designDeadlineAt: null }), NOW)
+		expect(none.designDeadline).toBeNull()
+		expect(none.designDeadlineAt).toBeNull()
+		expect(none.designDeadlinePassed).toBe(false)
 	})
 
 	test("a build week's Submit is not held by the design deadline", () => {

@@ -19,6 +19,9 @@ import { formatDbTimestamp } from "@/lib/time"
 /** HCB's memo for a top-up into a grant. Withdrawals and returns use other memos and are not buffer top-ups. */
 export const BUFFER_TOPUP_MEMO_PREFIX = "Topup of grant to "
 
+/** HCB's memo for the disbursement that funded a grant, before any top-up or withdrawal. */
+export const GRANT_ISSUE_MEMO_PREFIX = "Grant to "
+
 /** HCB's memo for the balance going back to the organisation, after the grant was cancelled. */
 export const GRANT_RETURN_MEMO_PREFIX = "Returning canceled grant to "
 
@@ -382,6 +385,21 @@ export async function readGrantReturn(grant: HcbCardGrantSummary): Promise<Grant
 		returnedAt,
 		returnedCents: found.disbursement.amountCents,
 	}
+}
+
+/**
+ * What HCB first gave a grant: the amount on its "Grant to …" disbursement, before any top-up or withdrawal. A
+ * withdrawal lowers the grant's amount and a top-up raises it, so the list's figure can stop matching the CSV row the
+ * grant was issued for. Null when the disbursement is not there, so nothing is guessed.
+ *
+ * One request per grant: the caller decides which grants are worth asking about.
+ */
+export async function readGrantIssuedCents(grant: HcbCardGrantSummary): Promise<number | null> {
+	const read = await listCardGrantDisbursements(grant.id)
+	if (read.kind === "unreadable")
+		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read`)
+	const issued = read.rows.find(d => d.memo?.startsWith(GRANT_ISSUE_MEMO_PREFIX) && d.amountCents > 0)
+	return issued?.amountCents ?? null
 }
 
 /**

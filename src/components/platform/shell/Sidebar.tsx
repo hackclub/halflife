@@ -84,8 +84,8 @@ export function Sidebar({ className }: { className?: string }) {
 								</HardLink>
 							</li>
 						)}
-						{/* Admins only: the ADMIN role, not staff permissions in general. The console still guards itself server-side. */}
-						{viewer.isAdmin && (
+						{/* Anything the staff console holds for this person: a reviewer's disputes queue counts, so the test is the console's own permissions rather than the ADMIN role. The console still guards itself server-side. */}
+						{viewer.canAccessAdmin && (
 							<li className="relative">
 								<Link className={navLinkClass(false)} href="/admin">
 									<span className="truncate">Admin</span>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { Badge, PageHeader, Panel, statusTone, Table } from "@/app/components/ui"
+import { Badge, PageHeader, Panel, Table } from "@/app/components/ui"
 import { DisputeThread } from "@/components/disputes/DisputeThread"
 import { textWithImages } from "@/components/platform/Markdown"
 import { HardLink } from "@/components/site/HardLink"
@@ -12,7 +12,7 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
 import { getSubmissionDetail } from "@/lib/queries/review"
-import { DISPUTE_PHASE_STATUS_TEXT } from "@/lib/review-state"
+import { DISPUTE_PHASE_STATUS_TEXT, DISPUTE_PHASE_STATUS_TONE } from "@/lib/review-state"
 
 export const metadata: Metadata = {
 	title: "Dispute",
@@ -125,7 +125,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Phase status</td>
 						<td>
-							<Badge tone={statusTone(phaseStatus)}>{DISPUTE_PHASE_STATUS_TEXT[phaseStatus]}</Badge>
+							<Badge tone={DISPUTE_PHASE_STATUS_TONE[phaseStatus]}>{DISPUTE_PHASE_STATUS_TEXT[phaseStatus]}</Badge>
 						</td>
 					</tr>
 					<tr>

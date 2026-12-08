@@ -133,6 +133,28 @@ export function hasPermission(roles: Role[], permission: Permission): boolean {
 	return roles.some(role => ROLE_PERMISSIONS[role]?.includes(permission))
 }
 
+/**
+ * What any one of gets you into the staff console, and a heading's worth of it.
+ *
+ * Held here rather than at the admin layout alone: the trail's sidebar decides whether to offer the link long before anyone navigates there, and a second copy of this list is how the two drift apart. `REVIEW_SUBMISSIONS` is the one a plain reviewer holds, which is why they belong in the console for the disputes queue.
+ */
+export const ADMIN_PANEL_PERMISSIONS: readonly Permission[] = [
+	Permission.VIEW_USERS,
+	Permission.MANAGE_SHOP,
+	Permission.FULFILL_ORDERS,
+	Permission.VIEW_AUDIT_LOG,
+	Permission.VIEW_UPLOADS,
+	Permission.MANAGE_PROGRAM,
+	Permission.MANAGE_FEED,
+	Permission.MANAGE_CREDIT,
+	Permission.REVIEW_SUBMISSIONS,
+]
+
+/** Whether the staff console has anything for these roles at all. */
+export function canAccessAdmin(roles: Role[]): boolean {
+	return hasAnyPermission(roles, [...ADMIN_PANEL_PERMISSIONS])
+}
+
 export function hasAnyPermission(roles: Role[], permissions: Permission[]): boolean {
 	return permissions.some(p => hasPermission(roles, p))
 }

@@ -22,6 +22,7 @@ import { AddressReminder } from "@/components/platform/modals/AddressReminder"
 import { GoalModal } from "@/components/platform/modals/GoalModal"
 import { IdentityReminder } from "@/components/platform/modals/IdentityReminder"
 import { Overlays } from "@/components/platform/onboarding/Overlays"
+import { DesignDeadlineCard } from "@/components/platform/shell/DesignDeadline"
 import { EventScheduleButton } from "@/components/platform/shell/EventScheduleButton"
 import { cx } from "@/lib/cx"
 import type { CalendarEvent } from "@/lib/events"
@@ -296,6 +297,9 @@ export function AppShell({
 					</div>
 				</div>
 			</div>
+
+			{/* The design deadline, over a corner of the page rather than in the rail: it has to be readable on every route and on a phone, where the rail is not drawn at all. */}
+			<DesignDeadlineCard besideRail={railOpen} />
 
 			{/* ---------- mobile tab bar ---------- */}
 			<nav

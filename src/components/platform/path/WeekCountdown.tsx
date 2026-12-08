@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { IconClock } from "@/components/platform/icons"
 import { onAccent } from "@/components/platform/ui"
+import { useClock } from "@/lib/browser-state"
 import { COUNTDOWN_UNITS, type CountdownParts, countdownParts, pad2 } from "@/lib/site/countdown"
 import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
@@ -10,7 +11,7 @@ import type { Week } from "@/lib/types"
 /**
  * What each hard deadline stops. The plate names the action rather than the deadline, because "build" also means a project's build week, which stays open for new projects after the design deadline. The label, the pill and the consequence line all say the same thing, so the two plates read differently at a glance and in a screen reader.
  */
-const DEADLINE_COPY = {
+export const DEADLINE_COPY = {
 	build: {
 		label: "Build work closes in",
 		note: "Build work stops for every project after this.",
@@ -170,6 +171,40 @@ export function WeekCountdown({ week }: { week: Week }) {
 			note={hard?.note}
 			pill={pill}
 			words={words}
+		/>
+	)
+}
+
+/**
+ * The design deadline, at the end of every design week.
+ *
+ * The build deadline closes the build weeks, so each of those ends naming it (see `BuildDeadlineLine`). The design deadline is the same kind of fact one half of the trail earlier: it closes the design weeks for everyone, whatever extension a week carries, so every design week ends with it – including one that has passed, whose Submit can still take a late hand-in until this moment. The build weeks keep to the build deadline, so no week ever draws both.
+ *
+ * A week whose own countdown already names this deadline draws it there, so this steps aside rather than printing the same date twice.
+ */
+export function DesignDeadlineLine({ week }: { week: Week }) {
+	const { designDeadline, designDeadlineAt, designDeadlinePassed, weekExtension } = useStore()
+	// The store's clock only moves at week boundaries, so the second the deadline passes is the tick's job, not its.
+	const now = useClock()
+	if (week.phase !== "design" || designDeadline === null || designDeadlineAt === null || designDeadlinePassed)
+		return null
+	if (now !== null && now.getTime() >= designDeadlineAt) return null
+	if (weekExtension(week.id) === "deadline") return null
+
+	const copy = DEADLINE_COPY.design
+	return (
+		<DeadlinePlate
+			accent={week.accent}
+			closesAt={designDeadlineAt}
+			deadline={designDeadline}
+			label={copy.label}
+			note={copy.note}
+			pill={copy.pill}
+			words={parts =>
+				parts === null
+					? `${copy.label.replace(" in", "")} ${designDeadline}.`
+					: `${parts.days} days and ${parts.hours} hours ${copy.words}, which closes ${designDeadline}.`
+			}
 		/>
 	)
 }

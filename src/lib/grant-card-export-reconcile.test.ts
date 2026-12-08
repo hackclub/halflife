@@ -117,6 +117,16 @@ describe("reconcileExportRows", () => {
 		expect(isHalfLifePurpose("Half Life partsX")).toBe(false)
 	})
 
+	test("a grant whose amount moved after issue still pays the row when offered its issued amount", () => {
+		// A withdrawal leaves HCB's figure ($24.96) below what the CSV row was written for ($27.56), so the row is
+		// offered the amount the grant was first given as well.
+		const current = grant({ amountCents: 2496, id: "cdg_moved" })
+		const issued = grant({ amountCents: 2756, id: "cdg_moved" })
+		const result = reconcileExportRows([row("r1", { amountCents: 2756 })], [current, issued], none)
+		expect(result.verdicts[0]?.kind).toBe("landed")
+		expect(result.verdicts[0]?.grantId).toBe("cdg_moved")
+	})
+
 	test("fewer grants than rows is ambiguous for the whole group", () => {
 		const result = reconcileExportRows([row("r1"), row("r2")], [grant()], none)
 		expect(result.verdicts.map(v => v.kind)).toEqual(["ambiguous", "ambiguous"])

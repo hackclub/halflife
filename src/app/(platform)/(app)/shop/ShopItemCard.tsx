@@ -37,8 +37,10 @@ export function ShopItemCard({
 			<div className="relative">
 				{/* Capped at 30vh so a wide card cannot grow a towering photo; the image stays object-contain inside it, so it shrinks to fit rather than being cropped.
 				 *
+				 * `w-full` is not redundant beside the ratio: once `max-h` clamps the height, the ratio is what decides the WIDTH (391px in a 430px card), and a block box that narrow has nothing to centre it in the card, so it sat on the left edge and left a cream strip down the right. Stating the width keeps the box the card's width and lets the ratio set only the height.
+				 *
 				 * The single track is `minmax(0, 1fr)` and the box clips. With an `auto` row, the image's `h-full` resolved against a row that grew to the photo's own height, so a square or portrait photo ran out of the 4:3 box and, the box being positioned, painted over the name and description under it. */}
-				<div className="relative grid aspect-[4/3] max-h-[30vh] grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-cream/70 p-3">
+				<div className="relative grid aspect-[4/3] max-h-[30vh] w-full grid-cols-1 grid-rows-1 place-items-center overflow-hidden bg-cream/70 p-3">
 					{/* The photo staff set on the item; until there is one, gato minding a box of parts, so the shelf never shows a hole. */}
 					{item.imageUrl ? (
 						// staff paste any host into the item's image field

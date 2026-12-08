@@ -100,6 +100,14 @@ export interface Trail {
 	allCheckpoints: Checkpoint[]
 	currentCheckpointId: string | null
 	deadlineOf(week: Week): string | null
+	/**
+	 * When designs stop taking work, as people read it, or null when the program sets no design deadline. Every design week stops at this moment, so the trail ends each one naming it.
+	 */
+	designDeadline: string | null
+	/** The same moment as epoch ms, for a countdown; null when no deadline is set. */
+	designDeadlineAt: number | null
+	/** Whether that moment is behind us, by the store's own clock (the server's on the first paint). */
+	designDeadlinePassed: boolean
 	hoursOf(week: Week): number
 	isHeld(id: string): boolean
 	isPassed(id: string): boolean
@@ -403,6 +411,9 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 		save.designDeadlineAt !== null && weekId >= 1 && weekId <= DESIGN_WEEKS && now >= save.designDeadlineAt
 	const weekExtension = (weekId: number) => save.weekExtensions[weekId] ?? null
 	const warmupDeadline = formatDeadline(save.warmupsCloseAt, save.programTimezone)
+	const designDeadline =
+		save.designDeadlineAt === null ? null : formatDeadline(save.designDeadlineAt, save.programTimezone)
+	const designDeadlinePassed = save.designDeadlineAt !== null && now >= save.designDeadlineAt
 
 	/** Where a week stands with review: draft, in_review, update_requested, approved or rejected. */
 	const phaseStatusOf = (weekId: number) => save.phaseStatusByWeek[weekId] ?? "draft"
@@ -522,6 +533,9 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 		allCheckpoints,
 		currentCheckpointId,
 		deadlineOf,
+		designDeadline,
+		designDeadlineAt: save.designDeadlineAt,
+		designDeadlinePassed,
 		hoursOf,
 		isHeld,
 		isPassed,

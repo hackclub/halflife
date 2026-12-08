@@ -14,7 +14,7 @@ import {
 	IconUpload,
 } from "@/components/platform/icons"
 import { CurrentWeekButton } from "@/components/platform/path/CurrentWeekButton"
-import { BuildDeadlineLine, WeekCountdown } from "@/components/platform/path/WeekCountdown"
+import { BuildDeadlineLine, DesignDeadlineLine, WeekCountdown } from "@/components/platform/path/WeekCountdown"
 import { Chip, onAccent, Panel } from "@/components/platform/ui"
 import { getStarterProject } from "@/lib/config/onboarding"
 import { printerById } from "@/lib/config/printers"
@@ -634,6 +634,7 @@ export function CheckpointPath() {
 					<StarterGuideBanner week={week} />
 					<WeekTrail currentId={currentCheckpointId} phase={weekPhases[wi] ?? 0} week={week} />
 					<WeekCountdown week={week} />
+					<DesignDeadlineLine week={week} />
 					<BuildDeadlineLine week={week} />
 				</section>
 			))}

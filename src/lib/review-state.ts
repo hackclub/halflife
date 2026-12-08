@@ -67,6 +67,15 @@ export const DISPUTE_PHASE_STATUS_TEXT: { [_ in PhaseStatus]: string } = {
 	update_requested: "returned for changes",
 }
 
+/** The badge tone for the same five states on the disputes screens. In review takes the sky the platform marks a held phase with, so it no longer reads as one with returned for changes, which keeps the orange that asks the maker to act. */
+export const DISPUTE_PHASE_STATUS_TONE: { [_ in PhaseStatus]: "danger" | "info" | "muted" | "success" | "warning" } = {
+	approved: "success",
+	draft: "muted",
+	in_review: "info",
+	rejected: "danger",
+	update_requested: "warning",
+}
+
 /** Tailwind background for a state's dot, in the platform's own state colours. */
 export const REVIEW_STATUS_DOT: { [_ in PhaseStatus]: string } = {
 	approved: "bg-teal",

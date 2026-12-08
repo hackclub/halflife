@@ -17,6 +17,7 @@ import {
 	bareGrantId,
 	bufferTopUpCentsByGrant,
 	type GrantReturnFacts,
+	readGrantIssuedCents,
 	readGrantReturn,
 	spentFromReturn,
 } from "@/lib/hcb-buffer-topups"
@@ -100,12 +101,22 @@ export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput)
 		if (topUp === 0) return [grant]
 		return [grant, { ...grant, amountCents: grant.amountCents - topUp }]
 	})
+	// A grant's amount also moves when an admin withdraws part of it. HCB then shows a figure the CSV row never had,
+	// so the row is offered the amount HCB first gave the grant as well, or a paid project would read as unpaid.
+	const issuedAmounts = await readIssuedAmounts(rows, candidates)
+	const offered = [
+		...candidates,
+		...[...issuedAmounts].flatMap(([id, amountCents]) => {
+			const grant = candidates.find(candidate => bareGrantId(candidate.id) === id)
+			return grant === undefined ? [] : [{ ...grant, amountCents }]
+		}),
+	]
 	// A canceled grant is a payment only when its balance came back, and the card row records what that left spent.
 	// Asked only about grants that could be one of these rows' payments, before the first write as every read is.
-	const returns = await readReturnsForRows(rows, candidates)
+	const returns = await readReturnsForRows(rows, offered)
 	const { surplus, verdicts } = reconcileExportRows(
 		rows.map(row => ({ amountCents: row.amountCents, email: row.email, id: row.id })),
-		candidates,
+		offered,
 		claimed,
 		new Set(returns.keys()),
 	)
@@ -275,6 +286,37 @@ async function readReturnsForRows(
 		if (found !== null) returns.set(id, found)
 	}
 	return returns
+}
+
+/**
+ * What HCB first gave each grant whose maker has a row but whose current amount finds none of that maker's rows.
+ * A withdrawal or top-up moves the amount after issue, so the exact match alone misses a card that did pay. One
+ * request per such grant, read before the first write; only an amount a row was written for is kept.
+ */
+async function readIssuedAmounts(
+	rows: readonly { amountCents: number; email: string }[],
+	grants: readonly HcbCardGrantSummary[],
+): Promise<Map<string, number>> {
+	const worthAsking = new Map<string, HcbCardGrantSummary>()
+	for (const grant of grants) {
+		const id = bareGrantId(grant.id)
+		if (worthAsking.has(id)) continue
+		const email = grant.email?.trim().toLowerCase() ?? null
+		if (email === null) continue
+		const makerRows = rows.filter(row => row.email.trim().toLowerCase() === email)
+		if (makerRows.length === 0) continue
+		if (makerRows.some(row => row.amountCents === grant.amountCents)) continue
+		worthAsking.set(id, grant)
+	}
+	const issued = new Map<string, number>()
+	for (const [id, grant] of worthAsking) {
+		const cents = await readGrantIssuedCents(grant)
+		if (cents === null) continue
+		const email = grant.email?.trim().toLowerCase() ?? ""
+		if (!rows.some(row => row.email.trim().toLowerCase() === email && row.amountCents === cents)) continue
+		issued.set(id, cents)
+	}
+	return issued
 }
 
 /**

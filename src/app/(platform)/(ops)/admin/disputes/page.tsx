@@ -10,7 +10,6 @@ import {
 	Panel,
 	Select,
 	Stat,
-	statusTone,
 	Table,
 	TextInput,
 } from "@/app/components/ui"
@@ -20,7 +19,7 @@ import { fmtInt } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { type DisputeReviewer, type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
-import { DISPUTE_PHASE_STATUS_TEXT } from "@/lib/review-state"
+import { DISPUTE_PHASE_STATUS_TEXT, DISPUTE_PHASE_STATUS_TONE } from "@/lib/review-state"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS } from "@/lib/time"
 
@@ -282,7 +281,9 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 												href={queueHref({ phaseStatus: row.phaseStatus })}
 												title={`Show only disputes whose phase is ${DISPUTE_PHASE_STATUS_TEXT[row.phaseStatus]}`}
 											>
-												<Badge tone={statusTone(row.phaseStatus)}>{DISPUTE_PHASE_STATUS_TEXT[row.phaseStatus]}</Badge>
+												<Badge tone={DISPUTE_PHASE_STATUS_TONE[row.phaseStatus]}>
+													{DISPUTE_PHASE_STATUS_TEXT[row.phaseStatus]}
+												</Badge>
 											</Link>
 										</div>
 									</td>

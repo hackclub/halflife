@@ -73,6 +73,14 @@ interface Ctx {
 	/** When a week stops taking entries, a warm-up's included. */
 	deadlineOf(week: Week): string | null
 	/**
+	 * When designs stop taking work, as people read it, or null when the program sets no design deadline. Every design week ends at this moment, extensions notwithstanding.
+	 */
+	designDeadline: string | null
+	/** The same moment as epoch ms, for a countdown to tick to; null when no deadline is set. */
+	designDeadlineAt: number | null
+	/** Whether that moment is behind us, by the store's clock – the server's on the first paint, so the card does not flash before it hides. */
+	designDeadlinePassed: boolean
+	/**
 	 * Correct a finished entry's words, hours, and timelapses. Null once saved, or why it was refused. The clips are the full desired set of Lapse attachments; the server keeps, adds, and releases the difference.
 	 */
 	editSession(
@@ -289,6 +297,9 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 		allCheckpoints,
 		currentCheckpointId,
 		deadlineOf,
+		designDeadline,
+		designDeadlineAt,
+		designDeadlinePassed,
 		hoursOf,
 		isHeld,
 		isPassed,
@@ -407,6 +418,9 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 			complete,
 			currentCheckpointId,
 			deadlineOf,
+			designDeadline,
+			designDeadlineAt,
+			designDeadlinePassed,
 			editSession,
 			ensureProject,
 			finishOnboarding,
@@ -456,6 +470,9 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 			complete,
 			currentCheckpointId,
 			deadlineOf,
+			designDeadline,
+			designDeadlineAt,
+			designDeadlinePassed,
 			editSession,
 			ensureProject,
 			facts,

@@ -14,7 +14,7 @@ import { CREDIT_NAME_PLURAL, scheduledWeekFor } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
 import { Phase } from "@/lib/enums"
 import { designFundingStates } from "@/lib/funding-state-queries"
-import { isIdentityVerified } from "@/lib/hca-profile"
+import { verificationStatusFromHca } from "@/lib/hca-profile"
 import { penaltyFor } from "@/lib/moderation"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, hasRole, Permission, permissionSummary, Role, readablePermission } from "@/lib/permissions"
@@ -76,16 +76,18 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	// The tab and any other parameter, each taken as the single value the URL named: a repeated parameter arrives as an array, which is not a tab.
 	const { tab: requestedTab } = firstValues(await searchParams)
 	const canManageCredit = hasPermission(roles, Permission.MANAGE_CREDIT)
-	// Fresh from HCA, not the status stored at the last sign-in: a maker who verified since then must not be shown a locked payout, and the routes check the same answer. Only asked when this page can issue something, because it may call HCA.
-	const identityVerified = canManageCredit ? await isIdentityVerified(id) : false
-
 	const includePii = hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR)
+	// Fresh from HCA, not the status stored at the last sign-in: a maker who verified since then must not be shown a locked payout, and the routes check the same answer. Always asked rather than only when the stored answer is not yes, so a status HCA has since withdrawn stops reading as verified. Only asked when this page can issue something, because it may call HCA.
+	const freshIdentityStatus = canManageCredit ? await verificationStatusFromHca(id) : null
+
 	const detail = await getUserDetail(id, {
 		includeSensitive: includePii,
 	})
 	if (!detail) notFound()
 
 	const { user, balances, ledger, orders, printer } = detail
+	// The word the stat shows: HCA's answer when this page asked for one, otherwise the stored column. A null is "unknown" rather than "unverified": it is no answer at all – a staff import, or a caller the field is hidden from – not a refusal.
+	const identityStatus = freshIdentityStatus ?? user.verificationStatus
 	// The Airtable rows are contact-bearing, so they are read only for the callers who see the rest of the contact details.
 	const airtableLinks = includePii
 		? await projectAirtableLinks(user.themeProjects.map(project => project.id))
@@ -190,11 +192,8 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 				<Stat
 					label="Verified"
 					value={
-						<span
-							className={`hl-ink--${statusTone(user.verificationStatus ?? "unverified")}`}
-							style={{ fontSize: "1.1rem" }}
-						>
-							{statusLabel(user.verificationStatus ?? "unverified")}
+						<span className={`hl-ink--${statusTone(identityStatus ?? "unknown")}`} style={{ fontSize: "1.1rem" }}>
+							{statusLabel(identityStatus ?? "unknown")}
 						</span>
 					}
 				/>
@@ -276,7 +275,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 
 			{tab === "ledger" && canManageCredit ? (
 				<Panel title="Adjust credit">
-					<CreditGrantForm canGrant={identityVerified} userId={id} />
+					<CreditGrantForm canGrant={identityStatus === "verified"} userId={id} />
 				</Panel>
 			) : null}
 
