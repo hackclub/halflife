@@ -127,6 +127,13 @@ describe("reconcileExportRows", () => {
 		expect(result.verdicts[0]?.grantId).toBe("cdg_moved")
 	})
 
+	test("the same grant offered twice at one amount pays one row and is not surplus", () => {
+		const same = grant({ id: "cdg_same" })
+		const result = reconcileExportRows([row("r1")], [same, { ...same }], none)
+		expect(result.verdicts[0]?.kind).toBe("landed")
+		expect(result.surplus).toEqual([])
+	})
+
 	test("fewer grants than rows is ambiguous for the whole group", () => {
 		const result = reconcileExportRows([row("r1"), row("r2")], [grant()], none)
 		expect(result.verdicts.map(v => v.kind)).toEqual(["ambiguous", "ambiguous"])
