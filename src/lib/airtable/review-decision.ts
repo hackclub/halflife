@@ -424,6 +424,22 @@ export async function mirrorReviewDecision(
 /**
  * Log a decision that did not reach the base, and write an `AIRTABLE_SYNC_FAILURE` row so an admin can see it on `/admin/audit`. `partial` is set when the status did land and only a column behind it did not. The audit write is itself best-effort: a failure to record a failure must not reach the caller either.
  */
+/**
+ * Mark a console approval held for T2 as `T1 Approved` on its row. The status alone: the note, reviewer and override columns travel with T2's send, so nothing here gives email-tools a changed `Loops - …` value to send on. Never throws, for the same reason as `mirrorReviewDecision`.
+ */
+export async function markHeldApproval(themeProjectId: string, phase: Phase): Promise<void> {
+	const status = YSWS_REVIEW_STATUS.t1Approved
+	try {
+		if (!(await getProgramSettings()).airtableSyncEnabled) return
+		const recordId = await lastRecordId(themeProjectId, phase)
+		if (!recordId) return
+		const moved = await updateYswsRecord(recordId, { [fieldKey(YSWS_SUBMISSION.fields.reviewStatus)]: status })
+		if (!moved.ok) await recordMirrorFailure(themeProjectId, phase, status, moved.reason, false)
+	} catch (err) {
+		await recordMirrorFailure(themeProjectId, phase, status, err instanceof Error ? err.message : String(err), false)
+	}
+}
+
 async function recordMirrorFailure(
 	themeProjectId: string,
 	phase: Phase,

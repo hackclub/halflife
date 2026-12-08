@@ -1,5 +1,5 @@
 import "server-only"
-import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
+import { markHeldApproval, mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusForResult } from "@/lib/airtable/sync-labels"
 import { ReviewResult } from "@/lib/enums"
 import { notifyReviewOutcome } from "@/lib/notifications"
@@ -48,6 +48,11 @@ export async function publishReviewDecision(
 		})
 	// An approval sends the project to Robert again, so its journal there is the one that was approved (see lib/telescreen).
 	if (outcome.result === ReviewResult.APPROVED && isRobertConfigured()) await resendToRobert(outcome.themeProjectId)
+}
+
+/** What an approval held for T2 sends at T1: only its row's `T1 Approved`. The maker's notice, the Robert resend and the rest of the row wait for T2. */
+export async function publishHeldApproval(outcome: FinalizeOutcome): Promise<void> {
+	await markHeldApproval(outcome.themeProjectId, outcome.phase)
 }
 
 async function resendToRobert(themeProjectId: string): Promise<void> {

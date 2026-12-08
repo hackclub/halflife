@@ -11,7 +11,7 @@ import { getProgramSettings } from "@/lib/program"
 import { deferBuildApproval, isDesignNotApproved } from "@/lib/review-deferred"
 import { type FinalizeInput, type FinalizeOutcome, finalizeReview } from "@/lib/review-finalize"
 import { signedJustification } from "@/lib/review-platform/justification"
-import { publishReviewDecision } from "@/lib/review-publish"
+import { publishHeldApproval, publishReviewDecision } from "@/lib/review-publish"
 import { takeBackDecision } from "@/lib/review-reversal"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { decisionSchema } from "@/lib/schemas/review"
@@ -115,10 +115,10 @@ export const POST = withWritePermission(
 			return ok({ deferred: true })
 		}
 
-		// After the response: moving the row and telling the maker must not hold up the reviewer, and a Slack or Airtable outage must not fail a decision that has already committed. A held approval tells nobody yet: T2 sends the row and its notice when an admin applies it.
+		// After the response: moving the row and telling the maker must not hold up the reviewer, and a Slack or Airtable outage must not fail a decision that has already committed. A held approval tells nobody yet: its row reads `T1 Approved`, and T2 sends the row and its notice when an admin applies it.
 		after(async () => {
-			if (outcome.held) return
-			await publishReviewDecision(outcome, published)
+			if (outcome.held) await publishHeldApproval(outcome)
+			else await publishReviewDecision(outcome, published)
 		})
 
 		return ok({ outcome })

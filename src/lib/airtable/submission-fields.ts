@@ -86,6 +86,15 @@ export async function yswsFieldsFor(
 					.select("changesSinceLast")
 					.first()
 			: null
+	// A phase still `in_review` whose latest hand-in was approved is an approval held for T2, which the row shows as `T1 Approved`.
+	const heldApproval =
+		phaseStatus === PhaseStatus.in_review
+		&& (
+			await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
+				.orderBy(submission => submission.createdAt.desc())
+				.select("resolvedResult")
+				.first()
+		)?.resolvedResult === ReviewResult.APPROVED
 
 	// The alternate method only exists when there is no tracked evidence to name. It is written at hand-in so the row is never handed to a reviewer without one. An approved row is left alone here: an admin refresh must not overwrite what a reviewer wrote.
 	const hasTrackedEvidence = Boolean(user.hackatimeUserId) || project.hackatimeLinks.length > 0 || lapseLinks.length > 0
@@ -150,7 +159,7 @@ export async function yswsFieldsFor(
 		requestedFunding: 0,
 		// The reviewer's note from the decision that was returned. A re-submission puts the phase back in review, so the status goes back to Pending and the note must go with it: left behind, the row shows the old return's words beside a status that says nobody has reviewed it yet.
 		reviewerNotes: phaseStatus === PhaseStatus.in_review ? "" : undefined,
-		reviewStatus: reviewStatusFor(phaseStatus),
+		reviewStatus: reviewStatusFor(phaseStatus, heldApproval),
 		slackId: user.slackId ?? "",
 		specificTechnicalFeatures:
 			phaseStatus === PhaseStatus.approved ? undefined : justification.specificTechnicalFeatures,
