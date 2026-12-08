@@ -377,8 +377,8 @@ export async function syncHcaProfile(userId: string, { profile = false } = {}): 
  *
  * Where `isIdentityVerified` stops at a stored yes, this always asks: the admin user page shows the word itself, so a status HCA has since withdrawn must stop reading as verified there. It writes what it hears, so the rest of the app sees the same answer.
  */
-export async function verificationStatusFromHca(userId: string): Promise<string | null> {
-	if (process.env.SKIP_YSWS_VERIFICATION_CHECK === "true") return "verified"
+export function verificationStatusFromHca(userId: string): Promise<string | null> {
+	if (process.env.SKIP_YSWS_VERIFICATION_CHECK === "true") return Promise.resolve("verified")
 	return syncHcaProfile(userId)
 }
 
