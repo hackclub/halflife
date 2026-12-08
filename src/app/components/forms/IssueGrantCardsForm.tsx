@@ -6,6 +6,7 @@ import { useState } from "react"
 import { z } from "zod"
 import { Badge, Button, Callout, Modal, Table } from "@/app/components/ui"
 import { formatUsd } from "@/lib/money"
+import { type GrantCardBatchOutcome, processGrantCardBatch } from "@/lib/process-grant-card-batch"
 import { type SendResult, sendJsonParsed, useAction } from "@/lib/use-action"
 
 const PreviewRow = z.object({
@@ -43,24 +44,8 @@ const Batch = z.object({
 	totalCents: z.number(),
 })
 
-const ProcessOutcomeSchema = z.object({
-	amountCents: z.number(),
-	error: z.string().nullable(),
-	hcbCardGrantId: z.string().nullable(),
-	id: z.string(),
-	projectId: z.string(),
-	status: z.string(),
-	title: z.string(),
-})
-
-const ProcessResult = z.object({
-	batch: z.object({ id: z.string() }),
-	outcomes: z.array(ProcessOutcomeSchema),
-	remaining: z.number(),
-})
-
+type Outcome = GrantCardBatchOutcome
 type PreviewData = z.infer<typeof PreviewSchema>
-type Outcome = z.infer<typeof ProcessOutcomeSchema>
 
 const STATUS_TONE: { [_: string]: "success" | "warning" | "danger" | "muted" } = {
 	AMBIGUOUS: "warning",
@@ -98,37 +83,12 @@ export function IssueGrantCardsForm({ initial }: Readonly<{ initial: PreviewData
 	const blocked = blockedReason(preview)
 
 	async function processBatch(id: string): Promise<SendResult<unknown>> {
-		for (let round = 0; round < 200; round++) {
-			const result: SendResult<z.infer<typeof ProcessResult>> = await sendJsonParsed(
-				ProcessResult,
-				`/api/admin/grant-cards/batches/${id}/process`,
-				{ body: {} },
-			)
-			if (!result.ok) {
-				setFinished(true)
-				return result
-			}
-			setOutcomes(current => [...current, ...result.data.outcomes])
-			setRemaining(result.data.remaining)
-			if (result.data.remaining === 0) {
-				setFinished(true)
-				return { data: result.data, ok: true }
-			}
-			// Nothing was claimed this round, so another request holds the rest. Asking again in a tight loop would only
-			// hammer the route; the batch is resumable once those claims expire.
-			if (result.data.outcomes.length === 0) {
-				setFinished(true)
-				return {
-					message: "The remaining grants are already being processed. Resume this batch in a few minutes.",
-					ok: false,
-				}
-			}
-		}
+		const result = await processGrantCardBatch(id, round => {
+			setOutcomes(current => [...current, ...round.outcomes])
+			setRemaining(round.remaining)
+		})
 		setFinished(true)
-		return {
-			message: "The batch did not finish after 200 rounds. Resume it from the recent batches list.",
-			ok: false,
-		}
+		return result
 	}
 
 	function issue() {
