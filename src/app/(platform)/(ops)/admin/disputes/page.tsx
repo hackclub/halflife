@@ -91,7 +91,10 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 	const search = firstValues(await searchParams)
 	const state: DisputeState = STATES.find(value => value === search.state) ?? "open"
 	const phase = Object.values(Phase).find(value => value === search.phase)
-	const phaseStatus = Object.values(PhaseStatus).find(value => value === search.phaseStatus)
+	const phaseStatus =
+		search.phaseStatus === "not_approved"
+			? "not_approved"
+			: Object.values(PhaseStatus).find(value => value === search.phaseStatus)
 	const query = search.q?.trim() || undefined
 	const statusFilter = search.status === "staff" || search.status === "maker" ? search.status : undefined
 	const reviewer = search.reviewer?.trim() || undefined
@@ -168,7 +171,8 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 					footer={
 						<span className="hl-hint">
 							Open shows every dispute still waiting on a decision. Phase status is where the phase stands now, which a
-							dispute can outlive: its decision may since have been resubmitted, sent back or approved.
+							dispute can outlive: its decision may since have been resubmitted, sent back or approved. Not approved
+							keeps the ones that have not been settled by an approval.
 						</span>
 					}
 					resetHref="/admin/disputes"
@@ -203,6 +207,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 						<Field label="Phase status">
 							<Select defaultValue={phaseStatus ?? ""} name="phaseStatus">
 								<option value="">Any phase status</option>
+								<option value="not_approved">Not approved</option>
 								{Object.values(PhaseStatus).map(value => (
 									<option key={value} value={value}>
 										{DISPUTE_PHASE_STATUS_TEXT[value]}
