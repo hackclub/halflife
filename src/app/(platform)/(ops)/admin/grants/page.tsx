@@ -11,7 +11,7 @@ import { formatUtcDateTime } from "@/lib/deadline"
 import { HcbGrantCardBatchStatus } from "@/lib/enums"
 import { listGrantCardExports } from "@/lib/grant-card-export"
 import { previewCardGrants } from "@/lib/grant-card-preview"
-import { listGrantCardBatches, listIssuedGrantCards } from "@/lib/grant-card-queries"
+import { countIncompleteGrantCardBatches, listGrantCardBatches, listIssuedGrantCards } from "@/lib/grant-card-queries"
 import { readStoredRefreshToken } from "@/lib/hcb-credential"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { formatUsd } from "@/lib/money"
@@ -55,18 +55,20 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 	const { tab: requestedTab } = firstValues(await searchParams)
 	const tab: GrantTab = TABS.find(item => item.id === requestedTab)?.id ?? "issue"
 
-	const [preview, batches, csvExports, hcbConnected, issued] = await Promise.all([
+	const [preview, batches, csvExports, hcbConnected, issued, incompleteBatches] = await Promise.all([
 		previewCardGrants(),
 		listGrantCardBatches(20),
 		listGrantCardExports(20),
 		readStoredRefreshToken(),
 		listIssuedGrantCards(),
+		countIncompleteGrantCardBatches(),
 	])
 
 	const hrefs = TABS.map(item => tabHref(item.id))
 	// Cards an admin's un-approval left with the maker. Nothing else reminds anyone they are out.
 	const keptCount = issued.filter(card => !card.designApproved).length
 	const counts: { [_ in GrantTab]?: number } = {
+		batches: incompleteBatches,
 		excluded: preview.excluded.length,
 		issued: issued.length,
 		ready: preview.eligible.length,

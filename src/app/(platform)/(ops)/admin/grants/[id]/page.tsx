@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ActionButton } from "@/app/components/forms/ActionButton"
+import { ResumeGrantCardBatch } from "@/app/components/forms/ResumeGrantCardBatch"
 import { Badge, EmptyState, PageHeader, Panel, Stat, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { HcbGrantCardStatus } from "@/lib/enums"
@@ -61,15 +62,7 @@ export default async function GrantCardBatchPage({ params }: Props) {
 					{batch.completedAt ? `, finished ${formatUtcDateTime(batch.completedAt)}` : ""}. Batch{" "}
 					<span className="hl-mono">{batch.id}</span>.
 				</p>
-				{remaining > 0 ? (
-					<ActionButton
-						body={{}}
-						label="Resume batch"
-						pendingLabel="Resuming…"
-						url={`/api/admin/grant-cards/batches/${batch.id}/process`}
-						variant="primary"
-					/>
-				) : null}
+				{remaining > 0 ? <ResumeGrantCardBatch batchId={batch.id} pending={remaining} /> : null}
 			</Panel>
 
 			<Panel title="Grants" wide>
