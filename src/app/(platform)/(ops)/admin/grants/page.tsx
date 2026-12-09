@@ -5,19 +5,45 @@ import { TabKeys } from "@/app/components/admin/TabKeys"
 import { ExportGrantCardsCsvForm } from "@/app/components/forms/ExportGrantCardsCsvForm"
 import { HcbConnectForm } from "@/app/components/forms/HcbConnectForm"
 import { IssueGrantCardsForm } from "@/app/components/forms/IssueGrantCardsForm"
-import { Badge, EmptyState, PageHeader, Panel, Stat, Table } from "@/app/components/ui"
+import {
+	Badge,
+	Button,
+	EmptyState,
+	Field,
+	FilterBar,
+	PageHeader,
+	Panel,
+	Select,
+	Stat,
+	Table,
+	TextInput,
+} from "@/app/components/ui"
+import { IconSearch } from "@/app/components/ui/icons"
 import { themeLabel } from "@/lib/config/program"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { HcbGrantCardBatchStatus } from "@/lib/enums"
 import { listGrantCardExports } from "@/lib/grant-card-export"
+import { issuedDesignApprovedFrom } from "@/lib/grant-card-filters"
 import { previewCardGrants } from "@/lib/grant-card-preview"
-import { countIncompleteGrantCardBatches, listGrantCardBatches, listIssuedGrantCards } from "@/lib/grant-card-queries"
+import {
+	countIncompleteGrantCardBatches,
+	type IssuedGrantCardBatchOption,
+	type IssuedGrantCardFilters,
+	type IssuedGrantCardRow,
+	issuedGrantCardCounts,
+	listGrantCardBatches,
+	listIssuedGrantCardBatches,
+	listIssuedGrantCards,
+} from "@/lib/grant-card-queries"
 import { readStoredRefreshToken } from "@/lib/hcb-credential"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
+import { utcDay } from "@/lib/ledger-filters"
 import { formatUsd } from "@/lib/money"
+import { fmtInt } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
+import { DAY_MS } from "@/lib/time"
 
 export const metadata: Metadata = {
 	title: "Grant cards",
@@ -45,32 +71,67 @@ type GrantTab = (typeof TABS)[number]["id"]
 
 const tabHref = (id: GrantTab): Route => (id === "issue" ? "/admin/grants" : `/admin/grants?tab=${id}`)
 
+/** The issued tab narrowed to the cards the "Live on un-approved designs" stat counts. */
+const UNAPPROVED_ISSUED_HREF: Route = "/admin/grants?tab=issued&design=unapproved"
+
+interface Search {
+	batch?: SearchParamValue
+	design?: SearchParamValue
+	from?: SearchParamValue
+	q?: SearchParamValue
+	tab?: SearchParamValue
+	to?: SearchParamValue
+}
 interface Props {
-	searchParams: Promise<{ tab?: SearchParamValue }>
+	searchParams: Promise<Search>
 }
 
 export default async function AdminGrantsPage({ searchParams }: Props) {
 	await requirePermissionPage(Permission.MANAGE_CREDIT)
-	// The tab, taken as the single value the URL named: a repeated parameter arrives as an array, which is not a tab.
-	const { tab: requestedTab } = firstValues(await searchParams)
+	// The tab and every filter, taken as the single value the URL named: a repeated parameter arrives as an array, which is not a value this page can read.
+	const { batch: batchParam, design: designParam, from, q, tab: requestedTab, to } = firstValues(await searchParams)
 	const tab: GrantTab = TABS.find(item => item.id === requestedTab)?.id ?? "issue"
 
-	const [preview, batches, csvExports, hcbConnected, issued, incompleteBatches] = await Promise.all([
-		previewCardGrants(),
-		listGrantCardBatches(20),
-		listGrantCardExports(20),
-		readStoredRefreshToken(),
-		listIssuedGrantCards(),
-		countIncompleteGrantCardBatches(),
-	])
+	// The issued tab's filters, as the query reads them: anything unrecognised in the query string is dropped, not trusted.
+	const designApproved = issuedDesignApprovedFrom(designParam)
+	const fromDay = utcDay(from)
+	const toDay = utcDay(to)
+	const issuedFilters: IssuedGrantCardFilters = {
+		batchId: batchParam?.trim() || undefined,
+		designApproved,
+		from: fromDay,
+		q: q?.trim() || undefined,
+		// The "to" day is inclusive, so the bound is the midnight after it.
+		to: toDay ? new Date(toDay.getTime() + DAY_MS) : undefined,
+	}
+	const filtersActive =
+		issuedFilters.q !== undefined
+		|| issuedFilters.batchId !== undefined
+		|| designApproved !== undefined
+		|| fromDay !== undefined
+		|| toDay !== undefined
+	const [preview, batches, csvExports, hcbConnected, cardCounts, issuedBatches, incompleteBatches, issued] =
+		await Promise.all([
+			previewCardGrants(),
+			listGrantCardBatches(20),
+			listGrantCardExports(20),
+			readStoredRefreshToken(),
+			issuedGrantCardCounts(),
+			tab === "issued" ? listIssuedGrantCardBatches() : Promise.resolve<IssuedGrantCardBatchOption[]>([]),
+			countIncompleteGrantCardBatches(),
+			tab === "issued" ? listIssuedGrantCards(issuedFilters) : Promise.resolve<IssuedGrantCardRow[]>([]),
+		])
+	// A batch the URL names that no live card sits in still filters the list, so the menu carries it as a choice rather than showing "Any batch" over a filtered list.
+	const batchChoiceMissing =
+		issuedFilters.batchId !== undefined && !issuedBatches.some(option => option.id === issuedFilters.batchId)
 
 	const hrefs = TABS.map(item => tabHref(item.id))
 	// Cards an admin's un-approval left with the maker. Nothing else reminds anyone they are out.
-	const keptCount = issued.filter(card => !card.designApproved).length
+	const keptCount = cardCounts.unapproved
 	const counts: { [_ in GrantTab]?: number } = {
 		batches: incompleteBatches,
 		excluded: preview.excluded.length,
-		issued: issued.length,
+		issued: cardCounts.total,
 		ready: preview.eligible.length,
 	}
 
@@ -110,7 +171,7 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 				<Stat label="Batch total" value={formatUsd(preview.totalCents / 100)} />
 				<Stat label="HCB balance" value={preview.balanceCents === null ? "-" : formatUsd(preview.balanceCents / 100)} />
 				{keptCount > 0 ? (
-					<Link href={tabHref("issued")}>
+					<Link href={UNAPPROVED_ISSUED_HREF}>
 						<Stat label="Live on un-approved designs" value={keptCount} />
 					</Link>
 				) : null}
@@ -240,40 +301,104 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 			) : null}
 
 			{tab === "issued" ? (
-				<Panel title="Issued cards" wide>
-					{issued.length === 0 ? (
-						<EmptyState>No card grant has been issued yet.</EmptyState>
-					) : (
-						<Table head={["Project", "Amount", "Issued", "HCB grant", "Batch"]}>
-							{issued.map(card => (
-								<tr id={`card-${card.id}`} key={card.id}>
-									<td>
-										{card.title || "Untitled"}{" "}
-										{card.designApproved ? null : (
-											<Badge
-												title="Kept by an admin's un-approval: the maker still holds this grant. Cancel it from its batch if the design isn't coming back"
-												tone="warning"
-											>
-												design not approved
-											</Badge>
-										)}
-										<div className="hl-hint hl-mono">{card.projectId}</div>
-									</td>
-									<td className="hl-mono">{formatUsd(card.amountCents / 100)}</td>
-									<td>{card.issuedAt ? formatUtcDateTime(card.issuedAt) : "-"}</td>
-									<td className="hl-mono">
-										{card.hcbCardGrantId ? <a href={hcbGrantUrl(card.hcbCardGrantId)}>{card.hcbCardGrantId}</a> : "-"}
-									</td>
-									<td>
-										<Link className="hl-mono" href={`/admin/grants/${card.batchId}`}>
-											{card.batchId}
-										</Link>
-									</td>
-								</tr>
-							))}
-						</Table>
-					)}
-				</Panel>
+				<>
+					<Panel>
+						<FilterBar
+							footer={<span className="hl-hint">Dates and times are UTC.</span>}
+							leading={
+								/* The search is the one thing most lookups start with, so it gets its own row and the only primary button. The hidden tab keeps the bar on this tab: a form that named none would land back on Issue. */
+								<div className="hl-filters__search">
+									<input name="tab" type="hidden" value="issued" />
+									<TextInput
+										aria-label="Search issued cards"
+										defaultValue={q ?? ""}
+										name="q"
+										placeholder="Search by project title, maker, or project, batch or HCB grant ID"
+									/>
+									<Button type="submit">
+										<IconSearch /> Search
+									</Button>
+								</div>
+							}
+							resetHref={tabHref("issued")}
+						>
+							<Field label="Design">
+								{/* The select is uncontrolled, so it keeps whatever it was first given: the key remounts it when the un-approved stat sets the filter, or the bar would say "Any design" over a filtered list. */}
+								<Select defaultValue={designParam ?? ""} key={designParam ?? ""} name="design">
+									<option value="">Any design</option>
+									<option value="approved">Approved only</option>
+									<option value="unapproved">Design not approved</option>
+								</Select>
+							</Field>
+							<Field label="Batch">
+								<Select defaultValue={issuedFilters.batchId ?? ""} key={issuedFilters.batchId ?? ""} name="batch">
+									<option value="">Any batch</option>
+									{batchChoiceMissing ? <option value={issuedFilters.batchId}>{issuedFilters.batchId}</option> : null}
+									{issuedBatches.map(option => (
+										<option key={option.id} value={option.id}>
+											{option.id}
+										</option>
+									))}
+								</Select>
+							</Field>
+							<Field label="Issued from">
+								<TextInput defaultValue={from ?? ""} name="from" type="date" />
+							</Field>
+							<Field label="Issued to">
+								<TextInput defaultValue={to ?? ""} name="to" type="date" />
+							</Field>
+						</FilterBar>
+					</Panel>
+
+					<Panel title="Issued cards" wide>
+						{cardCounts.total === 0 ? (
+							<EmptyState>No card grant has been issued yet.</EmptyState>
+						) : issued.length === 0 ? (
+							<EmptyState>No issued cards match those filters.</EmptyState>
+						) : (
+							<>
+								{filtersActive ? (
+									<p className="hl-hint">
+										Showing {fmtInt(issued.length)} of {fmtInt(cardCounts.total)} issued cards.
+									</p>
+								) : null}
+								<Table head={["Project", "Maker", "Amount", "Issued", "HCB grant", "Batch"]}>
+									{issued.map(card => (
+										<tr id={`card-${card.id}`} key={card.id}>
+											<td>
+												{card.title || "Untitled"}{" "}
+												{card.designApproved ? null : (
+													<Badge
+														title="Kept by an admin's un-approval: the maker still holds this grant. Cancel it from its batch if the design isn't coming back"
+														tone="warning"
+													>
+														design not approved
+													</Badge>
+												)}
+												<div className="hl-hint hl-mono">{card.projectId}</div>
+											</td>
+											<td>{card.makerName}</td>
+											<td className="hl-mono">{formatUsd(card.amountCents / 100)}</td>
+											<td>{card.issuedAt ? formatUtcDateTime(card.issuedAt) : "-"}</td>
+											<td className="hl-mono">
+												{card.hcbCardGrantId ? (
+													<a href={hcbGrantUrl(card.hcbCardGrantId)}>{card.hcbCardGrantId}</a>
+												) : (
+													"-"
+												)}
+											</td>
+											<td>
+												<Link className="hl-mono" href={`/admin/grants/${card.batchId}`}>
+													{card.batchId}
+												</Link>
+											</td>
+										</tr>
+									))}
+								</Table>
+							</>
+						)}
+					</Panel>
+				</>
 			) : null}
 		</div>
 	)
