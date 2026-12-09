@@ -105,7 +105,7 @@ export function ThemedProjectRow({
 				</td>
 			</tr>
 			<ManageRow id={panelId} open={open && hasActions}>
-				<ProjectManageSections data={data} flags={flags} />
+				<ProjectManageSections canReview={canReview} data={data} flags={flags} />
 			</ManageRow>
 		</>
 	)

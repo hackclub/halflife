@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { ProjectControls } from "@/app/components/admin/ProjectControls"
 import { ManageSection } from "@/app/components/admin/ProjectManage"
 import { ActionButton } from "@/app/components/forms/ActionButton"
@@ -23,7 +24,7 @@ export interface ProjectManageDispute {
 export interface ProjectManageData {
 	buildStatus: string
 	designStatus: string
-	/** Every dispute on the project, oldest first. Only the projects list fills this, so the panel leaves the section out when it is absent. */
+	/** Every dispute on the project, oldest first. The panel leaves the section out when it is absent. */
 	disputes?: ProjectManageDispute[]
 	/** ISO string, so the extension form edits the same instant the server holds. */
 	extension: string | null
@@ -76,9 +77,15 @@ function overrideAvailable(data: ProjectManageData): boolean {
  * Every section a project's manage panel can show, in one order. The panel is drawn inside a manage row by whichever table the project sits in, so the controls an admin finds are the same wherever a project appears.
  */
 export function ProjectManageSections({
+	canReview,
 	data,
 	flags,
-}: Readonly<{ data: ProjectManageData; flags: ProjectManageFlags }>) {
+}: Readonly<{
+	/** Whether the viewer may open a dispute page (REVIEW_SUBMISSIONS): only then does a dispute heading link there, rather than to a 404. */
+	canReview: boolean
+	data: ProjectManageData
+	flags: ProjectManageFlags
+}>) {
 	const designOverride = flags.canOverride && data.designStatus === "approved"
 	const buildOverride = flags.canOverride && data.buildStatus === "approved"
 	const hoursAction = flags.canEditHours && data.journal.length > 0
@@ -93,14 +100,17 @@ export function ProjectManageSections({
 			{data.disputes && data.disputes.length > 0 ? (
 				<ManageSection title="Disputes">
 					<div className="hl-stack">
-						{data.disputes.map(({ dispute, phase }) => (
-							<div className="hl-stack hl-stack--tight" key={dispute.id}>
-								<p className="hl-hint" style={{ marginTop: 0 }}>
-									{phase === Phase.DESIGN ? "Design" : "Build"} dispute
-								</p>
-								<DisputeThread dispute={dispute} surface="console" viewer="reviewer" />
-							</div>
-						))}
+						{data.disputes.map(({ dispute, phase, submissionId }) => {
+							const label = `${phase === Phase.DESIGN ? "Design" : "Build"} dispute`
+							return (
+								<div className="hl-stack hl-stack--tight" key={dispute.id}>
+									<p className="hl-hint" style={{ marginTop: 0 }}>
+										{canReview ? <Link href={`/admin/disputes/${submissionId}`}>{label}</Link> : label}
+									</p>
+									<DisputeThread dispute={dispute} surface="console" viewer="reviewer" />
+								</div>
+							)
+						})}
 					</div>
 				</ManageSection>
 			) : null}
