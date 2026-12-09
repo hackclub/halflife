@@ -199,6 +199,16 @@ export function scheduledWeekFor(theme: Theme, phase: Phase): number {
 }
 
 /**
+ * The checkpoint key a phase's closing reel is posted under in the submit sheet.
+ *
+ * A warm-up project has no scheduled week to name, so its key carries the project id instead, which also keeps a maker's several warm-ups from standing in for each other's hand-ins.
+ */
+export function submissionReelKey(themeProjectId: string, theme: Theme, phase: Phase): string {
+	if (theme === Theme.WARMUP) return `wu-${themeProjectId}-reel-submission`
+	return `w${scheduledWeekFor(theme, phase)}-reel-submission`
+}
+
+/**
  * The theme a design week belongs to, or null for a week that is not one.
  *
  * A schedule lookup, so it lives with the schedule rather than in the module that creates project rows.
