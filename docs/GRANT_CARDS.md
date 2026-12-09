@@ -354,15 +354,16 @@ Add a guard in `unapprovePhase` (`src/lib/review-reversal.ts`): refuse to un-app
 | Route | Purpose |
 |---|---|
 | `GET /api/admin/grant-cards/preview` | Eligible/excluded projects, total, fingerprint, HCB balance |
-| `POST /api/admin/grant-cards/batches` | Create a batch from a fingerprint |
-| `POST /api/admin/grant-cards/batches/[id]/process` | Process the next chunk and return progress |
-| `POST /api/admin/grant-cards/batches/[id]` | Read batch progress for polling |
+| RPC `admin.grantCards.createBatch` (`/api/rpc/...`) | Create a batch from a fingerprint |
+| RPC `admin.grantCards.processBatch` (`/api/rpc/...`) | Process the next chunk and return progress |
+| RPC `admin.grantCards.createExport` (`/api/rpc/...`) | Freeze a preview into an HCB import file |
+| `GET /api/admin/grant-cards/batches/[id]` | Read batch detail (returns `null` when missing) |
 | `POST /api/admin/grant-cards/[id]/reconcile` | Re-check an `AMBIGUOUS` row against HCB |
 | `POST /api/admin/grant-cards/[id]/cancel` | Cancel a live grant |
 
-All use `withWritePermission(Permission.MANAGE_CREDIT, ...)`.
+The writes use `withWritePermission(Permission.MANAGE_CREDIT, ...)` over REST, or the equivalent write-permission RPC procedure; the reads use `withPermission(Permission.MANAGE_CREDIT, ...)`.
 
-`process` gets `maxDuration = 60`. The client calls it repeatedly until no rows remain. That stays under the Cloudflare 100-second ceiling and makes a closed tab resumable.
+Processing gets `maxDuration = 60` (declared on the RPC route). The client calls it repeatedly until no rows remain. That stays under the Cloudflare 100-second ceiling and makes a closed tab resumable.
 
 ## Admin UI
 
