@@ -27,6 +27,7 @@ import { issuedDesignApprovedFrom } from "@/lib/grant-card-filters"
 import { previewCardGrants } from "@/lib/grant-card-preview"
 import {
 	countIncompleteGrantCardBatches,
+	ISSUED_CARDS_LIMIT,
 	type IssuedGrantCardBatchOption,
 	type IssuedGrantCardFilters,
 	type IssuedGrantCardRow,
@@ -119,7 +120,9 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 			issuedGrantCardCounts(),
 			tab === "issued" ? listIssuedGrantCardBatches() : Promise.resolve<IssuedGrantCardBatchOption[]>([]),
 			countIncompleteGrantCardBatches(),
-			tab === "issued" ? listIssuedGrantCards(issuedFilters) : Promise.resolve<IssuedGrantCardRow[]>([]),
+			tab === "issued"
+				? listIssuedGrantCards(issuedFilters)
+				: Promise.resolve<{ cards: IssuedGrantCardRow[]; truncated: boolean }>({ cards: [], truncated: false }),
 		])
 	// A batch the URL names that no live card sits in still filters the list, so the menu carries it as a choice rather than showing "Any batch" over a filtered list.
 	const batchChoiceMissing =
@@ -353,17 +356,20 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 					<Panel title="Issued cards" wide>
 						{cardCounts.total === 0 ? (
 							<EmptyState>No card grant has been issued yet.</EmptyState>
-						) : issued.length === 0 ? (
+						) : issued.cards.length === 0 ? (
 							<EmptyState>No issued cards match those filters.</EmptyState>
 						) : (
 							<>
-								{filtersActive ? (
+								{filtersActive || issued.truncated ? (
 									<p className="hl-hint">
-										Showing {fmtInt(issued.length)} of {fmtInt(cardCounts.total)} issued cards.
+										Showing {fmtInt(issued.cards.length)} of {fmtInt(cardCounts.total)} issued cards.
+										{issued.truncated
+											? ` Only the newest ${fmtInt(ISSUED_CARDS_LIMIT)} are listed – narrow the filters to see older ones.`
+											: null}
 									</p>
 								) : null}
 								<Table head={["Project", "Maker", "Amount", "Issued", "HCB grant", "Batch"]}>
-									{issued.map(card => (
+									{issued.cards.map(card => (
 										<tr id={`card-${card.id}`} key={card.id}>
 											<td>
 												{card.title || "Untitled"}{" "}

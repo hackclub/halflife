@@ -85,7 +85,12 @@ export interface IssuedGrantCardFilters {
  * ids, and the maker's name or the email the card was issued to. This page is ADMIN-only, so matching the email
  * opens no oracle a maker could use – the address is never shown here.
  */
-export async function listIssuedGrantCards(filters: IssuedGrantCardFilters = {}): Promise<IssuedGrantCardRow[]> {
+/** The most cards one issued-tab render carries. The tab is newest-first with no paging, so an unbounded read would hand the page (and the admin's browser) every live card ever issued; past this the tab says so and the filters narrow it. */
+export const ISSUED_CARDS_LIMIT = 500
+
+export async function listIssuedGrantCards(
+	filters: IssuedGrantCardFilters = {},
+): Promise<{ cards: IssuedGrantCardRow[]; truncated: boolean }> {
 	let cards = db.orm.public.HcbGrantCard.where({ status: HcbGrantCardStatus.ISSUED })
 	if (filters.batchId) cards = cards.where({ batchId: filters.batchId })
 	if (filters.designApproved !== undefined)
@@ -122,18 +127,25 @@ export async function listIssuedGrantCards(filters: IssuedGrantCardFilters = {})
 		.select("amountCents", "batchId", "hcbCardGrantId", "id", "issuedAt", "themeProjectId")
 		.include("themeProject", project => project.select("designStatus", "title"))
 		.include("user", user => user.select("displayName", "name"))
+		// One past the cap, so truncation is known rather than guessed from the count.
+		.limit(ISSUED_CARDS_LIMIT + 1)
 		.all()
-	return rows.map(card => ({
-		amountCents: card.amountCents,
-		batchId: card.batchId,
-		designApproved: card.themeProject?.designStatus === PhaseStatus.approved,
-		hcbCardGrantId: card.hcbCardGrantId,
-		id: card.id,
-		issuedAt: parseNullableTimestamp(card.issuedAt),
-		makerName: displayName(card.user, "-"),
-		projectId: card.themeProjectId,
-		title: card.themeProject?.title ?? "",
-	}))
+	const truncated = rows.length > ISSUED_CARDS_LIMIT
+	const page = truncated ? rows.slice(0, ISSUED_CARDS_LIMIT) : rows
+	return {
+		cards: page.map(card => ({
+			amountCents: card.amountCents,
+			batchId: card.batchId,
+			designApproved: card.themeProject?.designStatus === PhaseStatus.approved,
+			hcbCardGrantId: card.hcbCardGrantId,
+			id: card.id,
+			issuedAt: parseNullableTimestamp(card.issuedAt),
+			makerName: displayName(card.user, "-"),
+			projectId: card.themeProjectId,
+			title: card.themeProject?.title ?? "",
+		})),
+		truncated,
+	}
 }
 
 export interface IssuedGrantCardCounts {
