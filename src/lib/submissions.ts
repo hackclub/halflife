@@ -28,7 +28,7 @@ import {
 	SUBMISSIONS_CLOSED_MESSAGE,
 	weekNumberForDate,
 } from "@/lib/program"
-import { assertNoOwedReel } from "@/lib/reel-gate"
+import { assertNoOwedReel, buildDemoObjectKey } from "@/lib/reel-gate"
 import { checkRepo } from "@/lib/repo-checks"
 import { RESUBMISSION_LIMIT, SUBMISSION_LIMIT_MESSAGE, submissionBudget } from "@/lib/resubmissions"
 import { parseDbTimestamp } from "@/lib/time"
@@ -126,7 +126,7 @@ export interface SubmissionMakerNotes {
 	extraNotes?: string | null
 }
 
-/** Options for a submission made on someone else's behalf. `force` skips the programme's timing gates and the repo checks, and nothing else. */
+/** Options for a submission made on someone else's behalf. `force` skips the programme's timing gates, the repo checks and the build demo gate, and nothing else: an admin forcing a hand-in has no way to attach the maker's video, so T2 is where a forced build without one is stopped instead. */
 export interface SubmitOptions {
 	force?: boolean
 }
@@ -194,6 +194,12 @@ export async function submitPhase(
 			"UNPROCESSABLE",
 			"Upload a photo or screenshot of the project as its cover before submitting this phase",
 		)
+
+	// A build is judged from the video of it working: the closing reel the submit sheet posts under this week's key, and the same post the unified database's Playable URL is read back from. The sheet already refuses to carry on without one; this is that gate held by the server, so a hand-in that bypasses the sheet cannot reach review – or Unified – with nothing to watch. A forced submit is exempt: an admin handing a phase in on a maker's behalf has no way to attach the maker's video.
+	const buildDemoMissing =
+		"Attach a video of the project working before submitting this build. Reviewers judge a build from it, and Unified requires it."
+	if (phase === Phase.BUILD && !options.force && !(await buildDemoObjectKey(db, userId, themeProjectId, project.theme)))
+		throw new HttpError("UNPROCESSABLE", buildDemoMissing)
 
 	// Handing a week in is a checkpoint too; a deleted reel still owed holds it. A forced submit answers for it instead.
 	if (!options.force) await assertNoOwedReel(userId)
@@ -317,6 +323,14 @@ export async function submitPhase(
 			)
 			if (current.resubmissions >= RESUBMISSION_LIMIT) throw new HttpError("SUBMISSION_LIMIT", SUBMISSION_LIMIT_MESSAGE)
 		}
+
+		// The build demo is re-read on the transaction client for the same reason: the closing reel can be deleted while the week is still open, between the pre-check above and this write. A build claimed in that gap would be in review with no video to judge.
+		if (
+			phase === Phase.BUILD
+			&& !options.force
+			&& !(await buildDemoObjectKey(tx, userId, themeProjectId, project.theme))
+		)
+			throw new HttpError("UNPROCESSABLE", buildDemoMissing)
 
 		// Claim the phase first, conditionally on it still being one that can be submitted. Two concurrent submits both read the same outside state, so without this both would create an open submission and both flip the status; the row lock makes the loser's update match nothing.
 		const claimed = await tx.orm.public.ThemeProject.where({ deletedAt: null, id: themeProjectId, userId })
