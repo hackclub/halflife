@@ -1,5 +1,6 @@
+import { HttpError } from "@/lib/errors"
 import { mock } from "bun:test"
-import { dbState, programState } from "./test-mocks"
+import { dbState, shopState } from "./test-mocks"
 
 /**
  * The projects-slice mocks: provisioning, submissions and their propagations, repo sync/checks, and the program gates the project handlers read.
@@ -10,6 +11,7 @@ import { dbState, programState } from "./test-mocks"
 export const projectsState = {
 	analyticsCalls: [] as string[],
 	blocked: null as string | null,
+	bomLock: null as string | null,
 	checkResult: {
 		canSubmit: true,
 		checkedAt: "2026-01-01T00:00:00.000Z",
@@ -17,9 +19,24 @@ export const projectsState = {
 		repo: "https://github.com/x/y",
 		unavailable: false,
 	} as { [_: string]: unknown },
+	disputeDuplicate: false,
 	ensureCalls: [] as { [_: string]: unknown }[],
+	hackatimeNotFound: false,
+	notifyCalls: [] as string[],
 	propagateCalls: [] as string[],
+	repoBom: { lines: [], path: "bom.csv", skipped: [] } as { [_: string]: unknown },
+	repoBomError: null as string | null,
 	repoSyncCalls: [] as string[],
+	repoSyncFull: {
+		enabled: true,
+		error: null,
+		forge: "github",
+		linkedForges: ["github"],
+		projectRepo: "https://github.com/x/y",
+		repo: "https://github.com/x/y",
+		syncedAt: 123,
+		syncRepoDiffers: false,
+	} as { [_: string]: unknown },
 	repoSyncState: { repo: "https://github.com/x/y", syncRepoDiffers: true } as { [_: string]: unknown },
 	submission: {
 		fundingCapUsd: null,
@@ -121,5 +138,84 @@ export function installProjectsMocks(): void {
 	void mock.module("@/lib/warmup", () => ({
 		warmupCreationWindow: () => Promise.resolve({ closesOn: "2026-02-01", open: projectsState.warmupOpen }),
 		warmupPhaseOf: (project: { warmupPhase?: string }) => project.warmupPhase ?? "DESIGN",
+	}))
+	void mock.module("@/lib/bom", () => ({
+		bomData: (input: unknown) => input,
+		bomLockReason: () => projectsState.bomLock,
+		listBom: () => Promise.resolve(dbState.bomItems),
+		MAX_BOM_ITEMS: 80,
+		syncBomToAirtable: () => Promise.resolve(),
+	}))
+	void mock.module("@/lib/bom-import", () => ({
+		readRepoBom: () =>
+			Promise.resolve(projectsState.repoBomError ? { error: projectsState.repoBomError } : projectsState.repoBom),
+	}))
+	void mock.module("@/lib/airtable/dispute-sync", () => ({
+		mirrorDisputeToYsws: () => Promise.resolve(),
+	}))
+	void mock.module("@/lib/hackatime", () => ({
+		fetchProjectSeconds: () =>
+			Promise.resolve(
+				projectsState.hackatimeNotFound
+					? { error: null, notFound: true, seconds: 0, stale: false }
+					: { error: null, notFound: false, seconds: 3600, stale: false },
+			),
+		listUserProjects: () => Promise.resolve([{ name: "proj-a", totalSeconds: 3600 }]),
+		phaseWeekWindow: () => Promise.resolve(null),
+	}))
+	void mock.module("@/lib/forge", () => ({
+		forgeById: (id: string) => ({ id, label: id === "github" ? "GitHub" : "GitLab" }),
+	}))
+	void mock.module("@/lib/forge-write", () => ({
+		forgeCredentials: () => Promise.resolve(true),
+		listWritableRepos: () =>
+			Promise.resolve([
+				{
+					defaultBranch: "main",
+					fullName: "x/y",
+					name: "y",
+					ownerPath: "x",
+					private: false,
+					pushedAt: null,
+					url: "https://github.com/x/y",
+				},
+			]),
+	}))
+	void mock.module("@/lib/repo-ref", () => ({
+		repoRefFromLink: (repo: string | null) =>
+			repo?.includes("github") ? { forge: { id: "github", label: "GitHub" } } : null,
+	}))
+	void mock.module("@/lib/shop", () => ({
+		cancelOrder: (id: string, userId: string, reason: string | null) => {
+			shopState.calls.push({ fn: "cancelOrder", id, reason, userId })
+			return Promise.resolve(shopState.order)
+		},
+		changeDeliveryPreference: (id: string, userId: string, deliveryPreference: string) => {
+			shopState.calls.push({ deliveryPreference, fn: "changeDeliveryPreference", id, userId })
+			return Promise.resolve(shopState.order)
+		},
+		getShopItemsFor: () =>
+			Promise.resolve({
+				balances: { banked: 200, spendable: 500, total: 700 },
+				country: "GB",
+				items: [{ id: "item-1" }],
+				regionId: "eu",
+				regions: [{ id: "eu", name: "Europe" }],
+			}),
+		purchase: (
+			userId: string,
+			shopItemId: string,
+			quantity: number,
+			deliveryPreference: string,
+			idempotencyKey?: string,
+			note?: string | null,
+		) => {
+			shopState.calls.push({ deliveryPreference, fn: "purchase", idempotencyKey, note, quantity, shopItemId, userId })
+			return shopState.failCode
+				? Promise.reject(new HttpError(shopState.failCode, "Purchase refused"))
+				: Promise.resolve(shopState.order)
+		},
+		shopOrderPublicFields: ["id"],
+		toShopOrderPublic: (row: unknown) => row,
 	}))
 }

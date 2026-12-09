@@ -5,7 +5,7 @@ import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/u
 import { fmtDate } from "@/lib/projects"
 import type { PhaseDispute } from "@/lib/queries/project-page"
 import { rpc, rpcResult } from "@/lib/rpc/client"
-import { type SendResult, sendJson, useAction } from "@/lib/use-action"
+import { type SendResult, useAction } from "@/lib/use-action"
 
 /**
  * A dispute and its thread: the maker's opening note, then every reply.
@@ -53,19 +53,15 @@ const SKINS = {
 
 export function DisputeThread({
 	dispute,
-	replyUrl,
+	projectId,
 	viewer,
 	surface = "platform",
 	reviewerActions = false,
 	canSendBack = false,
 }: Readonly<{
 	dispute: PhaseDispute
-	/**
-	 * Where a maker's reply is posted over REST. Reviewers reply through the RPC procedures instead (below), so
-	 * this is only the maker surface's prop. Without either, the thread is read-only, as the admin project list
-	 * shows it.
-	 */
-	replyUrl?: string
+	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
+	projectId?: string
 	viewer: "maker" | "reviewer"
 	/** Which world's kit draws the thread. The copy and controls are the same in both. */
 	surface?: "platform" | "console"
@@ -92,7 +88,7 @@ export function DisputeThread({
 		return part.fromReviewer === (viewer === "reviewer") ? "You" : part.fromReviewer ? "A reviewer" : "The maker"
 	}
 
-	const canReply = reviewerActions || replyUrl !== undefined
+	const canReply = reviewerActions || projectId !== undefined
 
 	function reply() {
 		if (!canReply) return
@@ -103,7 +99,7 @@ export function DisputeThread({
 			() =>
 				reviewerActions
 					? rpcResult(() => rpc.review.replyToDispute({ body: trimmed, id: dispute.id }))
-					: sendJson(replyUrl ?? "", { body: { body: trimmed } }),
+					: rpcResult(() => rpc.projects.replyToDispute({ body: trimmed, disputeId: dispute.id, id: projectId ?? "" })),
 			() => setBody(""),
 		)
 	}

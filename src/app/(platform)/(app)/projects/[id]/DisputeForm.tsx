@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button } from "@/components/platform/ui"
-import { ignoredBody, readErrorMessage, readJson } from "@/lib/api-error"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 /** Ask a reviewer to read a decision again. Changes no state. */
 export function DisputeForm({
@@ -26,24 +26,14 @@ export function DisputeForm({
 		setSaving(true)
 		setError(null)
 		try {
-			await readJson(
-				await fetch(`/api/projects/${projectId}/dispute`, {
-					body: JSON.stringify({ note: note.trim(), phase }),
-					headers: { "content-type": "application/json" },
-					method: "POST",
-				}),
-				ignoredBody,
-				"That did not send",
-			)
+			await rpc.projects.disputeReview({ id: projectId, note: note.trim(), phase })
 			router.refresh()
 			onClose()
 		} catch (err) {
 			setError(
-				readErrorMessage(
-					err,
-					"The server's answer was not in the expected shape. Try again.",
-					"Could not reach the server. Try again.",
-				),
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not send. Try again.")
+					: "Could not reach the server. Try again.",
 			)
 		} finally {
 			setSaving(false)

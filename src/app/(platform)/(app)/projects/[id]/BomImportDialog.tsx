@@ -5,6 +5,7 @@ import { Modal, ModalTitle } from "@/components/platform/modals/Modal"
 import { Button } from "@/components/platform/ui"
 import type { BomLine } from "@/lib/bom-schema"
 import { formatUsd } from "@/lib/money"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { BomPayloadSchema, type ImportPreview, ImportPreviewSchema } from "./bom-editor-model"
 
 /**
@@ -45,26 +46,21 @@ export function BomImportDialog({
 		let live = true
 		void (async () => {
 			try {
-				const res = await fetch(`/api/projects/${projectId}/bom/import`, {
-					body: JSON.stringify({ apply: false }),
-					headers: { "content-type": "application/json" },
-					method: "POST",
-				})
-				const raw: unknown = await res.json().catch(() => null)
-				const parsed = BomPayloadSchema.safeParse(raw)
-				if (!res.ok) {
-					if (live)
-						setError((parsed.success ? parsed.data.error?.message : undefined) ?? "Could not read the repo. Try again.")
-					return
-				}
-				const parsedPreview = ImportPreviewSchema.safeParse(raw)
+				const parsedPreview = ImportPreviewSchema.safeParse(
+					await rpc.projects.importBomFromRepo({ apply: false, id: projectId }),
+				)
 				if (!parsedPreview.success) {
 					if (live) setError("The server's answer was not in the expected shape. Try again.")
 					return
 				}
 				if (live) setPreview(parsedPreview.data)
-			} catch {
-				if (live) setError("Could not reach the server. Try again.")
+			} catch (err) {
+				if (live)
+					setError(
+						rpcErrorCode(err)
+							? rpcErrorMessage(err, "Could not read the repo. Try again.")
+							: "Could not reach the server. Try again.",
+					)
 			} finally {
 				if (live) setLoading(false)
 			}
@@ -78,25 +74,21 @@ export function BomImportDialog({
 		setImporting(true)
 		setError(null)
 		try {
-			const res = await fetch(`/api/projects/${projectId}/bom/import`, {
-				body: JSON.stringify({ apply: true, replace }),
-				headers: { "content-type": "application/json" },
-				method: "POST",
-			})
-			const raw: unknown = await res.json().catch(() => null)
-			const parsed = BomPayloadSchema.safeParse(raw)
-			if (!res.ok) {
-				setError((parsed.success ? parsed.data.error?.message : undefined) ?? "That did not save. Try again.")
-				return
-			}
+			const parsed = BomPayloadSchema.safeParse(
+				await rpc.projects.importBomFromRepo({ apply: true, id: projectId, replace }),
+			)
 			if (!parsed.success) {
 				setError("The server's answer was not in the expected shape. Try again.")
 				return
 			}
 			onImported(parsed.data.items ?? [])
 			onClose()
-		} catch {
-			setError("Could not reach the server. Try again.")
+		} catch (err) {
+			setError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not save. Try again.")
+					: "Could not reach the server. Try again.",
+			)
 		} finally {
 			setImporting(false)
 		}

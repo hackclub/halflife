@@ -132,6 +132,21 @@ const RPC_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/rpc/onboarding/getState" },
 	{ methods: ["POST"], path: "/api/rpc/onboarding/reset" },
 	{ methods: ["POST"], path: "/api/rpc/onboarding/submitStep" },
+	{ methods: ["POST"], path: "/api/rpc/projects/addBomItem" },
+	{ methods: ["POST"], path: "/api/rpc/projects/deleteBomItem" },
+	{ methods: ["POST"], path: "/api/rpc/projects/getBom" },
+	{ methods: ["POST"], path: "/api/rpc/projects/getRepoSync" },
+	{ methods: ["POST"], path: "/api/rpc/projects/importBomFromRepo" },
+	{ methods: ["POST"], path: "/api/rpc/projects/linkHackatimeProject" },
+	{ methods: ["POST"], path: "/api/rpc/projects/listHackatimeLinks" },
+	{ methods: ["POST"], path: "/api/rpc/projects/listHackatimeProjects" },
+	{ methods: ["POST"], path: "/api/rpc/projects/replyToDispute" },
+	{ methods: ["POST"], path: "/api/rpc/projects/disputeReview" },
+	{ methods: ["POST"], path: "/api/rpc/projects/setBomTaxShipping" },
+	{ methods: ["POST"], path: "/api/rpc/projects/setRepoSync" },
+	{ methods: ["POST"], path: "/api/rpc/projects/syncRepoNow" },
+	{ methods: ["POST"], path: "/api/rpc/projects/unlinkHackatimeProject" },
+	{ methods: ["POST"], path: "/api/rpc/projects/updateBomItem" },
 	{ methods: ["POST"], path: "/api/rpc/shop/cancelOrder" },
 	{ methods: ["POST"], path: "/api/rpc/shop/changeDelivery" },
 	{ methods: ["POST"], path: "/api/rpc/shop/createOrder" },
@@ -167,11 +182,7 @@ function routeFor(path: string): Set<string> | null {
 }
 
 export function checkRouteMethods(): void {
-	for (const call of [
-		...clientCalls(),
-		...COMPONENT_CALLS.map(c => ({ ...c, file: "src/components/platform/RepoSyncSettings.tsx" })),
-		...RPC_CALLS.map(c => ({ ...c, file: "src/lib/rpc/client.ts" })),
-	]) {
+	for (const call of [...clientCalls(), ...RPC_CALLS.map(c => ({ ...c, file: "src/lib/rpc/client.ts" }))]) {
 		const exported = routeFor(call.path)
 		const label = `${call.path} [${call.methods.join("/")}]`
 		if (!exported) {

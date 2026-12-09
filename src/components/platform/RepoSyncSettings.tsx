@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from "react"
 import { z } from "zod"
 import { IconCheck, IconWarning } from "@/components/platform/icons"
 import { Button, Chip } from "@/components/platform/ui"
-import { errorMessage, refusalMessage } from "@/lib/api-error"
 import { linkForge } from "@/lib/auth-client"
 import { cx } from "@/lib/cx"
 import { displayRepo } from "@/lib/repo"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { useStore } from "@/lib/store"
 import { ago } from "./reels/format"
 
@@ -83,19 +83,20 @@ export function RepoSyncSettings({
 		setLoading(true)
 		setError(null)
 		try {
-			const res = await fetch(`/api/projects/${projectId}/repo-sync`, { cache: "no-store" })
-			// A refusal is `{ error }` and shares none of the settings' fields, so reading it as settings lost its message.
-			const payload: unknown = await res.json().catch(() => null)
-			if (!res.ok)
-				throw new Error(errorMessage(payload, refusalMessage(res.status, "Could not load the sync settings")))
-			const parsed = SyncPayloadSchema.safeParse(payload)
+			const parsed = SyncPayloadSchema.safeParse(await rpc.projects.getRepoSync({ id: projectId }))
 			if (!parsed.success) throw new Error("The sync settings came back unreadable. Try again.")
 			setState({ ...parsed.data, error: parsed.data.error ?? null })
 			// Pre-select the repo a project already points at, if it is one of the writable ones, so re-enabling does not need the picker used again.
 			const current = parsed.data.repo ?? null
 			setPicked(p => p ?? parsed.data.repos.find(r => r.url === current)?.url ?? null)
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not load the sync settings")
+			setError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "Could not load the sync settings")
+					: err instanceof Error
+						? err.message
+						: "Could not load the sync settings",
+			)
 		} finally {
 			setLoading(false)
 		}
@@ -107,24 +108,15 @@ export function RepoSyncSettings({
 		void load()
 	}, [load])
 
-	async function send(method: "POST" | "PUT", body?: unknown) {
+	async function send(call: () => Promise<unknown>) {
 		setBusy(true)
 		setError(null)
 		try {
-			const res = await fetch(`/api/projects/${projectId}/repo-sync`, {
-				body: body ? JSON.stringify(body) : undefined,
-				headers: body ? { "content-type": "application/json" } : undefined,
-				method,
-			})
-			const payload: unknown = await res.json().catch(() => null)
-			if (!res.ok) {
-				setError(errorMessage(payload, refusalMessage(res.status, "That did not work")))
-				return false
-			}
+			await call()
 			await load()
 			return true
-		} catch {
-			setError("Could not reach the server. Try again.")
+		} catch (err) {
+			setError(rpcErrorCode(err) ? rpcErrorMessage(err, "That did not work") : "Could not reach the server. Try again.")
 			return false
 		} finally {
 			setBusy(false)
@@ -240,7 +232,12 @@ export function RepoSyncSettings({
 				)}
 
 				<div className="flex flex-wrap gap-2">
-					<Button disabled={busy} onClick={() => void send("PUT")} size="sm" variant="outline">
+					<Button
+						disabled={busy}
+						onClick={() => void send(() => rpc.projects.syncRepoNow({ id: projectId }))}
+						size="sm"
+						variant="outline"
+					>
 						{busy ? "Syncing…" : "Sync now"}
 					</Button>
 					{forge && (
@@ -253,7 +250,12 @@ export function RepoSyncSettings({
 							Reconnect {forge.label}
 						</Button>
 					)}
-					<Button disabled={busy} onClick={() => void send("POST", { enabled: false })} size="sm" variant="ghost">
+					<Button
+						disabled={busy}
+						onClick={() => void send(() => rpc.projects.setRepoSync({ enabled: false, id: projectId }))}
+						size="sm"
+						variant="ghost"
+					>
 						Turn off
 					</Button>
 				</div>
@@ -314,7 +316,12 @@ export function RepoSyncSettings({
 					disabled={busy || !picked}
 					onClick={() => {
 						void (async () => {
-							if (await send("POST", { enabled: true, repo: picked })) onEnabled?.()
+							if (
+								await send(() =>
+									rpc.projects.setRepoSync({ enabled: true, id: projectId, ...(picked ? { repo: picked } : {}) }),
+								)
+							)
+								onEnabled?.()
 						})()
 					}}
 					size="sm"

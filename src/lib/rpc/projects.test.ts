@@ -20,7 +20,7 @@ beforeEach(() => {
 	projectsState.ensureCalls = []
 	projectsState.propagateCalls = []
 	projectsState.repoSyncCalls = []
-	projectsState.repoSyncState = { repo: "https://github.com/x/y", syncRepoDiffers: true }
+	projectsState.repoSyncFull = { repo: "https://github.com/x/y", syncRepoDiffers: true }
 	projectsState.submitCalls = []
 	projectsState.unsubmitCalls = []
 	projectsState.warmupCalls = []
@@ -117,7 +117,7 @@ describe("project update and delete", () => {
 	})
 
 	test("update on an in-review phase is locked", async () => {
-		dbState.projectFull = { ...(dbState.projectFull ?? {}), designStatus: "in_review" }
+		if (dbState.projectFull) dbState.projectFull.designStatus = "in_review"
 		const err = await capture(() => client.projects.update({ id: "project-1", title: "New title" }))
 		expect(orpcCode(err)).toBe("PHASE_LOCKED")
 	})
@@ -157,7 +157,7 @@ describe("linkSyncRepo and preflight", () => {
 	})
 
 	test("linkSyncRepo refuses when there is no different repo to link", async () => {
-		projectsState.repoSyncState = { repo: null, syncRepoDiffers: false }
+		projectsState.repoSyncFull = { ...projectsState.repoSyncFull, repo: null, syncRepoDiffers: false }
 		const err = await capture(() => client.projects.linkSyncRepo({ id: "project-1" }))
 		expect(orpcCode(err)).toBe("CONFLICT")
 	})
@@ -190,7 +190,7 @@ describe("sessions", () => {
 	})
 
 	test("createSession refuses while the phase is in review", async () => {
-		dbState.projectFull = { ...(dbState.projectFull ?? {}), designStatus: "in_review" }
+		if (dbState.projectFull) dbState.projectFull.designStatus = "in_review"
 		const err = await capture(() =>
 			client.projects.createSession({
 				hoursClaimed: 1,

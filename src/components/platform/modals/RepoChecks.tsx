@@ -12,7 +12,6 @@ import type { RepoCheck, RepoCheckResult } from "@/lib/repo-checks"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
-import { isRecord } from "@/lib/unknown"
 
 const RepoCheckSchema = z.object({
 	blocking: z.boolean().optional(),
@@ -69,12 +68,8 @@ export function RepoChecks({
 	// Runs on mount and on a new link. The sync state is a second read, and only its repo identity is kept: the rest of it belongs to the sync settings box.
 	const loadSync = useCallback(async () => {
 		try {
-			const res = await fetch(`/api/projects/${project.id}/repo-sync`, { cache: "no-store" })
-			if (!res.ok) return
-			const body: unknown = await res.json()
-			if (!isRecord(body)) return
-			const { repo, syncRepoDiffers } = body
-			setSyncRepo(typeof repo === "string" && syncRepoDiffers === true ? { differs: true, repo } : null)
+			const state = await rpc.projects.getRepoSync({ id: project.id })
+			setSyncRepo(state.repo && state.syncRepoDiffers ? { differs: true, repo: state.repo } : null)
 		} catch {
 			// Best effort: the shortcut is a convenience, not the check itself.
 		}
