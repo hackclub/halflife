@@ -455,9 +455,10 @@ export async function purchase(
 			if (replay) return replay
 		}
 
-		// Re-checked inside the transaction: a flag set between the pre-check and the lock must still stop the purchase.
-		const freshBuyer = await tx.orm.public.User.whereUnique({ id: userId }).select("fraudFlagged").first()
-		if (freshBuyer?.fraudFlagged) throw new HttpError("FORBIDDEN", "Your account is under review. Reach out in Slack.")
+		// Re-checked inside the transaction, and the whole payout block rather than only the fraud flag: a
+		// suspension or ban landing between the gate and the lock must still stop the debit, exactly as a flag
+		// does, or the coins are trapped in an order nothing may ship or pay for until the penalty lifts.
+		await assertPayoutAllowed(tx, userId)
 
 		// Re-checked inside the transaction: the pre-check above ran against reads taken before the lock, so a shop-close or a qualification-revoke in between must not still complete. Read off the transaction so this sees a consistent snapshot.
 		await assertShopOpenFor(tx, userId)
