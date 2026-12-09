@@ -1,8 +1,7 @@
 import "server-only"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
-import { grantCardCapUsd } from "@/lib/grant-card-policy"
-import { isWeekOneStarter } from "@/lib/grant-card-preview"
+import { grantReturnCapUsd } from "@/lib/grant-card-policy"
 import { readCardGrantSpend } from "@/lib/hcb"
 import {
 	HCB_SYSTEM_USER_ID,
@@ -173,7 +172,7 @@ export async function syncGrantReturnCoins(input: {
 			skip("HCB's status for this grant is not confirmed as a plain return, so it is not paid")
 			continue
 		}
-		const capUsd = grantCardCapUsd(project.grantUsd, project.tier, isWeekOneStarter(project.starterProjectId))
+		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
 		if (capUsd === null || (project.grantUsd ?? 0) <= 0) {
 			skip("No tier or approved grant to cap the coins at")
 			continue
@@ -330,7 +329,7 @@ async function paySyncLegacyReturns(
 			)
 			continue
 		}
-		const capUsd = grantCardCapUsd(project.grantUsd, project.tier, isWeekOneStarter(project.starterProjectId))
+		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
 		if (capUsd === null || (project.grantUsd ?? 0) <= 0) {
 			skip("No tier or approved grant to cap the coins at")
 			continue
