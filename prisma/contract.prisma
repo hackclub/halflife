@@ -836,6 +836,8 @@ namespace public {
     /// What the maker says they changed since the review that returned this phase. Asked of every resubmission, and null on a first hand-in.
     changesSinceLast       String?
     attachmentKeys         String?[]?             @default([])
+    /// The build's demo video, handed in with the submission instead of as a feed reel. Null on a design, and on a build handed in with a write-up of why it does not work yet.
+    demoVideoKey           String?
     submittedInWeek        Int?
     scheduledWeek          Int?
     onTime                 Boolean                @default(false)
