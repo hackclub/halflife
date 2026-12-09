@@ -152,12 +152,7 @@ export function ReviewState({
 							)}
 
 							{p.dispute ? (
-								<DisputeThread
-									dispute={p.dispute}
-									replyUrl={`/api/projects/${projectId}/dispute/${p.dispute.id}/messages`}
-									surface="platform"
-									viewer="maker"
-								/>
+								<DisputeThread dispute={p.dispute} projectId={projectId} surface="platform" viewer="maker" />
 							) : null}
 
 							{negative && (

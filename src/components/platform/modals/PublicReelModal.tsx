@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
+import { z } from "zod"
 import { IconArrowRight, IconCheck } from "@/components/platform/icons"
 import { Button } from "@/components/platform/ui"
 import { attrUrl } from "@/lib/attr-url"
@@ -13,9 +14,14 @@ import {
 	type PublicReelPlatform,
 	readPublicReelLink,
 } from "@/lib/public-reels"
-import { PublicLinksErrorSchema } from "./checkpoint-shared"
+import { rpc, rpcErrorCode, rpcErrorData, rpcErrorMessage } from "@/lib/rpc/client"
 import { Modal, ModalTitle } from "./Modal"
 import { usePublicReelReferral } from "./public-reel-referral"
+
+/** The per-platform field errors a refused save carries in its error data. */
+const PublicLinkFieldsSchema = z.object({
+	fields: z.partialRecord(z.enum(PUBLIC_REEL_PLATFORMS), z.string()),
+})
 
 /**
  * After a reel posts: would they like to post it online too?
@@ -84,24 +90,17 @@ export function PublicReelModal({
 
 		setSaving(true)
 		try {
-			const res = await fetch(`/api/posts/${postId}/public-links`, {
-				body: JSON.stringify({ links: filled.map(platform => ({ platform, url: values[platform] })) }),
-				headers: { "content-type": "application/json" },
-				method: "POST",
+			await rpc.feed.addPublicLinks({
+				id: postId,
+				links: filled.map(platform => ({ platform, url: values[platform] })),
 			})
-			if (!res.ok) {
-				const parsed = PublicLinksErrorSchema.safeParse(await res.json().catch(() => null))
-				const fields = parsed.success ? parsed.data.error?.details?.fields : undefined
-				if (fields && Object.keys(fields).length > 0) setErrors(fields)
-				else
-					setSaveError(
-						(parsed.success ? parsed.data.error?.message : undefined) ?? "Your links didn't save. Try again.",
-					)
-				return
-			}
 			setStep("saved")
-		} catch {
-			setSaveError("Could not reach the server. Your links are still here. Try again.")
+		} catch (err) {
+			// A validation refusal names each bad link on its field, carried in the error's data; any other coded refusal shows its reason, and anything without a code never arrived.
+			const fields = PublicLinkFieldsSchema.safeParse(rpcErrorData(err))
+			if (fields.success && Object.keys(fields.data.fields).length > 0) setErrors(fields.data.fields)
+			else if (rpcErrorCode(err)) setSaveError(rpcErrorMessage(err, "Your links didn't save. Try again."))
+			else setSaveError("Could not reach the server. Your links are still here. Try again.")
 		} finally {
 			setSaving(false)
 		}

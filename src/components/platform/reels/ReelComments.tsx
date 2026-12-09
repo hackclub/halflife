@@ -6,9 +6,9 @@ import { z } from "zod"
 import { Avatar } from "@/components/platform/Avatar"
 import { IconSend, IconX } from "@/components/platform/icons"
 import { ReportButton } from "@/components/platform/report/ReportButton"
-import { errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
 import type { FeedItem } from "@/lib/feed"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { ago, compact } from "./format"
 
 const CommentSchema = z.object({
@@ -75,11 +75,9 @@ export function ReelComments({
 	const load = useCallback(
 		async (id: string, cursor: string | null) => {
 			try {
-				const query = new URLSearchParams({ limit: String(PAGE) })
-				if (cursor) query.set("cursor", cursor)
-				const res = await fetch(`/api/posts/${id}/comments?${query}`)
-				if (!res.ok) throw new Error(String(res.status))
-				const page = CommentPageSchema.parse(await res.json())
+				const page = CommentPageSchema.parse(
+					await rpc.feed.listComments({ id, limit: PAGE, ...(cursor ? { cursor } : {}) }),
+				)
 				patchThread(id, prev => {
 					const had = cursor ? (prev?.items ?? []) : []
 					const seen = new Set(had.map(c => c.id))
@@ -133,17 +131,7 @@ export function ReelComments({
 		setSending(true)
 		setSendError(null)
 		try {
-			const res = await fetch(`/api/posts/${reel.id}/comments`, {
-				body: JSON.stringify({ body }),
-				headers: { "content-type": "application/json" },
-				method: "POST",
-			})
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				setSendError(errorMessage(err, "That comment did not post. Try again."))
-				return
-			}
-			const { comment } = CommentMutationSchema.parse(await res.json())
+			const { comment } = CommentMutationSchema.parse(await rpc.feed.createComment({ body, id: reel.id }))
 			// Newest first, so the new comment goes to the top of the thread, not the end of it.
 			patchThread(reel.id, prev => ({
 				items: [comment, ...(prev?.items ?? [])],
@@ -154,8 +142,13 @@ export function ReelComments({
 			setDraft("")
 			// The new comment is at the top of the thread; take the reader to it.
 			requestAnimationFrame(() => list.current?.firstElementChild?.scrollIntoView({ block: "nearest" }))
-		} catch {
-			setSendError("Could not reach the server. Your comment is still here. Try again.")
+		} catch (err) {
+			// A refusal carries the server's reason; anything without a code never arrived.
+			setSendError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That comment did not post. Try again.")
+					: "Could not reach the server. Your comment is still here. Try again.",
+			)
 		} finally {
 			setSending(false)
 		}
@@ -174,8 +167,7 @@ export function ReelComments({
 		})
 		onPatch(id, { commentCount: Math.max(0, count - 1) })
 		try {
-			const res = await fetch(`/api/comments/${c.id}`, { method: "DELETE" })
-			if (!res.ok) throw new Error(String(res.status))
+			await rpc.feed.deleteComment({ id: c.id })
 		} catch {
 			patchThread(id, prev => {
 				const items = [...(prev?.items ?? [])]

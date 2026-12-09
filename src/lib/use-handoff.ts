@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
-import { errorMessage } from "@/lib/api-error"
+import { rpc, rpcErrorMessage } from "@/lib/rpc/client"
 import {
 	postForm,
 	putFile,
@@ -20,9 +20,10 @@ import {
  *
  * Polling rather than a socket: this waits minutes at most, ends on its own, and a websocket would be a deployment concern for something idle 99% of the time.
  *
- * ## The response shape
- *
- * A successful response from this API is the payload itself. There is no `data` envelope – `ok()` in lib/api.ts calls `NextResponse.json(body)` directly, and only `fail()` wraps, in `{ error: { code, message } }`. Reading `payload.data` here is how this feature spent its whole life throwing "cannot read properties of undefined".
+ * Mint, poll and claim are oRPC procedures (`lib/rpc/routers/handoff`): their inputs and outputs are the
+ * procedures' own types, so there is no response shape left to parse by hand here – the mirror schemas this file
+ * used to keep are gone. The phone's presign/confirm below stay REST fetches, because the token is their only
+ * credential and their missing-route fallback is HTTP-shaped.
  */
 
 export interface MintedHandoff {
@@ -35,9 +36,7 @@ export interface MintedHandoff {
 
 export type HandoffStatus = "idle" | "minting" | "waiting" | "ready" | "expired"
 
-/** The handoff routes' payloads. Parsed rather than asserted, because the poll reads a state it acts on and the mint reads a code it shows. */
-const HandoffPollBody = z.object({ objectKey: z.string().optional(), state: z.string(), url: z.string().nullish() })
-const MintedHandoffBody = z.object({ expiresAt: z.string(), id: z.string(), qrSvg: z.string(), url: z.string() })
+/** The signed-in upload routes' payloads. Parsed rather than asserted, because the confirm reads a key it hands back. */
 const ConfirmedUploadBody = z.object({ objectKey: z.string(), url: z.string().nullish() })
 const PresignedUploadBody = z.object({ objectKey: z.string(), uploadUrl: z.string().nullable() })
 
@@ -77,23 +76,25 @@ export function useHandoff(onReady: (objectKey: string, url: string | null) => v
 				() =>
 					void (async () => {
 						try {
-							const res = await fetch(`/api/handoff/${id}`)
-							if (!res.ok) return
-							const parsed = HandoffPollBody.safeParse(await res.json())
-							if (!parsed.success) return
-							const payload = parsed.data
-							if (payload.state === "ready" && payload.objectKey) {
+							const payload = await rpc.handoff.poll({ id })
+							if (payload.state === "ready") {
 								stop()
 								setStatus("ready")
-								ready.current(payload.objectKey, payload.url ?? null)
+								ready.current(payload.objectKey, payload.url)
 								// Tell the server we have it, so nothing keeps this row live.
-								void fetch(`/api/handoff/${id}`, { method: "POST" })
+								void (async () => {
+									try {
+										await rpc.handoff.claim({ id })
+									} catch {
+										// The poll has already stopped; a claim that did not land leaves the row to expire.
+									}
+								})()
 							} else if (payload.state === "expired") {
 								stop()
 								setStatus("expired")
 							}
 						} catch {
-							// A dropped poll is not worth surfacing; the next tick retries.
+							// A dropped poll – including the handoff having been retired – is not worth surfacing; the next tick retries.
 						}
 					})(),
 				POLL_MS,
@@ -106,19 +107,12 @@ export function useHandoff(onReady: (objectKey: string, url: string | null) => v
 		setStatus("minting")
 		setError(null)
 		try {
-			const res = await fetch("/api/handoff", { method: "POST" })
-			if (!res.ok) {
-				const payload: unknown = await res.json().catch(() => null)
-				setError(errorMessage(payload, `Could not make a code (${res.status})`))
-				setStatus("idle")
-				return
-			}
-			const handoff = MintedHandoffBody.parse(await res.json())
-			setMinted(handoff)
+			const handoff = await rpc.handoff.mint()
+			setMinted({ expiresAt: handoff.expiresAt, id: handoff.id, qrSvg: handoff.qrSvg, url: handoff.url })
 			setStatus("waiting")
 			poll(handoff.id)
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not make a code")
+			setError(rpcErrorMessage(err, "Could not make a code. Try again."))
 			setStatus("idle")
 		}
 	}, [poll])

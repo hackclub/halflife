@@ -161,9 +161,7 @@ export interface ProjectSessionRow {
 		coveredSeconds: number | null
 		externalId: string | null
 		id: string
-		objectKey: string | null
 		playbackUrl: string | null
-		provider: Models.public_SessionTimelapse["provider"]
 		thumbnailUrl: string | null
 	}[]
 	title: string
@@ -190,10 +188,7 @@ function sessionItem(s: ProjectSessionRow): TimelineItem {
 		kind: "session",
 		lapses: s.timelapses.map(t => ({
 			coveredSeconds: t.coveredSeconds,
-			href:
-				t.provider === "lapse" && t.externalId
-					? lapseTimelapseUrl(t.externalId)
-					: (t.playbackUrl ?? publicUrlFor(t.objectKey)),
+			href: t.externalId ? lapseTimelapseUrl(t.externalId) : t.playbackUrl,
 			id: t.id,
 			thumbnailUrl: t.thumbnailUrl,
 		})),
@@ -255,7 +250,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 				.where({ deletedAt: null })
 				.include("timelapses", timelapse =>
 					timelapse
-						.select("coveredSeconds", "externalId", "id", "objectKey", "playbackUrl", "provider", "thumbnailUrl")
+						.select("coveredSeconds", "externalId", "id", "playbackUrl", "thumbnailUrl")
 						.orderBy(t => t.createdAt.asc()),
 				),
 		)
@@ -502,9 +497,7 @@ export async function getPublicProjectPage(id: string): Promise<PublicProjectDat
 							"externalId",
 							"hackatimeProject",
 							"id",
-							"objectKey",
 							"playbackUrl",
-							"provider",
 							"recordedAt",
 							"thumbnailUrl",
 						)

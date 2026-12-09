@@ -4,7 +4,8 @@ import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import { fmtDate } from "@/lib/projects"
 import type { PhaseDispute } from "@/lib/queries/project-page"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { type SendResult, useAction } from "@/lib/use-action"
 
 /**
  * A dispute and its thread: the maker's opening note, then every reply.
@@ -52,22 +53,26 @@ const SKINS = {
 
 export function DisputeThread({
 	dispute,
-	replyUrl,
+	projectId,
 	viewer,
 	surface = "platform",
-	closeUrl,
-	sendBackUrl,
+	reviewerActions = false,
+	canSendBack = false,
 }: Readonly<{
 	dispute: PhaseDispute
-	/** Where a reply is posted. Without it the thread is read-only, as the admin project list shows it. */
-	replyUrl?: string
+	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
+	projectId?: string
 	viewer: "maker" | "reviewer"
 	/** Which world's kit draws the thread. The copy and controls are the same in both. */
 	surface?: "platform" | "console"
-	/** Reviewers close the dispute with the decision left standing. */
-	closeUrl?: string
-	/** Reviewers holding `OVERRIDE_DECISIONS` can instead send the hand-in back for a fresh review. */
-	sendBackUrl?: string
+	/**
+	 * This surface acts as the reviewer: replies, closing with the decision left standing, and (with
+	 * `canSendBack`) sending the hand-in back for a fresh review all go through the review RPC procedures,
+	 * keyed by the dispute's own id.
+	 */
+	reviewerActions?: boolean
+	/** Reviewers holding `OVERRIDE_DECISIONS` can send the hand-in back. Only meaningful with `reviewerActions`. */
+	canSendBack?: boolean
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
@@ -83,12 +88,18 @@ export function DisputeThread({
 		return part.fromReviewer === (viewer === "reviewer") ? "You" : part.fromReviewer ? "A reviewer" : "The maker"
 	}
 
+	const canReply = reviewerActions || projectId !== undefined
+
 	function reply() {
-		if (!replyUrl) return
+		if (!canReply) return
 		if (!body.trim()) return refuse("Write a reply first.")
+		const trimmed = body.trim()
 		void run(
 			"reply",
-			() => sendJson(replyUrl, { body: { body: body.trim() } }),
+			() =>
+				reviewerActions
+					? rpcResult(() => rpc.review.replyToDispute({ body: trimmed, id: dispute.id }))
+					: rpcResult(() => rpc.projects.replyToDispute({ body: trimmed, disputeId: dispute.id, id: projectId ?? "" })),
 			() => setBody(""),
 		)
 	}
@@ -98,9 +109,9 @@ export function DisputeThread({
 	const platformConfirm = usePlatformConfirm()
 	const { confirm, dialog } = surface === "console" ? consoleConfirm : platformConfirm
 
-	async function act(key: string, url: string, question: string) {
+	async function act(key: string, call: () => Promise<SendResult<unknown>>, question: string) {
 		if ((await confirm({ message: question, title: "Are you sure?", tone: "danger" })) === null) return
-		void run(key, () => sendJson(url))
+		void run(key, call)
 	}
 
 	const parts = [{ at: dispute.at, body: dispute.note, fromReviewer: false, id: "note" }, ...dispute.messages]
@@ -123,7 +134,7 @@ export function DisputeThread({
 				))}
 			</ol>
 
-			{open && replyUrl ? (
+			{open && canReply ? (
 				<div className={skin.form}>
 					<label className={skin.label} htmlFor={`dispute-reply-${dispute.id}`}>
 						{viewer === "reviewer" ? "Reply to the maker" : "Add to this dispute"}
@@ -148,24 +159,30 @@ export function DisputeThread({
 						<button className={skin.primary} disabled={busy !== null} onClick={reply} type="button">
 							{busy === "reply" ? "Sending…" : "Reply"}
 						</button>
-						{closeUrl ? (
+						{reviewerActions ? (
 							<button
 								className={skin.secondary}
 								disabled={busy !== null}
-								onClick={() => void act("close", closeUrl, "Close this dispute with the decision left standing?")}
+								onClick={() =>
+									void act(
+										"close",
+										() => rpcResult(() => rpc.review.closeDispute({ id: dispute.id })),
+										"Close this dispute with the decision left standing?",
+									)
+								}
 								type="button"
 							>
 								{busy === "close" ? "Closing…" : "Decision stands"}
 							</button>
 						) : null}
-						{sendBackUrl ? (
+						{reviewerActions && canSendBack ? (
 							<button
 								className={skin.primary}
 								disabled={busy !== null}
 								onClick={() =>
 									void act(
 										"sendBack",
-										sendBackUrl,
+										() => rpcResult(() => rpc.review.sendDisputeBack({ id: dispute.id })),
 										"Send this submission back for a fresh review? The current decision is undone and the ship returns to review.",
 									)
 								}
@@ -177,7 +194,7 @@ export function DisputeThread({
 					</div>
 				</div>
 			) : null}
-			{open && !replyUrl ? <p className={skin.outcome}>Still open, waiting on a reviewer.</p> : null}
+			{open && !canReply ? <p className={skin.outcome}>Still open, waiting on a reviewer.</p> : null}
 			{open ? null : (
 				<p className={skin.outcome}>
 					{dispute.outcome === "upheld"

@@ -22,28 +22,6 @@ export interface SubmitExtras {
 
 /** A phase to take back out of review: a checkpoint id, or a project and phase for a warm-up with no checkpoint. */
 export type UnsubmitTarget = string | { projectId: string; phase: "DESIGN" | "BUILD" }
-/**
- * Post JSON and reload the snapshot.
- *
- * Errors are swallowed on purpose. Every caller has already patched local state optimistically, and the `router.refresh()` in the `finally` reloads the server's version either way – so a failed write corrects itself on screen instead of leaving the trail showing something that did not happen.
- */
-export async function send(
-	path: string,
-	body: unknown,
-	method: "DELETE" | "PATCH" | "POST" = "POST",
-): Promise<boolean> {
-	try {
-		const res = await fetch(path, {
-			body: JSON.stringify(body),
-			headers: { "content-type": "application/json" },
-			method,
-		})
-		return res.ok
-	} catch {
-		return false
-	}
-}
-
 /** The provider's mutation hook for checkpoints and journal entries, kept apart from its ceremony and derivation. */
 export interface StoreWrites {
 	complete(id: string, patch?: Partial<CheckpointState>): void

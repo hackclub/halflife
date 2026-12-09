@@ -5,10 +5,10 @@ const DIALOG = "We can't ship your parts yet"
 test("the address reminder is closeable, and comes back once its hour has passed", async ({ openAs }) => {
 	const { page } = await openAs({ onboarding: "complete" })
 	// The dashboard's NPS prompt would rightfully own the screen first; this test is about the reminder behind it.
-	await page.route("**/api/me/nps", route =>
-		route.fulfill({ json: { score: null, skipped: "unconfigured", textsDone: true } }),
+	await page.route("**/api/rpc/me/npsState", route =>
+		route.fulfill({ json: { json: { score: null, skipped: "unconfigured", textsDone: true } } }),
 	)
-	await page.route("**/api/me/shipping-address", route => route.fulfill({ json: { needed: true } }))
+	await page.route("**/api/rpc/me/shippingAddressNeeded", route => route.fulfill({ json: { json: { needed: true } } }))
 
 	await page.goto("/dashboard")
 
@@ -36,10 +36,10 @@ test("the address reminder is closeable, and comes back once its hour has passed
 
 test("no reminder when the address is on file", async ({ openAs }) => {
 	const { page } = await openAs({ onboarding: "complete" })
-	await page.route("**/api/me/nps", route =>
-		route.fulfill({ json: { score: null, skipped: "unconfigured", textsDone: true } }),
+	await page.route("**/api/rpc/me/npsState", route =>
+		route.fulfill({ json: { json: { score: null, skipped: "unconfigured", textsDone: true } } }),
 	)
-	await page.route("**/api/me/shipping-address", route => route.fulfill({ json: { needed: false } }))
+	await page.route("**/api/rpc/me/shippingAddressNeeded", route => route.fulfill({ json: { json: { needed: false } } }))
 
 	await page.goto("/dashboard")
 	await expect(page.getByRole("dialog", { name: DIALOG })).toHaveCount(0)

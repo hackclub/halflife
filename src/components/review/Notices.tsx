@@ -14,7 +14,7 @@ export function Notices({ detail }: { detail: ReviewDetail }) {
 		)
 	if (breakdown.hackatimeOverlapUnknown)
 		notes.push(
-			"Hackatime overlap with timelapsed entries couldn't be checked, so the Hackatime total may double-count.",
+			"Hackatime overlap with timelapse recordings couldn't be checked, so approving is refused until it resolves, unless you set an hours override.",
 		)
 	if (!detail.ship.reviewable && detail.ship.status === "pending")
 		notes.push(

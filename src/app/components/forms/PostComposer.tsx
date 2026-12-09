@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation"
 import { useRef, useState } from "react"
 import { PhoneHandoff } from "@/app/components/forms/PhoneHandoff"
 import { Button, Callout, Field, Panel, Select, TextArea, TextInput } from "@/app/components/ui"
-import { ignoredBody, readErrorMessage, readJson } from "@/lib/api-error"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { isVideoFile, VIDEO_ACCEPT, VIDEO_TYPE_MESSAGE } from "@/lib/uploads/video-accept"
 import { uploadFile } from "@/lib/use-handoff"
 
@@ -22,7 +22,7 @@ const KIND_OPTIONS = [
 /**
  * Post a reel.
  *
- * Two requests, deliberately: the file goes straight to the bucket with a presigned URL and comes back as an object key, then /api/posts records the reel. Keeping them apart means a failed post does not have to re-send the video, and the upload path stays the one place that talks to R2.
+ * Two requests, deliberately: the file goes straight to the bucket with a presigned URL and comes back as an object key, then the `feed.createPost` procedure records the reel. Keeping them apart means a failed post does not have to re-send the video, and the upload path stays the one place that talks to R2.
  *
  * The key is not trusted on the way back through: the server checks it belongs to the poster before it will attach it to anything.
  */
@@ -33,7 +33,7 @@ export function PostComposer({
 	const router = useRouter()
 	const fileRef = useRef<HTMLInputElement>(null)
 	const [caption, setCaption] = useState("")
-	const [kind, setKind] = useState<string>("FREEFORM")
+	const [kind, setKind] = useState<(typeof KIND_OPTIONS)[number]["value"]>("FREEFORM")
 	const [projectId, setProjectId] = useState<string>("")
 	const [stage, setStage] = useState<"idle" | "uploading" | "posting">("idle")
 	const [progress, setProgress] = useState(0)
@@ -75,20 +75,12 @@ export function PostComposer({
 			}
 
 			setStage("posting")
-			await readJson(
-				await fetch("/api/posts", {
-					body: JSON.stringify({
-						caption,
-						kind,
-						objectKey,
-						themeProjectId: projectId === "" ? null : projectId,
-					}),
-					headers: { "Content-Type": "application/json" },
-					method: "POST",
-				}),
-				ignoredBody,
-				"Could not post",
-			)
+			await rpc.feed.createPost({
+				caption,
+				kind,
+				objectKey,
+				themeProjectId: projectId === "" ? null : projectId,
+			})
 
 			setCaption("")
 			setProjectId("")
@@ -96,12 +88,11 @@ export function PostComposer({
 			if (fileRef.current) fileRef.current.value = ""
 			router.refresh()
 		} catch (err) {
+			// A refusal carries the server's reason; anything without a code never arrived.
 			setError(
-				readErrorMessage(
-					err,
-					"The server's answer was not in the expected shape",
-					"Could not reach the server. Try again.",
-				),
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "Could not post. Try again.")
+					: "Could not reach the server. Try again.",
 			)
 		} finally {
 			setStage("idle")
@@ -134,7 +125,14 @@ export function PostComposer({
 			</Field>
 
 			<Field label="What kind of reel is this?">
-				<Select disabled={busy} onChange={e => setKind(e.target.value)} value={kind}>
+				<Select
+					disabled={busy}
+					onChange={e => {
+						const found = KIND_OPTIONS.find(option => option.value === e.target.value)
+						if (found) setKind(found.value)
+					}}
+					value={kind}
+				>
 					{KIND_OPTIONS.map(option => (
 						<option key={option.value} value={option.value}>
 							{option.label}

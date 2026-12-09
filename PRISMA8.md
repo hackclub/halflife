@@ -17,8 +17,8 @@ Prisma 8 is not a drop-in major upgrade of the Prisma 7 client. It replaces the 
 
 | Piece | State |
 | --- | --- |
-| Prisma 8 CLI | `prisma@8.0.0-rc.29`, config `prisma.config.ts` |
-| Prisma 8 runtime | `@prisma/orm-postgres@8.0.0-rc.22` |
+| Prisma 8 CLI | `prisma@8.0.0-rc.40`, config `prisma.config.ts` |
+| Prisma 8 runtime | `@prisma/orm-postgres@8.0.0-rc.28` |
 | Contract source | `prisma/contract.prisma` – the schema of record |
 | Contract artifacts | `src/app/generated/prisma8/contract.json` and `contract.d.ts` (gitignored with the rest of `src/app/generated`) |
 | Migration state | `migrations/app/refs/db.json` + content-addressed snapshots under `migrations/snapshots/` |

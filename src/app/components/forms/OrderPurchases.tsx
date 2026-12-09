@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react"
 import { z } from "zod"
 import { Badge, type BadgeTone, Button, Callout, Field, Select, TextInput } from "@/app/components/ui"
 import { ShopPurchaseStatus } from "@/lib/enums"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 const PURCHASE_STATUSES = Object.values(ShopPurchaseStatus)
 type PurchaseStatus = (typeof PURCHASE_STATUSES)[number]
@@ -77,17 +78,23 @@ export function OrderPurchases({ orderId }: Readonly<{ orderId: string }>) {
 	const [loadError, setLoadError] = useState<string | null>(null)
 
 	const load = useCallback(async () => {
-		const [list, options] = await Promise.all([
-			readParsed(`/api/admin/shop/orders/${orderId}/purchases`, purchaseListSchema),
-			readParsed("/api/admin/shop/vendors/options", vendorOptionsSchema),
-		])
-		if (!list || !options) {
+		try {
+			const [list, options] = await Promise.all([
+				rpc.admin.shop.listOrderPurchases({ id: orderId }),
+				rpc.admin.shop.listVendorOptions(),
+			])
+			const parsedList = purchaseListSchema.safeParse(list)
+			const parsedOptions = vendorOptionsSchema.safeParse(options)
+			if (!parsedList.success || !parsedOptions.success) {
+				setLoadError("Could not load the vendor orders for this order")
+				return
+			}
+			setLoadError(null)
+			setPurchases(parsedList.data.purchases)
+			setVendors(parsedOptions.data.vendors)
+		} catch {
 			setLoadError("Could not load the vendor orders for this order")
-			return
 		}
-		setLoadError(null)
-		setPurchases(list.purchases)
-		setVendors(options.vendors)
 	}, [orderId])
 
 	useEffect(() => {
@@ -110,18 +117,6 @@ export function OrderPurchases({ orderId }: Readonly<{ orderId: string }>) {
 	)
 }
 
-/** Fetch and check a response's shape. A failed request or a wrong shape reads as no answer. */
-async function readParsed<T>(url: string, schema: z.ZodType<T>): Promise<T | null> {
-	try {
-		const res = await fetch(url)
-		if (!res.ok) return null
-		const parsed = schema.safeParse(await res.json())
-		return parsed.success ? parsed.data : null
-	} catch {
-		return null
-	}
-}
-
 function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson; onSaved(): void }>) {
 	const { busy, error, run } = useAction()
 	const [status, setStatus] = useState<PurchaseStatus>(purchase.status)
@@ -142,19 +137,19 @@ function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson
 		}
 		setLocalError(null)
 		await run("save", () =>
-			sendJson(`/api/admin/shop/purchases/${purchase.id}`, {
-				body: {
+			rpcResult(() =>
+				rpc.admin.shop.updatePurchase({
 					costCents: amount.cents,
 					currency: amount.cents === null ? null : dayOrNull(currency.toUpperCase()),
 					deliveredAt: dayOrNull(deliveredAt),
+					id: purchase.id,
 					note,
 					orderedAt: dayOrNull(orderedAt),
 					status,
 					trackingCarrier,
 					trackingNumber,
-				},
-				method: "PATCH",
-			}),
+				}),
+			),
 		)
 		onSaved()
 	}
@@ -246,8 +241,8 @@ function NewPurchase({
 		}
 		setLocalError(null)
 		await run("create", () =>
-			sendJson("/api/admin/shop/purchases", {
-				body: {
+			rpcResult(() =>
+				rpc.admin.shop.createPurchase({
 					costCents: amount.cents,
 					currency: amount.cents === null ? null : currency.toUpperCase(),
 					deliveredAt: null,
@@ -260,8 +255,8 @@ function NewPurchase({
 					vendorId,
 					vendorOrderRef,
 					vendorUrl: vendorUrl === "" ? null : vendorUrl,
-				},
-			}),
+				}),
+			),
 		)
 		setVendorOrderRef("")
 		setVendorUrl("")

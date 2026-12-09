@@ -5,7 +5,7 @@ import { isRecord } from "@/lib/unknown"
  *
  * Someone who codes with Hackatime running and records a Lapse timelapse of the same sitting has the same wall-clock minutes in two buckets: `journalHours` (their entry, with the recording as evidence) and `hackatimeHours` (the link's whole-project total). Both are added, so the same minutes are paid for twice.
  *
- * Lapse reports when a recording started and how long it ran, so a timelapse is a real wall-clock WINDOW. Hackatime is then asked how much of the linked project it tracked inside each window – its own stats for that span, not a comparison of intervals done here. Those seconds are what comes off the link. A recording with no project name, or another project's name, says nothing about this link and is left out.
+ * Lapse reports when a recording started and how long it ran, so a timelapse is a real wall-clock WINDOW. Hackatime is then asked how much of the linked project it tracked inside each window – its own stats for that span, not a comparison of intervals done here. Those seconds are what comes off the link. A recording naming another project is left out of this link; a recording naming none is measured against every link, because Hackatime's own answer for the window says whether anything was tracked inside it and an unmeasured recording must not leave lapse-covered seconds counted.
  *
  * Everything here is seconds since the epoch and pure. The fetching lives in lib/hours; this is the half that decides which windows are asked about and which measured answers still stand, and it is driven directly by the contract checks.
  */
@@ -89,14 +89,24 @@ export interface RecordedWindow {
 }
 
 /**
+ * What a maker's recordings cover: the dated windows, and whether any recording could not be windowed at all.
+ *
+ * `unwindowed` is true when a Lapse row holds no start or no duration, so no window exists to ask Hackatime about. That recording may cover tracked seconds nobody can locate, so a link measured against this coverage reads as unchecked rather than deduplicated – the overlap is unknown, not zero.
+ */
+export interface RecordingsCoverage {
+	unwindowed: boolean
+	windows: readonly RecordedWindow[]
+}
+
+/**
  * The recording windows a link's tracked time is measured against.
  *
- * A recording counts only when it names this link's Hackatime project, wherever it was journalled: in the same phase, another week, on a live entry or not at all. Its own `hackatimeProject` is the one fact that ties a sitting to the link its time arrives through. A recording that names no project, or another project's name, says nothing about this link and is left out.
+ * A recording counts when it names this link's Hackatime project, wherever it was journalled: in the same phase, another week, on a live entry or not at all. A recording naming no project is measured against every link for the Hackatime reason above: leaving it out would count tracked seconds inside a lapse window on the strength of a missing label, and the label can be backfilled from Lapse while the seconds cannot be un-spent. A recording naming another project says nothing about this link and is left out.
  */
 export function windowsForLink(recordings: readonly RecordedWindow[], hackatimeProject: string): Interval[] {
 	if (!hackatimeProject) return []
 	return recordings
-		.filter(recording => recording.hackatimeProject === hackatimeProject)
+		.filter(recording => recording.hackatimeProject === hackatimeProject || recording.hackatimeProject === null)
 		.map(recording => recording.window)
 }
 

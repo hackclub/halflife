@@ -3,6 +3,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { FeedItem } from "@/lib/feed"
 import { prefersStill } from "@/lib/reduced-motion"
+import { rpc } from "@/lib/rpc/client"
 import { notePlaying, noteStopped, playExclusive } from "./ReelCard"
 
 export interface SlidePlayer {
@@ -123,7 +124,13 @@ export function useSlidePlayer({
 		for (let i = 0; i < el.played.length; i++) watched += el.played.end(i) - el.played.start(i)
 		if (watched < 1) return
 		counted.current = true
-		void fetch(`/api/posts/${reel.id}/view`, { method: "POST" })
+		void (async () => {
+			try {
+				await rpc.feed.recordView({ id: reel.id })
+			} catch {
+				// A view that did not land counts nothing; the next play tries again.
+			}
+		})()
 	}
 
 	function seekTo(clientX: number, track: HTMLElement) {

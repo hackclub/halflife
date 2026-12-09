@@ -207,7 +207,6 @@ async function main() {
 	await db.orm.public.SessionTimelapse.create({
 		coveredSeconds: 7200,
 		hackatimeProject: "macropad",
-		provider: "lapse",
 		recordedAt: formatDbTimestamp(new Date(crossT)),
 		workSessionId: sitting.id,
 	})

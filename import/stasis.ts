@@ -486,7 +486,6 @@ async function importTimelapses(sessionIds: Set<string>): Promise<void> {
 			externalId: t.timelapseId,
 			id: t.id,
 			playbackUrl: t.playbackUrl,
-			provider: "lapse",
 			thumbnailUrl: t.thumbnailUrl,
 			workSessionId: t.workSessionId,
 		}))

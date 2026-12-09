@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import { Button, Callout, Field, Select, TextInput } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 const ACTIONS = ["FULFILL", "REJECT", "HOLD"] as const
 type DecisionAction = (typeof ACTIONS)[number]
@@ -21,7 +22,7 @@ export function OrderDecision({ orderId }: Readonly<{ orderId: string }>) {
 			action === "FULFILL"
 				? { action, trackingCarrier: carrier || undefined, trackingNumber: tracking || undefined }
 				: { action, reason }
-		void run("submit", () => sendJson(`/api/admin/shop/orders/${orderId}/decision`, { body }))
+		void run("submit", () => rpcResult(() => rpc.admin.shop.decideOrder({ ...body, id: orderId })))
 	}
 
 	return (

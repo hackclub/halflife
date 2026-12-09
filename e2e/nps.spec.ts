@@ -2,12 +2,12 @@ import { expect, test } from "./fixtures"
 
 test("the NPS follow-up keeps the saved score and cannot be closed until an answer is sent", async ({ openAs }) => {
 	const { page } = await openAs({ onboarding: "complete" })
-	await page.route("**/api/me/nps", route => route.fulfill({ json: { score: 7, textsDone: false } }))
+	await page.route("**/api/rpc/me/npsState", route => route.fulfill({ json: { json: { score: 7, textsDone: false } } }))
 
 	let submitted = ""
-	await page.route("**/api/me/nps/texts", async route => {
+	await page.route("**/api/rpc/me/submitNpsTexts", async route => {
 		submitted = route.request().postData() ?? ""
-		await route.fulfill({ json: { saved: true } })
+		await route.fulfill({ json: { json: { saved: true } } })
 	})
 
 	await page.goto("/dashboard")
@@ -29,5 +29,6 @@ test("the NPS follow-up keeps the saved score and cannot be closed until an answ
 	await send.click()
 
 	await expect(dialog).toHaveCount(0)
-	expect(JSON.parse(submitted)).toMatchObject({ howDoingWell: "The trail", howLikelyRecommend: 9 })
+	const body: unknown = JSON.parse(submitted)
+	expect(body).toMatchObject({ json: { howDoingWell: "The trail", howLikelyRecommend: 9 } })
 })

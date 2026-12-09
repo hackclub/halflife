@@ -216,7 +216,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 
 			{tab === "email" && canManageUsers ? (
 				<Panel title="Email">
-					<EmailForm current={user.email} url={`/api/admin/users/${id}`} />
+					<EmailForm current={user.email} userId={id} />
 				</Panel>
 			) : null}
 
@@ -247,7 +247,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 						suspended={penalty === "suspended"}
 						suspendedUntil={penalties.suspendedUntil ? parseDbTimestamp(penalties.suspendedUntil).toISOString() : null}
 						suspensionReason={penalties.suspensionReason}
-						url={`/api/admin/users/${id}/penalties`}
+						userId={id}
 					/>
 				</Panel>
 			) : null}

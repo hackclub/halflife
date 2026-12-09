@@ -12,7 +12,7 @@ import {
 } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
 import { HoursSource, Phase, PhaseStatus, Theme } from "@/lib/enums"
-import { recordingsByOwner, rollUpHours } from "@/lib/hours"
+import { emptyRecordings, recordingsByOwner, rollUpHours } from "@/lib/hours"
 import { pctOf, round1 } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { getProgramSettings, weekNumberForDate } from "@/lib/program"
@@ -430,7 +430,7 @@ export async function getHoursByWeek(): Promise<WeekHoursCluster[]> {
 
 	for (const project of projects) {
 		const column = projectColumn(project)
-		const recordings = recordingsByUser.get(project.userId) ?? []
+		const recordings = recordingsByUser.get(project.userId) ?? emptyRecordings()
 
 		// Grouped by phase for the journal/link arithmetic, but the recordings a link is deduplicated against cross phases and projects by project name (see `windowsForLink`).
 		for (const phase of [Phase.DESIGN, Phase.BUILD]) {

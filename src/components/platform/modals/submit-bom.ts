@@ -1,9 +1,9 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { errorMessage, refusalMessage } from "@/lib/api-error"
 import { bomTotalUsd } from "@/lib/bom-policy"
 import type { BomLine } from "@/lib/bom-schema"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { BomResponseSchema } from "./checkpoint-shared"
 
 export interface SubmitBom {
@@ -23,14 +23,14 @@ export function useSubmitBom(isBuild: boolean, projectId: string | undefined): S
 		let live = true
 		void (async () => {
 			try {
-				const res = await fetch(`/api/projects/${projectId}/bom`, { cache: "no-store" })
-				const payload: unknown = await res.json().catch(() => null)
-				if (!res.ok) throw new Error(errorMessage(payload, refusalMessage(res.status, "Could not load the parts list")))
-				const parsed = BomResponseSchema.safeParse(payload)
+				const parsed = BomResponseSchema.safeParse(await rpc.projects.getBom({ id: projectId }))
 				if (!parsed.success) throw new Error("The parts list came back unreadable. Try again.")
 				if (live) setBom({ items: parsed.data.items, taxShippingUsd: parsed.data.taxShippingUsd })
 			} catch (err) {
-				if (live) setBomError(err instanceof Error ? err.message : String(err))
+				if (live)
+					setBomError(
+						rpcErrorCode(err) ? rpcErrorMessage(err, "Could not load the parts list") : "Could not load the parts list",
+					)
 			}
 		})()
 		return () => {

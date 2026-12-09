@@ -1,9 +1,12 @@
 "use client"
+import { rpc, rpcErrorCode, rpcErrorMessage, rpcKeepalive } from "@/lib/rpc/client"
 
 /**
- * The review platform's writes, all through routes that already exist.
+ * The review platform's writes, as typed RPC procedures.
  *
- * Nothing new on the server decides anything: a claim, an hours change, a decision or a reversal is the same request the console makes, so every rule those routes enforce holds here too. This file only turns their `{ error: { code, message } }` refusals into thrown messages the UI can show.
+ * Nothing new on the server decides anything: a claim, an hours change, a decision or a reversal is the same guarded procedure the console's rules already enforced over REST, so every rule holds here too. This file turns their coded refusals into the thrown `ReviewApiError` messages the UI shows – callers branch on `message`, and the offline runtime (which throws the same class locally) is untouched.
+ *
+ * The two remaining REST reads at the bottom (`request`) are the submission-detail GET the offline sync polls for conflicts and the experience check; they migrate separately, if at all.
  */
 
 export class ReviewApiError extends Error {
@@ -57,7 +60,7 @@ export async function request<T = unknown>(
 	} catch {
 		// A body that is not JSON reads as no body: the status alone says what happened.
 	}
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the route's own JSON; its shape is the route's contract, checked by verify:contracts
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the two REST reads left on this helper (submission detail for offline sync, the experience check); their shapes are each caller's own schema's job
 	const data = parsed as ErrorBody & T
 	if (!response.ok) {
 		const detail = firstDetail(data.error?.details)
@@ -67,11 +70,24 @@ export async function request<T = unknown>(
 	return data
 }
 
+/** A coded refusal becomes the thrown message callers show; a call with no code never reached the server. */
+async function rpcCall<T>(call: Promise<T>): Promise<T> {
+	try {
+		return await call
+	} catch (err) {
+		const code = rpcErrorCode(err)
+		throw new ReviewApiError(
+			code ?? "NETWORK",
+			code ? rpcErrorMessage(err, "Request failed") : "Couldn't reach Half Life, check your connection",
+		)
+	}
+}
+
 export const claim = (submissionId: string): Promise<{ expiresAt: string }> =>
-	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/claim`)
+	rpcCall(rpc.review.claim({ id: submissionId }))
 
 export const release = (submissionId: string, keepalive = false): Promise<unknown> =>
-	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/claim`, { keepalive, method: "DELETE" })
+	rpcCall((keepalive ? rpcKeepalive : rpc).review.releaseClaim({ id: submissionId }))
 
 /** Hand a claim back without caring whether it lands: leaving the screen or skipping must not stall on it, and the claim expires on its own anyway. */
 export async function releaseQuietly(submissionId: string, keepalive = false): Promise<void> {
@@ -86,12 +102,11 @@ export const saveSessionHours = (
 	entry: { comments: string; hoursApproved: number; id: string },
 	keepalive = false,
 ): Promise<unknown> =>
-	request("/api/review/hours", {
-		body: {
+	rpcCall(
+		(keepalive ? rpcKeepalive : rpc).review.saveSessionHours({
 			decisions: [{ comments: entry.comments, hoursApproved: entry.hoursApproved, id: entry.id, kind: "session" }],
-		},
-		keepalive,
-	})
+		}),
+	)
 
 /** `takeBack` replaces the reviewer's own standing decision with this one, in the same request. */
 export type DecisionBody = (
@@ -115,7 +130,7 @@ export type DecisionBody = (
 ) & { takeBack?: true }
 
 export const decide = (submissionId: string, body: DecisionBody): Promise<unknown> =>
-	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/decision`, { body })
+	rpcCall(rpc.review.decide({ ...body, id: submissionId }))
 
 /** Re-deflate entries on your own approval, or its whole-project time, and re-pay it at the new total. */
 export const adjustHours = (
@@ -123,32 +138,44 @@ export const adjustHours = (
 	entries: { comments: string; hoursApproved: number; id: string }[],
 	project?: { hours: number; note: string },
 ): Promise<{ approvedHours: number; unrecovered: number }> =>
-	request(`/api/review/submissions/${encodeURIComponent(submissionId)}/hours`, { body: { entries, project } })
+	rpcCall(rpc.review.adjustHours({ entries, id: submissionId, project }))
 
 export const overrideDecision = (
 	projectId: string,
 	body: { action: "unapprove" | "reopen"; phase: "DESIGN" | "BUILD"; reason: string },
-): Promise<unknown> => request(`/api/admin/theme-projects/${encodeURIComponent(projectId)}/override`, { body })
+): Promise<unknown> => rpcCall(rpc.review.overrideDecision({ ...body, id: projectId }))
 
 export const replyToDispute = (disputeId: string, body: string): Promise<unknown> =>
-	request(`/api/admin/disputes/${encodeURIComponent(disputeId)}/messages`, { body: { body } })
+	rpcCall(rpc.review.replyToDispute({ body, id: disputeId }))
 
-export const closeDispute = (disputeId: string): Promise<unknown> =>
-	request(`/api/admin/disputes/${encodeURIComponent(disputeId)}/close`)
+export const closeDispute = (disputeId: string): Promise<unknown> => rpcCall(rpc.review.closeDispute({ id: disputeId }))
 
 export const sendDisputeBack = (disputeId: string): Promise<unknown> =>
-	request(`/api/admin/disputes/${encodeURIComponent(disputeId)}/send-back`)
+	rpcCall(rpc.review.sendDisputeBack({ id: disputeId }))
 
 /** T2: save an approval's unified fields to its Airtable row, or approve it, which also sends it to the unified database. */
 export const saveUnified = (
 	reviewId: string,
 	body: { approve: boolean; fields: { [_: string]: string }; screenshots: string[] },
-): Promise<{ sent: boolean }> => request(`/api/review/unified/${encodeURIComponent(reviewId)}`, { body })
+): Promise<{ sent: boolean }> => rpcCall(rpc.review.saveUnified({ ...body, id: reviewId }))
 
 /** A note for other reviewers, or a flag on the project, written from this ship (see "Flags & notes"). Online only: it is not part of what a decision needs, so the offline outbox does not carry it. */
 export const addReviewNote = (body: { body: string; flag: boolean; submissionId: string }): Promise<{ id: string }> =>
-	request("/api/review/notes", { body })
+	rpcCall(rpc.review.addNote(body))
 
 /** Removes a note, or clears a flag. */
-export const removeReviewNote = (id: string): Promise<unknown> =>
-	request(`/api/review/notes/${encodeURIComponent(id)}`, { method: "DELETE" })
+export const removeReviewNote = (id: string): Promise<unknown> => rpcCall(rpc.review.removeNote({ id }))
+
+export type RobertActionBody =
+	| { action: "send" }
+	| { action: "outcome"; reason?: string; status: "approved" | "rejected" }
+
+/** Send a project to Robert, or record our outcome in it once its fraud review has passed. */
+export const robertAction = (submissionId: string, body: RobertActionBody): Promise<unknown> =>
+	rpcCall(rpc.review.robertAction({ ...body, id: submissionId }))
+
+export type SporkActionBody = { action: "run" } | { action: "verdict"; verdict: "real" | "false_flag" | null }
+
+/** Screen a repo with Spork again, or mark its flag real or false (null clears the mark). */
+export const sporkAction = (submissionId: string, body: SporkActionBody): Promise<unknown> =>
+	rpcCall(rpc.review.sporkAction({ ...body, id: submissionId }))

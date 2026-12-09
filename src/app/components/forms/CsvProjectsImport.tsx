@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { z } from "zod"
 import { Button, Callout } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
+import { rpc, rpcErrorCode, rpcErrorData, rpcErrorMessage } from "@/lib/rpc/client"
 
 const CsvOutcomeSchema = z.object({
 	email: z.string(),
@@ -28,6 +29,10 @@ const CsvImportResponseSchema = z.object({
 	imported: z.number().optional(),
 	outcomes: z.array(CsvOutcomeSchema).optional(),
 	read: z.number().optional(),
+})
+
+const CsvProblemsSchema = z.object({
+	problems: z.array(z.object({ line: z.number(), message: z.string() })),
 })
 
 interface CsvSummary {
@@ -70,17 +75,7 @@ export function CsvProjectsImport() {
 		setProblems([])
 		setSummary(null)
 		try {
-			const res = await fetch("/api/admin/program/import-projects-csv", {
-				body: JSON.stringify({ csv: await file.text() }),
-				headers: { "Content-Type": "application/json" },
-				method: "POST",
-			})
-			const parsed = CsvImportResponseSchema.safeParse(await res.json().catch(() => null))
-			if (!res.ok) {
-				setError((parsed.success ? parsed.data.error?.message : undefined) ?? `Import failed (${res.status})`)
-				setProblems((parsed.success ? parsed.data.error?.details?.problems : undefined) ?? [])
-				return
-			}
+			const parsed = CsvImportResponseSchema.safeParse(await rpc.admin.importProjectsCsv({ csv: await file.text() }))
 			if (!parsed.success) {
 				setError("The server's answer was not in the expected shape")
 				return
@@ -94,8 +89,12 @@ export function CsvProjectsImport() {
 			})
 			setFile(null)
 			router.refresh()
-		} catch {
-			setError("Could not reach the server")
+		} catch (err) {
+			if (rpcErrorCode(err)) {
+				setError(rpcErrorMessage(err, "Import failed"))
+				const parsedProblems = CsvProblemsSchema.safeParse(rpcErrorData(err))
+				setProblems(parsedProblems.success ? parsedProblems.data.problems : [])
+			} else setError("Could not reach the server")
 		} finally {
 			setBusy(false)
 		}

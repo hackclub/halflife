@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { FeedItem } from "@/lib/feed"
 import { FeedPageSchema } from "@/lib/feed-schema"
+import { rpc } from "@/lib/rpc/client"
 
 /**
  * The Doomscroller's rows.
@@ -34,13 +35,13 @@ export function useFeed(limit = 12): {
 			if (inFlight.current || done) return
 			inFlight.current = true
 			try {
-				const query = new URLSearchParams({ limit: String(limit) })
-				if (after) query.set("cursor", after)
 				// So "an admin's reel from today" means the viewer's today.
-				else query.set("tz", Intl.DateTimeFormat().resolvedOptions().timeZone)
-				const res = await fetch(`/api/feed?${query}`)
-				if (!res.ok) throw new Error(`The feed did not load (${res.status})`)
-				const page = FeedPageSchema.parse(await res.json())
+				const page = FeedPageSchema.parse(
+					await rpc.feed.list({
+						...(after ? { cursor: after } : { tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+						limit,
+					}),
+				)
 				if (!after) setLeading(page.leading)
 				setItems(prev => {
 					const seen = new Set(prev.map(i => i.id))

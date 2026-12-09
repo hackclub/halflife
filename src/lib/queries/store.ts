@@ -245,7 +245,7 @@ async function loadStoreRows(userId: string) {
 			)
 			.include("media", media => media.select("objectKey"))
 			.include("timelapses", timelapse =>
-				timelapse.select("coveredSeconds", "externalId", "hackatimeProject", "objectKey", "recordedAt"),
+				timelapse.select("coveredSeconds", "externalId", "hackatimeProject", "recordedAt"),
 			)
 			.all(),
 		db.orm.public.HackatimeLink.where(link =>
@@ -429,10 +429,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 					{
 						at: session.createdAt.getTime(),
 						body: session.content ?? session.title,
-						clips: session.timelapses.flatMap(t => {
-							const ref = t.externalId ?? t.objectKey
-							return ref ? [ref] : []
-						}),
+						clips: session.timelapses.flatMap(t => (t.externalId ? [t.externalId] : [])),
 						day: session.effectiveDate ?? undefined,
 						id: session.id,
 						minutes: minutesOf(session),

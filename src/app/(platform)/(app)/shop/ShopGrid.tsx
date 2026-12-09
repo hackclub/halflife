@@ -3,9 +3,9 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useRef, useState } from "react"
-import { errorCode, errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
 import type { ShopDeliveryPreference } from "@/lib/enums"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import type { ShopItemView } from "@/lib/shop"
 import { useStore } from "@/lib/store"
 import { OrderConfirmDialog } from "./OrderConfirmDialog"
@@ -87,28 +87,18 @@ export function ShopGrid({
 		try {
 			const key = keys.current.get(item.id) ?? crypto.randomUUID()
 			keys.current.set(item.id, key)
-			const res = await fetch("/api/shop/orders", {
-				body: JSON.stringify({ deliveryPreference, idempotencyKey: key, quantity: 1, shopItemId: item.id }),
-				headers: { "content-type": "application/json" },
-				method: "POST",
-			})
-			const payload: unknown = await res.json().catch(() => null)
-			if (!res.ok) {
-				setItemError({
-					code: errorCode(payload),
-					id: item.id,
-					message: errorMessage(payload, `That did not go through (${res.status})`),
-				})
-				// The refusal is drawn under the card the reader just pressed; bring that card into view rather than leaving the message off-screen.
-				requestAnimationFrame(() =>
-					document.querySelector(`[id="shop-order-error-${item.id}"]`)?.scrollIntoView({ block: "nearest" }),
-				)
-				return
-			}
+			await rpc.shop.createOrder({ deliveryPreference, idempotencyKey: key, quantity: 1, shopItemId: item.id })
 			keys.current.delete(item.id)
 			router.refresh()
-		} catch {
-			setItemError({ id: item.id, message: "That did not go through. Try again." })
+		} catch (err) {
+			// The refusal is drawn under the card the reader just pressed; bring that card into view rather than leaving the message off-screen. The idempotency key stays, so a retry replays this purchase rather than minting a second order.
+			setItemError({
+				code: rpcErrorCode(err),
+				id: item.id,
+				message: rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not go through. Try again.")
+					: "That did not go through. Try again.",
+			})
 			requestAnimationFrame(() =>
 				document.querySelector(`[id="shop-order-error-${item.id}"]`)?.scrollIntoView({ block: "nearest" }),
 			)
@@ -198,18 +188,14 @@ export function ShopGrid({
 									setError(null)
 									void (async () => {
 										try {
-											const res = await fetch("/api/shop/region", {
-												body: JSON.stringify({ regionId: next }),
-												headers: { "content-type": "application/json" },
-												method: "PUT",
-											})
-											if (!res.ok) {
-												setError(errorMessage(await res.json().catch(() => null), "That region did not save"))
-												return
-											}
+											await rpc.shop.setRegion({ regionId: next })
 											router.refresh()
-										} catch {
-											setError("That region did not save")
+										} catch (err) {
+											setError(
+												rpcErrorCode(err)
+													? rpcErrorMessage(err, "That region did not save")
+													: "That region did not save",
+											)
 										} finally {
 											setSavingRegion(false)
 										}

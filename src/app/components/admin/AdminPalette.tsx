@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation"
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react"
-import { z } from "zod"
 import { Modal } from "@/app/components/ui/Modal"
+import { rpc } from "@/lib/rpc/client"
 import {
 	type AdminNavGroup,
 	type AdminPaletteEntry,
@@ -13,20 +13,17 @@ import {
 	paletteEntries,
 } from "./admin-nav"
 
-/** The users directory's first page, as far as the palette reads it. */
-const directoryPage = z.object({
-	items: z.array(z.object({ email: z.string(), id: z.string(), name: z.string(), slackId: z.string().nullable() })),
-})
-
 /** The directory's users matching a query, for the palette to tell whether one of them is named outright. Empty when the request fails or is cancelled. */
 const findUsers = async (term: string, signal: AbortSignal): Promise<PaletteUser[]> => {
 	try {
-		const res = await fetch(`/api/admin/users?q=${encodeURIComponent(term)}`, { signal })
-		if (!res.ok) return []
-		const parsed = directoryPage.safeParse(await res.json())
-		if (!parsed.success) return []
+		const { items } = await rpc.admin.listUsers({ q: term }, { signal })
 		// The directory shows "-" for an account with no name, so that placeholder is not a name here.
-		return parsed.data.items.map(user => ({ ...user, name: user.name === "-" ? null : user.name }))
+		return items.map(user => ({
+			email: user.email,
+			id: user.id,
+			name: user.name === "-" ? null : user.name,
+			slackId: user.slackId,
+		}))
 	} catch {
 		return []
 	}

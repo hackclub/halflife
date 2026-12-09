@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Chip, Panel } from "@/components/platform/ui"
-import { ignoredBody, readErrorMessage, readJson } from "@/lib/api-error"
 import type { ShopOrderStatus } from "@/lib/enums"
 import { STAGE_LABELS } from "@/lib/fulfillment"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import type { ShopOrderPublic } from "@/lib/shop"
 import { canCancelOrder, cancelBlockedReason } from "@/lib/shop-order"
 
@@ -39,15 +39,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 		setError(null)
 		setNotice(null)
 		try {
-			await readJson(
-				await fetch(`/api/shop/orders/${order.id}/delivery`, {
-					body: JSON.stringify({ deliveryPreference }),
-					headers: { "content-type": "application/json" },
-					method: "POST",
-				}),
-				ignoredBody,
-				"That delivery could not be changed",
-			)
+			await rpc.shop.changeDelivery({ deliveryPreference, id: order.id })
 			setNotice(
 				deliveryPreference === "SHIP"
 					? `Order #${order.orderNumber} will ship to your address.`
@@ -56,11 +48,9 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 			router.refresh()
 		} catch (err) {
 			setError(
-				readErrorMessage(
-					err,
-					"The server's answer was not in the expected shape. Your order is unchanged.",
-					"Could not reach the server. Your order is unchanged. Try again.",
-				),
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That delivery could not be changed")
+					: "Could not reach the server. Your order is unchanged. Try again.",
 			)
 		} finally {
 			setBusy(null)
@@ -74,25 +64,15 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 		setError(null)
 		setNotice(null)
 		try {
-			await readJson(
-				await fetch(`/api/shop/orders/${order.id}/cancel`, {
-					body: JSON.stringify({}),
-					headers: { "content-type": "application/json" },
-					method: "POST",
-				}),
-				ignoredBody,
-				"That order could not be cancelled",
-			)
+			await rpc.shop.cancelOrder({ id: order.id })
 			setConfirming(null)
 			setNotice(`Order #${order.orderNumber} cancelled. ${order.totalCredits} coins are back in your balance.`)
 			router.refresh()
 		} catch (err) {
 			setError(
-				readErrorMessage(
-					err,
-					"The server's answer was not in the expected shape. Your order is unchanged.",
-					"Could not reach the server. Your order is unchanged. Try again.",
-				),
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That order could not be cancelled")
+					: "Could not reach the server. Your order is unchanged. Try again.",
 			)
 		} finally {
 			setBusy(null)

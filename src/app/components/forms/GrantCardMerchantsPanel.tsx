@@ -3,7 +3,8 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, EmptyState, Field, Panel, TextArea, TextInput } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 export interface GrantCardMerchantRow {
 	archived: boolean
@@ -55,11 +56,7 @@ function NewMerchantPanel() {
 	function create() {
 		void run(
 			"create",
-			() =>
-				sendJson("/api/admin/shop/merchants", {
-					body: { merchantIds: parseIds(idsText), name, sourceNote },
-					method: "POST",
-				}),
+			() => rpcResult(() => rpc.admin.shop.createMerchant({ merchantIds: parseIds(idsText), name, sourceNote })),
 			() => {
 				setName("")
 				setSourceNote("")
@@ -106,10 +103,9 @@ function MerchantPanel({ merchant }: Readonly<{ merchant: GrantCardMerchantRow }
 		void run(
 			"save",
 			() =>
-				sendJson(`/api/admin/shop/merchants/${merchant.id}`, {
-					body: { merchantIds: parseIds(idsText), name, sourceNote },
-					method: "PATCH",
-				}),
+				rpcResult(() =>
+					rpc.admin.shop.updateMerchant({ id: merchant.id, merchantIds: parseIds(idsText), name, sourceNote }),
+				),
 			() => {
 				setSaved(true)
 				router.refresh()
@@ -127,7 +123,7 @@ function MerchantPanel({ merchant }: Readonly<{ merchant: GrantCardMerchantRow }
 		setError(null)
 		void run(
 			"archive",
-			() => sendJson(`/api/admin/shop/merchants/${merchant.id}`, { body: { archived: true }, method: "PATCH" }),
+			() => rpcResult(() => rpc.admin.shop.updateMerchant({ archived: true, id: merchant.id })),
 			() => router.refresh(),
 		)
 	}
@@ -136,7 +132,7 @@ function MerchantPanel({ merchant }: Readonly<{ merchant: GrantCardMerchantRow }
 		setError(null)
 		void run(
 			"restore",
-			() => sendJson(`/api/admin/shop/merchants/${merchant.id}`, { body: { archived: false }, method: "PATCH" }),
+			() => rpcResult(() => rpc.admin.shop.updateMerchant({ archived: false, id: merchant.id })),
 			() => router.refresh(),
 		)
 	}

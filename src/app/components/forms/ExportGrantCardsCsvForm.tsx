@@ -2,17 +2,10 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { z } from "zod"
 import { Button, Callout, Modal } from "@/app/components/ui"
 import { formatUsd } from "@/lib/money"
-import { sendJsonParsed, useAction } from "@/lib/use-action"
-
-const ExportSchema = z.object({
-	batchId: z.string(),
-	csv: z.string(),
-	filename: z.string(),
-	totalCents: z.number(),
-})
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 interface ExportProps {
 	eligibleCount: number
@@ -40,9 +33,7 @@ export function ExportGrantCardsCsvForm({ initial }: Readonly<{ initial: ExportP
 	function generate() {
 		setConfirming(false)
 		void run("generate", async () => {
-			const created = await sendJsonParsed(ExportSchema, "/api/admin/grant-cards/exports", {
-				body: { fingerprint: initial.fingerprint },
-			})
+			const created = await rpcResult(() => rpc.admin.grantCards.createExport({ fingerprint: initial.fingerprint }))
 			if (!created.ok) return created
 			setBatchId(created.data.batchId)
 			downloadCsv(created.data.csv, created.data.filename)

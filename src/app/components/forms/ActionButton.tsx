@@ -3,13 +3,17 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, Field, Modal, TextArea } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
+import { rpcResult } from "@/lib/rpc/client"
 import { sendJson, useAction } from "@/lib/use-action"
 
 /**
- * One button that POSTs a JSON body and refreshes the server components on the page. Client components here own interaction only – the data on screen came from the server, so a refresh is the whole update path.
+ * One button that sends one action and refreshes the server components on the page. Client components here own interaction only – the data on screen came from the server, so a refresh is the whole update path.
+ *
+ * The action is either a REST `url` (the older callers) or a typed RPC `action` receiving the same body – exactly one of the two. The reason prompt merges `{ reason }` into the body either way, so a caller names what it acts on and still asks why.
  */
-export function ActionButton({
+export function ActionButton<TBody = unknown>({
 	url,
+	action,
 	method = "POST",
 	body,
 	label,
@@ -22,9 +26,10 @@ export function ActionButton({
 	reasonPrompt,
 	refreshOnError,
 }: Readonly<{
-	url: string
+	url?: string
+	action?(body: TBody): Promise<unknown>
 	method?: "POST" | "PATCH" | "DELETE"
-	body?: unknown
+	body?: TBody
 	label: string
 	pendingLabel?: string
 	variant?: "default" | "primary" | "danger"
@@ -51,7 +56,8 @@ export function ActionButton({
 	async function sendAndRefresh(payload: unknown) {
 		await run(
 			"submit",
-			() => sendJson(url, { body: payload, method }),
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the payload is the caller's own body prop (plus a merged reason); the compiler cannot see through the merge
+			() => (action ? rpcResult(() => action(payload as TBody)) : sendJson(url ?? "", { body: payload, method })),
 			() => onDone?.(),
 		)
 		if (refreshOnError) router.refresh()

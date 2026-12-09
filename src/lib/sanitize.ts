@@ -13,7 +13,7 @@ import { sanitize as domPurifySanitize } from "isomorphic-dompurify"
  */
 export function sanitize(input: string): string {
 	return (
-		domPurifySanitize(input, { ALLOWED_ATTR: [], ALLOWED_TAGS: [], RETURN_DOM_FRAGMENT: true }).textContent ?? ""
+		domPurifySanitize(input, { ALLOWED_ATTR: [], ALLOWED_TAGS: [], RETURN_DOM_FRAGMENT: true })?.textContent ?? ""
 	).trim()
 }
 

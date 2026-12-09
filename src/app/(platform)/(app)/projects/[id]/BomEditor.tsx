@@ -9,6 +9,8 @@ import { BOM_MARGIN_USD, bomTotalUsd } from "@/lib/bom-policy"
 import type { BomLine } from "@/lib/bom-schema"
 import { cx } from "@/lib/cx"
 import { formatUsd, round2 } from "@/lib/money"
+import { rpc, rpcErrorCode, rpcErrorData, rpcErrorMessage } from "@/lib/rpc/client"
+import { isRecord } from "@/lib/unknown"
 import { BomImportDialog } from "./BomImportDialog"
 import { BomLineForm } from "./BomLineForm"
 import {
@@ -16,7 +18,7 @@ import {
 	type Draft,
 	draftOf,
 	EMPTY,
-	FIELD_NAMES,
+	isDraftField,
 	parsePrice,
 	requiredMessage,
 } from "./bom-editor-model"
@@ -95,6 +97,19 @@ function BomLineRow({
 	)
 }
 
+/** The field names an RPC validation refusal carries in its error data, so they can be outlined like the form's own check does. */
+function validationFields(err: unknown): (keyof Draft)[] {
+	const data = rpcErrorData(err)
+	const issues = Array.isArray(data) ? data : isRecord(data) && Array.isArray(data.issues) ? data.issues : []
+	const fields: (keyof Draft)[] = []
+	for (const issue of issues) {
+		const path = isRecord(issue) ? issue.path : undefined
+		const first: unknown = Array.isArray(path) ? path[0] : undefined
+		if (typeof first === "string" && isDraftField(first) && !fields.includes(first)) fields.push(first)
+	}
+	return fields
+}
+
 export function BomEditor({
 	projectId,
 	items: initial,
@@ -140,29 +155,11 @@ export function BomEditor({
 		setInvalid(new Set())
 	}
 
-	async function send(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) {
+	async function send(call: () => Promise<unknown>) {
 		setSaving(true)
 		setError(null)
 		try {
-			const res = await fetch(path, {
-				body: body ? JSON.stringify(body) : undefined,
-				headers: body ? { "content-type": "application/json" } : undefined,
-				method,
-			})
-			const parsed = BomPayloadSchema.safeParse(await res.json().catch(() => null))
-			if (!res.ok) {
-				// The server's field check says which fields, not just "Invalid request": outline those and say it the way the form's own check does. This catches anything the form let through, like a tab still running an older copy of it.
-				const envelope = parsed.success ? parsed.data.error : undefined
-				const fields = Object.keys(envelope?.details?.properties ?? {}).filter(
-					(k): k is keyof Draft => k in FIELD_NAMES,
-				)
-				if (envelope?.code === "VALIDATION_FAILED" && fields.length > 0) {
-					setInvalid(new Set(fields))
-					setError(requiredMessage(fields))
-				} else setError(envelope?.message ?? "That did not save. Try again.")
-
-				return false
-			}
+			const parsed = BomPayloadSchema.safeParse(await call())
 			if (!parsed.success) {
 				setError("The server's answer was not in the expected shape. Try again.")
 				return false
@@ -170,8 +167,18 @@ export function BomEditor({
 			setItems(parsed.data.items ?? [])
 			router.refresh()
 			return true
-		} catch {
-			setError("Could not reach the server. Try again.")
+		} catch (err) {
+			// The server's field check says which fields, not just "Invalid request": outline those and say it the way the form's own check does. This catches anything the form let through, like a tab still running an older copy of it.
+			const fields = validationFields(err)
+			if (fields.length > 0) {
+				setInvalid(new Set(fields))
+				setError(requiredMessage(fields))
+			} else
+				setError(
+					rpcErrorCode(err)
+						? rpcErrorMessage(err, "That did not save. Try again.")
+						: "Could not reach the server. Try again.",
+				)
 			return false
 		} finally {
 			setSaving(false)
@@ -210,10 +217,13 @@ export function BomEditor({
 			unitCostUsd,
 			vendor: draft.vendor.trim(),
 		}
+		const target = editing
 		const done =
-			editing === "new"
-				? await send("POST", `/api/projects/${projectId}/bom`, body)
-				: await send("PATCH", `/api/projects/${projectId}/bom/${editing}`, body)
+			target === "new"
+				? await send(() => rpc.projects.addBomItem({ ...body, id: projectId }))
+				: target
+					? await send(() => rpc.projects.updateBomItem({ ...body, id: projectId, itemId: target }))
+					: false
 		if (done)
 			if (editing === "new") {
 				// Adding is usually several parts in a row, so the form stays open and the cursor goes back to the first field.
@@ -224,7 +234,7 @@ export function BomEditor({
 
 	async function remove(line: BomLine) {
 		if (saving) return
-		const done = await send("DELETE", `/api/projects/${projectId}/bom/${line.id}`)
+		const done = await send(() => rpc.projects.deleteBomItem({ id: projectId, itemId: line.id }))
 		if (done && editing === line.id) setEditing(null)
 	}
 
@@ -245,25 +255,16 @@ export function BomEditor({
 		setSaving(true)
 		setError(null)
 		try {
-			const res = await fetch(`/api/projects/${projectId}/bom`, {
-				body: JSON.stringify({ taxShippingUsd: value }),
-				headers: { "content-type": "application/json" },
-				method: "PATCH",
-			})
-			const parsed = BomPayloadSchema.safeParse(await res.json().catch(() => null))
-			if (!res.ok) {
-				setError((parsed.success ? parsed.data.error?.message : undefined) ?? "That did not save. Try again.")
-				return false
-			}
-			if (!parsed.success) {
-				setError("The server's answer was not in the expected shape. Try again.")
-				return false
-			}
-			setTaxShipping(parsed.data.taxShippingUsd ?? 0)
+			const { taxShippingUsd } = await rpc.projects.setBomTaxShipping({ id: projectId, taxShippingUsd: value })
+			setTaxShipping(taxShippingUsd)
 			router.refresh()
 			return true
-		} catch {
-			setError("Could not reach the server. Try again.")
+		} catch (err) {
+			setError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not save. Try again.")
+					: "Could not reach the server. Try again.",
+			)
 			return false
 		} finally {
 			setSaving(false)

@@ -6,7 +6,6 @@ import { NO_FEATURES_RECORDED } from "@/lib/airtable/unified-justification"
 import { scheduledWeekFor } from "@/lib/config/program"
 import type { Phase, Theme } from "@/lib/enums"
 import { lapseTimelapseUrl } from "@/lib/lapse"
-import { publicUrlFor } from "@/lib/uploads/r2"
 
 /**
  * The `Justification - …` columns of a submission row, and the text behind them.
@@ -36,9 +35,7 @@ export interface JustificationPart {
 /** One timelapse, as far as a justification cares: where it is watched. */
 export interface JustificationTimelapse {
 	externalId: string | null
-	objectKey: string | null
 	playbackUrl: string | null
-	provider: string
 }
 
 /** Everything a justification is built from. */
@@ -88,15 +85,11 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10)
 /**
  * The links a phase's timelapses are watched at.
  *
- * A recording made on Lapse is watched on Lapse, by its own id. Anything older was uploaded and is watched where it was put: the playback URL the row already carries, or R2 by its object key.
+ * A recording is watched on Lapse, by its own id. A row with no Lapse id (an imported clip Lapse never named) is watched at the playback URL it carries, if it carries one.
  */
 export function timelapseLinks(timelapses: readonly JustificationTimelapse[]): string[] {
 	return timelapses
-		.map(t =>
-			t.provider === "lapse" && t.externalId
-				? lapseTimelapseUrl(t.externalId)
-				: (t.playbackUrl ?? publicUrlFor(t.objectKey)),
-		)
+		.map(t => (t.externalId ? lapseTimelapseUrl(t.externalId) : t.playbackUrl))
 		.filter((url): url is string => Boolean(url))
 }
 

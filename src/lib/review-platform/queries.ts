@@ -464,14 +464,11 @@ async function nextPending(
 	return next?.id ?? null
 }
 
-/** The timelapse links a reviewer can open, from either provider. */
-function timelapseLinks(
-	timelapses: { externalId: string | null; objectKey: string | null; playbackUrl: string | null; provider: string }[],
-): string[] {
+/** The timelapse links a reviewer can open: on Lapse by id, or at the playback URL a row without one carries. */
+function timelapseLinks(timelapses: { externalId: string | null; playbackUrl: string | null }[]): string[] {
 	return timelapses.flatMap(t => {
-		if (t.provider === "lapse" && t.externalId) return [lapseTimelapseUrl(t.externalId)]
-		const url = t.playbackUrl ?? publicUrlFor(t.objectKey)
-		return url ? [url] : []
+		if (t.externalId) return [lapseTimelapseUrl(t.externalId)]
+		return t.playbackUrl ? [t.playbackUrl] : []
 	})
 }
 

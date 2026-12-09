@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import { Button, Callout, Field, TextInput } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 /**
  * Add a sales region. The slug is fixed once created – orders snapshot prices, and analytics refers to regions by id – so it should not change.
@@ -15,7 +16,7 @@ export function ShopRegionForm() {
 		e.preventDefault()
 		void run(
 			"submit",
-			() => sendJson("/api/admin/shop/regions", { body: { id: id.trim(), name: name.trim() } }),
+			() => rpcResult(() => rpc.admin.shop.createRegion({ id: id.trim(), name: name.trim() })),
 			() => {
 				setId("")
 				setName("")

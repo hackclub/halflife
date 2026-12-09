@@ -52,6 +52,11 @@ export const FIELD_NAMES: { [_ in keyof Draft]: string } = {
 	vendor: "Vendor",
 }
 
+/** Whether a name an RPC validation refusal carried is one of the draft's fields. */
+export function isDraftField(field: string): field is keyof Draft {
+	return field in FIELD_NAMES
+}
+
 /** "Fill out the required fields", naming the ones that are missing. */
 export function requiredMessage(fields: (keyof Draft)[]): string {
 	return `Fill out the required fields: ${fields.map(k => FIELD_NAMES[k]).join(", ")}.`

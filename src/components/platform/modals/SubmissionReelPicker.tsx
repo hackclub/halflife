@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react"
 import { z } from "zod"
 import { IconCheck, IconFilm } from "@/components/platform/icons"
-import { errorMessage, refusalMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
 import { messageOf } from "@/lib/errors"
+import { rpc } from "@/lib/rpc/client"
 
 /** One closing reel the maker already posted for this hand-in. */
 const SubmissionReelSchema = z.object({
@@ -49,15 +49,8 @@ export function SubmissionReelPicker({
 		let live = true
 		void (async () => {
 			try {
-				const res = await fetch(`/api/me/reels?checkpointKey=${encodeURIComponent(checkpointKey)}`, {
-					cache: "no-store",
-				})
-				const payload: unknown = await res.json().catch(() => null)
-				if (!res.ok)
-					throw new Error(errorMessage(payload, refusalMessage(res.status, "Could not load your previous reels")))
-				const parsed = SubmissionReelPageSchema.safeParse(payload)
-				if (!parsed.success) throw new Error("The reel list came back unreadable")
-				if (live) setReels(parsed.data.reels)
+				const page = SubmissionReelPageSchema.parse(await rpc.feed.listMySubmissionReels({ checkpointKey }))
+				if (live) setReels(page.reels)
 			} catch (err) {
 				// Nothing to offer if the list will not load: the maker records a fresh reel as before rather than meeting an error here. Logged so a repeat failure is diagnosable rather than silent.
 				console.warn("[reels] could not load the previous reels:", messageOf(err))

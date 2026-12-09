@@ -30,10 +30,12 @@ test("an admin suspends, then bans, a participant", async ({ admin, openAs }) =>
 	await participantPage.goto("/reels")
 	await expect(participantPage.getByText("Your account is suspended.")).toBeVisible()
 
-	// A write is refused by the guard, not by whichever route body would have run next.
-	const refused = await participantPage.request.put("/api/posts/does-not-exist/like", { data: { liked: true } })
+	// A write is refused by the guard, not by whichever procedure body would have run next.
+	const refused = await participantPage.request.post("/api/rpc/feed/setLike", {
+		data: { json: { id: "does-not-exist", liked: true } },
+	})
 	expect(refused.status()).toBe(403)
-	expect(await refused.json()).toMatchObject({ error: { code: "ACCOUNT_SUSPENDED" } })
+	expect(await refused.text()).toContain("ACCOUNT_SUSPENDED")
 
 	// ── Lift the suspension ────────────────────────────────────────────────────
 	await admin.goto(`/admin/users/${user.id}?tab=moderation`)
@@ -87,14 +89,27 @@ test("a suspended participant cannot spend, report or log work", async ({ admin,
 	await form.getByRole("button", { name: "Suspend" }).click()
 	await expect(admin.getByText(/Suspended until/)).toBeVisible({ timeout: 15_000 })
 
-	const attempts = [
-		{ body: { hoursClaimed: 1, phase: "DESIGN", title: "x" }, url: "/api/projects/does-not-exist/sessions" },
-		{ body: { itemId: "does-not-exist", quantity: 1 }, url: "/api/shop/orders" },
-		{ body: { reason: "SPAM", targetId: "does-not-exist", targetType: "USER" }, url: "/api/reports" },
-	]
-	for (const attempt of attempts) {
-		const refused = await page.request.post(attempt.url, { data: attempt.body })
-		expect(refused.status()).toBe(403)
-		expect(await refused.json()).toMatchObject({ error: { code: "ACCOUNT_SUSPENDED" } })
-	}
+	// Spending, reporting and logging work are RPC procedures now: same guard-first refusal, in the RPC error shape.
+	const reportRefused = await page.request.post("/api/rpc/reports/create", {
+		data: { json: { reason: "SPAM", target: "USER", targetId: "does-not-exist" } },
+	})
+	expect(reportRefused.status()).toBe(403)
+	expect(await reportRefused.text()).toContain("ACCOUNT_SUSPENDED")
+	const sessionRefused = await page.request.post("/api/rpc/projects/createSession", {
+		data: { json: { hoursClaimed: 1, id: "does-not-exist", phase: "DESIGN", title: "x" } },
+	})
+	expect(sessionRefused.status()).toBe(403)
+	expect(await sessionRefused.text()).toContain("ACCOUNT_SUSPENDED")
+	const shopRefused = await page.request.post("/api/rpc/shop/createOrder", {
+		data: {
+			json: {
+				deliveryPreference: "SHIP",
+				idempotencyKey: "e2e-suspended-attempt",
+				quantity: 1,
+				shopItemId: "does-not-exist",
+			},
+		},
+	})
+	expect(shopRefused.status()).toBe(403)
+	expect(await shopRefused.text()).toContain("ACCOUNT_SUSPENDED")
 })

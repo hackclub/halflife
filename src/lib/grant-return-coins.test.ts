@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { grantReturnCoins } from "@/lib/grant-return-coins"
+import { grantReturnCoins, projectsWithIssuedSibling } from "@/lib/grant-return-coins"
 
 describe("grantReturnCoins", () => {
 	test("the cap less everything the grant spent is paid", () => {
@@ -28,5 +28,21 @@ describe("grantReturnCoins", () => {
 	test("only whole coins are paid", () => {
 		// $30 cap, $0.50 spent: $29.50 left, which pays 29 coins.
 		expect(grantReturnCoins(30, 50)).toBe(29)
+	})
+})
+
+describe("projectsWithIssuedSibling", () => {
+	const rows = [
+		{ id: "card-a", themeProjectId: "project-a" },
+		{ id: "card-b", themeProjectId: "project-b" },
+		{ id: "card-c", themeProjectId: null },
+	]
+
+	test("a project with a card still issued is held back", () => {
+		expect(projectsWithIssuedSibling(rows, new Set())).toEqual(new Set(["project-a", "project-b"]))
+	})
+
+	test("a card this run is about to mark returned no longer holds its project back", () => {
+		expect(projectsWithIssuedSibling(rows, new Set(["card-a"]))).toEqual(new Set(["project-b"]))
 	})
 })

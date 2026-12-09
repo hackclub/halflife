@@ -5,11 +5,11 @@ import { useCallback, useEffect, useState } from "react"
 import { z } from "zod"
 import { IconClock, IconPlus, IconWarning, IconX } from "@/components/platform/icons"
 import { Button, inputClass, Panel } from "@/components/platform/ui"
-import { ApiRequestError, ignoredBody, readJson } from "@/lib/api-error"
 import { linkHackatime } from "@/lib/auth-client"
 import { cx } from "@/lib/cx"
 import { messageOf } from "@/lib/errors"
 import { fmtHours } from "@/lib/projects"
+import { rpc, rpcErrorCode } from "@/lib/rpc/client"
 import type { Phase } from "@/lib/types"
 
 const LinkSchema = z.object({
@@ -62,40 +62,36 @@ export function HackatimeLinks({
 
 	const load = useCallback(async () => {
 		try {
-			const projectsQuery = new URLSearchParams({
-				phase: apiPhase,
-				projectId,
-			})
-			const [linksRes, projectsRes] = await Promise.all([
-				fetch(`/api/projects/${projectId}/hackatime`, { cache: "no-store" }),
-				fetch(`/api/hackatime/projects?${projectsQuery}`, { cache: "no-store" }),
-			])
-			try {
-				setLinks((await readJson(linksRes, LinkPageSchema, "Could not load your Hackatime links")).links)
-			} catch (err) {
-				setError(messageOf(err))
-				setLinks([])
-			}
-			try {
-				const { projects } = await readJson(
-					projectsRes,
-					HackatimeProjectsSchema,
-					"Could not load your Hackatime projects",
-				)
-				setAccount({ projects, state: "linked" })
-			} catch (err) {
-				if (err instanceof ApiRequestError && err.code === "HACKATIME_NOT_LINKED") setAccount({ state: "unlinked" })
-				else {
-					setAccount({ projects: [], state: "linked" })
-					setError(messageOf(err))
-				}
-			}
+			setLinks(LinkPageSchema.parse(await rpc.projects.listHackatimeLinks({ id: projectId })).links)
 		} catch (err) {
-			// The requests never produced a response at all (offline, DNS, abort). Both reads are unusable, so fail visibly with a retry rather than leaving the panel on "checking hackatime…" forever.
-			console.error("[hackatime] failed to load links/account:", err)
+			if (!rpcErrorCode(err)) {
+				// The request never produced a response at all (offline, DNS, abort). Both reads are unusable, so fail visibly with a retry rather than leaving the panel on "checking hackatime…" forever.
+				console.error("[hackatime] failed to load links/account:", err)
+				setLinks([])
+				setAccount({ state: "error" })
+				setError("Could not reach Hackatime. Check your connection and try again.")
+				return
+			}
+			setError(messageOf(err))
 			setLinks([])
-			setAccount({ state: "error" })
-			setError("Could not reach Hackatime. Check your connection and try again.")
+		}
+		try {
+			const { projects } = HackatimeProjectsSchema.parse(
+				await rpc.projects.listHackatimeProjects({ phase: apiPhase, projectId }),
+			)
+			setAccount({ projects, state: "linked" })
+		} catch (err) {
+			const code = rpcErrorCode(err)
+			if (code === "HACKATIME_NOT_LINKED") setAccount({ state: "unlinked" })
+			else if (code) {
+				setAccount({ projects: [], state: "linked" })
+				setError(messageOf(err))
+			} else {
+				console.error("[hackatime] failed to load links/account:", err)
+				setLinks([])
+				setAccount({ state: "error" })
+				setError("Could not reach Hackatime. Check your connection and try again.")
+			}
 		}
 	}, [apiPhase, projectId])
 
@@ -129,28 +125,13 @@ export function HackatimeLinks({
 
 	const link = () =>
 		run("link", async () => {
-			await readJson(
-				await fetch(`/api/projects/${projectId}/hackatime`, {
-					body: JSON.stringify({
-						hackatimeProject: picked,
-						phase: apiPhase,
-					}),
-					headers: { "content-type": "application/json" },
-					method: "POST",
-				}),
-				ignoredBody,
-				"Could not link that Hackatime project",
-			)
+			await rpc.projects.linkHackatimeProject({ hackatimeProject: picked, id: projectId, phase: apiPhase })
 			setPicked("")
 		})
 
 	const unlink = (id: string) =>
 		run(id, async () => {
-			await readJson(
-				await fetch(`/api/projects/${projectId}/hackatime/${id}`, { method: "DELETE" }),
-				ignoredBody,
-				"Could not unlink that Hackatime project",
-			)
+			await rpc.projects.unlinkHackatimeProject({ id: projectId, linkId: id })
 		})
 
 	// A Hackatime project can back only one phase, so names linked to either are taken; the list shows the phase on the tab.

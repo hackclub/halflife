@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback } from "react"
-import { errorMessage } from "./api-error"
 import { round2 } from "./money"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
 import { DEFAULT_SESSION_TITLE } from "./schemas/session"
 import type { StoreWrites, WriteContext } from "./store-writes-shared"
 import { EMPTY } from "./trail"
@@ -33,28 +33,22 @@ export function useSessionWrites({
 			const route = routeOf(id)
 			// Without a route there is no server row to write, and a local-only entry would read as saved until the next refresh dropped it. Refuse, as editSession does.
 			if (!route) return "This step has no project to log against yet. Refresh and try again."
-			let res: Response
 			try {
-				res = await fetch(`/api/projects/${route.projectId}/sessions`, {
-					body: JSON.stringify({
-						content: body,
-						hoursClaimed: round2(minutes / 60),
-						phase: route.phase,
-						// Only sent when the maker chose a day, so an entry for today goes exactly as it did before.
-						...(workedOn ? { workedOn } : {}),
-						timelapses: clips.map(lapseId => ({ lapseId })),
-						// The journal's first line stands in for a title. The form asks for one piece of writing, and inventing a second field to satisfy the column would put a box on screen that exists only because of the schema.
-						title: body.trim().split("\n")[0]?.slice(0, 200) || DEFAULT_SESSION_TITLE,
-					}),
-					headers: { "content-type": "application/json" },
-					method: "POST",
+				await rpc.projects.createSession({
+					content: body,
+					hoursClaimed: round2(minutes / 60),
+					id: route.projectId,
+					phase: route.phase,
+					// Only sent when the maker chose a day, so an entry for today goes exactly as it did before.
+					...(workedOn ? { workedOn } : {}),
+					timelapses: clips.map(lapseId => ({ lapseId })),
+					// The journal's first line stands in for a title. The form asks for one piece of writing, and inventing a second field to satisfy the column would put a box on screen that exists only because of the schema.
+					title: body.trim().split("\n")[0]?.slice(0, 200) || DEFAULT_SESSION_TITLE,
 				})
-			} catch {
-				return "Could not reach the server. Your entry is still here. Try again."
-			}
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				return errorMessage(err, "The entry was not saved. Try again.")
+			} catch (err) {
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "The entry was not saved. Try again.")
+					: "Could not reach the server. Your entry is still here. Try again."
 			}
 
 			setFacts(f => {
@@ -103,26 +97,21 @@ export function useSessionWrites({
 			const route = routeOf(id)
 			const entry = facts.progress[id]?.log[0]
 			if (!route || !entry) return "That entry could not be found. Refresh and try again."
-			let res: Response
 			try {
-				res = await fetch(`/api/projects/${route.projectId}/sessions/${entry.id}`, {
-					body: JSON.stringify({
-						content: body,
-						hoursClaimed: round2(minutes / 60),
-						// Only sent when the day actually moved: the server checks a move against the program week, and an older entry that stays on its day must not be refused for it.
-						...(workedOn ? { workedOn } : {}),
-						timelapses: clips.map(lapseId => ({ lapseId })),
-						title: body.trim().split("\n")[0]?.slice(0, 200) || DEFAULT_SESSION_TITLE,
-					}),
-					headers: { "content-type": "application/json" },
-					method: "PATCH",
+				await rpc.projects.updateSession({
+					content: body,
+					hoursClaimed: round2(minutes / 60),
+					id: route.projectId,
+					// Only sent when the day actually moved: the server checks a move against the program week, and an older entry that stays on its day must not be refused for it.
+					...(workedOn ? { workedOn } : {}),
+					sessionId: entry.id,
+					timelapses: clips.map(lapseId => ({ lapseId })),
+					title: body.trim().split("\n")[0]?.slice(0, 200) || DEFAULT_SESSION_TITLE,
 				})
-			} catch {
-				return "Could not reach the server. Your changes are still here. Try again."
-			}
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				return errorMessage(err, "The entry was not saved. Try again.")
+			} catch (err) {
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "The entry was not saved. Try again.")
+					: "Could not reach the server. Your changes are still here. Try again."
 			}
 			setFacts(f => {
 				const prev = { ...EMPTY, ...f.progress[id] }

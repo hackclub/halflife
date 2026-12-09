@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { OnboardingFlow } from "@/components/platform/onboarding/OnboardingFlow"
 import { Button } from "@/components/platform/ui"
-import { OnboardingResponseSchema, type OnboardingView } from "@/lib/onboarding-view"
+import { type OnboardingView, OnboardingViewSchema } from "@/lib/onboarding-view"
+import { rpc } from "@/lib/rpc/client"
 import { useStore, useStoreUi } from "@/lib/store"
 import { Modal, ModalTitle } from "./Modal"
 
 /**
- * The dashboard's Get started checkpoint. The standalone onboarding page is intentionally not a second implementation: this modal consumes the same `/api/onboarding` state machine and view model as the server flow.
+ * The dashboard's Get started checkpoint. The standalone onboarding page is intentionally not a second implementation: this modal consumes the same onboarding state machine and view model as the server flow.
  */
 export function FirstCheckpoint() {
 	const { finishOnboarding } = useStore()
@@ -25,13 +26,10 @@ export function FirstCheckpoint() {
 		async function load() {
 			setError(null)
 			try {
-				const response = await fetch("/api/onboarding", { cache: "no-store" })
-				const parsed = OnboardingResponseSchema.safeParse(await response.json().catch(() => null))
-				if (!response.ok || !parsed.success || !parsed.data.onboarding)
-					throw new Error(
-						(parsed.success ? parsed.data.error?.message : undefined) ?? "The onboarding state could not be loaded",
-					)
-				if (!cancelled) setView(parsed.data.onboarding)
+				const { onboarding } = await rpc.onboarding.getState()
+				const parsed = OnboardingViewSchema.safeParse(onboarding)
+				if (!parsed.success) throw new Error("The onboarding state could not be loaded")
+				if (!cancelled) setView(parsed.data)
 			} catch (err) {
 				if (!cancelled) setError(err instanceof Error ? err.message : "The onboarding state could not be loaded")
 			}

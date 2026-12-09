@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import { Button, Callout, Field, TextInput } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 export function CreditGrantForm({ canGrant, userId }: Readonly<{ canGrant: boolean; userId: string }>) {
 	const [amount, setAmount] = useState("")
@@ -15,7 +16,7 @@ export function CreditGrantForm({ canGrant, userId }: Readonly<{ canGrant: boole
 		e.preventDefault()
 		void run(
 			"submit",
-			() => sendJson("/api/admin/credits", { body: { amount: Number(amount), reason, userId } }),
+			() => rpcResult(() => rpc.admin.adjustCredit({ amount: Number(amount), reason, userId })),
 			() => {
 				setAmount("")
 				setReason("")

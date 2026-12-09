@@ -9,7 +9,7 @@ import { formatDbTimestamp } from "../src/lib/time"
  *
  * Asked against a RUNNING SERVER rather than by reading code, because the dangerous paths are the ones inspection misses. A React Server Component serialises whatever it hands a client component into the HTML, so a field nobody renders can still ship; and `include: { user: true }` pulls every column including the encrypted ones without naming a single one.
  *
- * 1. Two participants exist with sentinel values in every sensitive column. Signed in as one, no page and no API response may contain the other's email, Slack id, address, phone or birthday – nor, for the encrypted columns, the viewer's own. `/api/me` returning the viewer's OWN email and Slack id is expected and allowed: that is the endpoint's whole job.
+ * 1. Two participants exist with sentinel values in every sensitive column. Signed in as one, no page and no API response may contain the other's email, Slack id, address, phone or birthday – nor, for the encrypted columns, the viewer's own. `/api/rpc/me/get` returning the viewer's OWN email and Slack id is expected and allowed: that is the endpoint's whole job.
  *
  * 2. A participant holding no role is refused by every staff surface. A 503 counts as refused: an unconfigured integration endpoint fails closed, which is the designed behaviour rather than a hole.
  *
@@ -69,7 +69,7 @@ async function cookieFor(userId: string): Promise<string> {
 
 /** Surfaces a participant is signed in for. */
 const PARTICIPANT_PAGES = ["/", "/explore", "/reels", "/doomscroller", "/shop", "/projects", "/docs"]
-const PARTICIPANT_APIS = ["/api/feed", "/api/me", "/api/shop/items", "/api/program", "/api/projects"]
+const PARTICIPANT_APIS = ["/api/program", "/api/projects"]
 
 /** Everything that shows another person's data or moves money. */
 const STAFF_SURFACES: [string, string][] = [
@@ -128,14 +128,14 @@ async function main() {
 
 	const cookie = await cookieFor(viewer.id)
 
-	// `/api/me` is the viewer asking about themselves, so their own identifiers are the answer. Nobody else's, and no encrypted column, anywhere.
+	// The profile procedure is the viewer asking about themselves, so their own identifiers are the answer. Nobody else's, and no encrypted column, anywhere.
 	const forbidden = (path: string): [string, string][] => [
 		["another participant's email", S.otherEmail],
 		["another participant's Slack id", S.otherSlack],
 		["an address column", S.address],
 		["a phone column", S.phone],
 		["a birthday column", S.birthday],
-		...(path === "/api/me"
+		...(path === "/api/rpc/me/get"
 			? []
 			: ([
 					["the viewer's own email", S.viewerEmail],
@@ -155,6 +155,44 @@ async function main() {
 			.map(([label]) => label)
 		check(`${path} leaks nothing`, found.length === 0, found.join(", "))
 	}
+
+	// The feed is an RPC procedure now, so probe it the way the client calls it – a POST with the input wrapped
+	// the way the RPC codec wraps it. The other participant's reel above is what would be in the page.
+	const feedRes = await fetch(`${BASE}/api/rpc/feed/list`, {
+		body: JSON.stringify({ json: { limit: 5 } }),
+		headers: { "content-type": "application/json", cookie },
+		method: "POST",
+	})
+	const feedText = (await feedRes.text()).replaceAll(ownAvatar, "")
+	const feedFound = forbidden("/api/rpc/feed/list")
+		.filter(([, needle]) => feedText.includes(needle))
+		.map(([label]) => label)
+	check("/api/rpc/feed/list leaks nothing", feedFound.length === 0, feedFound.join(", "))
+
+	// The profile procedure likewise: the viewer's own identifiers are its whole job, everybody else's and every
+	// encrypted column are not. It takes no input, so an empty JSON body is the call.
+	const meRes = await fetch(`${BASE}/api/rpc/me/get`, {
+		body: "{}",
+		headers: { "content-type": "application/json", cookie },
+		method: "POST",
+	})
+	const meText = (await meRes.text()).replaceAll(ownAvatar, "")
+	const meFound = forbidden("/api/rpc/me/get")
+		.filter(([, needle]) => meText.includes(needle))
+		.map(([label]) => label)
+	check("/api/rpc/me/get leaks nothing", meFound.length === 0, meFound.join(", "))
+
+	// The shop catalogue likewise, through its listItems procedure.
+	const itemsRes = await fetch(`${BASE}/api/rpc/shop/listItems`, {
+		body: "{}",
+		headers: { "content-type": "application/json", cookie },
+		method: "POST",
+	})
+	const itemsText = (await itemsRes.text()).replaceAll(ownAvatar, "")
+	const itemsFound = forbidden("/api/rpc/shop/listItems")
+		.filter(([, needle]) => itemsText.includes(needle))
+		.map(([label]) => label)
+	check("/api/rpc/shop/listItems leaks nothing", itemsFound.length === 0, itemsFound.join(", "))
 
 	// ── Staff surfaces, as somebody with no role at all ──────────────────────
 	const nobody = await db.orm.public.User.create({

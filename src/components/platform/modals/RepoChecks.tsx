@@ -5,14 +5,13 @@ import { z } from "zod"
 import { IconCheck, IconWarning } from "@/components/platform/icons"
 import { RepoEditor } from "@/components/platform/RepoField"
 import { Button } from "@/components/platform/ui"
-import { errorMessage, refusalMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
 import { messageOf } from "@/lib/errors"
 import { displayRepo } from "@/lib/repo"
 import type { RepoCheck, RepoCheckResult } from "@/lib/repo-checks"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
-import { isRecord } from "@/lib/unknown"
 
 const RepoCheckSchema = z.object({
 	blocking: z.boolean().optional(),
@@ -69,12 +68,8 @@ export function RepoChecks({
 	// Runs on mount and on a new link. The sync state is a second read, and only its repo identity is kept: the rest of it belongs to the sync settings box.
 	const loadSync = useCallback(async () => {
 		try {
-			const res = await fetch(`/api/projects/${project.id}/repo-sync`, { cache: "no-store" })
-			if (!res.ok) return
-			const body: unknown = await res.json()
-			if (!isRecord(body)) return
-			const { repo, syncRepoDiffers } = body
-			setSyncRepo(typeof repo === "string" && syncRepoDiffers === true ? { differs: true, repo } : null)
+			const state = await rpc.projects.getRepoSync({ id: project.id })
+			setSyncRepo(state.repo && state.syncRepoDiffers ? { differs: true, repo: state.repo } : null)
 		} catch {
 			// Best effort: the shortcut is a convenience, not the check itself.
 		}
@@ -102,16 +97,13 @@ export function RepoChecks({
 		setError(null)
 		onResult(null)
 		try {
-			const res = await fetch(`/api/projects/${project.id}/preflight`, { cache: "no-store" })
-			// A refusal is `{ error }` and shares none of the check's fields, so read it before the shape it is not.
-			const payload: unknown = await res.json().catch(() => null)
-			if (!res.ok) throw new Error(errorMessage(payload, refusalMessage(res.status, "Could not check the repo")))
-			const parsed = RepoCheckResultSchema.safeParse(payload)
+			const parsed = RepoCheckResultSchema.safeParse(await rpc.projects.preflight({ id: project.id }))
 			if (!parsed.success) throw new Error("The repo check came back unreadable. Try again.")
 			setData(parsed.data)
 			onResult(parsed.data)
 		} catch (err) {
-			setError(messageOf(err))
+			// A coded refusal carries the server's reason; an uncoded failure keeps the old wording.
+			setError(rpcErrorCode(err) ? rpcErrorMessage(err, "Could not check the repo") : messageOf(err))
 		} finally {
 			setLoading(false)
 		}

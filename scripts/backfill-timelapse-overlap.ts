@@ -22,7 +22,7 @@ const PACE_MS = 250
 
 async function main() {
 	// One recording per row, grouped by owner so a lapsed token is discovered once instead of once per clip.
-	const rows = await db.orm.public.SessionTimelapse.where({ provider: "lapse", recordedAt: null })
+	const rows = await db.orm.public.SessionTimelapse.where({ recordedAt: null })
 		.where(timelapse => timelapse.externalId.isNotNull())
 		.where(timelapse => timelapse.workSession.some(session => session.deletedAt.isNull()))
 		.orderBy(timelapse => timelapse.id.asc())

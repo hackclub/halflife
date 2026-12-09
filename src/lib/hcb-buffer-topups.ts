@@ -47,6 +47,12 @@ export interface GrantReturn {
 /** HCB's memo for a balance returned without a cancel, as an admin cancelling a grant before it was activated sees it. */
 export const GRANT_FUNDS_RETURN_MEMO_PREFIX = "Return of funds from grant to "
 
+/** HCB's memo for a balance returned from a grant that was already cancelled, as an admin withdrawal on a cancelled grant sees it. */
+export const GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX = "Return of funds from canceled grant to "
+
+/** HCB's memo for an admin taking part of a grant back into the organisation, before any cancel. */
+export const GRANT_WITHDRAWAL_MEMO_PREFIX = "Withdrawal from grant to "
+
 /** The status a grant's row takes when the maker themselves handed the balance back. Only a maker's own return is paid. */
 export const MAKER_RETURN_STATUS = "canceled by maker"
 
@@ -70,9 +76,36 @@ export const PRE_ACTIVATION_STATUS = "canceled before activation"
 /** The disbursement that returned a grant's balance under HCB's funds-return memo, or null when there is none. */
 export function fundsReturn(disbursements: readonly GrantDisbursement[]): GrantDisbursement | null {
 	return (
-		disbursements.find(d => d.memo?.startsWith(GRANT_FUNDS_RETURN_MEMO_PREFIX) && typeof d.createdAt === "string")
-		?? null
+		disbursements.find(
+			d =>
+				typeof d.createdAt === "string"
+				&& (d.memo?.startsWith(GRANT_FUNDS_RETURN_MEMO_PREFIX)
+					// oxlint-disable-next-line typescript/prefer-nullish-coalescing -- boolean or: ?? would stop at false and miss the second prefix
+					|| d.memo?.startsWith(GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX)),
+		) ?? null
 	)
+}
+
+/**
+ * Everything HCB sent back to the organisation from a grant, in cents: hand-backs, expiries, funds returns and admin withdrawals, each counted once by magnitude.
+ *
+ * A withdrawal lowers the grant's amount on HCB without a cancel, and a balance can come back in more than one disbursement, so spend measured from what was granted has to take every one of them off.
+ * Counting only the hand-back that marked a card returned would count a withdrawal the maker never spent as spend, and take it out of their coins.
+ */
+export function moneyBackCents(disbursements: readonly GrantDisbursement[]): number {
+	const prefixes = [
+		GRANT_RETURN_MEMO_PREFIX,
+		GRANT_EXPIRY_MEMO_PREFIX,
+		GRANT_FUNDS_RETURN_MEMO_PREFIX,
+		GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX,
+		GRANT_WITHDRAWAL_MEMO_PREFIX,
+	]
+	let total = 0
+	for (const disbursement of disbursements) {
+		if (!prefixes.some(prefix => disbursement.memo?.startsWith(prefix))) continue
+		total += Math.abs(disbursement.amountCents)
+	}
+	return total
 }
 
 /**
@@ -394,12 +427,15 @@ export async function readGrantReturn(grant: HcbCardGrantSummary): Promise<Grant
  *
  * One request per grant: the caller decides which grants are worth asking about.
  */
+/** What HCB first gave a grant, from disbursements already read: the amount on its "Grant to …" disbursement. */
+export const issuedGrantCents = (disbursements: readonly GrantDisbursement[]): number | null =>
+	disbursements.find(d => d.memo?.startsWith(GRANT_ISSUE_MEMO_PREFIX) && d.amountCents > 0)?.amountCents ?? null
+
 export async function readGrantIssuedCents(grant: HcbCardGrantSummary): Promise<number | null> {
 	const read = await listCardGrantDisbursements(grant.id)
 	if (read.kind === "unreadable")
 		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read`)
-	const issued = read.rows.find(d => d.memo?.startsWith(GRANT_ISSUE_MEMO_PREFIX) && d.amountCents > 0)
-	return issued?.amountCents ?? null
+	return issuedGrantCents(read.rows)
 }
 
 /**
@@ -584,10 +620,18 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 				+ sitePayments
 					.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
 					.reduce((sum, p) => sum + p.amountCents, 0)
-			const themeProjectId = matchLegacyProject(
+			// A withdrawal lowers HCB's amount below the figure the export row was written for, so the net amount can miss a grant that paid.
+			// The amount HCB first gave the grant is offered as well, from the disbursements already read, as the reconciler offers it.
+			const netProjectId = matchLegacyProject(
 				{ email: grant.email, originalCents: grant.amountCents - topUpCents },
 				legacyProjects,
 			)
+			const issuedCents = issuedGrantCents(read.rows)
+			const issuedProjectId =
+				issuedCents === null
+					? null
+					: matchLegacyProject({ email: grant.email, originalCents: issuedCents }, legacyProjects)
+			const themeProjectId = netProjectId ?? issuedProjectId
 			if (themeProjectId !== null)
 				legacyCopies.push({
 					grantAmountCents: grant.amountCents,
@@ -600,7 +644,9 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		}
 		if (returnedAt !== null && liveCardId && found !== null) {
 			// Granted is the card's original amount plus every top-up, whether it came from the buffer or from Half Life.
-			// Spent is what that left once HCB sent the balance back. A row that already has a figure keeps it.
+			// Spent is what that left once HCB sent money back, counting every return and withdrawal and not only the hand-back that marked the row returned.
+			// A withdrawal an admin took back was never spent by the maker, so counting it as spend would take it out of their coins as well as out of the grant.
+			// A row that already has a figure keeps it.
 			const siteTopUps = sitePayments.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
 			const grantedCents =
 				(liveCardId.amountCents ?? 0)
@@ -608,7 +654,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 				+ siteTopUps.reduce((sum, p) => sum + p.amountCents, 0)
 			const spentCents =
 				liveCardId.table === "project" && liveCardId.amountCents !== null
-					? (liveCardId.spentCents ?? spentFromReturn(grantedCents, found.disbursement.amountCents))
+					? (liveCardId.spentCents ?? spentFromReturn(grantedCents, moneyBackCents(read.rows)))
 					: null
 			returned.push({ hcbStatus, id: liveCardId.id, returnedAt, spentCents, table: liveCardId.table })
 		}

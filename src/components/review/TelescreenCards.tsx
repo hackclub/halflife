@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, useState } from "react"
-import { request } from "@/components/review/api"
+import { robertAction, sporkAction } from "@/components/review/api"
 import { formatDuration } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, SafeLink, StatusTag } from "@/components/review/ui"
@@ -45,7 +45,7 @@ function stateTag(robert: ReviewRobert) {
 interface CardAction {
 	busy: boolean
 	errors: string[]
-	post(url: string, body: object): Promise<void>
+	post(call: () => Promise<unknown>): Promise<void>
 }
 
 /** POSTs a card's action and reloads the screen's data, keeping the error to show on the card. */
@@ -53,11 +53,11 @@ function useCardAction(): CardAction {
 	const runtime = useReviewRuntime()
 	const [busy, setBusy] = useState(false)
 	const [errors, setErrors] = useState<string[]>([])
-	async function post(url: string, body: object): Promise<void> {
+	async function post(call: () => Promise<unknown>): Promise<void> {
 		setBusy(true)
 		setErrors([])
 		try {
-			await request(url, { body })
+			await call()
 			runtime.refresh()
 		} catch (err) {
 			setErrors([err instanceof Error ? err.message : "Something went wrong."])
@@ -89,7 +89,6 @@ export function RobertCard({
 	if (!robert || !(suspicious || decide)) return null
 
 	const band = robert.trustScore === null ? null : scoreBand(robert.trustScore)
-	const url = `/api/reviews/${encodeURIComponent(shipId)}/robert`
 	return (
 		<Paper
 			actions={
@@ -97,7 +96,7 @@ export function RobertCard({
 					<button
 						className="btn btn--outline btn--sm"
 						disabled={busy}
-						onClick={() => void post(url, { action: "send" })}
+						onClick={() => void post(() => robertAction(shipId, { action: "send" }))}
 						type="button"
 					>
 						Resend & refresh
@@ -185,7 +184,7 @@ export function RobertCard({
 						<button
 							className="btn btn--solid btn--sm"
 							disabled={busy}
-							onClick={() => void post(url, { action: "outcome", reason, status: "approved" })}
+							onClick={() => void post(() => robertAction(shipId, { action: "outcome", reason, status: "approved" }))}
 							type="button"
 						>
 							Approve in Robert
@@ -193,7 +192,7 @@ export function RobertCard({
 						<button
 							className="btn btn--ghost btn--sm btn--reject"
 							disabled={busy || !reason.trim()}
-							onClick={() => void post(url, { action: "outcome", reason, status: "rejected" })}
+							onClick={() => void post(() => robertAction(shipId, { action: "outcome", reason, status: "rejected" }))}
 							type="button"
 						>
 							Reject in Robert
@@ -216,7 +215,6 @@ export function SporkCard({ shipId, telescreen }: { shipId: string; telescreen: 
 	const { matches, sporkVerdict: verdict } = telescreen
 	if (matches.length === 0 && !telescreen.robertSporkSameRepo) return null
 
-	const url = `/api/reviews/${encodeURIComponent(shipId)}/spork`
 	return (
 		<Paper
 			actions={
@@ -228,7 +226,11 @@ export function SporkCard({ shipId, telescreen }: { shipId: string; telescreen: 
 								className={verdict?.verdict === v ? "btn btn--solid btn--sm" : "btn btn--outline btn--sm"}
 								disabled={busy}
 								key={v}
-								onClick={() => void post(url, { action: "verdict", verdict: verdict?.verdict === v ? null : v })}
+								onClick={() =>
+									void post(() =>
+										sporkAction(shipId, { action: "verdict", verdict: verdict?.verdict === v ? null : v }),
+									)
+								}
 								type="button"
 							>
 								{v === "real" ? "Real flag" : "False flag"}
@@ -240,7 +242,7 @@ export function SporkCard({ shipId, telescreen }: { shipId: string; telescreen: 
 								disabled={busy || queued}
 								onClick={() => {
 									setQueued(true)
-									void post(url, { action: "run" })
+									void post(() => sporkAction(shipId, { action: "run" }))
 								}}
 								type="button"
 							>

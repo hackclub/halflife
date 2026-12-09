@@ -51,7 +51,7 @@ Reels bind to their node by `Post.checkpointKey` rather than by counting posts o
 - **Journal + Hackatime are additive**, so a session whose time is already tracked by a linked Hackatime project must not also count as journal hours. `WorkSession.hoursSource = HACKATIME_TRACKED` marks those; they still exist as a journal entry and as evidence, but contribute zero. Stasis sums both unconditionally and relies on reviewers noticing.
 - **Timelapse is evidence, not a bucket.** Its duration is never added to a total; it becomes a coverage ratio against claimed time. `coveredSeconds` (wall-clock time represented) is stored separately from `runtimeSeconds` (the video's length), because stasis stores only the runtime and then reports it as hours – so a 30× timelapse of eight hours displays as 0.27h and looks like the participant did nothing.
 
-Approving refuses outright when Hackatime data is stale, rather than treating a failed fetch as zero. Stasis's client returns 0 on any error including a timeout, and that zero flows into the hours field on the grant row with no trace: a blip during an approval silently underpays someone.
+Approving refuses outright when Hackatime data is stale, rather than treating a failed fetch as zero. Stasis's client returns 0 on any error including a timeout, and that zero flows into the hours field on the grant row with no trace: a blip during an approval silently underpays someone. It likewise refuses when the overlap with Lapse recordings could not be checked (an unwindowed or unmeasured recording): lapse-covered heartbeats left in the total are hours nobody can point at a devlog, so the decision waits for the check or for a reviewer's explicit hours.
 
 ## Weeks are derived, themes are constants
 

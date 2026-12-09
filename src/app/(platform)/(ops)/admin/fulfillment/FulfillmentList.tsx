@@ -3,35 +3,34 @@
 import { useInfiniteRows } from "@/app/components/admin/useInfiniteRows"
 import { Button, EmptyState, Table } from "@/app/components/ui"
 import type { FulfillmentOrderJson } from "@/lib/fulfillment-sheet"
+import { rpc } from "@/lib/rpc/client"
 import { FulfillmentRow } from "./FulfillmentRow"
-
-interface OrderPage {
-	items: FulfillmentOrderJson[]
-	nextCursor: string | null
-}
-
-const isOrderPage = (value: unknown): value is OrderPage =>
-	typeof value === "object"
-	&& value !== null
-	&& "items" in value
-	&& Array.isArray(value.items)
-	&& "nextCursor" in value
-	&& (typeof value.nextCursor === "string" || value.nextCursor === null)
 
 /**
  * The orders on the sheet, loading the next page as the bottom of the table comes into view. The filters are in `baseUrl`, so a new search remounts this list rather than appending to the old one.
  */
 export function FulfillmentList({
-	baseUrl,
 	filters,
 	initialCursor,
 	initialRows,
-}: Readonly<{ baseUrl: string; filters: string; initialCursor: string | null; initialRows: FulfillmentOrderJson[] }>) {
+	limit,
+}: Readonly<{ filters: string; initialCursor: string | null; initialRows: FulfillmentOrderJson[]; limit: number }>) {
+	const filterParams = new URLSearchParams(filters)
 	const { cursor, failed, loadMore, loading, rows, sentinel } = useInfiniteRows<FulfillmentOrderJson>({
-		baseUrl,
+		fetchPage: pageCursor =>
+			rpc.admin.listFulfillment({
+				cursor: pageCursor,
+				limit,
+				...(filterParams.get("delivery") ? { delivery: filterParams.get("delivery") ?? undefined } : {}),
+				...(filterParams.get("from") ? { from: filterParams.get("from") ?? undefined } : {}),
+				...(filterParams.get("item") ? { item: filterParams.get("item") ?? undefined } : {}),
+				...(filterParams.get("method") ? { method: filterParams.get("method") ?? undefined } : {}),
+				...(filterParams.get("stage") ? { stage: filterParams.get("stage") ?? undefined } : {}),
+				...(filterParams.get("status") ? { status: filterParams.get("status") ?? undefined } : {}),
+				...(filterParams.get("to") ? { to: filterParams.get("to") ?? undefined } : {}),
+			}),
 		initialCursor,
 		initialRows,
-		isPage: isOrderPage,
 		keyOf: order => order.id,
 	})
 

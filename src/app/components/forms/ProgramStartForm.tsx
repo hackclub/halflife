@@ -3,8 +3,9 @@
 import { useState } from "react"
 import { Button, Callout, Field, TextInput } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
+import { rpc, rpcResult } from "@/lib/rpc/client"
 import { DAY_MS } from "@/lib/time"
-import { sendJson, useAction } from "@/lib/use-action"
+import { useAction } from "@/lib/use-action"
 
 /** A YYYY-MM-DD plus some days, as a short label. Calendar arithmetic only, so UTC. */
 function dayLabel(ymd: string, plusDays: number): string {
@@ -49,7 +50,7 @@ export function ProgramStartForm({
 			return
 		void run(
 			"save",
-			() => sendJson("/api/admin/program", { body: { eventStartDate: date }, method: "PATCH" }),
+			() => rpcResult(() => rpc.admin.updateProgramSettings({ eventStartDate: date })),
 			() => setSaved(true),
 		)
 	}

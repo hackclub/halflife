@@ -4,7 +4,6 @@ import { errorMessage } from "@/lib/api-error"
 import { BomLineSchema } from "@/lib/bom-schema"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { LapseTimelapseSchema } from "@/lib/lapse-timelapses"
-import { PUBLIC_REEL_PLATFORMS } from "@/lib/public-reels"
 import { MAX_SESSION_CONTENT } from "@/lib/schemas/session"
 import type { Project, Week } from "@/lib/types"
 import { isRecord } from "@/lib/unknown"
@@ -52,15 +51,6 @@ export const LapseResolveBodySchema = z.object({
 	legacy: z.array(z.string()).optional(),
 	pinned: z.array(z.string()).optional(),
 	resolved: z.array(LapseTimelapseSchema).optional(),
-})
-
-export const PublicLinksErrorSchema = z.object({
-	error: z
-		.object({
-			details: z.object({ fields: z.partialRecord(z.enum(PUBLIC_REEL_PLATFORMS), z.string()).optional() }).optional(),
-			message: z.string().optional(),
-		})
-		.optional(),
 })
 
 export const draftKey = (checkpointId: string) => `halflife.journal-draft.${checkpointId}`

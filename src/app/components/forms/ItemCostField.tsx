@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import { Button, Callout, TextInput } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 /** Set what one unit of an item costs Hack Club, from the catalogue row. */
 export function ItemCostField({ itemId, costUsd }: Readonly<{ itemId: string; costUsd: number | null }>) {
@@ -12,10 +13,7 @@ export function ItemCostField({ itemId, costUsd }: Readonly<{ itemId: string; co
 	function submit(e: React.SubmitEvent) {
 		e.preventDefault()
 		void run("submit", () =>
-			sendJson(`/api/admin/shop/items/${itemId}`, {
-				body: { costUsd: value === "" ? null : Number(value) },
-				method: "PATCH",
-			}),
+			rpcResult(() => rpc.admin.shop.updateItem({ costUsd: value === "" ? null : Number(value), id: itemId })),
 		)
 	}
 

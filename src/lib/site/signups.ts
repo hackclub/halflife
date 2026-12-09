@@ -89,7 +89,7 @@ export async function recordSignup(email: string, ip = "unknown", meta: SignupMe
 		const config = { apiKey: airtableToken, baseId: airtableBase }
 
 		/**
-		 * Airtable being unreachable must not lose the signup. Buffer it for the drain job instead of returning 502, so the person is on the list even though they do not get a referral number yet (the drain does not assign one – the signed-in owner gets a code from /api/me/referral once the row exists).
+		 * Airtable being unreachable must not lose the signup. Buffer it for the drain job instead of returning 502, so the person is on the list even though they do not get a referral number yet (the drain does not assign one – the signed-in owner gets a code from rpc.me.referralLink once the row exists).
 		 */
 		const bufferInstead = async (reason: string): Promise<SignupResult> => {
 			console.error(`[signup] Airtable ${reason}; buffering the signup for the drain job`)

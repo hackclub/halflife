@@ -5,7 +5,8 @@ import { IconArrowRight, IconCheck, IconClock, IconFilm, IconWarning } from "@/c
 import { Button, Chip } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import { messageOf } from "@/lib/errors"
-import { type LapseTimelapse, readLapsePage } from "@/lib/lapse-timelapses"
+import type { LapseTimelapse } from "@/lib/lapse-timelapses"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 type Load =
 	| { state: "loading" }
@@ -24,16 +25,15 @@ export function fmtDuration(seconds: number) {
 }
 
 async function fetchPage(cursor?: string, forSession?: string) {
-	const query = new URLSearchParams({
-		...(cursor ? { cursor } : {}),
-		...(forSession ? { forSession } : {}),
-	})
-	const res = await fetch(`/api/lapse/timelapses?${query}`, { cache: "no-store" })
-	// The body is read as an unknown answer first: a refusal carries `{ error }` and none of the page's fields, so reading it against the page shape is what used to lose both its message and its code.
-	const read = readLapsePage(res.status, await res.json().catch(() => null))
-	if ("error" in read) throw new Error(read.error)
-	if ("unlinked" in read) return { unlinked: true as const }
-	return read.page
+	try {
+		return await rpc.lapse.list({ ...(cursor ? { cursor } : {}), ...(forSession ? { forSession } : {}) })
+	} catch (err) {
+		if (rpcErrorCode(err) === "LAPSE_NOT_LINKED") return { unlinked: true as const }
+		throw new Error(
+			rpcErrorCode(err) ? rpcErrorMessage(err, "The timelapse list could not be loaded") : "Could not reach the server",
+			{ cause: err },
+		)
+	}
 }
 
 /**

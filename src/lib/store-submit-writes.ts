@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback } from "react"
-import { errorMessage } from "./api-error"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
 import type { StoreWrites, SubmitExtras, UnsubmitTarget, WriteContext } from "./store-writes-shared"
 import { EMPTY } from "./trail"
 
@@ -17,29 +17,23 @@ export function useSubmitWrites({
 		async (id: string, extra: SubmitExtras = {}): Promise<string | null> => {
 			const route = routeOf(id)
 			if (!route) return "This week has no project to submit."
-			let res: Response
 			try {
-				res = await fetch(`/api/projects/${route.projectId}/submit`, {
-					body: JSON.stringify({
-						phase: route.phase,
-						...(extra.notes ? { notes: extra.notes } : {}),
-						...(extra.extraNotes ? { extraNotes: extra.extraNotes } : {}),
-						...(extra.changesSinceLast ? { changesSinceLast: extra.changesSinceLast } : {}),
-						attachmentKeys: extra.attachmentKeys ?? [],
-						// Only ever sent as true, so a stale tick from a cart that has since shrunk cannot ride along on the next one. Same for a declined grant: the server records what this hand-in said, not what a previous one did.
-						...(extra.partialFundingAccepted ? { partialFundingAccepted: true } : {}),
-						...(extra.fundingDeclined ? { fundingDeclined: true } : {}),
-						...(extra.noMicrocontroller ? { noMicrocontroller: true } : {}),
-					}),
-					headers: { "content-type": "application/json" },
-					method: "POST",
+				await rpc.projects.submit({
+					id: route.projectId,
+					phase: route.phase,
+					...(extra.notes ? { notes: extra.notes } : {}),
+					...(extra.extraNotes ? { extraNotes: extra.extraNotes } : {}),
+					...(extra.changesSinceLast ? { changesSinceLast: extra.changesSinceLast } : {}),
+					attachmentKeys: extra.attachmentKeys ?? [],
+					// Only ever sent as true, so a stale tick from a cart that has since shrunk cannot ride along on the next one. Same for a declined grant: the server records what this hand-in said, not what a previous one did.
+					...(extra.partialFundingAccepted ? { partialFundingAccepted: true } : {}),
+					...(extra.fundingDeclined ? { fundingDeclined: true } : {}),
+					...(extra.noMicrocontroller ? { noMicrocontroller: true } : {}),
 				})
-			} catch {
-				return "Could not reach the server. Nothing was submitted. Try again."
-			}
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				return errorMessage(err, "The week was not submitted. Try again.")
+			} catch (err) {
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "The week was not submitted. Try again.")
+					: "Could not reach the server. Nothing was submitted. Try again."
 			}
 			patchCheckpoint(id, {})
 			router.refresh()
@@ -58,19 +52,12 @@ export function useSubmitWrites({
 			const fromCheckpoint = typeof target === "string"
 			const route = fromCheckpoint ? routeOf(target) : { phase: target.phase, projectId: target.projectId }
 			if (!route) return "This week has no project to unsubmit."
-			let res: Response
 			try {
-				res = await fetch(`/api/projects/${route.projectId}/unsubmit`, {
-					body: JSON.stringify({ phase: route.phase }),
-					headers: { "content-type": "application/json" },
-					method: "POST",
-				})
-			} catch {
-				return "Could not reach the server. Nothing changed. Try again."
-			}
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				return errorMessage(err, "The week was not unsubmitted. Try again.")
+				await rpc.projects.unsubmit({ id: route.projectId, phase: route.phase })
+			} catch (err) {
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "The week was not unsubmitted. Try again.")
+					: "Could not reach the server. Nothing changed. Try again."
 			}
 			if (fromCheckpoint) {
 				const weekId = Number(/^w(\d+)-/.exec(target)?.[1])

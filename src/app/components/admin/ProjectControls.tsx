@@ -41,7 +41,7 @@ export function ProjectControls({
 			) : null}
 			{canExtend ? (
 				<ManageSection title="Extension">
-					<ExtensionForm current={extension} url={`/api/admin/theme-projects/${projectId}`} />
+					<ExtensionForm current={extension} target={{ kind: "themeProject", projectId }} />
 					{userExtension ? <p className="hl-hint">Owner extended until {userExtension}</p> : null}
 				</ManageSection>
 			) : null}

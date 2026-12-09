@@ -152,7 +152,7 @@ async function syncOnce(themeProjectId: string, manual: boolean, force = false):
 				.orderBy(session => session.createdAt.asc())
 				.select("content", "createdAt", "effectiveDate", "hoursApproved", "hoursClaimed", "id", "phase", "title")
 				.where({ deletedAt: null })
-				.include("timelapses", timelapse => timelapse.select("externalId", "objectKey", "playbackUrl", "provider")),
+				.include("timelapses", timelapse => timelapse.select("externalId", "playbackUrl")),
 		)
 		.first()
 	if (!project?.user) return []

@@ -1,15 +1,18 @@
 import { and } from "@prisma/orm-postgres/orm-client"
-import { z } from "zod"
-import { fail, ok, parseBody } from "@/lib/api"
-import { getThemeDef, themeForDesignWeek, themeLabel } from "@/lib/config/program"
+import { ok } from "@/lib/api"
+import { getThemeDef, themeLabel } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
-import { withSession, withWriteSession } from "@/lib/guards"
+import { withSession } from "@/lib/guards"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
 import db from "@/lib/prisma8"
-import { assertWeekStarted } from "@/lib/program"
-import { ensureThemeProject } from "@/lib/provisioning"
 
 export const dynamic = "force-dynamic"
+
+/**
+ * Every project's hours rollup for the maker.
+ *
+ * The writes (creating the row for a week) are the `projects.create` RPC procedure; this read stays REST because no browser caller fetches it – the trail snapshot is server-rendered.
+ */
 
 export const GET = withSession(async (_req: Request, { gate }) => {
 	// The rows behind every project's hours, loaded once for the whole list.
@@ -77,21 +80,4 @@ export const GET = withSession(async (_req: Request, { gate }) => {
 	// Program order, not insertion order.
 	const ordered = items.toSorted((a, b) => a.designWeek - b.designWeek)
 	return ok({ projects: ordered })
-})
-
-const createSchema = z.object({ weekId: z.number().int().min(1).max(10) }).strict()
-
-/**
- * Create the project for a design week – called when its "create a project" checkpoint is opened, which is the only moment a project row is made (see lib/provisioning). Opening it again returns the same row.
- */
-export const POST = withWriteSession(async (req: Request, { gate }) => {
-	const parsed = await parseBody(req, createSchema)
-	if (parsed.error) return parsed.error
-
-	const theme = themeForDesignWeek(parsed.data.weekId)
-	if (!theme) return fail("VALIDATION_FAILED", "That week does not start a project")
-	await assertWeekStarted(parsed.data.weekId, gate.user.id)
-
-	const project = await ensureThemeProject(gate.user.id, theme)
-	return ok({ id: project.id }, { status: 201 })
 })

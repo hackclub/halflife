@@ -25,15 +25,19 @@ function mergeFreshRows<T>(loaded: T[], fresh: T[], keyOf: (row: T) => string): 
  */
 export function useInfiniteRows<T>({
 	baseUrl,
+	fetchPage,
 	initialCursor,
 	initialRows,
 	isPage,
 	keyOf,
 }: Readonly<{
-	baseUrl: string
+	/** REST address for callers not yet on RPC. Mutually exclusive with `fetchPage` in practice. */
+	baseUrl?: string
+	/** Typed next-page fetcher (the RPC lists); takes precedence over `baseUrl` when given. */
+	fetchPage?(cursor: string): Promise<RowsPage<T>>
 	initialCursor: string | null
 	initialRows: T[]
-	isPage(value: unknown): value is RowsPage<T>
+	isPage?(value: unknown): value is RowsPage<T>
 	keyOf?(row: T): string
 }>): {
 	cursor: string | null
@@ -63,11 +67,16 @@ export function useInfiniteRows<T>({
 		setLoading(true)
 		setFailed(false)
 		try {
-			const separator = baseUrl.includes("?") ? "&" : "?"
-			const res = await fetch(`${baseUrl}${separator}cursor=${encodeURIComponent(cursor)}`)
-			if (!res.ok) throw new Error(`HTTP ${res.status}`)
-			const page: unknown = await res.json()
-			if (!isPage(page)) throw new Error("Unexpected response")
+			let page: RowsPage<T>
+			if (fetchPage) page = await fetchPage(cursor)
+			else {
+				const separator = (baseUrl ?? "").includes("?") ? "&" : "?"
+				const res = await fetch(`${baseUrl}${separator}cursor=${encodeURIComponent(cursor)}`)
+				if (!res.ok) throw new Error(`HTTP ${res.status}`)
+				const raw: unknown = await res.json()
+				if (!isPage?.(raw)) throw new Error("Unexpected response")
+				page = raw
+			}
 			setRows(current => [...current, ...page.items])
 			setCursor(page.nextCursor)
 		} catch {
@@ -76,7 +85,7 @@ export function useInfiniteRows<T>({
 			busy.current = false
 			setLoading(false)
 		}
-	}, [baseUrl, cursor, isPage])
+	}, [baseUrl, cursor, fetchPage, isPage])
 
 	// The sentinel sits under the last row. Loading starts a screen early, so the next page is usually there before the reader reaches the end.
 	useEffect(() => {

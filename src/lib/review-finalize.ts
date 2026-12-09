@@ -398,6 +398,12 @@ function assertHackatimeCurrent(input: FinalizeInput, approving: boolean, live: 
 			"HACKATIME_STALE",
 			"Hackatime data could not be refreshed. Retry, or set an explicit hours override.",
 		)
+	// Unknown overlap is the same shape of risk on the other side: lapse-covered seconds may sit inside the Hackatime total and nothing measured them out. Heartbeats over a recording nobody attached are not evidence a reviewer can decide on, so the approval waits – for the recording to be windowed and measured, or for a reviewer to set the hours explicitly.
+	if (approving && (input.hoursOverride === null || input.hoursOverride === undefined) && live.hackatimeOverlapUnknown)
+		throw new HttpError(
+			"HACKATIME_OVERLAP_UNKNOWN",
+			"Hackatime overlap with timelapse recordings could not be checked. Attach the recording to a journal entry or retry, or set an explicit hours override.",
+		)
 }
 
 /**

@@ -2,7 +2,8 @@
 import { useState } from "react"
 import { Button, Callout, Field, TextInput } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 /**
  * Change the address on a user's row.
@@ -12,11 +13,11 @@ import { sendJson, useAction } from "@/lib/use-action"
  * The typed value is only ever a suggestion - the server refuses an address another user already holds under any capitalisation, so a mistyped duplicate comes back as a sentence rather than a constraint error.
  */
 export function EmailForm({
-	url,
+	userId,
 	current,
 }: Readonly<{
-	/** The PATCH endpoint that takes `{ email }`. */
-	url: string
+	/** The user whose address changes. */
+	userId: string
 	/** The address on the row right now. */
 	current: string
 }>) {
@@ -44,7 +45,7 @@ export function EmailForm({
 			return
 		void run(
 			"save",
-			() => sendJson(url, { body: { email: trimmed }, method: "PATCH" }),
+			() => rpcResult(() => rpc.admin.updateUserFlags({ email: trimmed, id: userId })),
 			() => setValue(""),
 		)
 	}

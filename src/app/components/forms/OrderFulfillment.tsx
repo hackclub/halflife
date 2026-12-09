@@ -3,7 +3,8 @@ import { useState } from "react"
 import { Callout, Select } from "@/app/components/ui"
 import type { ShopFulfillmentMethod, ShopFulfillmentStage } from "@/lib/enums"
 import { METHOD_LABELS, STAGE_LABELS } from "@/lib/fulfillment"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 const isFulfillmentMethod = (value: string): value is ShopFulfillmentMethod => Object.hasOwn(METHOD_LABELS, value)
 const isFulfillmentStage = (value: string): value is ShopFulfillmentStage => Object.hasOwn(STAGE_LABELS, value)
@@ -41,10 +42,7 @@ export function OrderFulfillment({
 		void run(
 			"method",
 			async () => {
-				const result = await sendJson(`/api/admin/shop/orders/${orderId}/fulfillment`, {
-					body: { method: next },
-					method: "PATCH",
-				})
+				const result = await rpcResult(() => rpc.admin.shop.updateFulfillment({ id: orderId, method: next }))
 				if (!result.ok) setPendingMethod(undefined)
 				return result
 			},
@@ -58,10 +56,7 @@ export function OrderFulfillment({
 		void run(
 			"stage",
 			async () => {
-				const result = await sendJson(`/api/admin/shop/orders/${orderId}/fulfillment`, {
-					body: { stage: next },
-					method: "PATCH",
-				})
+				const result = await rpcResult(() => rpc.admin.shop.updateFulfillment({ id: orderId, stage: next }))
 				if (!result.ok) setPendingStage(undefined)
 				return result
 			},

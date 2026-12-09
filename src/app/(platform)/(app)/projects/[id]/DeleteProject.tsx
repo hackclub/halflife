@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Panel } from "@/components/platform/ui"
-import { errorMessage } from "@/lib/api-error"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * Delete the project, behind a second click. The server decides what may go (`deleteBlockReason`); `blocked` is that answer, so a project that cannot be deleted says why instead of offering a button that would refuse.
@@ -26,18 +26,16 @@ export function DeleteProject({
 		setDeleting(true)
 		setError(null)
 		try {
-			const res = await fetch(`/api/projects/${projectId}`, { method: "DELETE" })
-			if (!res.ok) {
-				const payload: unknown = await res.json().catch(() => null)
-				setError(errorMessage(payload, `That did not delete (${res.status})`))
-				setDeleting(false)
-				return
-			}
+			await rpc.projects.deleteProject({ id: projectId })
 			// Left in the deleting state: the page is on its way out.
 			router.push("/projects")
 			router.refresh()
-		} catch {
-			setError("Could not reach the server. Try again.")
+		} catch (err) {
+			setError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not delete. Try again.")
+					: "Could not reach the server. Try again.",
+			)
 			setDeleting(false)
 		}
 	}

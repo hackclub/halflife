@@ -16,6 +16,7 @@ import { DELIVERY_LABELS, STAGE_LABELS } from "@/lib/fulfillment"
 import type { FulfillmentOrderJson } from "@/lib/fulfillment-sheet"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { formatUsd } from "@/lib/money"
+import { rpc } from "@/lib/rpc/client"
 
 const STATUS: { [_ in ShopOrderStatus]: { label: string; tone: "success" | "warning" | "danger" | "muted" } } = {
 	CANCELLED: { label: "Cancelled by participant", tone: "muted" },
@@ -51,6 +52,7 @@ function statusHref(filters: string, status: string): Route {
  */
 export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; order: FulfillmentOrderJson }>) {
 	const [open, setOpen] = useState(false)
+	const { grantCard } = order
 	const active = order.status === "PENDING" || order.status === "ON_HOLD"
 	const status = STATUS[order.status]
 	const tracking = [order.trackingCarrier, order.trackingNumber].filter(Boolean).join(" ")
@@ -232,19 +234,19 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 							<div className="hl-row">
 								{active && !order.grantCard && cardCents !== null ? (
 									<ActionButton
+										action={() => rpc.admin.shop.issueOrderGrantCard({ id: order.id })}
 										confirm={issueConfirm}
 										label="Issue grant card"
 										pendingLabel="Issuing…"
-										url={`/api/admin/shop/orders/${order.id}/grant-card`}
 									/>
 								) : null}
 								{order.grantCard?.status === HcbGrantCardStatus.FAILED
 								|| order.grantCard?.status === HcbGrantCardStatus.SKIPPED ? (
 									<ActionButton
+										action={() => rpc.admin.shop.issueOrderGrantCard({ id: order.id })}
 										confirm={issueConfirm}
 										label="Retry"
 										pendingLabel="Issuing…"
-										url={`/api/admin/shop/orders/${order.id}/grant-card`}
 									/>
 								) : null}
 								{order.grantCard
@@ -252,19 +254,19 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 									|| order.grantCard.status === HcbGrantCardStatus.FAILED
 									|| order.grantCard.status === HcbGrantCardStatus.PENDING) ? (
 									<ActionButton
+										action={() => rpc.admin.shop.reconcileShopGrantCard({ id: grantCard?.id ?? "" })}
 										label="Check HCB"
 										pendingLabel="Checking…"
-										url={`/api/admin/shop/grant-cards/${order.grantCard.id}/reconcile`}
 									/>
 								) : null}
 								{order.grantCard?.hcbCardGrantId
 								&& order.grantCard.status !== HcbGrantCardStatus.CANCELED
 								&& order.grantCard.status !== HcbGrantCardStatus.RETURNED ? (
 									<ActionButton
+										action={() => rpc.admin.shop.cancelShopGrantCard({ id: grantCard?.id ?? "" })}
 										confirm="Cancel this HCB card grant? Its remaining balance goes back to the organisation, and the order will not be paid again automatically."
 										label="Cancel card"
 										pendingLabel="Cancelling…"
-										url={`/api/admin/shop/grant-cards/${order.grantCard.id}/cancel`}
 										variant="danger"
 									/>
 								) : null}

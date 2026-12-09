@@ -130,8 +130,6 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 	withoutItem.delete("item")
 	const clearItemQuery = withoutItem.toString()
 	const clearItemHref = (clearItemQuery ? `/admin/fulfillment?${clearItemQuery}` : "/admin/fulfillment") as Route
-	const listParams = new URLSearchParams(filterParams)
-	listParams.set("limit", String(FULFILLMENT_PAGE_SIZE))
 	// A row's status links to the sheet filtered to its own status, so the address keeps the other filters and the row's status replaces the page's.
 	const linkParams = new URLSearchParams(
 		Object.entries({
@@ -248,11 +246,11 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 					<Panel>
 						{/* Keyed on the filters, so a new search starts a new list rather than appending to the old one. */}
 						<FulfillmentList
-							baseUrl={`/api/admin/fulfillment?${listParams}`}
 							filters={linkParams.toString()}
 							initialCursor={orders.nextCursor}
 							initialRows={orders.items.map(toFulfillmentJson)}
 							key={filterKey}
+							limit={FULFILLMENT_PAGE_SIZE}
 						/>
 					</Panel>
 				</>
