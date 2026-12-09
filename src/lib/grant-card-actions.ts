@@ -12,7 +12,13 @@ import {
 	refreshBatch,
 	toOutcome,
 } from "@/lib/grant-card-state"
-import { cancelCardGrant, listOrganizationCardGrants, readCardGrantSpend, reconcileCardGrantIssue } from "@/lib/hcb"
+import {
+	cancelCardGrant,
+	listOrganizationCardGrants,
+	readCardGrantSpend,
+	reconcileCardGrantIssue,
+	spentCentsFromSpend,
+} from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -101,12 +107,7 @@ export async function cancelGrantCard(
 	// It is written to the row before HCB is called, and a retry uses what is already there. HCB cannot be un-cancelled, so the pair cannot be made atomic; recording the figure first means a failure between the two leaves a cancelled card whose spend is still known, rather than one that has to be read from a card that is gone.
 	const knownSpent = row.spentCents
 	const spend = knownSpent === null ? await readCardGrantSpend(row.hcbCardGrantId) : null
-	const spentCents =
-		knownSpent
-		?? spend?.spentCents
-		?? (spend?.amountCents !== null && spend?.amountCents !== undefined && spend.balanceCents !== null
-			? Math.max(0, spend.amountCents - spend.balanceCents)
-			: null)
+	let spentCents = knownSpent ?? spentCentsFromSpend(spend)
 	if (spentCents === null)
 		throw new HttpError(
 			"CONFLICT",
@@ -118,6 +119,16 @@ export async function cancelGrantCard(
 		await cancelCardGrant(row.hcbCardGrantId)
 	} catch (err) {
 		await refuseCancelOrRecordReturn(err, "project", id, row.hcbCardGrantId)
+	}
+	// Spend can land between the pre-read above and HCB executing the cancel, and the recorded figure is what
+	// reissue netting trusts: re-read now that the card is cancelled and keep the larger figure, so that
+	// in-between spend is not paid out a second time on the next card. An unreadable re-read keeps the pre-read
+	// rather than failing a cancel that has already happened.
+	try {
+		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(row.hcbCardGrantId))
+		if (afterCancel !== null) spentCents = Math.max(spentCents, afterCancel)
+	} catch {
+		// The pre-cancel figure stands.
 	}
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {

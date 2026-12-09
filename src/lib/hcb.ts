@@ -326,6 +326,20 @@ export async function readCardGrantSpend(grantHashid: string): Promise<CardGrant
 	return { amountCents, balanceCents, cardId, spentCents }
 }
 
+/**
+ * The spend figure one `readCardGrantSpend` answer supports: the card's own total spent when HCB has a card,
+ * else what the grant's amount less its balance implies, else null. Shared by the pre-cancel read and the
+ * post-cancel re-read, so both derive the number the same way.
+ */
+export function spentCentsFromSpend(spend: CardGrantSpend | null | undefined): number | null {
+	return (
+		spend?.spentCents
+		?? (spend?.amountCents !== null && spend?.amountCents !== undefined && spend?.balanceCents !== null
+			? Math.max(0, spend.amountCents - spend.balanceCents)
+			: null)
+	)
+}
+
 export interface GrantDisbursement {
 	/** Every HCB disbursement carries an amount; a row without one is not trusted. */
 	amountCents: number

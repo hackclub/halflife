@@ -14,6 +14,7 @@ import {
 	readCardGrantSpend,
 	readOrganizationBalanceCents,
 	reconcileCardGrantIssue,
+	spentCentsFromSpend,
 } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
 import { lockKey } from "@/lib/locks"
@@ -463,12 +464,7 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 	// Recorded before HCB is called, and reused by a retry: the card cannot be un-cancelled, so a failure between the two steps must still leave the spend known.
 	const knownSpent = row.spentCents
 	const spend = knownSpent === null ? await readCardGrantSpend(row.hcbCardGrantId) : null
-	const spentCents =
-		knownSpent
-		?? spend?.spentCents
-		?? (spend?.amountCents !== null && spend?.amountCents !== undefined && spend.balanceCents !== null
-			? Math.max(0, spend.amountCents - spend.balanceCents)
-			: null)
+	let spentCents = knownSpent ?? spentCentsFromSpend(spend)
 	if (spentCents === null)
 		throw new HttpError(
 			"CONFLICT",
@@ -480,6 +476,16 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 		await cancelCardGrant(row.hcbCardGrantId)
 	} catch (err) {
 		await refuseCancelOrRecordReturn(err, "shop", id, row.hcbCardGrantId)
+	}
+	// Spend can land between the pre-read above and HCB executing the cancel, and the pre-read is what the refund
+	// guard trusts: re-read now that the card is cancelled and keep the larger figure, so that in-between spend
+	// cannot reopen the order for a full refund. An unreadable re-read keeps the pre-read rather than failing a
+	// cancel that has already happened.
+	try {
+		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(row.hcbCardGrantId))
+		if (afterCancel !== null) spentCents = Math.max(spentCents, afterCancel)
+	} catch {
+		// The pre-cancel figure stands.
 	}
 	const { ip, userAgent } = await requestInfo()
 	const { userId } = await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("userId").firstOrThrow()
