@@ -1,7 +1,6 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { ActionButton } from "@/app/components/forms/ActionButton"
 import { AirtableImportForm } from "@/app/components/forms/AirtableImportForm"
 import { CsvProjectsImport } from "@/app/components/forms/CsvProjectsImport"
 import { ProgramSettingsForm } from "@/app/components/forms/ProgramSettingsForm"
@@ -21,6 +20,7 @@ import { currentWeekNumber, getProgramSettings, scheduledCloseFor, weekOpensAt }
 import { getOpenDisputes } from "@/lib/queries/review"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
+import { AirtableSyncButton } from "./AirtableSyncButton"
 
 export const metadata: Metadata = {
 	title: "Program settings",
@@ -249,11 +249,7 @@ async function QueueTab() {
 								<td className="hl-mono">{item.themeProjectId}</td>
 								<td>{item.phase.toLowerCase()}</td>
 								<td>
-									<ActionButton
-										body={{ phase: item.phase }}
-										label="Retry"
-										url={`/api/admin/theme-projects/${item.themeProjectId}/sync-to-airtable`}
-									/>
+									<AirtableSyncButton phase={item.phase} themeProjectId={item.themeProjectId} />
 								</td>
 							</tr>
 						))}
