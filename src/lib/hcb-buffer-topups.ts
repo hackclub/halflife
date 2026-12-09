@@ -80,6 +80,7 @@ export function fundsReturn(disbursements: readonly GrantDisbursement[]): GrantD
 			d =>
 				typeof d.createdAt === "string"
 				&& (d.memo?.startsWith(GRANT_FUNDS_RETURN_MEMO_PREFIX)
+					// oxlint-disable-next-line typescript/prefer-nullish-coalescing -- boolean or: ?? would stop at false and miss the second prefix
 					|| d.memo?.startsWith(GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX)),
 		) ?? null
 	)

@@ -189,7 +189,7 @@ describe("moneyBackCents", () => {
 			disbursement({ amountCents: 48, memo: "Returning canceled grant to Chronos" }),
 		]
 		expect(moneyBackCents(rows)).toBe(2020)
-		expect(spentFromReturn(10300, moneyBackCents(rows))).toBe(8280)
+		expect(spentFromReturn(10_300, moneyBackCents(rows))).toBe(8280)
 	})
 
 	test("a balance that came back in two disbursements is summed, by magnitude either way HCB signs it", () => {
