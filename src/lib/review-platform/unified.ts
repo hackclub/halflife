@@ -717,20 +717,6 @@ export async function saveUnifiedReview(
 			throw new HttpError("UNAVAILABLE", `Airtable refused the approval's status: ${mirrored.reason ?? "unknown"}`)
 	}
 
-	// The approval was applied by this save, so the maker's notice is due now. A retry finds it already applied and does not send it again.
-	if (applied)
-		await publishReviewDecision(
-			applied,
-			{
-				deflationReason: review.deflationReason,
-				feedback: review.feedback,
-				justification,
-				reason: review.reason,
-				reviewerEmail: review.reviewerEmail,
-			},
-			{ skipMirror: true },
-		)
-
 	const cells: { [_: string]: unknown } = {}
 	for (const key of UNIFIED_EDITABLE) cells[fieldKey(YSWS_SUBMISSION.fields[key])] = unifiedCell(key, values[key])
 	cells[fieldKey(YSWS_SUBMISSION.fields.screenshot)] = screenshots.map(url => ({ url }))
@@ -747,9 +733,31 @@ export async function saveUnifiedReview(
 	if (!written.ok)
 		throw new HttpError(
 			"UNAVAILABLE",
-			written.reason === "row_gone"
-				? "The Airtable row is gone. Retry the hand-in's sync from the project's admin page."
-				: `Airtable refused the write: ${written.reason}`,
+			// Say plainly when the approval already landed: the maker is paid and the phase approved, only this
+			// row write is outstanding, and the approval stays unstamped in this queue until a retry lands it.
+			// Without that sentence the error reads as "nothing happened" and a paid approval gets abandoned.
+			`${applied ? "The approval was applied and paid, but the Airtable row was not sent. Fix the row and retry this save – retrying completes the send without paying twice. " : ""}${
+				written.reason === "row_gone"
+					? "The Airtable row is gone. Retry the hand-in's sync from the project's admin page."
+					: `Airtable refused the write: ${written.reason}`
+			}`,
+		)
+
+	// The approval was applied by this save, so it is published now – after the row write above, so a refusal
+	// there leaves the approval unstamped and unpublished for a retry (which finds it already applied, writes
+	// the row, stamps it and sends the maker's notice through `notifyApprovalSentOn` below). Publishing first
+	// would tell Robert and the row's followers about a send that had not reached Airtable.
+	if (applied)
+		await publishReviewDecision(
+			applied,
+			{
+				deflationReason: review.deflationReason,
+				feedback: review.feedback,
+				justification,
+				reason: review.reason,
+				reviewerEmail: review.reviewerEmail,
+			},
+			{ skipMirror: true },
 		)
 
 	if (!input.approve) return { sent: false }
