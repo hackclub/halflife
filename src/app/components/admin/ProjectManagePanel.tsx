@@ -7,9 +7,9 @@ import { BomSyncForm } from "@/app/components/forms/BomSyncForm"
 import { JournalHoursEditor, type JournalHoursEntry } from "@/app/components/forms/JournalHoursEditor"
 import { DisputeThread } from "@/components/disputes/DisputeThread"
 import { CREDIT_NAME_PLURAL } from "@/lib/config/program"
-import { rpc } from "@/lib/rpc/client"
 import { Phase, type Theme } from "@/lib/enums"
 import type { PhaseDispute } from "@/lib/queries/project-page"
+import { rpc } from "@/lib/rpc/client"
 
 /** A maker's dispute on one of a project's hand-ins, with the phase it was raised in. */
 export interface ProjectManageDispute {
@@ -126,6 +126,7 @@ export function ProjectManageSections({
 					<div className="hl-stack hl-stack--tight">
 						{designOverride ? (
 							<ActionButton
+								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 								body={
 									{
 										action: "unapprove",
@@ -135,31 +136,31 @@ export function ProjectManageSections({
 								}
 								confirm="Un-approve the design? This clears the tier and grant."
 								label="Un-approve design"
-								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 							/>
 						) : null}
 						{designOverride ? (
 							<ActionButton
+								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 								body={{ action: "unapprove", grant: "keep", phase: "DESIGN", reason: "" } as const}
 								confirm={`Un-approve the design but leave its grant with the maker? Only their ${CREDIT_NAME_PLURAL} are taken back, and it can only be re-approved at the same tier and grant unless the grant is cancelled first.`}
 								label="Un-approve, keep grant"
 								reasonPrompt="Why is this design being un-approved?"
-								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 							/>
 						) : null}
 						{designOverride ? (
 							<ActionButton
+								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 								body={{ action: "unapprove", grant: "cancel", phase: "DESIGN", reason: "" } as const}
 								confirm={`Un-approve the design and cancel its card grant on HCB? Their ${CREDIT_NAME_PLURAL} are taken back and the card's unspent balance returns to the org.`}
 								label="Un-approve, cancel grant"
 								reasonPrompt="Why is this design being un-approved?"
 								refreshOnError
-								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 								variant="danger"
 							/>
 						) : null}
 						{buildOverride ? (
 							<ActionButton
+								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 								body={
 									{
 										action: "unapprove",
@@ -169,7 +170,6 @@ export function ProjectManageSections({
 								}
 								confirm={`Un-approve the build? This reconciles their ${CREDIT_NAME_PLURAL} back down.`}
 								label="Un-approve build"
-								action={body => rpc.review.overrideDecision({ ...body, id: data.id })}
 							/>
 						) : null}
 					</div>
