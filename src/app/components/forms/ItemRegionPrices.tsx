@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import { Button, Callout, TextInput } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 /**
  * One region's coin price for one shop item. Blank is base pricing: the row only exists while an override does, so clearing the field deletes it and the item sells at its base price again.
@@ -28,10 +29,7 @@ export function ItemRegionPrices({
 			return
 		}
 		void run(regionId, () =>
-			sendJson(`/api/admin/shop/items/${itemId}/regions`, {
-				body: { priceCredits: price, regionId },
-				method: "PUT",
-			}),
+			rpcResult(() => rpc.admin.shop.setItemRegionPrice({ id: itemId, priceCredits: price, regionId })),
 		)
 	}
 

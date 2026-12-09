@@ -3,7 +3,8 @@ import { useState } from "react"
 import { Callout, Select, TextInput } from "@/app/components/ui"
 import type { PrinterAwardStatus } from "@/lib/enums"
 import { PRINTER_AWARD_LABELS, PRINTER_AWARD_NEXT } from "@/lib/printer-award"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 /**
  * One printer award's next step: lock the address, pack, ship, deliver, or revoke. The moves offered are the same ones the server enforces, so the form cannot propose a transition the API will refuse.
@@ -24,14 +25,14 @@ export function PrinterAwardForm({ awardId, status }: Readonly<{ awardId: string
 		void run(
 			"save",
 			() =>
-				sendJson(`/api/admin/printer-awards/${awardId}`, {
-					body: {
+				rpcResult(() =>
+					rpc.admin.updatePrinterAward({
+						id: awardId,
+						note,
 						status: nextStatus,
 						...(nextStatus === "SHIPPED" || nextStatus === "DELIVERED" ? { trackingCarrier, trackingNumber } : {}),
-						note,
-					},
-					method: "PATCH",
-				}),
+					}),
+				),
 			() => {
 				setNext("")
 				setTrackingNumber("")
