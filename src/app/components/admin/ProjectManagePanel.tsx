@@ -186,20 +186,22 @@ export function ProjectManageSections({
 					<div className="hl-stack hl-stack--tight">
 						{designWithdraw ? (
 							<ActionButton
-								body={{ phase: "DESIGN" }}
+								action={(body: { reason: string }) =>
+									rpc.admin.forceUnsubmitPhase({ id: data.id, phase: Phase.DESIGN, reason: body.reason })
+								}
 								confirm="Withdraw the design from review? The reviewer's place in the queue is lost."
 								label="Withdraw design"
 								reasonPrompt="Why is this design being withdrawn from review?"
-								url={`/api/admin/theme-projects/${data.id}/unsubmit`}
 							/>
 						) : null}
 						{buildWithdraw ? (
 							<ActionButton
-								body={{ phase: "BUILD" }}
+								action={(body: { reason: string }) =>
+									rpc.admin.forceUnsubmitPhase({ id: data.id, phase: Phase.BUILD, reason: body.reason })
+								}
 								confirm="Withdraw the build from review? The reviewer's place in the queue is lost."
 								label="Withdraw build"
 								reasonPrompt="Why is this build being withdrawn from review?"
-								url={`/api/admin/theme-projects/${data.id}/unsubmit`}
 							/>
 						) : null}
 					</div>
@@ -214,20 +216,22 @@ export function ProjectManageSections({
 					<div className="hl-stack hl-stack--tight">
 						{designForce ? (
 							<ActionButton
-								body={{ phase: "DESIGN" }}
+								action={(body: { reason: string }) =>
+									rpc.admin.forceSubmitPhase({ id: data.id, phase: Phase.DESIGN, reason: body.reason })
+								}
 								confirm="Hand the design in for the maker, past the timing gates?"
 								label="Force submit design"
 								reasonPrompt="Why is this design being handed in for the maker?"
-								url={`/api/admin/theme-projects/${data.id}/submit`}
 							/>
 						) : null}
 						{buildForce ? (
 							<ActionButton
-								body={{ phase: "BUILD" }}
+								action={(body: { reason: string }) =>
+									rpc.admin.forceSubmitPhase({ id: data.id, phase: Phase.BUILD, reason: body.reason })
+								}
 								confirm="Hand the build in for the maker, past the timing gates?"
 								label="Force submit build"
 								reasonPrompt="Why is this build being handed in for the maker?"
-								url={`/api/admin/theme-projects/${data.id}/submit`}
 							/>
 						) : null}
 					</div>
