@@ -1,11 +1,12 @@
 import Link from "next/link"
+import { QueueHistoryChart } from "@/app/components/admin/QueueHistoryChart"
 import { AGE_BUCKETS, AgeBar, Legend, OUTCOME_COLOR, ReviewFlowChart } from "@/app/components/admin/ReviewCharts"
 import { ReviewLeaderboard } from "@/app/components/admin/ReviewLeaderboard"
 import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { Panel, Stat, Table } from "@/app/components/ui"
 import type { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
-import { getReviewerMetrics, getReviewQueueMetrics } from "@/lib/queries/admin-review-metrics"
+import { getReviewerMetrics, getReviewGoalMetrics, getReviewQueueMetrics } from "@/lib/queries/admin-review-metrics"
 import { DAY_MS } from "@/lib/time"
 
 const HOUR_MS = 60 * 60 * 1000
@@ -25,7 +26,11 @@ const windowLabel = (days: number) => (days === 1 ? "Today" : `Last ${days} days
 /** Reviews: who is reviewing, how fast the queues move, and what is waiting. */
 export async function ReviewsTab() {
 	const now = Date.now()
-	const [queues, reviewers] = await Promise.all([getReviewQueueMetrics(), getReviewerMetrics()])
+	const [queues, reviewers, goal] = await Promise.all([
+		getReviewQueueMetrics(),
+		getReviewerMetrics(),
+		getReviewGoalMetrics(),
+	])
 	const open = queues.phases.reduce((sum, p) => sum + p.open, 0)
 	const claimed = queues.phases.reduce((sum, p) => sum + p.claimed, 0)
 	const week = queues.windows.find(w => w.days === 7)
@@ -33,6 +38,56 @@ export async function ReviewsTab() {
 
 	return (
 		<>
+			{goal ? (
+				<Panel title={`Team goal: ${fmtInt(goal.target)} reviews`}>
+					<div className="hl-row">
+						<Stat label="Team reviews" value={`${fmtInt(goal.total)} / ${fmtInt(goal.target)}`} />
+						<Stat label="To go" value={fmtInt(Math.max(0, goal.target - goal.total))} />
+						<Stat
+							label={`Reviewers at ${goal.perReviewer}+`}
+							value={fmtInt(goal.reviewers.filter(r => r.total >= goal.perReviewer).length)}
+						/>
+						<Stat
+							label="Time left"
+							value={goal.endsAt.getTime() > now ? fmtDuration(goal.endsAt.getTime() - now) : "Ended"}
+						/>
+					</div>
+					<Table head={["#", "Reviewer", "Reviews", `Towards ${goal.perReviewer}`, "To go"]}>
+						{goal.reviewers.map(r => (
+							<tr key={r.key}>
+								<td className="hl-mono">{1 + goal.reviewers.filter(o => o.total > r.total).length}</td>
+								<td>{r.name}</td>
+								<td className="hl-mono">{fmtInt(r.total)}</td>
+								<td className="w-1/3">
+									<div className="h-2 overflow-hidden rounded-full bg-(--color-surface-sunken)">
+										<div
+											className="h-full rounded-full"
+											style={{
+												background: r.total >= goal.perReviewer ? "var(--color-teal)" : "var(--color-accent)",
+												width: `${Math.min(100, (r.total / goal.perReviewer) * 100)}%`,
+											}}
+										/>
+									</div>
+								</td>
+								<td className="hl-mono">{r.total >= goal.perReviewer ? "Done" : fmtInt(goal.perReviewer - r.total)}</td>
+							</tr>
+						))}
+					</Table>
+					<p className="hl-hint hl-note">
+						Final-pass decisions since the announcement that still stand, staff (@hackclub.com) left out. A decision the
+						reviewer took back and redid counts once. A reviewer needs {goal.perReviewer} for a hoodie.
+					</p>
+				</Panel>
+			) : null}
+
+			<Panel title="Queue, last 28 days">
+				<QueueHistoryChart days={queues.queue} />
+				<p className="hl-hint hl-note">
+					Open hand-ins at the end of each program-timezone day (today: now), rebuilt from when each was handed in and
+					resolved. A returned hand-in leaves the queue and its resubmission joins it again.
+				</p>
+			</Panel>
+
 			<div className="hl-row">
 				<Stat label="Open hand-ins" value={fmtInt(open)} />
 				<Stat label="Claimed now" value={fmtInt(claimed)} />

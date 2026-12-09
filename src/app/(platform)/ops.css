@@ -40,6 +40,13 @@
 	--color-axis-hours: var(--color-accent-ink);
 	--color-axis-teal: var(--color-teal-ink);
 	--color-axis-magenta: var(--color-magenta);
+	/* One line per entity on a many-series chart, in this order and never cycled. Checked with the dataviz validator against the card in each mode: colour-blind separation of neighbours, lightness band and chroma. */
+	--color-series-1: #1f8fc4;
+	--color-series-2: #f35757;
+	--color-series-3: #06ae97;
+	--color-series-4: #b21b9b;
+	--color-series-5: #d07f0e;
+	--color-series-6: #7b519b;
 
 	/* The console uses the platform's teal, mint and magenta by inheritance. */
 	--color-teal-soft: var(--color-teal-mid);
@@ -2094,6 +2101,10 @@ html[data-theme="dark"] .ops-root:has(.hl-admin) {
 	--color-axis-hours: #82cce8;
 	--color-axis-teal: #5dd4bd;
 	--color-axis-magenta: #e77ed6;
+	--color-series-1: #3a9fd4;
+	--color-series-4: #c94bb5;
+	--color-series-5: #d9860f;
+	--color-series-6: #a47cc0;
 	--color-mint: #008f78; /* selection and hover: the light ink-strong keeps 3.5:1 on it */
 	--color-paper: #0e0c18; /* the active sidebar pill turns light, so its label turns dark */
 	color-scheme: dark;
