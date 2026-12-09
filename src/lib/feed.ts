@@ -1,5 +1,5 @@
 import "server-only"
-import { or } from "@prisma/orm-postgres/orm-client"
+import { and, or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { markReel } from "@/lib/analytics"
 import { avatarUrl } from "@/lib/avatar"
@@ -144,15 +144,23 @@ export async function getFeed(
 	opts: { cursor?: string; limit: number; timeZone?: string },
 ): Promise<FeedPage> {
 	const position = opts.cursor === undefined ? null : decodeCursor(opts.cursor)
-	const fetched = await (position?.at === undefined || position?.at === null
-		? feedOrdered()
-		: feedOrdered().cursor({
-				id: position.id,
-				publishedAt: position.at === null ? null : formatDbTimestamp(position.at),
-			})
-	)
-		.limit(opts.limit + 1)
-		.all()
+	// The rows after the cursor position, by filter rather than Prisma's row cursor: `publishedAt` is nullable
+	// (legacy reels have none, and they sort first in a descending list), and a position at a null `publishedAt`
+	// used to fall back to the first page, so the feed looped on page 1 forever and never reached the dated
+	// reels behind the nulls. After a null position come the rest of the nulls (by id) and then every dated
+	// reel; after a dated one, the older dated reels.
+	const ordered = feedOrdered()
+	const positioned = !position
+		? ordered
+		: position.at === null
+			? ordered.where(post => or(and(post.publishedAt.isNull(), post.id.lt(position.id)), post.publishedAt.isNotNull()))
+			: ordered.where(post =>
+					or(
+						post.publishedAt.lt(formatDbTimestamp(position.at)),
+						and(post.publishedAt.eq(formatDbTimestamp(position.at)), post.id.lt(position.id)),
+					),
+				)
+	const fetched = await positioned.limit(opts.limit + 1).all()
 	const rows = fetched.map(withAuthor)
 	// The program day whose streak every author's cached run is read against; the same expiry every other surface uses.
 	const settings = await getProgramSettings()
