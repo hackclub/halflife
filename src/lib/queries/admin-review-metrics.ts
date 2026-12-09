@@ -5,13 +5,45 @@ import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
 import { ANONYMOUS_ARI, SYSTEM_ARI } from "@/lib/site/review-store"
+import { getSlackUserNames } from "@/lib/site/slack"
 import { calendarDay, DAY_MS, eachDayBetween, formatDbTimestamp, parseDbTimestamp, zonedWallTime } from "@/lib/time"
 
-/** A reviewer is shown by their Slack name, falling back to their site name before their Slack profile has synced. */
-function reviewerName(
-	user: { displayName: string | null; name: string | null; slackDisplayName: string | null } | undefined,
-): string | null {
-	return user?.slackDisplayName?.trim() || displayName(user)
+interface Reviewer {
+	displayName: string | null
+	email: string
+	id: string
+	name: string | null
+	slackName: string | null
+}
+
+/** Reviewers by id, each with their Slack display name looked up from Slack (cached per instance). */
+async function loadReviewers(ids: string[]): Promise<Map<string, Reviewer>> {
+	if (ids.length === 0) return new Map()
+	const users = await db.orm.public.User.where(user => user.id.in(ids))
+		.select("displayName", "email", "id", "name", "slackId")
+		.all()
+	const slackNames = await getSlackUserNames(users.flatMap(user => (user.slackId ? [user.slackId] : [])))
+	return new Map(
+		users.map(user => {
+			const slackName = user.slackId ? slackNames.get(user.slackId) : undefined
+			// A failed lookup comes back as a `<@id>` mention, which only renders in Slack.
+			return [
+				user.id,
+				{
+					displayName: user.displayName,
+					email: user.email,
+					id: user.id,
+					name: user.name,
+					slackName: slackName && !slackName.startsWith("<@") ? slackName : null,
+				},
+			]
+		}),
+	)
+}
+
+/** A reviewer is shown by their Slack name, falling back to their site name when Slack has none for them. */
+function reviewerName(user: Reviewer | undefined): string | null {
+	return user?.slackName || displayName(user)
 }
 
 /** The middle value, or null for none. */
@@ -269,14 +301,7 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 	const reviewerIds = [
 		...new Set([...reviews.flatMap(r => (r.reviewerId ? [r.reviewerId] : [])), ...claims.map(c => c.reviewerId)]),
 	]
-	const users = new Map(
-		(reviewerIds.length === 0
-			? []
-			: await db.orm.public.User.where(user => user.id.in(reviewerIds))
-					.select("displayName", "email", "id", "name", "slackDisplayName")
-					.all()
-		).map(user => [user.id, user]),
-	)
+	const users = await loadReviewers(reviewerIds)
 
 	const today = startOfDay(now, programTimezone).getTime()
 	const dayIndex = new Map(
@@ -394,14 +419,7 @@ export async function getReviewGoalMetrics(): Promise<ReviewGoalMetrics | null> 
 		.select("createdAt", "reviewerEmail", "reviewerId", "reviewerName")
 		.all()
 	const reviewerIds = [...new Set(reviews.flatMap(r => (r.reviewerId ? [r.reviewerId] : [])))]
-	const users = new Map(
-		(reviewerIds.length === 0
-			? []
-			: await db.orm.public.User.where(user => user.id.in(reviewerIds))
-					.select("displayName", "email", "id", "name", "slackDisplayName")
-					.all()
-		).map(user => [user.id, user]),
-	)
+	const users = await loadReviewers(reviewerIds)
 	const byReviewer = new Map<string, { name: string; total: number }>()
 	for (const review of reviews) {
 		const user = review.reviewerId ? users.get(review.reviewerId) : undefined
