@@ -7,6 +7,13 @@ import { getProgramSettings, startOfDay } from "@/lib/program"
 import { ANONYMOUS_ARI, SYSTEM_ARI } from "@/lib/site/review-store"
 import { calendarDay, DAY_MS, eachDayBetween, formatDbTimestamp, parseDbTimestamp, zonedWallTime } from "@/lib/time"
 
+/** A reviewer is shown by their Slack name, falling back to their site name before their Slack profile has synced. */
+function reviewerName(
+	user: { displayName: string | null; name: string | null; slackDisplayName: string | null } | undefined,
+): string | null {
+	return user?.slackDisplayName?.trim() || displayName(user)
+}
+
 /** The middle value, or null for none. */
 function median(values: number[]): number | null {
 	if (values.length === 0) return null
@@ -266,7 +273,7 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 		(reviewerIds.length === 0
 			? []
 			: await db.orm.public.User.where(user => user.id.in(reviewerIds))
-					.select("displayName", "email", "id", "name")
+					.select("displayName", "email", "id", "name", "slackDisplayName")
 					.all()
 		).map(user => [user.id, user]),
 	)
@@ -306,7 +313,7 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 
 	for (const review of reviews) {
 		const user = review.reviewerId ? users.get(review.reviewerId) : undefined
-		const row = rowFor(keyOf(user?.email ?? review.reviewerEmail), displayName(user) ?? review.reviewerName)
+		const row = rowFor(keyOf(user?.email ?? review.reviewerEmail), reviewerName(user) ?? review.reviewerName)
 		if (review.invalidated) {
 			row.reverted.push({
 				at: review.invalidatedAt ? parseDbTimestamp(review.invalidatedAt) : null,
@@ -342,7 +349,7 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 
 	for (const claim of claims) {
 		const user = users.get(claim.reviewerId)
-		rowFor(keyOf(user?.email), displayName(user)).claims += 1
+		rowFor(keyOf(user?.email), reviewerName(user)).claims += 1
 	}
 
 	return [...rows.values()]
@@ -391,7 +398,7 @@ export async function getReviewGoalMetrics(): Promise<ReviewGoalMetrics | null> 
 		(reviewerIds.length === 0
 			? []
 			: await db.orm.public.User.where(user => user.id.in(reviewerIds))
-					.select("displayName", "email", "id", "name")
+					.select("displayName", "email", "id", "name", "slackDisplayName")
 					.all()
 		).map(user => [user.id, user]),
 	)
@@ -400,7 +407,7 @@ export async function getReviewGoalMetrics(): Promise<ReviewGoalMetrics | null> 
 		const user = review.reviewerId ? users.get(review.reviewerId) : undefined
 		const key = keyOf(user?.email ?? review.reviewerEmail)
 		if (key === ANONYMOUS_ARI || key.endsWith(STAFF_EMAIL_DOMAIN)) continue
-		const row = byReviewer.get(key) ?? { name: displayName(user) ?? review.reviewerName ?? key, total: 0 }
+		const row = byReviewer.get(key) ?? { name: reviewerName(user) ?? review.reviewerName ?? key, total: 0 }
 		row.total += 1
 		byReviewer.set(key, row)
 	}
