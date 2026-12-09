@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState } from "react"
 import { z } from "zod"
 import { ActionButton } from "@/app/components/forms/ActionButton"
 import { Button, Callout } from "@/app/components/ui"
-import { errorMessage } from "@/lib/api-error"
 import { formatUtcDateTime } from "@/lib/deadline"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcErrorCode, rpcErrorMessage, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 const StateSchema = z.object({
 	count: z.number(),
@@ -38,15 +38,13 @@ type BomPreview = z.infer<typeof PreviewSchema>
 const PREVIEW_NAMES = 8
 
 /** The project's state, read as the console draws it: a refusal comes back as its sentence, a good answer as the parsed state. */
-async function readState(url: string): Promise<BomState | string> {
-	let res: Response
+async function readState(projectId: string): Promise<BomState | string> {
+	let payload: unknown
 	try {
-		res = await fetch(url)
-	} catch {
-		return "Could not reach the server"
+		payload = await rpc.admin.bomState({ id: projectId })
+	} catch (err) {
+		return rpcErrorCode(err) ? rpcErrorMessage(err, "Request failed") : "Could not reach the server"
 	}
-	const payload: unknown = await res.json().catch(() => null)
-	if (!res.ok) return errorMessage(payload, `Request failed (${res.status})`)
 	const parsed = StateSchema.safeParse(payload)
 	return parsed.success ? parsed.data : "The server's answer was not in the expected shape"
 }
@@ -57,7 +55,6 @@ async function readState(url: string): Promise<BomState | string> {
  * Checking the repo costs nothing: it shows the file found and the lines in it, so the swap is seen before it is made. Replacing is confirmed, and refused while the list is locked. The undo is offered only while it can work, and says why when it cannot, so an admin is never left with a button that fails.
  */
 export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
-	const url = `/api/admin/theme-projects/${projectId}/bom`
 	const [state, setState] = useState<BomState | null>(null)
 	const [loadError, setLoadError] = useState<string | null>(null)
 	const [preview, setPreview] = useState<BomPreview | null>(null)
@@ -71,22 +68,23 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 		}
 	}, [])
 
-	const refresh = useCallback(async () => apply(await readState(url)), [apply, url])
+	const refresh = useCallback(async () => apply(await readState(projectId)), [apply, projectId])
 
 	useEffect(() => {
 		let current = true
 		const load = async (): Promise<void> => {
-			const result = await readState(url)
+			const result = await readState(projectId)
 			if (current) apply(result)
 		}
 		void load()
 		return () => {
 			current = false
 		}
-	}, [apply, url])
+	}, [apply, projectId])
 
 	if (loadError) return <Callout tone="danger">{loadError}</Callout>
 	if (!state) return <p className="hl-hint">Loading the parts list…</p>
+	const { lastSync } = state
 
 	const canPull = state.githubRepo !== null && state.repoSupported
 	const pullBlocked = state.locked ?? preview?.locked ?? null
@@ -95,7 +93,7 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 		setPreview(null)
 		void run(
 			"check",
-			() => sendJson(url, { body: { apply: false } }),
+			() => rpcResult(() => rpc.admin.syncBomFromRepo({ apply: false, id: projectId })),
 			data => {
 				const parsed = PreviewSchema.safeParse(data)
 				setPreview(parsed.success ? parsed.data : null)
@@ -146,7 +144,7 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 							{pullBlocked ? <Callout tone="warning">{pullBlocked}</Callout> : null}
 							<div className="hl-manage-actions">
 								<ActionButton
-									body={{ apply: true }}
+									action={() => rpc.admin.syncBomFromRepo({ apply: true, id: projectId })}
 									confirm="Replace the parts list with the one in the repo? The list as it is now is kept in the audit log, so this can be undone until the list changes."
 									disabled={pullBlocked !== null || preview.lines.length === 0}
 									label="Replace parts list"
@@ -154,7 +152,6 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 										setPreview(null)
 										void refresh()
 									}}
-									url={url}
 									variant="danger"
 								/>
 							</div>
@@ -163,33 +160,32 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 				</div>
 			) : null}
 
-			{state.lastSync ? (
+			{lastSync ? (
 				<div className="hl-stack hl-stack--tight">
 					<p className="hl-hint" style={{ marginTop: 0 }}>
-						Last pulled {formatUtcDateTime(new Date(state.lastSync.createdAt))}
-						{state.lastSync.path ? (
+						Last pulled {formatUtcDateTime(new Date(lastSync.createdAt))}
+						{lastSync.path ? (
 							<>
 								{" "}
-								from <span className="hl-mono">{state.lastSync.path}</span>
+								from <span className="hl-mono">{lastSync.path}</span>
 							</>
 						) : null}
-						{state.lastSync.count === null
+						{lastSync.count === null
 							? ""
-							: `, ${state.lastSync.count} ${state.lastSync.count === 1 ? "part" : "parts"}`}
+							: `, ${lastSync.count} ${lastSync.count === 1 ? "part" : "parts"}`}
 						.
 					</p>
-					{state.lastSync.undoBlock ? (
+					{lastSync.undoBlock ? (
 						<p className="hl-hint" style={{ marginTop: 0 }}>
-							It cannot be undone: {state.lastSync.undoBlock}
+							It cannot be undone: {lastSync.undoBlock}
 						</p>
 					) : (
 						<div className="hl-manage-actions">
 							<ActionButton
-								body={{ auditId: state.lastSync.id }}
+								action={() => rpc.admin.undoBomSync({ auditId: lastSync.id, id: projectId })}
 								confirm="Put back the parts list as it was before the last pull?"
 								label="Undo last pull"
 								onDone={() => void refresh()}
-								url={`${url}/undo`}
 							/>
 						</div>
 					)}
