@@ -25,6 +25,23 @@ export function grantReturnCoins(capUsd: number, spentCents: number): number {
 	return Math.max(0, Math.floor((capCents - spentCents) / 100))
 }
 
+/**
+ * The projects among these card rows that hold a card which is still issued, setting aside a card this run is about to mark returned.
+ *
+ * Such a card can still spend against the same cap, so the project's entitlement is not final while one is out.
+ */
+export function projectsWithIssuedSibling(
+	rows: readonly { id: string; themeProjectId: string | null }[],
+	pendingIds: ReadonlySet<string>,
+): Set<string> {
+	const projects = new Set<string>()
+	for (const row of rows) {
+		if (row.themeProjectId === null || pendingIds.has(row.id)) continue
+		projects.add(row.themeProjectId)
+	}
+	return projects
+}
+
 export interface GrantReturnCoinsResult {
 	/** Total coins written across those designs in this run. */
 	coinsWritten: number
@@ -122,6 +139,18 @@ export async function syncGrantReturnCoins(input: {
 		cancelledSpendByProject.set(row.themeProjectId, list)
 	}
 
+	// A sibling card that is still issued can spend against the same cap, so the project's entitlement is not final while one is out.
+	// Paying on the returned card alone would be taken back when the sibling's spend lands: a grant cancelled before activation and reissued would pay its whole cap at once, then lose almost all of it when the reissue came back spent.
+	const issuedSiblingRows =
+		projectIds.length === 0
+			? []
+			: await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, status: HcbGrantCardStatus.ISSUED })
+					.where(card => card.supersededAt.isNull())
+					.where(card => card.themeProjectId.in(projectIds))
+					.select("id", "themeProjectId")
+					.all()
+	const issuedSiblingProjects = projectsWithIssuedSibling(issuedSiblingRows, new Set(pendingById.keys()))
+
 	const result: GrantReturnCoinsResult = { coinsWritten: 0, dryRun: input.dryRun, projectsPaid: 0, skipped: [] }
 	for (const project of projects) {
 		const group = byProject.get(project.id) ?? []
@@ -134,6 +163,10 @@ export async function syncGrantReturnCoins(input: {
 		}
 		if (declined.has(project.id)) {
 			skip("Parts funding was declined, so nothing was taken out of the cap")
+			continue
+		}
+		if (issuedSiblingProjects.has(project.id)) {
+			skip("Another card for this design is still issued, so its spend is not known yet")
 			continue
 		}
 		if (group.some(card => !isPayableReturn(card.hcbStatus))) {
