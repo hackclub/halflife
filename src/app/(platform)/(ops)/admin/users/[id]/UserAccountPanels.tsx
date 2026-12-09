@@ -1,21 +1,13 @@
-import { ActionButton } from "@/app/components/forms/ActionButton"
 import { ExtensionForm } from "@/app/components/forms/ExtensionForm"
 import { Panel } from "@/app/components/ui"
+import { UserFlagsButton } from "./UserFlagsButton"
 import { WeekExtensionForm, type WeekExtensionOption } from "./WeekExtensionForm"
 
 export function UserModerationPanel({ fraudFlagged, userId }: { fraudFlagged: boolean; userId: string }) {
 	return (
 		<Panel title="Moderation">
 			<div className="hl-row">
-				<ActionButton
-					body={{ fraudFlagged: !fraudFlagged }}
-					confirm={fraudFlagged ? "Let this account submit again?" : "Flagging blocks all submissions. Continue?"}
-					label={fraudFlagged ? "Clear the flag" : "Flag this account"}
-					method="PATCH"
-					tone={fraudFlagged ? "default" : "danger"}
-					url={`/api/admin/users/${userId}`}
-					variant="default"
-				/>
+				<UserFlagsButton fraudFlagged={fraudFlagged} userId={userId} />
 			</div>
 		</Panel>
 	)
