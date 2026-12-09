@@ -22,7 +22,9 @@ const listInput = z
 const resolveInput = z
 	.object({
 		forSession: z.string().min(1).max(64).optional(),
-		ids: z.string(),
+		// Bounded before the split below allocates one array entry per piece: at most the clips an entry can
+		// hold, each at most the ref length, plus their separators.
+		ids: z.string().max(MAX_SESSION_TIMELAPSES * (MAX_CLIP_REF_LENGTH + 2)),
 	})
 	.strict()
 

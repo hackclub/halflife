@@ -128,16 +128,18 @@ export const SHOP_GRANT_CARD_BATCH_MAX = 25
  */
 export const shopGrantCardBatchSchema = z
 	.object({
-		grantCardMerchantIds: z.array(merchantIdSchema).min(1, "This item has no merchant IDs yet"),
+		grantCardMerchantIds: z.array(merchantIdSchema).min(1, "This item has no merchant IDs yet").max(100),
 		orderIds: z.array(z.string().trim().min(1).max(64)).min(1).max(SHOP_GRANT_CARD_BATCH_MAX),
 		shopItemId: z.string().trim().min(1).max(64),
 	})
 	.strict()
 
-/** A grant card merchant: a vendor, with every Stripe network ID it can be charged under. There is no cap on the IDs. */
+/** A grant card merchant: a vendor, with every Stripe network ID it can be charged under. */
+
 /** A merchant's fields with no defaults, so the create and update schemas can each decide what an absent field means. A default survives `.partial()`, which would blank the IDs and note of an edit that sent only `archived`. */
 const grantCardMerchantFields = Object.freeze({
-	merchantIds: z.array(merchantIdSchema),
+	// Capped generously above any real merchant's network IDs, so the list cannot grow without bound in storage.
+	merchantIds: z.array(merchantIdSchema).max(100),
 	name: boundedText(120, 1),
 	sourceNote: z.string().trim().max(300),
 })
@@ -263,7 +265,7 @@ const shopItemFields = Object.freeze({
 	costUsd: z.number().min(0).max(100_000).nullable().optional(),
 	description: boundedText(2000, 1),
 	/** The IDs of the grant card merchants linked to the item, not the IDs themselves. */
-	grantCardMerchants: z.array(z.string().trim().min(1).max(64)),
+	grantCardMerchants: z.array(z.string().trim().min(1).max(64)).max(100),
 	id: z
 		.string()
 		.trim()
