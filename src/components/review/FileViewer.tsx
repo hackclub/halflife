@@ -5,7 +5,7 @@ import Hurt, { type HurtGoto } from "@review/hurt"
 import type { ReactNode } from "react"
 
 /**
- * The Files tab: Fabricate's repository viewer, reading the project's GitHub repo through `/api/reviews/[id]/files`.
+ * The Files tab: Fabricate's repository viewer, reading the project's GitHub, GitLab or Codeberg repo through `/api/reviews/[id]/files`.
  *
  * A default export so the review screen can load it lazily – the viewer and its CAD, PCB and PDF readers are most of the page's weight, and many reviews never open the tab.
  */

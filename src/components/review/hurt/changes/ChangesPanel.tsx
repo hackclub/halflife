@@ -195,7 +195,7 @@ function Compare({
                 {result.files.length === 1 ? 'file' : 'files'} ·{' '}
                 <span className="is-add">+{result.files.reduce((s, f) => s + f.additions, 0)}</span>{' '}
                 <span className="is-del">−{result.files.reduce((s, f) => s + f.deletions, 0)}</span>
-                {result.truncated && ' · GitHub lists at most 300 files'}
+                {result.truncated && ` · ${source.site ?? 'GitHub'} lists at most 300 files`}
                 {ordered !== range && ' · showing older to newer'}
               </p>
               <p className="hurt-changes__when">
@@ -208,6 +208,7 @@ function Compare({
                   file={file}
                   openable={source.byPath.has(file.filename)}
                   empty={source.byPath.get(file.filename)?.size === 0}
+                  site={source.site ?? 'GitHub'}
                   onOpen={onOpen}
                 />
               ))}
@@ -223,11 +224,13 @@ function ChangedFile({
   file,
   openable,
   empty,
+  site,
   onOpen,
 }: {
   file: CompareFile
   openable: boolean
   empty: boolean
+  site: string
   onOpen: (path: string) => void
 }) {
   const unchanged = file.additions + file.deletions === 0
@@ -287,7 +290,7 @@ function ChangedFile({
             </span>
           ))}
           {file.patch_truncated && (
-            <span className="is-hunk">Diff cut short; open the file on GitHub for the rest.</span>
+            <span className="is-hunk">Diff cut short; open the file on {site} for the rest.</span>
           )}
         </pre>
       )}

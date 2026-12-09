@@ -11,7 +11,7 @@ import ResizeHandle, { useStoredWidth } from './ui/ResizeHandle'
 import FileExplorer from './explorer/FileExplorer'
 import Viewer from './viewers/Viewer'
 import ChangesPanel from './changes/ChangesPanel'
-import RepoPanel, { githubUrl } from './repo/RepoPanel'
+import RepoPanel, { repoUrl } from './repo/RepoPanel'
 
 interface Selection {
   source: FileSource
@@ -160,7 +160,8 @@ function Browser({
 
   const sha = source.id.split('@')[1] ?? ''
   const side = sidebar && panel !== 'repo'
-  const github = panel === 'repo' ? githubUrl(source, sha, repoPath) : selection?.source.webUrl?.(selection.file.path)
+  const external = panel === 'repo' ? repoUrl(source, repoPath) : selection?.source.webUrl?.(selection.file.path)
+  const site = (panel === 'repo' ? source.site : selection?.source.site) ?? 'GitHub'
   const selectedKey = selection ? `${selection.source.id}|${selection.file.path}` : null
   const raw = selectedKey !== null && rawKey === selectedKey
   const canRaw = panel === 'files' && !!selection && selection.file.size > 0 && !NO_RAW.has(selection.file.kind)
@@ -177,12 +178,12 @@ function Browser({
           />
         )}
         <div className="hurt__repo">
-          <a href={`https://github.com/${source.label}/tree/${sha}`} target="_blank" rel="noopener noreferrer">
+          <a href={source.treeUrl?.('')} target="_blank" rel="noopener noreferrer">
             {source.label}
           </a>
           <span className="hurt__meta">
             {branch ?? 'default branch'} · {sha.slice(0, 7)} · {source.files.length} files
-            {truncated && ' · GitHub cut the file list short, so some folders are missing'}
+            {truncated && ` · ${source.site} cut the file list short, so some folders are missing`}
           </span>
         </div>
         <PrepSummary source={source} />
@@ -217,14 +218,14 @@ function Browser({
               onClick={() => setRawKey(raw ? null : selectedKey)}
             />
           )}
-          {github && (
+          {external && (
             <a
               className="hurt-tool"
-              href={github}
+              href={external}
               target="_blank"
               rel="noopener noreferrer"
-              title="Open on GitHub"
-              aria-label="Open on GitHub"
+              title={`Open on ${site}`}
+              aria-label={`Open on ${site}`}
             >
               <HurtIcon name="external" />
             </a>

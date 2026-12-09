@@ -17,7 +17,8 @@ export function shipEndpoints(shipId: string): RepoEndpoints {
 }
 
 export function repoEndpoints(repo: string): RepoEndpoints {
-  return endpointsAt(`/admin/repos/${repo.split('/').map(encodeURIComponent).join('/')}/files`)
+  const path = repo.split('/').map(encodeURIComponent).join('/')
+  return endpointsAt(`/admin/repos/${path}${repo.split('/')[0].includes('.') ? '/-' : ''}/files`)
 }
 
 function endpointsAt(base: string): RepoEndpoints {

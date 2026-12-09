@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { type AuthedContext, withPermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
-import { filesError, MISSING, submissionRepo } from "@/lib/review-platform/files-route"
+import { filesError, missing, submissionRepo } from "@/lib/review-platform/files-route"
 
 export const dynamic = "force-dynamic"
 
@@ -18,6 +18,6 @@ export const GET = withPermission(
 		const base = req.nextUrl.searchParams.get("base") ?? ""
 		const head = req.nextUrl.searchParams.get("head") ?? ""
 		const compare = await found.files.compare(base, head)
-		return compare ? NextResponse.json(compare) : filesError(MISSING, 404)
+		return compare ? NextResponse.json(compare) : filesError(missing(found.files), 404)
 	},
 )

@@ -322,7 +322,7 @@ function CadSource({ file, source, onOpen, onSolid }: ViewerProps & { onSolid?: 
               target="_blank"
               rel="noopener noreferrer"
             >
-              Open on GitHub
+              Open on {source.site ?? 'GitHub'}
             </a>
           )}
         </Failure>

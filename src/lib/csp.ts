@@ -10,7 +10,7 @@ const LEGACY_IMAGE_HOSTS = [
 ]
 
 /**
- * GitHub's image hosts, which only the review platform needs.
+ * The repository hosts' image hosts, which only the review platform needs.
  *
  * The file viewer renders a project's README, and a README's pictures live on GitHub: committed files on raw.githubusercontent.com, pasted ones behind github.com/user-attachments and their signed private-user-images URLs, LFS objects on media.githubusercontent.com, and badges through camo. Only the review platform allows them – it is staff-only (REVIEW_SUBMISSIONS), so the reader whose IP address this policy protects is not the one looking.
  */
@@ -24,6 +24,9 @@ const REVIEW_PLATFORM_HOSTS = [
 	"https://objects.githubusercontent.com",
 	// Where a signed private-user-images URL redirects. The exact bucket, not `*.s3.amazonaws.com`, which would admit any bucket at all.
 	"https://github-production-user-asset-6210df.s3.amazonaws.com",
+	// GitLab.com and Codeberg projects, whose committed files and LFS objects the viewer reads from each host's API.
+	"https://gitlab.com",
+	"https://codeberg.org",
 ]
 
 /** Whether a path is the review platform's, the one surface that gets `REVIEW_PLATFORM_HOSTS`. */

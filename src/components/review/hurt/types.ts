@@ -56,7 +56,10 @@ export interface FileSource {
   lfsSize?(path: string, signal?: AbortSignal): Promise<number | null>
   convert?(path: string, options?: ConvertOptions): Promise<ArrayBuffer>
   attachmentUrl?(path: string, id: string): string
+  site?: string
   webUrl?(path: string): string
+  treeUrl?(path: string): string
+  fileLink?: RegExp
 }
 
 export interface SnapshotData {

@@ -59,11 +59,8 @@ function listDir(files: HurtFile[], dir: string) {
   return { folders, files: own, docs }
 }
 
-export function githubUrl(source: FileSource, sha: string, path: string) {
-  const encoded = path.split('/').map(encodeURIComponent).join('/')
-  return source.byPath.has(path)
-    ? source.webUrl?.(path)
-    : `https://github.com/${source.label}/tree/${sha}${encoded ? `/${encoded}` : ''}`
+export function repoUrl(source: FileSource, path: string) {
+  return source.byPath.has(path) ? source.webUrl?.(path) : source.treeUrl?.(path)
 }
 
 export default function RepoPanel({
@@ -140,7 +137,7 @@ export default function RepoPanel({
         <div className="hurt-repo__page">
           {!dir && (
             <h2 className="hurt-repo__title">
-              <a href={githubUrl(source, source.id.split('@')[1] ?? '', '')} target="_blank" rel="noopener noreferrer">
+              <a href={repoUrl(source, '')} target="_blank" rel="noopener noreferrer">
                 {source.label.split('/').pop()}
               </a>
             </h2>

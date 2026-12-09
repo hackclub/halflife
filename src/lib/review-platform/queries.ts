@@ -17,7 +17,7 @@ import { approvalStamp, type JustificationContext, justificationSignOff } from "
 import { renderReviewMarkdown } from "@/lib/review-platform/markdown"
 import type { QueueFacets, QueueFilters } from "@/lib/review-platform/queue-filters"
 import { resubmissionIds, roundCondition, searchCondition } from "@/lib/review-platform/queue-search"
-import { githubRepoFrom } from "@/lib/review-platform/repo"
+import { reviewRepoFrom } from "@/lib/review-platform/repo"
 import type {
 	ReviewDetail,
 	ReviewDispute,
@@ -728,7 +728,7 @@ export async function getReviewDetail(
 		})),
 		project: {
 			description: project.description,
-			githubRepo: githubRepoFrom(project.githubRepo),
+			githubRepo: reviewRepoFrom(project.githubRepo),
 			id: project.id,
 			phaseStatus,
 			repoLink: project.githubRepo,
