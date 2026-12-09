@@ -141,6 +141,12 @@ const RPC_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/rpc/onboarding/getState" },
 	{ methods: ["POST"], path: "/api/rpc/onboarding/reset" },
 	{ methods: ["POST"], path: "/api/rpc/onboarding/submitStep" },
+	{ methods: ["POST"], path: "/api/rpc/shop/cancelOrder" },
+	{ methods: ["POST"], path: "/api/rpc/shop/changeDelivery" },
+	{ methods: ["POST"], path: "/api/rpc/shop/createOrder" },
+	{ methods: ["POST"], path: "/api/rpc/shop/listItems" },
+	{ methods: ["POST"], path: "/api/rpc/shop/listOrders" },
+	{ methods: ["POST"], path: "/api/rpc/shop/setRegion" },
 ]
 
 const routes = routeTable()

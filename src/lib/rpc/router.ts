@@ -4,6 +4,7 @@ import { handoffRouter } from "@/lib/rpc/routers/handoff"
 import { meRouter } from "@/lib/rpc/routers/me"
 import { onboardingRouter } from "@/lib/rpc/routers/onboarding"
 import { reviewRouter } from "@/lib/rpc/routers/review"
+import { shopRouter } from "@/lib/rpc/routers/shop"
 
 /**
  * The RPC router, served from `/api/rpc`.
@@ -19,6 +20,7 @@ export const appRouter = {
 	me: meRouter,
 	onboarding: onboardingRouter,
 	review: reviewRouter,
+	shop: shopRouter,
 }
 
 export type AppRouter = typeof appRouter

@@ -91,7 +91,6 @@ test("a suspended participant cannot spend, report or log work", async ({ admin,
 
 	const attempts = [
 		{ body: { hoursClaimed: 1, phase: "DESIGN", title: "x" }, url: "/api/projects/does-not-exist/sessions" },
-		{ body: { itemId: "does-not-exist", quantity: 1 }, url: "/api/shop/orders" },
 		{ body: { reason: "SPAM", targetId: "does-not-exist", targetType: "USER" }, url: "/api/reports" },
 	]
 	for (const attempt of attempts) {
@@ -99,4 +98,18 @@ test("a suspended participant cannot spend, report or log work", async ({ admin,
 		expect(refused.status()).toBe(403)
 		expect(await refused.json()).toMatchObject({ error: { code: "ACCOUNT_SUSPENDED" } })
 	}
+
+	// The shop purchase is an RPC procedure now: same guard-first refusal, in the RPC error shape.
+	const shopRefused = await page.request.post("/api/rpc/shop/createOrder", {
+		data: {
+			json: {
+				deliveryPreference: "SHIP",
+				idempotencyKey: "e2e-suspended-attempt",
+				quantity: 1,
+				shopItemId: "does-not-exist",
+			},
+		},
+	})
+	expect(shopRefused.status()).toBe(403)
+	expect(await shopRefused.text()).toContain("ACCOUNT_SUSPENDED")
 })

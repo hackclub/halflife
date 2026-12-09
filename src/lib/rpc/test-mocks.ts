@@ -1,7 +1,7 @@
 import { mock } from "bun:test"
 import { ORPCError } from "@orpc/server"
 import { fail } from "@/lib/api"
-import { HttpError } from "@/lib/errors"
+import { type ApiErrorCode, HttpError } from "@/lib/errors"
 import type { Guard } from "@/lib/guards"
 import { Role } from "@/lib/permissions"
 
@@ -77,6 +77,8 @@ export const dbState = {
 	project: null as { [_: string]: unknown } | null,
 	reels: [] as { [_: string]: unknown }[],
 	review: null as { [_: string]: unknown } | null,
+	shopOrders: [] as { [_: string]: unknown }[],
+	shopRegion: null as { [_: string]: unknown } | null,
 	standingFlag: null as { [_: string]: unknown } | null,
 	submission: null as { [_: string]: unknown } | null,
 	updatedNotes: [] as { [_: string]: unknown }[],
@@ -86,9 +88,11 @@ export const dbState = {
 /** One reusable stand-in for the query-builder chains the review handlers drive: every narrowing step returns the same chain, `first`/`all` settle from state. */
 interface FakeChain {
 	all(): Promise<unknown>
+	cursor(): FakeChain
 	delete(): Promise<unknown>
 	first(): Promise<unknown>
 	include(): FakeChain
+	limit(): FakeChain
 	orderBy(): FakeChain
 	select(): FakeChain
 	update(): Promise<unknown>
@@ -99,9 +103,11 @@ interface FakeChain {
 export function fakeChain(first: () => unknown, all: () => unknown = () => []): FakeChain {
 	const chain: FakeChain = {
 		all: () => Promise.resolve(all()),
+		cursor: () => chain,
 		delete: () => Promise.resolve(),
 		first: () => Promise.resolve(first()),
 		include: () => chain,
+		limit: () => chain,
 		orderBy: () => chain,
 		select: () => chain,
 		update: () => Promise.resolve(),
@@ -161,6 +167,35 @@ export const profileState = {
 		touchedProject: false,
 	} as { [_: string]: unknown },
 	weekBlocked: false,
+}
+
+export const shopState = {
+	calls: [] as { [_: string]: unknown }[],
+	failCode: null as ApiErrorCode | null,
+	order: {
+		cancellationReason: null,
+		cancelledAt: null,
+		deliveryPreference: "SHIP",
+		fulfilledAt: null,
+		fulfillmentMethod: "NONE",
+		fulfillmentStage: "PENDING",
+		fulfillmentUpdatedAt: null,
+		heldAt: null,
+		holdReason: null,
+		id: "order-1",
+		itemNameSnapshot: "Widget",
+		orderNumber: 42,
+		placedAt: new Date("2026-01-01T00:00:00.000Z"),
+		quantity: 1,
+		rejectedAt: null,
+		rejectionReason: null,
+		shopItemId: "item-1",
+		status: "PENDING",
+		totalCredits: 250,
+		trackingCarrier: null,
+		trackingNumber: null,
+		unitCredits: 250,
+	} as { [_: string]: unknown },
 }
 
 /** Register every module mock. Call before dynamically importing the router. */
@@ -231,11 +266,13 @@ export function installRpcMocks(): void {
 			REVIEW_CLAIM: "REVIEW_CLAIM",
 			REVIEW_RELEASE: "REVIEW_RELEASE",
 			USER_ADVANCE_ONBOARDING: "USER_ADVANCE_ONBOARDING",
+			USER_CANCEL_ORDER: "USER_CANCEL_ORDER",
 			USER_COMMENT_POST: "USER_COMMENT_POST",
 			USER_COMPLETE_ONBOARDING: "USER_COMPLETE_ONBOARDING",
 			USER_CREATE_POST: "USER_CREATE_POST",
 			USER_CREATE_POST_FAILED: "USER_CREATE_POST_FAILED",
 			USER_DELETE_POST: "USER_DELETE_POST",
+			USER_PLACE_ORDER: "USER_PLACE_ORDER",
 			USER_SET_PARTICIPANT_GOAL: "USER_SET_PARTICIPANT_GOAL",
 			USER_SET_PRINTER_GOAL: "USER_SET_PRINTER_GOAL",
 		},
@@ -304,6 +341,16 @@ export function installRpcMocks(): void {
 						where: () => fakeChain(() => dbState.standingFlag),
 						whereUnique: () => fakeChain(() => dbState.noteRow),
 					},
+					ShopOrder: {
+						where: () =>
+							fakeChain(
+								() => null,
+								() => dbState.shopOrders,
+							),
+					},
+					ShopRegion: {
+						whereUnique: () => fakeChain(() => dbState.shopRegion),
+					},
 					SubmissionReview: {
 						where: () => fakeChain(() => dbState.review),
 					},
@@ -361,6 +408,13 @@ export function installRpcMocks(): void {
 				? Promise.reject(new HttpError("WEEK_NOT_STARTED", "Week 1 has not started"))
 				: Promise.resolve(),
 		getProgramSettings: () => Promise.resolve({ airtableSyncEnabled: false }),
+		getShopAccess: () =>
+			Promise.resolve({
+				closesAt: new Date("2026-03-01T00:00:00.000Z"),
+				graceUntil: null,
+				open: true,
+				reason: "OPEN",
+			}),
 		isTimeZone: (zone: string) => zone === "Europe/London" || zone === "UTC",
 	}))
 	void mock.module("@/lib/airtable/client", () => ({
@@ -438,6 +492,27 @@ export function installRpcMocks(): void {
 		},
 	}))
 
+	installProfileMocks()
+}
+
+/** The code a thrown ORPCError carries, so assertions narrow instead of asserting. */
+export function orpcCode(err: unknown): string | undefined {
+	if (!(err instanceof ORPCError)) return undefined
+	const code = String(err.code)
+	return code
+}
+
+/** What a call threw, or null when it landed – the assertions below read better than nested try/catch. */
+export async function capture(call: () => Promise<unknown>): Promise<unknown> {
+	try {
+		await call()
+		return null
+	} catch (err) {
+		return err
+	}
+}
+
+function installProfileMocks(): void {
 	void mock.module("@/lib/currency", () => ({
 		getBalances: () => Promise.resolve({ bankedCoins: 200, coins: 500 }),
 		getEarnedCredit: () => Promise.resolve(42),
@@ -492,21 +567,38 @@ export function installRpcMocks(): void {
 			return Promise.resolve()
 		},
 	}))
-}
 
-/** The code a thrown ORPCError carries, so assertions narrow instead of asserting. */
-export function orpcCode(err: unknown): string | undefined {
-	if (!(err instanceof ORPCError)) return undefined
-	const code = String(err.code)
-	return code
-}
-
-/** What a call threw, or null when it landed – the assertions below read better than nested try/catch. */
-export async function capture(call: () => Promise<unknown>): Promise<unknown> {
-	try {
-		await call()
-		return null
-	} catch (err) {
-		return err
-	}
+	void mock.module("@/lib/shop", () => ({
+		cancelOrder: (id: string, userId: string, reason: string | null) => {
+			shopState.calls.push({ fn: "cancelOrder", id, reason, userId })
+			return Promise.resolve(shopState.order)
+		},
+		changeDeliveryPreference: (id: string, userId: string, deliveryPreference: string) => {
+			shopState.calls.push({ deliveryPreference, fn: "changeDeliveryPreference", id, userId })
+			return Promise.resolve(shopState.order)
+		},
+		getShopItemsFor: () =>
+			Promise.resolve({
+				balances: { banked: 200, spendable: 500, total: 700 },
+				country: "GB",
+				items: [{ id: "item-1" }],
+				regionId: "eu",
+				regions: [{ id: "eu", name: "Europe" }],
+			}),
+		purchase: (
+			userId: string,
+			shopItemId: string,
+			quantity: number,
+			deliveryPreference: string,
+			idempotencyKey?: string,
+			note?: string | null,
+		) => {
+			shopState.calls.push({ deliveryPreference, fn: "purchase", idempotencyKey, note, quantity, shopItemId, userId })
+			return shopState.failCode
+				? Promise.reject(new HttpError(shopState.failCode, "Purchase refused"))
+				: Promise.resolve(shopState.order)
+		},
+		shopOrderPublicFields: ["id"],
+		toShopOrderPublic: (row: unknown) => row,
+	}))
 }

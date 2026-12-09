@@ -69,7 +69,7 @@ async function cookieFor(userId: string): Promise<string> {
 
 /** Surfaces a participant is signed in for. */
 const PARTICIPANT_PAGES = ["/", "/explore", "/reels", "/doomscroller", "/shop", "/projects", "/docs"]
-const PARTICIPANT_APIS = ["/api/shop/items", "/api/program", "/api/projects"]
+const PARTICIPANT_APIS = ["/api/program", "/api/projects"]
 
 /** Everything that shows another person's data or moves money. */
 const STAFF_SURFACES: [string, string][] = [
@@ -181,6 +181,18 @@ async function main() {
 		.filter(([, needle]) => meText.includes(needle))
 		.map(([label]) => label)
 	check("/api/rpc/me/get leaks nothing", meFound.length === 0, meFound.join(", "))
+
+	// The shop catalogue likewise, through its listItems procedure.
+	const itemsRes = await fetch(`${BASE}/api/rpc/shop/listItems`, {
+		body: "{}",
+		headers: { "content-type": "application/json", cookie },
+		method: "POST",
+	})
+	const itemsText = (await itemsRes.text()).replaceAll(ownAvatar, "")
+	const itemsFound = forbidden("/api/rpc/shop/listItems")
+		.filter(([, needle]) => itemsText.includes(needle))
+		.map(([label]) => label)
+	check("/api/rpc/shop/listItems leaks nothing", itemsFound.length === 0, itemsFound.join(", "))
 
 	// ── Staff surfaces, as somebody with no role at all ──────────────────────
 	const nobody = await db.orm.public.User.create({
