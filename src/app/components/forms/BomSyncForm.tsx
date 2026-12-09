@@ -170,10 +170,7 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 								from <span className="hl-mono">{lastSync.path}</span>
 							</>
 						) : null}
-						{lastSync.count === null
-							? ""
-							: `, ${lastSync.count} ${lastSync.count === 1 ? "part" : "parts"}`}
-						.
+						{lastSync.count === null ? "" : `, ${lastSync.count} ${lastSync.count === 1 ? "part" : "parts"}`}.
 					</p>
 					{lastSync.undoBlock ? (
 						<p className="hl-hint" style={{ marginTop: 0 }}>
