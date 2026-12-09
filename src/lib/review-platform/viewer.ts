@@ -7,7 +7,7 @@ import type { ReviewViewer } from "@/lib/review-platform/types"
 /**
  * What the signed-in reviewer may see and do on the review platform, from their roles.
  *
- * The same lines the console draws (`app/(platform)/(ops)/review/[id]/page.tsx`): risk flags for ADMIN, AUDITOR and REVIEW_HOURS holders. Emails for ADMIN and AUDITOR; the maker's Slack id is shown to every reviewer. These only decide what the server puts in the page; every write is checked again by the route it goes to.
+ * The same lines the console draws (`app/(platform)/(ops)/review/[id]/page.tsx`): risk flags for ADMIN, AUDITOR and REVIEW_HOURS holders. Emails – and with them the maker's Slack id – for ADMIN and AUDITOR only. These only decide what the server puts in the page; every write is checked again by the route it goes to.
  */
 export function reviewViewerFor({ roles, user }: PageContext): ReviewViewer {
 	const admin = hasRole(roles, Role.ADMIN)

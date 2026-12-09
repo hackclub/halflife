@@ -715,7 +715,9 @@ export async function getReviewDetail(
 			hasTelescreen: maker.slackId !== null,
 			id: maker.id,
 			name: displayName(maker, "A maker"),
-			slackId: maker.slackId,
+			// The Slack id itself only travels with the roles that may see the email, as in the console's review
+			// detail; everyone else gets the `hasTelescreen` boolean and the server-side telescreen redirect.
+			slackId: viewer.seesEmail ? maker.slackId : null,
 			verificationStatus: viewer.seesRiskFlags ? maker.verificationStatus : null,
 		},
 		makerShips: (await toRows(makerSubmissions, viewer)).filter(other => other.id !== row.id),
