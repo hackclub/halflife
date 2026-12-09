@@ -11,6 +11,7 @@ import {
 } from "@/app/components/admin/ProjectManagePanel"
 import { ReviewStages } from "@/app/components/admin/ReviewStages"
 import { HardLink } from "@/components/site/HardLink"
+import { HcbGrantCardStatus } from "@/lib/enums"
 import type { FundingState } from "@/lib/funding-state"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 
@@ -19,10 +20,13 @@ export interface ThemedProjectRowData extends ProjectManageData {
 	/** The project's rows in the Airtable submission table, by phase. Empty unless the caller may see contact details. */
 	airtableLinks: { BUILD?: string; DESIGN?: string }
 	approvedHours: number | null
+	/**
+	 * The project's design card grant, when there is one: linked to its row on the grant cards page, and to its HCB grant.
+	 * A returned card is shown too, so a funded project whose maker handed the card back does not read as unfunded.
+	 */
+	card: { hcbCardGrantId: string | null; id: string; status: string } | null
 	/** Where an approved design's money stands, when it has a grant to wait on. */
 	designFunding: FundingState | null
-	/** The issued card grant, when there is one: linked to its row on the grant cards page, and to its HCB grant. */
-	issuedCard: { hcbCardGrantId: string | null; id: string } | null
 	/** The newest hand-in, whose review page is what "Review platform" opens. Null until a phase has been handed in. */
 	latestSubmissionId: string | null
 	themeLabel: string
@@ -76,13 +80,15 @@ export function ThemedProjectRow({
 				<td>{data.tier ?? "-"}</td>
 				<td>
 					{data.grantUsd === null ? "-" : `$${data.grantUsd}`}
-					{data.issuedCard ? (
+					{data.card ? (
 						<div className="hl-hint">
-							<Link href={`/admin/grants?tab=issued#card-${data.issuedCard.id}`}>card grant issued</Link>
-							{data.issuedCard.hcbCardGrantId ? (
+							<Link href={`/admin/grants?tab=issued#card-${data.card.id}`}>
+								card grant {data.card.status === HcbGrantCardStatus.RETURNED ? "returned" : "issued"}
+							</Link>
+							{data.card.hcbCardGrantId ? (
 								<>
 									{" · "}
-									<a href={hcbGrantUrl(data.issuedCard.hcbCardGrantId)}>view on HCB</a>
+									<a href={hcbGrantUrl(data.card.hcbCardGrantId)}>view on HCB</a>
 								</>
 							) : null}
 						</div>

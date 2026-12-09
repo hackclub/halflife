@@ -2,7 +2,7 @@ import { Panel, Table } from "@/app/components/ui"
 import type { ProjectAirtableLinks } from "@/lib/airtable/links"
 import { themeLabel } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
-import { PhaseStatus } from "@/lib/enums"
+import { HcbGrantCardStatus, PhaseStatus } from "@/lib/enums"
 import type { FundingState } from "@/lib/funding-state"
 import { isHcbConfigured } from "@/lib/hcb"
 import { statusFor } from "@/lib/phase"
@@ -57,6 +57,11 @@ export function UserProjectsPanel({
 							airtableLinks: airtableLinks.get(project.id) ?? {},
 							approvedHours: project.approvedHours,
 							buildStatus: project.buildStatus,
+							// A returned card still links here: the money was paid and handed back, so the funded chip is not a card the maker holds.
+							card:
+								project.hcbGrantCards.find(card => card.status === HcbGrantCardStatus.ISSUED)
+								?? project.hcbGrantCards.find(card => card.status === HcbGrantCardStatus.RETURNED)
+								?? null,
 							designFunding: fundingByProject.get(project.id) ?? null,
 							designStatus: project.designStatus,
 							disputes: toManageDisputes(project.disputes),
@@ -65,7 +70,6 @@ export function UserProjectsPanel({
 							// A grant is decided with the design, so one on an undecided project is an artefact of an import rather than money owed.
 							grantUsd: project.designStatus === PhaseStatus.approved ? project.grantUsd : null,
 							id: project.id,
-							issuedCard: project.hcbGrantCards.find(card => card.status === "ISSUED") ?? null,
 							journal: project.workSessions.map(session => {
 								const status = statusFor(project, session.phase)
 								return {

@@ -25,6 +25,6 @@ export function displayName(person: Person | null | undefined, fallback: string 
 }
 
 /** Whether a string is shaped like an email address ( enough to catch a stored address, loose enough to leave handles like "@octocat" alone. */
-function isEmailLike(value: string): boolean {
+export function isEmailLike(value: string): boolean {
 	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
