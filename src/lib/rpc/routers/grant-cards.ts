@@ -22,7 +22,7 @@ export const grantCardsRouter = {
 	/** Cancel a live card grant and return its remaining balance to the organisation. */
 	cancelCard: manageCredit
 		.input(z.object({ id: cuid }))
-		.handler(async ({ context, input }) =>
+		.handler(({ context, input }) =>
 			cancelGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
 
@@ -64,7 +64,7 @@ export const grantCardsRouter = {
 	/** Ask HCB whether an ambiguous attempt actually created a grant. */
 	reconcileCard: manageCredit
 		.input(z.object({ id: cuid }))
-		.handler(async ({ context, input }) =>
+		.handler(({ context, input }) =>
 			reconcileGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
 }

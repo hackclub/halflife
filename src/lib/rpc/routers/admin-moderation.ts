@@ -20,7 +20,7 @@ export const adminModerationRouter = {
 	/** Close a report as no violation. */
 	dismissReport: manageFeed
 		.input(idInput)
-		.handler(async ({ context, input }) => decideReport(context.gate, input.id, "DISMISSED")),
+		.handler(({ context, input }) => decideReport(context.gate, input.id, "DISMISSED")),
 
 	/** Hide a comment, with the reason recorded for the maker. */
 	hideComment: manageFeed.input(moderatePostSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
@@ -57,7 +57,7 @@ export const adminModerationRouter = {
 	/** Close a report as reviewed. Taking the thing down stays a separate action. */
 	resolveReport: manageFeed
 		.input(idInput)
-		.handler(async ({ context, input }) => decideReport(context.gate, input.id, "RESOLVED")),
+		.handler(({ context, input }) => decideReport(context.gate, input.id, "RESOLVED")),
 
 	/** Put a hidden comment back. */
 	restoreComment: manageFeed.input(idInput).handler(async ({ context, input }) => {

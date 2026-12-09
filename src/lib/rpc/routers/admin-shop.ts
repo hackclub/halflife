@@ -266,7 +266,7 @@ export const adminShopRouter = {
 	/** Top prize cards up to the coins their orders spent, by hand. `dryRun` returns the plan without sending anything. */
 	runGrantCardTopUps: fulfillWrite
 		.input(z.object({ dryRun: z.boolean().default(false) }).strict())
-		.handler(async ({ context, input }) => runShopGrantCardTopUps({ actor: context.gate.user, dryRun: input.dryRun })),
+		.handler(({ context, input }) => runShopGrantCardTopUps({ actor: context.gate.user, dryRun: input.dryRun })),
 
 	/** Send one item's waiting grant cards in a batch. Each card still goes through the single-order issue. */
 	sendGrantCardBatch: fulfillWrite
