@@ -4,9 +4,8 @@ import { cacheGet, cacheHas, cachePut } from './cache'
 import { makeFile } from './classify'
 import { formatBytes } from './format'
 import { isHiddenPath, openArchive, type Archive } from './archive'
+import { repoHost } from './hosts'
 
-const RAW = 'https://raw.githubusercontent.com'
-const MEDIA = 'https://media.githubusercontent.com/media'
 const LFS_POINTER = 'version https://git-lfs.github.com/spec/'
 const POINTER_MIN = 100
 const POINTER_MAX = 1024
@@ -55,19 +54,18 @@ export function useSizeVersion() {
   return useSyncExternalStore(subscribeSizes, () => sizeVersion)
 }
 
-function encodePath(path: string) {
-  return path.split('/').map(encodeURIComponent).join('/')
-}
-
 export function repoSource(snapshot: SnapshotData): FileSource {
   const files = snapshot.files.filter((f) => !isHiddenPath(f.path)).map((f) => makeFile(f.path, f.size, f.submodule))
   const byPath = new Map(files.map((f) => [f.path, f]))
   const blobSizes = new Map(snapshot.files.map((f) => [f.path, f.size]))
   const pointers = new Map<string, Pointer>()
   const probes = new Map<string, Promise<Pointer | ArrayBuffer | null>>()
-  const id = `gh:${snapshot.repo}@${snapshot.sha}`
+  const host = repoHost(snapshot.repo)
+  const site = host.site
+  const id = `${host.prefix}:${snapshot.repo}@${snapshot.sha}`
   const keyOf = (path: string) => `${id}|${path}`
-  const url = (host: string, path: string) => `${host}/${snapshot.repo}/${snapshot.sha}/${encodePath(path)}`
+  const raw = (path: string) => host.raw(snapshot.sha, path)
+  const media = (path: string) => host.media(snapshot.sha, path)
 
   const setSize = (path: string, size: number) => {
     const file = byPath.get(path)
@@ -107,7 +105,7 @@ export function repoSource(snapshot: SnapshotData): FileSource {
           noteContent(path, cached)
           return pointers.get(path) ?? cached
         }
-        const bytes = await download(key, url(RAW, path), blobSizes.get(path))
+        const bytes = await download(site, key, raw(path), blobSizes.get(path))
         const pointer = notePointer(path, parsePointer(bytes))
         if (pointer) return pointer
         void cachePut(key, bytes, bytes.byteLength)
@@ -133,12 +131,12 @@ export function repoSource(snapshot: SnapshotData): FileSource {
     const key = keyOf(path)
     let pointer = pointers.get(path) ?? null
     if (!pointer) {
-      const bytes = await download(key, url(RAW, path), blobSizes.get(path))
+      const bytes = await download(site, key, raw(path), blobSizes.get(path))
       pointer = bytes.byteLength <= POINTER_MAX ? notePointer(path, parsePointer(bytes)) : null
       if (!pointer) return bytes
     }
-    return download(key, url(MEDIA, path), pointer.size, pointer.oid).catch((error) => {
-      throw lfsError(path, error)
+    return download(site, key, media(path), pointer.size, pointer.oid).catch((error) => {
+      throw lfsError(site, path, error)
     })
   }
 
@@ -162,11 +160,11 @@ export function repoSource(snapshot: SnapshotData): FileSource {
       noteContent(path, found)
       bytes = new Uint8Array(found, 0, Math.min(length, found.byteLength))
     } else if (found) {
-      return downloadHead(url(MEDIA, path), length, signal).catch((error) => {
-        throw lfsError(path, error)
+      return downloadHead(site, media(path), length, signal).catch((error) => {
+        throw lfsError(site, path, error)
       })
     } else {
-      bytes = await downloadHead(url(RAW, path), length, signal)
+      bytes = await downloadHead(site, raw(path), length, signal)
     }
     const target = depth < LINK_DEPTH ? linkTarget(path, bytes) : null
     return target ? head(target, length, options, depth + 1) : bytes
@@ -205,10 +203,13 @@ export function repoSource(snapshot: SnapshotData): FileSource {
   return {
     id,
     label: snapshot.repo,
+    site,
     files,
     byPath,
-    rawUrl: (path) => url(pointers.has(path) ? MEDIA : RAW, path),
-    webUrl: (path) => `https://github.com/${snapshot.repo}/blob/${snapshot.sha}/${encodePath(path)}`,
+    rawUrl: (path) => (pointers.has(path) ? media(path) : raw(path)),
+    webUrl: (path) => host.blob(snapshot.sha, path),
+    treeUrl: (path) => host.tree(snapshot.sha, path),
+    fileLink: host.fileLink,
     read: (path, options) => read(path, options),
     head: (path, length, options) => head(path, length, options),
     resolveSizes,
@@ -319,7 +320,13 @@ async function cachedRead(key: string, options: ReadOptions | undefined, load: (
   return (signal ? raceAbort(pending, signal) : pending).finally(stop)
 }
 
-async function download(key: string, url: string, expected?: number, oid?: string | null): Promise<ArrayBuffer> {
+async function download(
+  site: string,
+  key: string,
+  url: string,
+  expected?: number,
+  oid?: string | null,
+): Promise<ArrayBuffer> {
   const notify = (loaded: number, total: number) => listeners.get(key)?.forEach((listener) => listener(loaded, total))
   const controller = new AbortController()
   let idle = 0
@@ -330,19 +337,19 @@ async function download(key: string, url: string, expected?: number, oid?: strin
   touch()
   try {
     const response = await fetch(url, { credentials: 'omit', signal: controller.signal })
-    if (!response.ok) throw new HurtError(`GitHub answered ${response.status} for this file.`, response.status)
+    if (!response.ok) throw new HurtError(`${site} answered ${response.status} for this file.`, response.status)
     const bytes = response.body
       ? await collect(response.body, expected ?? 0, touch, notify)
       : await response.arrayBuffer()
     if (expected !== undefined && bytes.byteLength !== expected)
       throw new HurtError(
-        `GitHub sent ${formatBytes(bytes.byteLength)} of ${formatBytes(expected)} for this file. Try again.`,
+        `${site} sent ${formatBytes(bytes.byteLength)} of ${formatBytes(expected)} for this file. Try again.`,
       )
     if (oid && bytes.byteLength <= BYTE_CACHE_LIMIT && crypto.subtle && (await sha256(bytes)) !== oid)
-      throw new HurtError('GitHub sent a file that does not match its Git LFS checksum. Try again.')
+      throw new HurtError(`${site} sent a file that does not match its Git LFS checksum. Try again.`)
     return bytes
   } catch (error) {
-    if (controller.signal.aborted) throw new HurtError('GitHub stopped sending this file. Try again.')
+    if (controller.signal.aborted) throw new HurtError(`${site} stopped sending this file. Try again.`)
     throw error
   } finally {
     window.clearTimeout(idle)
@@ -376,9 +383,9 @@ async function collect(
   return loaded === buffer.byteLength ? buffer.buffer : buffer.slice(0, loaded).buffer
 }
 
-async function downloadHead(url: string, length: number, signal?: AbortSignal) {
+async function downloadHead(site: string, url: string, length: number, signal?: AbortSignal) {
   const response = await fetch(url, { credentials: 'omit', headers: { Range: `bytes=0-${length - 1}` }, signal })
-  if (!response.ok) throw new HurtError(`GitHub answered ${response.status} for this file.`, response.status)
+  if (!response.ok) throw new HurtError(`${site} answered ${response.status} for this file.`, response.status)
   if (response.status === 206 || !response.body) return new Uint8Array(await response.arrayBuffer()).subarray(0, length)
   const reader = response.body.getReader()
   const buffer = new Uint8Array(length)
@@ -394,21 +401,21 @@ async function downloadHead(url: string, length: number, signal?: AbortSignal) {
   return buffer.subarray(0, loaded)
 }
 
-function lfsError(path: string, error: unknown) {
+function lfsError(site: string, path: string, error: unknown) {
   const status = error instanceof HurtError ? error.status : undefined
   if (status === 404)
     return new HurtError(
-      `${path} is stored in Git LFS, but GitHub has no copy of it. It was probably never uploaded with git lfs push.`,
+      `${path} is stored in Git LFS, but ${site} has no copy of it. It was probably never uploaded with git lfs push.`,
       404,
     )
   if (status === 403 || status === 429)
     return new HurtError(
-      `GitHub refused to serve ${path} from Git LFS (${status}), usually because of a bandwidth or rate limit. Try again later.`,
+      `${site} refused to serve ${path} from Git LFS (${status}), usually because of a bandwidth or rate limit. Try again later.`,
       status,
     )
   if (error instanceof HurtError && status === undefined) return error
   return new HurtError(
-    `${path} is stored in Git LFS and GitHub would not hand it over${status ? ` (${status})` : ''}.`,
+    `${path} is stored in Git LFS and ${site} would not hand it over${status ? ` (${status})` : ''}.`,
     status,
   )
 }

@@ -219,7 +219,9 @@ export class ModelConversion {
 	}
 
 	private remoteUrl(action: "convert" | "converted"): string {
-		return `${fartUrl()}/api/repos/${this.repo}/${action}?${new URLSearchParams({ path: this.path, sha: this.sha })}`
+		// FART names a repo on another host by its domain, and its actions then follow a `-`.
+		const target = this.repo.split("/")[0]?.includes(".") ? `${this.repo}/-` : this.repo
+		return `${fartUrl()}/api/repos/${target}/${action}?${new URLSearchParams({ path: this.path, sha: this.sha })}`
 	}
 }
 

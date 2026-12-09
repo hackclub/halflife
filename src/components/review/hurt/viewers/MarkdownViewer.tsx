@@ -27,9 +27,7 @@ async function render(source: FileSource, file: HurtFile, text: string, signal: 
     SANITIZE_NAMED_PROPS: true,
   })
   const content = template.content
-  const repoLink = source.webUrl
-    ? new RegExp(`^https?://github\\.com/${escapeRegExp(source.label)}/(?:blob|tree|raw)/[^/]+/([^?#]+)`, 'i')
-    : null
+  const repoLink = source.webUrl ? (source.fileLink ?? null) : null
   const blobs: string[] = []
   const pending: Promise<void>[] = []
 
@@ -174,10 +172,6 @@ function safeDecode(value: string) {
   } catch {
     return value
   }
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function scrollToAnchor(body: HTMLElement, id: string) {

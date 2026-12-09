@@ -279,8 +279,8 @@ function ShipReviewInner({
 						) : (
 							<Paper title="Files">
 								<p>
-									The file viewer reads GitHub repositories, and this project&rsquo;s repository link isn&rsquo;t one:{" "}
-									<SafeLink href={project.repoLink} />
+									The file viewer reads GitHub, GitLab and Codeberg repositories, and this project&rsquo;s repository
+									link isn&rsquo;t one: <SafeLink href={project.repoLink} />
 								</p>
 							</Paper>
 						)}

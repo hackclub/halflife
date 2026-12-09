@@ -135,7 +135,7 @@ function LargeLfsGate({ file, source, children }: { file: HurtFile; source: File
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Open on GitHub
+                  Open on {source.site ?? 'GitHub'}
                 </a>
               )}
             </div>
@@ -195,11 +195,11 @@ export default function Viewer({ raw = false, ...props }: ViewerProps & { raw?: 
         {source.webUrl && (
           <a
             className="btn btn--ghost btn--sm"
-            href={source.webUrl(file.path).replace('/blob/', '/tree/')}
+            href={source.treeUrl?.(file.path) ?? source.webUrl(file.path)}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open on GitHub
+            Open on {source.site ?? 'GitHub'}
           </a>
         )}
       </div>

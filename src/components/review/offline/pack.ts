@@ -10,6 +10,7 @@ import {
 	writeDetail,
 	writeViewer,
 } from "@/components/review/offline/store"
+import { repoFileUrl } from "@/lib/review-platform/repo"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 /**
@@ -22,8 +23,6 @@ const META = "halflife-offline-meta"
 const ASSETS = "halflife-offline-assets"
 const SHELL = "/__offline/shell"
 const OFFLINE_PAGE = "/reviews/offline"
-const RAW = "https://raw.githubusercontent.com"
-const MEDIA = "https://media.githubusercontent.com/media"
 const LAPSE_API = "https://api.lapse.hackclub.com/api/timelapse/query"
 const LFS_POINTER = "version https://git-lfs.github.com/spec/"
 // The file viewer's own limits (hurt/core/prefetch.ts): what it would read ahead online is what is worth keeping.
@@ -110,7 +109,6 @@ function sleep(ms: number): Promise<void> {
 	setTimeout(resolve, ms)
 	return promise
 }
-const encodePath = (path: string): string => path.split("/").map(encodeURIComponent).join("/")
 const extensionOf = (path: string): string => path.split(".").pop()?.toLowerCase() ?? ""
 
 /** A fetch that rides out a dropped connection (a few tries, backing off) and the file routes' limit of 120 calls a minute (waits out a 429). */
@@ -317,13 +315,13 @@ async function packRepo(cache: Cache, id: string, tally: Tally): Promise<void> {
 		files.push(file)
 	}
 	await pool(files, 4, async file => {
-		const raw = `${RAW}/${snapshot.repo}/${snapshot.sha}/${encodePath(file.path)}`
+		const raw = repoFileUrl(snapshot.repo, snapshot.sha, file.path)
 		const blob = await keepOrCount(cache, raw, () => patient(raw, { credentials: "omit" }), tally)
 		if (!blob) return
 		if (blob.size <= 1024) {
 			const head = await blob.text()
 			if (head.startsWith(LFS_POINTER)) {
-				const media = `${MEDIA}/${snapshot.repo}/${snapshot.sha}/${encodePath(file.path)}`
+				const media = repoFileUrl(snapshot.repo, snapshot.sha, file.path, true)
 				await keepOrCount(cache, media, () => patient(media, { credentials: "omit" }), tally)
 			}
 		}

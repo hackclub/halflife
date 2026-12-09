@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { type AuthedContext, withPermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
-import { filesError, MISSING, submissionRepo } from "@/lib/review-platform/files-route"
+import { filesError, missing, submissionRepo } from "@/lib/review-platform/files-route"
 
 export const dynamic = "force-dynamic"
 
@@ -16,6 +16,6 @@ export const GET = withPermission(
 		const found = await submissionRepo((await params).id, gate.user)
 		if (found instanceof NextResponse) return found
 		const snapshot = await found.files.snapshot()
-		return snapshot ? NextResponse.json(snapshot) : filesError(MISSING, 404)
+		return snapshot ? NextResponse.json(snapshot) : filesError(missing(found.files), 404)
 	},
 )
