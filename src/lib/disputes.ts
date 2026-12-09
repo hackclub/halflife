@@ -4,6 +4,7 @@ import { mirrorDisputeToYsws } from "@/lib/airtable/dispute-sync"
 import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { AuditAction, logAudit } from "@/lib/audit"
+import { lockUserCredit } from "@/lib/currency"
 import { Phase, PhaseStatus, ReviewDisputeOutcome } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import db from "@/lib/prisma8"
@@ -94,7 +95,7 @@ export async function sendDisputedPhaseBack(
 	isAdmin = false,
 ): Promise<void> {
 	const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: disputeId })
-		.select("id", "resolvedAt")
+		.select("id", "resolvedAt", "userId")
 		.include("submission", sub => sub.select("id", "phase", "themeProjectId"))
 		.first()
 	if (!dispute?.submission) throw new HttpError("NOT_FOUND", "Dispute not found")
@@ -105,6 +106,11 @@ export async function sendDisputedPhaseBack(
 	const { phase, themeProjectId } = submission
 
 	await db.transaction(async tx => {
+		// The maker's credit lock, first: journal and BOM writes take it before re-checking the phase status this
+		// transaction is about to move back to `in_review`, so holding it serializes the send-back against a write
+		// that read the phase as still decided and would otherwise land inside the reopened review.
+		await lockUserCredit(tx, dispute.userId)
+
 		const project = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
 			.select("buildStatus", "designStatus")
 			.first()

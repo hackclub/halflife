@@ -13,6 +13,7 @@ import { lockUserCredit } from "@/lib/currency"
 import { Phase, PhaseStatus, ReviewResult, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { getHoursBreakdown } from "@/lib/hours"
+import { lockKey } from "@/lib/locks"
 import { round2 } from "@/lib/money"
 import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -290,6 +291,15 @@ export async function submitPhase(
 	const scheduledWeek = scheduledWeekFor(project.theme, phase)
 
 	return db.transaction(async tx => {
+		// The locks every writer that must stop at the freeze takes, in the order they take them: journal entries
+		// take `journal:` then the credit lock, BOM writes the credit lock, a Hackatime link the link lock. Holding
+		// all three here serializes the flip against a write that re-checked its phase as a draft just before it:
+		// without them such a write inserts after the phase has flipped to `in_review`, past the freeze every
+		// other path enforces, and can move the hours and parts the hand-in is judged on.
+		await lockKey(tx, `journal:${userId}`)
+		await lockUserCredit(tx, userId)
+		await lockKey(tx, `hackatime-link:${userId}`)
+
 		// The gate is re-read on the transaction client: `getProgramSettings` caches the settings row for this request, so the pre-check above cannot see a submissions toggle, and a week can start or close between it and this write. Either would otherwise file a submission into a closed week.
 		const [accessSettings, accessUser, accessProject, accessWeekExt] = await Promise.all([
 			tx.orm.public.ProgramSettings.whereUnique({ id: "singleton" }).first(),
