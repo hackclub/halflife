@@ -68,6 +68,8 @@ export function installProjectsMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/airtable/sync", () => ({
+		lastRecordId: () => Promise.resolve(undefined),
+		recordIdsFromSyncEvents: () => Promise.resolve(undefined),
 		removeSubmissionFromYsws: () => Promise.resolve(),
 		syncProjectCoverToYsws: () => Promise.resolve(),
 		syncSubmissionToYsws: () =>
@@ -132,6 +134,7 @@ export function installProjectsMocks(): void {
 		publicUrlFor: () => null,
 	}))
 	void mock.module("@/lib/lapse", () => ({
+		lapseTimelapseUrl: () => Promise.resolve(undefined),
 		verifyOwnTimelapses: () => Promise.resolve([]),
 	}))
 	void mock.module("@/lib/session-timelapses", () => ({
@@ -142,6 +145,7 @@ export function installProjectsMocks(): void {
 	}))
 	void mock.module("@/lib/hours", () => ({
 		refreshOverlap: () => Promise.resolve(),
+		warmLinkOverlap: () => Promise.resolve(undefined),
 	}))
 	void mock.module("@/lib/warmup", () => ({
 		warmupCreationWindow: () => Promise.resolve({ closesOn: "2026-02-01", open: projectsState.warmupOpen }),
@@ -322,6 +326,7 @@ export function installProjectsMocks(): void {
 			}),
 	}))
 	void mock.module("@/lib/lapse", () => ({
+		lapseTimelapseUrl: () => Promise.resolve(undefined),
 		listMyTimelapses: () =>
 			Promise.resolve({
 				nextCursor: null,

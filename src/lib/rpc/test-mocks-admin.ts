@@ -86,6 +86,7 @@ export function installAdminMocks(): void {
 	}))
 	void mock.module("@/lib/hca-profile", () => ({
 		isIdentityVerified: () => Promise.resolve(adminState.identityVerified),
+		syncHcaProfile: () => Promise.resolve(undefined),
 	}))
 	void mock.module("@/lib/macondo-projects-csv", () => ({
 		importMacondoProjects: (admin: unknown, csv: string) => {

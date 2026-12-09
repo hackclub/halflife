@@ -1,5 +1,6 @@
 import { mock } from "bun:test"
 import { ORPCError } from "@orpc/server"
+import { z } from "zod"
 import { fail } from "@/lib/api"
 import { type ApiErrorCode, HttpError } from "@/lib/errors"
 import type { Guard } from "@/lib/guards"
@@ -199,6 +200,12 @@ export const shopState = {
 		trackingNumber: null,
 		unitCredits: 250,
 	} as { [_: string]: unknown },
+}
+
+/** The stub error the airtable client mock rejects with, named so instanceof checks in the libraries read it as the real refusal. */
+function AirtableError(this: Error, message?: string): void {
+	this.name = "AirtableError"
+	this.message = message ?? ""
 }
 
 function installCoreMocks(): void {
@@ -659,13 +666,34 @@ function installReviewMocks(): void {
 		weekCloseFor: () => new Date(Date.now() + 86_400_000),
 		workedDayFor: () => "2026-01-01",
 	}))
-	void mock.module("@/lib/airtable/client", () => ({
-		getAirtableConfig: () => null,
-	}))
-	void mock.module("@/lib/airtable/review-decision", () => ({
-		mirrorReviewDecision: () => Promise.resolve(),
-	}))
+	void mock.module("@/lib/airtable/client", () => {
+		const record = z.object({
+			createdTime: z.string().optional(),
+			fields: z.record(z.string(), z.unknown()),
+			id: z.string(),
+		})
+		const list = z.object({ offset: z.string().optional(), records: z.array(record) })
+		return {
+			AirtableCreatedSchema: z.object({ id: z.string() }),
+			AirtableDeletedRecordsSchema: z.object({ records: z.array(z.object({ id: z.string() })) }),
+			AirtableDeletedSchema: z.object({ deleted: z.boolean() }),
+			AirtableError,
+			AirtableListSchema: list,
+			AirtableRecordSchema: record,
+			AirtableUpsertSchema: list.extend({ updatedRecords: z.array(z.string()).optional() }),
+			airtableFetch: () => Promise.reject(new Error("airtable is mocked in rpc tests")),
+			chunk: <T>(items: readonly T[], size = 10): T[][] => {
+				const out: T[][] = []
+				for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+				return out
+			},
+			escapeAirtableValue: (value: string) => value,
+			getAirtableConfig: () => null,
+			withRateLimitRetry: (_operation: string, fn: () => Promise<unknown>) => fn(),
+		}
+	})
 	void mock.module("@/lib/airtable/sync-labels", () => ({
+		reviewOverrideValues: () => Promise.resolve(undefined),
 		reviewStatusFor: () => "Pending Review",
 		reviewStatusForResult: () => "Pending Review",
 	}))
@@ -740,6 +768,8 @@ function installReviewMocks(): void {
 }
 
 export function installRpcMocks(): void {
+	// Referral and handoff links are built from the configured origin, which a bare checkout (CI) has not set.
+	process.env.NEXT_PUBLIC_APP_URL ??= "http://localhost:3000"
 	installCoreMocks()
 	installReviewMocks()
 	installFeedMocks()
