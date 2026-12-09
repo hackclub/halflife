@@ -74,6 +74,8 @@ export interface ProjectDirectoryDispute {
 	outcome: "upheld" | "stood" | null
 	phase: Phase
 	resolvedAt: Date | null
+	/** The hand-in the dispute is on, whose id the dispute page is addressed by. */
+	submissionId: string
 }
 
 /** A hand-in with its dispute loaded, as the admin project reads select it. */
@@ -92,12 +94,13 @@ interface DisputeSubmissionRow {
 		outcome: ProjectDirectoryDispute["outcome"]
 		resolvedAt: string | null
 	} | null
+	id: string
 	phase: Phase
 }
 
 /** A project's disputes, one per hand-in that has one, with the database's timestamp text parsed. */
 export const projectDisputesOf = (submissions: DisputeSubmissionRow[]): ProjectDirectoryDispute[] =>
-	submissions.flatMap(({ dispute, phase }) => {
+	submissions.flatMap(({ dispute, id, phase }) => {
 		if (!dispute) return []
 		return [
 			{
@@ -114,6 +117,7 @@ export const projectDisputesOf = (submissions: DisputeSubmissionRow[]): ProjectD
 				outcome: dispute.outcome,
 				phase,
 				resolvedAt: parseNullableTimestamp(dispute.resolvedAt),
+				submissionId: id,
 			},
 		]
 	})

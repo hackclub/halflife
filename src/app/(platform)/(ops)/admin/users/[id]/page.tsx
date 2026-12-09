@@ -19,12 +19,14 @@ import { penaltyFor } from "@/lib/moderation"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, hasRole, Permission, permissionSummary, Role, readablePermission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
+import { toManageDisputes } from "@/lib/project-directory"
 import { getUserDetail } from "@/lib/queries/admin-users"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { parseDbTimestamp } from "@/lib/time"
 import { getUserGrantCards } from "@/lib/user-grant-cards"
 import { UserExtensionPanels, UserModerationPanel } from "./UserAccountPanels"
+import { UserDisputesPanel } from "./UserDisputesPanel"
 import { UserGrantCards } from "./UserGrantCards"
 import { UserLedgerPanel, UserOrdersPanel } from "./UserLedgerPanels"
 import { UserProjectsPanel } from "./UserProjectsPanel"
@@ -37,6 +39,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic"
 
 type Tab =
+	| "disputes"
 	| "email"
 	| "extensions"
 	| "grant-cards"
@@ -55,6 +58,7 @@ const TABS: { id: Tab; label: string }[] = [
 	{ id: "extensions", label: "Extensions" },
 	{ id: "roles", label: "Roles" },
 	{ id: "projects", label: "Projects" },
+	{ id: "disputes", label: "Disputes" },
 	{ id: "ledger", label: "Ledger" },
 	{ id: "orders", label: "Orders" },
 	{ id: "grant-cards", label: "Grant cards" },
@@ -136,6 +140,11 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	const requested = tabFrom(requestedTab)
 	const tab = requested && tabs.some(item => item.id === requested) ? requested : "history"
 	const grantCards = tab === "grant-cards" ? await getUserGrantCards(id) : null
+	// Every dispute across the maker's projects, flattened: the thread for each sits in its project's manage panel on the Projects tab, and this tab is where they are read together.
+	const disputeEntries =
+		tab === "disputes"
+			? projectsByWeek.flatMap(project => toManageDisputes(project.disputes).map(dispute => ({ dispute, project })))
+			: []
 
 	const now = await requestTime()
 	const weekExtensionOptions = weekExtensionOptionsOf(user.weekExtensions, now)
@@ -272,6 +281,8 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 					projects={projectsByWeek}
 				/>
 			) : null}
+
+			{tab === "disputes" ? <UserDisputesPanel canReview={canReview} entries={disputeEntries} /> : null}
 
 			{tab === "ledger" && canManageCredit ? (
 				<Panel title="Adjust credit">

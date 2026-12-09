@@ -14,6 +14,8 @@ import type { PhaseDispute } from "@/lib/queries/project-page"
 export interface ProjectManageDispute {
 	dispute: PhaseDispute
 	phase: Phase
+	/** The hand-in the dispute is on, whose id the dispute page is addressed by. */
+	submissionId: string
 }
 
 /** What a project's manage panel acts on. Both the projects list and a user's themed projects hand this to the same panel. */
