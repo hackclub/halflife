@@ -50,9 +50,15 @@ export async function publishReviewDecision(
 	if (outcome.result === ReviewResult.APPROVED && isRobertConfigured()) await resendToRobert(outcome.themeProjectId)
 }
 
-/** What an approval held for T2 sends at T1: only its row's `T1 Approved`. The maker's notice, the Robert resend and the rest of the row wait for T2. */
-export async function publishHeldApproval(outcome: FinalizeOutcome): Promise<void> {
-	await markHeldApproval(outcome.themeProjectId, outcome.phase)
+/** What an approval held for T2 sends at T1: its row's `T1 Approved` and the T1 columns (see `markHeldApproval`). The maker's notice, the Robert resend and the rest of the row wait for T2. */
+export async function publishHeldApproval(outcome: FinalizeOutcome, decision: PublishedDecision): Promise<void> {
+	await markHeldApproval(outcome.themeProjectId, outcome.phase, {
+		approvedHours: outcome.approvedHours,
+		deflationReason: decision.deflationReason,
+		justification: decision.justification,
+		reason: decision.reason,
+		reviewerEmail: decision.reviewerEmail,
+	})
 }
 
 async function resendToRobert(themeProjectId: string): Promise<void> {

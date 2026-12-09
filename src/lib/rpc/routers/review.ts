@@ -2,7 +2,7 @@ import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { z } from "zod"
 import { getAirtableConfig } from "@/lib/airtable/client"
-import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
+import { markHeldApproval, mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor, reviewStatusForResult } from "@/lib/airtable/sync-labels"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { ENTRY_TIER } from "@/lib/config/tiers"
@@ -202,8 +202,19 @@ export const reviewRouter = {
 			}
 		}
 
-		// Same status, note and reviewer as the approval, so the row only picks up the new hours and account. A held approval has not moved its row yet: it stays Pending Review until T2, which writes the new account with the send.
-		if (!outcome.held)
+		// A held approval's row shows its T1 columns (see `markHeldApproval`), so it takes the new hours and account and keeps `T1 Approved`.
+		if (outcome.held)
+			after(() =>
+				markHeldApproval(outcome.themeProjectId, outcome.phase, {
+					approvedHours: outcome.approvedHours,
+					deflationReason: review?.deflationReason ?? null,
+					justification: justification ?? review?.justification ?? null,
+					reason: review?.reason ?? null,
+					reviewerEmail: review?.reviewerEmail ?? null,
+				}),
+			)
+		// Same status, note and reviewer as the approval, so the row only picks up the new hours and account.
+		else
 			after(() =>
 				mirrorReviewDecision(
 					outcome.themeProjectId,
@@ -351,7 +362,7 @@ export const reviewRouter = {
 
 		// After the response: moving the row and telling the maker must not hold up the reviewer, and a Slack or Airtable outage must not fail a decision that has already committed. A held approval tells nobody yet: its row reads `T1 Approved`, and T2 sends the row and its notice when an admin applies it.
 		after(async () => {
-			if (outcome.held) await publishHeldApproval(outcome)
+			if (outcome.held) await publishHeldApproval(outcome, published)
 			else await publishReviewDecision(outcome, published)
 		})
 

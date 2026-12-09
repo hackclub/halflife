@@ -424,19 +424,122 @@ export async function mirrorReviewDecision(
 /**
  * Log a decision that did not reach the base, and write an `AIRTABLE_SYNC_FAILURE` row so an admin can see it on `/admin/audit`. `partial` is set when the status did land and only a column behind it did not. The audit write is itself best-effort: a failure to record a failure must not reach the caller either.
  */
+/** What a held approval decided at T1, for the columns its row shows before T2 sends it on. */
+export interface HeldDecision {
+	/** The approval's frozen total, which the project has not taken yet. */
+	approvedHours: number | null
+	deflationReason: string | null
+	/** The approval's signed account, for `Optional - Override Hours Spent Justification`. */
+	justification: string | null
+	/** The reviewer's internal note ("Justification notes"). */
+	reason: string | null
+	reviewerEmail: string | null
+}
+
 /**
- * Mark a console approval held for T2 as `T1 Approved` on its row. The status alone: the note, reviewer and override columns travel with T2's send, so nothing here gives email-tools a changed `Loops - …` value to send on. Never throws, for the same reason as `mirrorReviewDecision`.
+ * Mark a console approval held for T2 as `T1 Approved` on its row, with what T1 decided: the T1 Reviewer, the hours and their deflation justification, the account, the technical features, the reviewer's notes and the alternate tracking method, as an approval wrote them before the hold.
+ *
+ * Nothing a `Loops - …` column holds is written, and neither is the address: the maker's note, the project overrides and the shipping details travel with T2's send, so nothing here gives email-tools a changed value to send on. The hours come from the approval rather than the project, which only takes them when T2 applies it. If the row refuses the T1 columns the status is still written alone. Never throws, for the same reason as `mirrorReviewDecision`.
  */
-export async function markHeldApproval(themeProjectId: string, phase: Phase): Promise<void> {
+export async function markHeldApproval(themeProjectId: string, phase: Phase, decision?: HeldDecision): Promise<void> {
 	const status = YSWS_REVIEW_STATUS.t1Approved
 	try {
 		if (!(await getProgramSettings()).airtableSyncEnabled) return
 		const recordId = await lastRecordId(themeProjectId, phase)
 		if (!recordId) return
-		const moved = await updateYswsRecord(recordId, { [fieldKey(YSWS_SUBMISSION.fields.reviewStatus)]: status })
-		if (!moved.ok) await recordMirrorFailure(themeProjectId, phase, status, moved.reason, false)
+		const statusField = { [fieldKey(YSWS_SUBMISSION.fields.reviewStatus)]: status }
+		const t1 = decision ? await heldDecisionColumns(themeProjectId, phase, recordId, decision) : {}
+		const moved = await updateYswsRecord(recordId, { ...statusField, ...t1 })
+		if (moved.ok) return
+		if (Object.keys(t1).length === 0) {
+			await recordMirrorFailure(themeProjectId, phase, status, moved.reason, false)
+			return
+		}
+		const statusOnly = await updateYswsRecord(recordId, statusField)
+		await recordMirrorFailure(
+			themeProjectId,
+			phase,
+			status,
+			statusOnly.ok ? `marked T1 Approved but could not write the T1 columns: ${moved.reason}` : statusOnly.reason,
+			statusOnly.ok,
+		)
 	} catch (err) {
 		await recordMirrorFailure(themeProjectId, phase, status, err instanceof Error ? err.message : String(err), false)
+	}
+}
+
+/** The T1 columns of a held approval's row, leaving out any the base does not have. Empty when they cannot be built, so the status still lands. */
+async function heldDecisionColumns(
+	themeProjectId: string,
+	phase: Phase,
+	recordId: string,
+	decision: HeldDecision,
+): Promise<{ [_: string]: unknown }> {
+	const config = getAirtableConfig()
+	if (!config) return {}
+	const {
+		additionalJustification,
+		alternateTracking,
+		deflationJustification: deflationField,
+		overrideHoursSpent,
+		overrideHoursSpentJustification,
+		specificTechnicalFeatures,
+		t1Reviewer,
+		t2Reviewer,
+	} = YSWS_SUBMISSION.fields
+	try {
+		const writable = await existingColumns(config, YSWS_SUBMISSION.tableId, [
+			additionalJustification.name,
+			alternateTracking.name,
+			deflationField.name,
+			overrideHoursSpent.name,
+			overrideHoursSpentJustification.name,
+			specificTechnicalFeatures.name,
+			t1Reviewer.name,
+			t2Reviewer.name,
+		])
+		const cells: { [_: string]: unknown } = {}
+		if (writable.has(t1Reviewer.name)) cells[fieldKey(t1Reviewer)] = decision.reviewerEmail ?? ""
+		if (writable.has(t2Reviewer.name)) cells[fieldKey(t2Reviewer)] = ""
+		if (writable.has(overrideHoursSpentJustification.name) && decision.justification)
+			cells[fieldKey(overrideHoursSpentJustification)] = decision.justification
+		if (writable.has(additionalJustification.name))
+			cells[fieldKey(additionalJustification)] = additionalJustificationCell(
+				decision.reason,
+				projectUrl(themeProjectId),
+			)
+		if (writable.has(specificTechnicalFeatures.name)) {
+			const review = await db.orm.public.SubmissionReview.where({ invalidated: false })
+				.where(row => row.submission.some(s => s.themeProjectId.eq(themeProjectId)))
+				.where(row => row.submission.some(s => s.phase.eq(phase)))
+				.orderBy(row => row.createdAt.desc())
+				.select("technicalFeatures")
+				.first()
+			cells[fieldKey(specificTechnicalFeatures)] = reviewerTechnicalFeaturesCell(
+				review?.technicalFeatures?.trim() || null,
+			)
+		}
+		const row = await readReviewRow(config, recordId)
+		if (writable.has(overrideHoursSpent.name) && writable.has(deflationField.name))
+			Object.assign(
+				cells,
+				deflationColumns(
+					{ approvedHours: decision.approvedHours, designApprovedHours: decision.approvedHours },
+					phase,
+					YSWS_REVIEW_STATUS.approved,
+					deflationReasonText(decision.deflationReason, decision.reason),
+					row,
+				),
+			)
+		if (writable.has(alternateTracking.name) && row)
+			cells[fieldKey(alternateTracking)] = await approvalAlternateTracking(themeProjectId, phase, row)
+		return cells
+	} catch (err) {
+		console.error(
+			`[airtable] could not build the T1 columns for ${themeProjectId} (${phase}); marking it T1 Approved without them:`,
+			err,
+		)
+		return {}
 	}
 }
 
