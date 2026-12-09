@@ -2,7 +2,7 @@ import "server-only"
 import { isActiveDay } from "@/lib/analytics"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
 import { HoursSource, type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
-import { type LinkRow, recordingsByOwner, rollUpHours, type SessionRow } from "@/lib/hours"
+import { emptyRecordings, type LinkRow, recordingsByOwner, rollUpHours, type SessionRow } from "@/lib/hours"
 import { round1 } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
@@ -144,7 +144,7 @@ function hoursByUser(inputs: RegionInputs): HoursByUser {
 			held.sessions,
 			held.links,
 			null,
-			inputs.recordings.get(held.userId) ?? [],
+			inputs.recordings.get(held.userId) ?? emptyRecordings(),
 		)
 		if (hackatimeOverlapUnknown) overlapUnknownPhases += 1
 		hours.set(held.userId, (hours.get(held.userId) ?? 0) + computedTotal)

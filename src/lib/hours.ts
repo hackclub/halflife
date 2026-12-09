@@ -12,6 +12,7 @@ import {
 	overlapWindowsFor,
 	parseCachedOverlap,
 	type RecordedWindow,
+	type RecordingsCoverage,
 	timelapseWindow,
 } from "@/lib/hours-overlap"
 import { round2 } from "@/lib/money"
@@ -102,8 +103,8 @@ export async function getHoursBreakdown(
 		live && hackatimeUserId && project
 			? await phaseWeekWindow(project.theme, phase, project.userId, themeProjectId)
 			: null
-	// Every Lapse recording this maker holds under a Hackatime project name, from any project, phase and entry state. A link's overlap is measured against all of them, because a sitting filmed in one week can be tracked on a link in another.
-	const recordings = links.length === 0 || !project ? [] : await makerRecordings(client, project.userId)
+	// Every Lapse recording this maker holds, from any project, phase and entry state. A link's overlap is measured against all of them, because a sitting filmed in one week can be tracked on a link in another.
+	const recordings = links.length === 0 || !project ? emptyRecordings() : await makerRecordings(client, project.userId)
 
 	for (const link of links) {
 		// A reviewer override replaces the live value permanently, so there is nothing to fetch and nothing that can go stale. It is also a human decision made against a breakdown that already showed the overlap, so it stands untouched: the subtraction is for computed values.
@@ -131,7 +132,9 @@ export async function getHoursBreakdown(
 		}
 
 		// Subtract the minutes this link counted that a Lapse recording of the same sitting already covers. Without this the same sitting is paid twice, or paid as Hackatime time with no devlog behind it. A link with no recording naming it has nothing to compare, and no request to make.
-		const windows = overlapWindowsFor(recordings, link.hackatimeProject)
+		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject)
+		// A recording with no window cannot be asked about at all: its tracked seconds, if any, stay in this total but the overlap reads as unchecked, which blocks an approval that leans on it.
+		if (recordings.unwindowed) hackatimeOverlapUnknown = true
 		let overlap: number | null = null
 		if (windows.length > 0) {
 			if (live && hackatimeUserId) {
@@ -181,25 +184,36 @@ export async function getHoursBreakdown(
 }
 
 /**
- * Every Lapse recording this maker holds under a Hackatime project name, with the window it covers.
- *
- * Nothing filters on the entry here. A recording's Hackatime time comes off the link whether its entry is live, deleted, or a tracked entry that claims nothing (see getHoursBreakdown).
+ * One maker's Lapse recordings as coverage: the dated windows, whether any recording could not be windowed, and the Lapse ids already attached somewhere (so a live account read can tell its own recordings from orphans without asking twice).
  */
-export async function makerRecordings(client: DbOrTx, userId: string): Promise<RecordedWindow[]> {
-	return (await recordingsByOwner(client, [userId])).get(userId) ?? []
+export interface MakerRecordings extends RecordingsCoverage {
+	attachedIds: string[]
+	windows: RecordedWindow[]
+}
+
+/** No recordings held: the coverage every default falls back to, so a missing entry reads as a complete set of none. */
+export const emptyRecordings = (): MakerRecordings => ({ attachedIds: [], unwindowed: false, windows: [] })
+
+/**
+ * Every Lapse recording this maker holds, with the window it covers when it has one.
+ *
+ * Nothing filters on the entry here. A recording's Hackatime time comes off the link whether its entry is live, deleted, or a tracked entry that claims nothing (see getHoursBreakdown). A recording row with no start or no duration has no window to ask Hackatime about; it is reported as `unwindowed` rather than dropped, because dropped would read exactly like "no recordings", and the seconds it covers would count unchecked.
+ */
+export async function makerRecordings(client: DbOrTx, userId: string): Promise<MakerRecordings> {
+	return (await recordingsByOwner(client, [userId])).get(userId) ?? emptyRecordings()
 }
 
 /**
  * The recordings of many makers at once, keyed by owner: `makerRecordings` for a batch.
  *
- * `userIds` scopes the read. Null reads every maker, for the admin reports that cover the whole programme. Entries are not filtered by state, for the reason in `makerRecordings`.
+ * `userIds` scopes the read. Null reads every maker, for the admin reports that cover the whole programme. Entries are not filtered by state, for the reason in `makerRecordings`. Only Lapse rows count: an older R2 upload row carries no recording start to window against, and none remain in the database.
  */
 export async function recordingsByOwner(
 	client: DbOrTx,
 	userIds: readonly string[] | null,
-): Promise<Map<string, RecordedWindow[]>> {
+): Promise<Map<string, MakerRecordings>> {
 	const withRecording = client.orm.public.WorkSession.where(session =>
-		session.timelapses.some(timelapse => timelapse.hackatimeProject.isNotNull()),
+		session.timelapses.some(timelapse => timelapse.provider.eq("lapse")),
 	)
 	const sessions = await (userIds
 		? withRecording.where(session => session.themeProject.some(project => project.userId.in(userIds)))
@@ -208,20 +222,22 @@ export async function recordingsByOwner(
 		.select("id")
 		.include("themeProject", project => project.select("userId"))
 		.include("timelapses", timelapse =>
-			timelapse.select("coveredSeconds", "hackatimeProject", "provider", "recordedAt"),
+			timelapse.select("coveredSeconds", "externalId", "hackatimeProject", "provider", "recordedAt"),
 		)
 		.all()
 
-	const byOwner = new Map<string, RecordedWindow[]>()
+	const byOwner = new Map<string, MakerRecordings>()
 	for (const s of sessions) {
 		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
-		const made = byOwner.get(s.themeProject.userId) ?? []
+		const held = byOwner.get(s.themeProject.userId) ?? emptyRecordings()
 		for (const t of s.timelapses) {
-			if (t.provider !== "lapse" || !t.hackatimeProject) continue
+			if (t.provider !== "lapse") continue
+			if (t.externalId) held.attachedIds.push(t.externalId)
 			const window = timelapseWindow(parseNullableTimestamp(t.recordedAt), t.coveredSeconds)
-			if (window) made.push({ hackatimeProject: t.hackatimeProject, window })
+			if (window) held.windows.push({ hackatimeProject: t.hackatimeProject ?? null, window })
+			else held.unwindowed = true
 		}
-		byOwner.set(s.themeProject.userId, made)
+		byOwner.set(s.themeProject.userId, held)
 	}
 	return byOwner
 }
@@ -284,7 +300,7 @@ export async function refreshOverlap(themeProjectId: string, phase: Phase): Prom
 		const recordings = await makerRecordings(db, project.userId)
 		// The week is read once for the phase, however many links it covers.
 		const week = phaseWeekWindow(project.theme, phase, project.userId, themeProjectId)
-		for (const link of links) await warmLink(link, hackatimeUserId, () => week, recordings)
+		for (const link of links) await warmLink(link, hackatimeUserId, () => week, recordings.windows)
 	} catch {
 		// A cache warm that failed is the same as one that never ran.
 	}
@@ -340,7 +356,7 @@ export async function warmLinkOverlap(
 			{ cachedOverlap: target.cachedOverlap, hackatimeProject: target.hackatimeProject, id: target.id },
 			hackatimeUserId,
 			() => weeks.get(k) ?? Promise.resolve(null),
-			recordingsByUser.get(target.userId) ?? [],
+			(recordingsByUser.get(target.userId) ?? emptyRecordings()).windows,
 		)
 		if (outcome === "warmed") warmed += 1
 		if (outcome === "failed") failed += 1
@@ -420,9 +436,9 @@ export function rollUpHours(
 	links: readonly LinkRow[],
 	frozenTotal: number | null,
 	/**
-	 * Every Lapse recording the maker holds under a Hackatime project name (see makerRecordings). A caller that does not pass them gets no deduplication at all, so every caller that shows a total must.
+	 * Every Lapse recording the maker holds (see makerRecordings), as coverage: the dated windows plus whether any recording could not be windowed. A caller that does not pass them gets no deduplication at all, so every caller that shows a total must.
 	 */
-	recordings: readonly RecordedWindow[] = [],
+	recordings: RecordingsCoverage = emptyRecordings(),
 ): {
 	journalHours: number
 	hackatimeHours: number
@@ -451,7 +467,8 @@ export function rollUpHours(
 			continue
 		}
 		let seconds = storedHours(link.cachedSeconds)
-		const windows = overlapWindowsFor(recordings, link.hackatimeProject ?? "")
+		if (recordings.unwindowed) hackatimeOverlapUnknown = true
+		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject ?? "")
 		if (windows.length > 0) {
 			const overlap = overlapFromCache(windows, parseCachedOverlap(link.cachedOverlap))
 			if (overlap === null) hackatimeOverlapUnknown = true

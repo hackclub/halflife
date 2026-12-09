@@ -101,14 +101,17 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	const otherName = { hackatimeProject: "macropad", window: recordingWindow }
 	const unnamed = { hackatimeProject: null, window: recordingWindow }
 	check(
-		"overlap · a link takes the recordings that name its project",
-		windowsForLink([named, otherName, unnamed], "firmware").length === 1,
+		"overlap · a link takes the recordings that name its project, and the unnamed ones too",
+		windowsForLink([named, otherName, unnamed], "firmware").length === 2,
 	)
 	check(
 		"overlap · a recording under another project name is left out",
 		windowsForLink([otherName], "firmware").length === 0,
 	)
-	check("overlap · a recording with no project name is left out", windowsForLink([unnamed], "firmware").length === 0)
+	check(
+		"overlap · a recording with no project name is measured against every link",
+		windowsForLink([unnamed], "firmware").length === 1,
+	)
 	check("overlap · a link with no name takes nothing", windowsForLink([named], "").length === 0)
 
 	// Two recordings of the same minutes are one window to measure, so the minutes are asked about once.
@@ -170,7 +173,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 			hoursSource: Source.MANUAL,
 		},
 	]
-	const namedRecordings = [named]
+	const namedRecordings = { unwindowed: false, windows: [named] }
 
 	const deduped = rollUpHours(devlog, [measuredLink], null, namedRecordings)
 	check(
@@ -197,22 +200,23 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		`got total ${deletedEntry.computedTotal}`,
 	)
 	// A recording filmed in another week, naming this link, is taken out of it all the same.
-	const otherWeek = rollUpHours([], [measuredLink], null, [named])
+	const otherWeek = rollUpHours([], [measuredLink], null, namedRecordings)
 	check("rollup · a recording from another week takes its Hackatime time out", otherWeek.hackatimeHours === 0)
 
-	// Case 2: a devlog whose recording names no project is tracked, not deduplicated. Lapse did not say what was tracked.
-	const unnamedRecordings = [unnamed]
+	// Case 2: a devlog whose recording names no project is still measured against the link. The label is missing, not the sitting: Hackatime's seconds inside the window are what comes off, and an unmeasured unnamed window is unchecked rather than counted.
+	const unnamedRecordings = { unwindowed: false, windows: [unnamed] }
 	const unnamedTotal = rollUpHours(devlog, [measuredLink], null, unnamedRecordings)
 	check(
-		"rollup · a recording with no project is tracked, not deduplicated",
-		unnamedTotal.computedTotal === 4
-			&& unnamedTotal.hackatimeOverlapSeconds === 0
+		"rollup · a recording with no project name is deduplicated like a named one",
+		unnamedTotal.computedTotal === 2
+			&& unnamedTotal.hackatimeHours === 0
+			&& unnamedTotal.hackatimeOverlapSeconds === 7200
 			&& !unnamedTotal.hackatimeOverlapUnknown,
 		`got total ${unnamedTotal.computedTotal}`,
 	)
 
 	// Case 3b: a recording naming another project does not touch this link, even on the same devlog.
-	const otherTotal = rollUpHours(devlog, [measuredLink], null, [otherName])
+	const otherTotal = rollUpHours(devlog, [measuredLink], null, { unwindowed: false, windows: [otherName] })
 	check(
 		"rollup · a recording naming another project does not deduplicate this link",
 		otherTotal.computedTotal === 4 && otherTotal.hackatimeHours === 2,
@@ -226,6 +230,16 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		"rollup · an unmeasured overlap is flagged and left in, not guessed",
 		cold.hackatimeOverlapUnknown && cold.computedTotal === 4 && cold.hackatimeOverlapSeconds === 0,
 		`unknown=${cold.hackatimeOverlapUnknown}, total=${cold.computedTotal}`,
+	)
+
+	// A recording that could not be windowed at all (no stored start) leaves the dated windows measured but the overlap unchecked: its seconds may sit inside this link and nothing can say.
+	const unwindowedTotal = rollUpHours(devlog, [measuredLink], null, { unwindowed: true, windows: [named] })
+	check(
+		"rollup · an unwindowed recording flags the overlap unknown while dated windows still deduct",
+		unwindowedTotal.hackatimeOverlapUnknown
+			&& unwindowedTotal.hackatimeHours === 0
+			&& unwindowedTotal.hackatimeOverlapSeconds === 7200,
+		`unknown=${unwindowedTotal.hackatimeOverlapUnknown}, hackatime ${unwindowedTotal.hackatimeHours}`,
 	)
 
 	// A measurement made for one week's share of a recording takes only that share off.
@@ -244,12 +258,21 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	check("rollup · nothing to subtract from subtracts nothing", capSubtraction(0, 7200) === 0)
 	check("rollup · junk subtracts nothing", capSubtraction(Number.NaN, 7200) === 0)
 
-	// A reviewer override is a decision, not a computed value, and stands. It is never reported as unchecked either.
+	// A reviewer override is a decision, not a computed value, and stands. It is never reported as unchecked either, even when a recording could not be windowed.
 	const overridden = rollUpHours(devlog, [{ ...measuredLink, hoursApproved: 5 }], null, namedRecordings)
 	check(
 		"rollup · a reviewer override is not deduplicated",
 		overridden.hackatimeHours === 5 && overridden.computedTotal === 7 && !overridden.hackatimeOverlapUnknown,
 		`got ${overridden.computedTotal}`,
+	)
+	const overriddenUnwindowed = rollUpHours(devlog, [{ ...measuredLink, hoursApproved: 5 }], null, {
+		unwindowed: true,
+		windows: [],
+	})
+	check(
+		"rollup · a reviewer override stands over an unwindowed recording too",
+		overriddenUnwindowed.computedTotal === 7 && !overriddenUnwindowed.hackatimeOverlapUnknown,
+		`got ${overriddenUnwindowed.computedTotal}`,
 	)
 
 	// Genuinely different work on the same project stays additive: an hour of building that was never recorded.
@@ -257,7 +280,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		devlog,
 		[{ cachedOverlap: null, cachedSeconds: 3600, hackatimeProject: "firmware", hoursApproved: null }],
 		null,
-		[],
+		{ unwindowed: false, windows: [] },
 	)
 	check(
 		"rollup · untracked hours still add to a journal entry",
@@ -268,7 +291,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	// The common case: nobody records anything, so the two tools add up as they always did.
 	check(
 		"rollup · an unrecorded project is unchanged",
-		rollUpHours(devlog, [measuredLink], null, []).computedTotal === 4,
+		rollUpHours(devlog, [measuredLink], null, { unwindowed: false, windows: [] }).computedTotal === 4,
 	)
 
 	// A frozen phase keeps the number it was approved at.
@@ -283,7 +306,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verification script over an untyped source
 		[{ cachedSeconds: 7200, hackatimeProject: "firmware" }] as never,
 		null,
-		[],
+		{ unwindowed: false, windows: [] },
 	)
 	check(
 		"rollup · a link missing hoursApproved is not read as an override",
@@ -292,7 +315,8 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	check(
 		"rollup · a link missing cachedSeconds counts as nothing rather than NaN",
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verification script over an untyped source
-		rollUpHours(devlog, [{ hoursApproved: null }] as never, null, []).hackatimeHours === 0,
+		rollUpHours(devlog, [{ hoursApproved: null }] as never, null, { unwindowed: false, windows: [] }).hackatimeHours
+			=== 0,
 	)
 
 	// Merging is what stops two windows describing one minute from counting it twice.
