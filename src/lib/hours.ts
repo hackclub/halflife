@@ -15,6 +15,7 @@ import {
 	type RecordingsCoverage,
 	timelapseWindow,
 } from "@/lib/hours-overlap"
+import { type LapseTimelapse, listMyTimelapses } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -104,7 +105,10 @@ export async function getHoursBreakdown(
 			? await phaseWeekWindow(project.theme, phase, project.userId, themeProjectId)
 			: null
 	// Every Lapse recording this maker holds, from any project, phase and entry state. A link's overlap is measured against all of them, because a sitting filmed in one week can be tracked on a link in another.
-	const recordings = links.length === 0 || !project ? emptyRecordings() : await makerRecordings(client, project.userId)
+	const recordings =
+		links.length === 0 || !project
+			? emptyRecordings()
+			: await makerRecordings(client, project.userId, { account: live })
 
 	for (const link of links) {
 		// A reviewer override replaces the live value permanently, so there is nothing to fetch and nothing that can go stale. It is also a human decision made against a breakdown that already showed the overlap, so it stands untouched: the subtraction is for computed values.
@@ -199,8 +203,56 @@ export const emptyRecordings = (): MakerRecordings => ({ attachedIds: [], unwind
  *
  * Nothing filters on the entry here. A recording's Hackatime time comes off the link whether its entry is live, deleted, or a tracked entry that claims nothing (see getHoursBreakdown). A recording row with no start or no duration has no window to ask Hackatime about; it is reported as `unwindowed` rather than dropped, because dropped would read exactly like "no recordings", and the seconds it covers would count unchecked.
  */
-export async function makerRecordings(client: DbOrTx, userId: string): Promise<MakerRecordings> {
-	return (await recordingsByOwner(client, [userId])).get(userId) ?? emptyRecordings()
+export async function makerRecordings(
+	client: DbOrTx,
+	userId: string,
+	opts: { account?: boolean } = {},
+): Promise<MakerRecordings> {
+	const held = (await recordingsByOwner(client, [userId])).get(userId) ?? emptyRecordings()
+	if (!opts.account) return held
+	return mergeAccountRecordings(client, userId, held)
+}
+
+/**
+ * Fold one page of the maker's Lapse account recordings into held coverage: the ones attached nowhere are orphans, and their windows count exactly like attached ones.
+ *
+ * A recording already attached is skipped – its stored window stands, label and all, rather than being re-read from the account. An orphan with no usable window flags the coverage unwindowed like an undated row does.
+ */
+export function accountRecordings(held: MakerRecordings, timelapses: readonly LapseTimelapse[]): MakerRecordings {
+	const windows = [...held.windows]
+	let { unwindowed } = held
+	for (const t of timelapses) {
+		if (held.attachedIds.includes(t.id)) continue
+		const window = timelapseWindow(t.createdAt, t.durationSeconds)
+		if (window) windows.push({ hackatimeProject: t.hackatimeProject, window })
+		else unwindowed = true
+	}
+	return { attachedIds: held.attachedIds, unwindowed, windows }
+}
+
+/** Pages of a maker's published timelapses read in one account merge. Fifty a page, so this bounds the account at a thousand recordings – past that the coverage reads unwindowed rather than pretending it was all seen. */
+const ACCOUNT_PAGE_LIMIT = 20
+
+/**
+ * Held coverage plus the maker's Lapse account, for the reads that decide money (a live breakdown, a cache warm).
+ *
+ * Recordings in the account that were never picked into a journal entry are invisible to the database read, and their sittings' Hackatime seconds would count with no devlog behind them – lapse data with nothing to decide on. Reading the account closes that; heartbeats alone never have to stand in for a recording nobody attached. A maker who never linked Lapse has no account to read and the held coverage stands; one who linked and let the 30-day token lapse may well hold orphans, so an unreadable account flags the coverage unwindowed instead of empty.
+ */
+async function mergeAccountRecordings(client: DbOrTx, userId: string, held: MakerRecordings): Promise<MakerRecordings> {
+	try {
+		let coverage = held
+		let cursor: string | undefined
+		for (let page = 0; page < ACCOUNT_PAGE_LIMIT; page++) {
+			const { nextCursor, timelapses } = await listMyTimelapses(userId, cursor)
+			coverage = accountRecordings(coverage, timelapses)
+			if (!nextCursor) return coverage
+			cursor = nextCursor
+		}
+		return { ...coverage, unwindowed: true }
+	} catch {
+		const linked = await client.orm.public.Account.where({ providerId: "lapse", userId }).select("id").first()
+		return linked ? { ...held, unwindowed: true } : held
+	}
 }
 
 /**
@@ -297,7 +349,7 @@ export async function refreshOverlap(themeProjectId: string, phase: Phase): Prom
 		const hackatimeUserId = project?.user ? project.user.hackatimeUserId : null
 		if (!hackatimeUserId || !project || links.length === 0) return
 
-		const recordings = await makerRecordings(db, project.userId)
+		const recordings = await makerRecordings(db, project.userId, { account: true })
 		// The week is read once for the phase, however many links it covers.
 		const week = phaseWeekWindow(project.theme, phase, project.userId, themeProjectId)
 		for (const link of links) await warmLink(link, hackatimeUserId, () => week, recordings.windows)
@@ -340,6 +392,12 @@ export async function warmLinkOverlap(
 			.include("user", user => user.select("hackatimeUserId"))
 			.all(),
 	])
+	// Each owner's account joins the batch read, so a recording attached nowhere is warmed for too – the sync is what keeps the next approval from meeting it cold.
+	for (const userId of userIds)
+		recordingsByUser.set(
+			userId,
+			await mergeAccountRecordings(db, userId, recordingsByUser.get(userId) ?? emptyRecordings()),
+		)
 	const projectById = new Map(projects.map(p => [p.id, p] as const))
 
 	// The week each project-phase counts is the same for every link on it, so it is read at most once per batch, and only for a link that needs measuring.

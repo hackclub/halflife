@@ -88,7 +88,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		parseCachedOverlap,
 		overlapFromCache,
 	} = await import("../../src/lib/hours-overlap")
-	const { rollUpHours } = await import("../../src/lib/hours")
+	const { accountRecordings, rollUpHours } = await import("../../src/lib/hours")
 	const { HoursSource: Source } = await import("../../src/lib/enums")
 
 	const T = 1_700_000_000_000
@@ -241,6 +241,30 @@ export async function checkHackatimeOverlap(): Promise<void> {
 			&& unwindowedTotal.hackatimeOverlapSeconds === 7200,
 		`unknown=${unwindowedTotal.hackatimeOverlapUnknown}, hackatime ${unwindowedTotal.hackatimeHours}`,
 	)
+
+	// An account recording attached nowhere is an orphan: its window joins the coverage, so its Hackatime seconds come off a link even though no journal entry carries it. One already attached is not added twice, and an orphan with no usable window flags the coverage instead.
+	const orphan = {
+		createdAt: T,
+		durationSeconds: 7200,
+		hackatimeProject: "firmware",
+		id: "orphan1",
+		ownerId: "maker",
+		playbackUrl: "https://example.invalid/v.mp4",
+		thumbnailUrl: null,
+		title: "Orphan sitting",
+		visibility: "PUBLIC" as const,
+	}
+	const merged = accountRecordings({ attachedIds: ["attached1"], unwindowed: false, windows: [] }, [
+		orphan,
+		{ ...orphan, id: "attached1" },
+	])
+	check(
+		"rollup · an orphan account recording joins the coverage once",
+		merged.windows.length === 1 && merged.windows[0]?.hackatimeProject === "firmware" && !merged.unwindowed,
+		`windows ${merged.windows.length}, unwindowed ${merged.unwindowed}`,
+	)
+	const mergedUndated = accountRecordings(merged, [{ ...orphan, durationSeconds: 0, id: "orphan2" }])
+	check("rollup · an undated orphan flags the coverage unwindowed", mergedUndated.unwindowed)
 
 	// A measurement made for one week's share of a recording takes only that share off.
 	const partial = {
