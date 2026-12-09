@@ -200,7 +200,7 @@ describe("shop fulfilment admin", () => {
 
 describe("misc slices", () => {
 	test("deleteComment audits and removePublicLink refuses another's link", async () => {
-		expect(await client.feed.deleteComment({ id: "comment-1" })).toEqual({ deleted: true })
+		expect(await client.feed.deleteComment({ id: "comment-1" })).toEqual({ commentCount: 0, deleted: true })
 		expect(auditState.entries.map(e => e.action)).toEqual(["USER_DELETE_COMMENT"])
 
 		dbState.updateCount = 0

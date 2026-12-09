@@ -486,16 +486,16 @@ export function addComment(postId: string, userId: string, body: string): Promis
 	})
 }
 
-/** Delete your own comment. Moderators use `hideComment` instead. */
-export async function deleteOwnComment(commentId: string, userId: string): Promise<void> {
-	await db.transaction(async tx => {
+/** Delete your own comment, returning the post's count after the decrement. Moderators use `hideComment` instead. */
+export async function deleteOwnComment(commentId: string, userId: string): Promise<number> {
+	return db.transaction(async tx => {
 		// `hiddenAt: null` too: a moderator-hidden comment already had its decrement when it was hidden, so letting the owner delete it as well would take the count down a second time and could drive it negative.
 		const count = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId, userId })
 			.where(target => target.hiddenAt.isNull())
 			.updateAndCount({ deletedAt: formatDbTimestamp(new Date()) })
 		if (count === 0) throw new HttpError("NOT_FOUND", "Comment not found")
 		const comment = await tx.orm.public.PostComment.whereUnique({ id: commentId }).select("postId").firstOrThrow()
-		await bumpPostCount(tx, comment.postId, "commentCount", -count)
+		return bumpPostCount(tx, comment.postId, "commentCount", -count)
 	})
 }
 

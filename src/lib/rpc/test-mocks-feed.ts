@@ -52,7 +52,7 @@ export function installFeedMocks(): void {
 		},
 		deleteOwnComment: (id: string) => {
 			feedState.moderationCalls.push({ fn: "deleteOwnComment", id })
-			return Promise.resolve()
+			return Promise.resolve(0)
 		},
 		deleteOwnPost: () => Promise.resolve(),
 		getComments: () => Promise.resolve({ items: [feedState.comment], nextCursor: null }),
