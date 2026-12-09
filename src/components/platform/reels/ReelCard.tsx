@@ -8,8 +8,8 @@ import { ReportButton } from "@/components/platform/report/ReportButton"
 import { cx } from "@/lib/cx"
 import type { FeedItem } from "@/lib/feed"
 import { prefersStill } from "@/lib/reduced-motion"
+import { rpc } from "@/lib/rpc/client"
 import { useStore } from "@/lib/store"
-import { isRecord } from "@/lib/unknown"
 import { compact } from "./format"
 
 /**
@@ -64,27 +64,17 @@ export function pauseReels() {
 /**
  * Like or unlike a reel: optimistic, then corrected. The count the server returns is the truth, because someone else may have liked it meanwhile.
  *
- * PUT, not POST: a like is idempotent – the body says which state you want, not "add one" – and the route is declared that way. Sending POST got a silent 405 and left the optimistic count standing until the next refresh.
+ * Explicit state, not a toggle: the input says which state you want, so a repeated call cannot double-count – the old REST route was a PUT for the same reason, and sending POST to it got a silent 405 that left the optimistic count standing until the next refresh.
  */
 export function sendLike(reel: FeedItem, next: boolean, onPatch?: (id: string, patch: Partial<FeedItem>) => void) {
 	if (reel.likedByMe === next) return
 	onPatch?.(reel.id, { likeCount: reel.likeCount + (next ? 1 : -1), likedByMe: next })
 	void (async () => {
 		try {
-			const res = await fetch(`/api/posts/${reel.id}/like`, {
-				body: JSON.stringify({ liked: next }),
-				headers: { "content-type": "application/json" },
-				method: "PUT",
-			})
-			if (!res.ok) {
-				// Refused: put it back as it was.
-				onPatch?.(reel.id, { likeCount: reel.likeCount, likedByMe: reel.likedByMe })
-				return
-			}
-			const payload: unknown = await res.json()
-			if (isRecord(payload) && typeof payload.likeCount === "number")
-				onPatch?.(reel.id, { likeCount: payload.likeCount })
+			const payload = await rpc.feed.setLike({ id: reel.id, liked: next })
+			onPatch?.(reel.id, { likeCount: payload.likeCount })
 		} catch {
+			// Refused, or never arrived: put it back as it was.
 			onPatch?.(reel.id, { likeCount: reel.likeCount, likedByMe: reel.likedByMe })
 		}
 	})()
@@ -196,7 +186,13 @@ export function ReelCard({
 		for (let i = 0; i < el.played.length; i++) watched += el.played.end(i) - el.played.start(i)
 		if (watched < 1) return
 		counted.current = true
-		void fetch(`/api/posts/${reel.id}/view`, { method: "POST" })
+		void (async () => {
+			try {
+				await rpc.feed.recordView({ id: reel.id })
+			} catch {
+				// A view that did not land counts nothing; the next play tries again.
+			}
+		})()
 	}
 
 	function like() {

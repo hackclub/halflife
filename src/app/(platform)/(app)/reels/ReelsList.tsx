@@ -11,6 +11,7 @@ import { fmtDate } from "@/lib/projects"
 import { PLATFORM_INFO } from "@/lib/public-reels"
 import type { MyReel, MyReelGroup } from "@/lib/queries/reels"
 import { PLATFORM_HOME } from "@/lib/routes"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * The Reels page's list: one section per project, one row per reel, and under each reel the places it has been posted publicly.
@@ -94,16 +95,15 @@ function ReelRow({ reel, onAdd, onChanged }: { reel: MyReel; onAdd(): void; onCh
 		setDeleting(true)
 		setError(null)
 		try {
-			await readJson(await fetch(`/api/posts/${reel.id}`, { method: "DELETE" }), ignoredBody, "That reel didn't delete")
+			await rpc.feed.deletePost({ id: reel.id })
 			setConfirming(false)
 			onChanged()
 		} catch (err) {
+			// A refusal carries the server's reason (a locked week names itself); anything without a code never arrived.
 			setError(
-				readErrorMessage(
-					err,
-					"The server's answer was not in the expected shape. Try again.",
-					"That reel didn't delete. Try again.",
-				),
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That reel didn't delete. Try again.")
+					: "That reel didn't delete. Try again.",
 			)
 		} finally {
 			setDeleting(false)

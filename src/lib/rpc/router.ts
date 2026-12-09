@@ -1,3 +1,4 @@
+import { feedRouter } from "@/lib/rpc/routers/feed"
 import { grantCardsRouter } from "@/lib/rpc/routers/grant-cards"
 import { handoffRouter } from "@/lib/rpc/routers/handoff"
 
@@ -10,6 +11,7 @@ export const appRouter = {
 	admin: {
 		grantCards: grantCardsRouter,
 	},
+	feed: feedRouter,
 	handoff: handoffRouter,
 }
 

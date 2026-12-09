@@ -1,14 +1,10 @@
 "use client"
 
 import { useCallback } from "react"
-import { z } from "zod"
-import { errorMessage } from "./api-error"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
 import type { PostReelResult } from "./store"
 import { type StoreWrites, send, type WriteContext } from "./store-writes-shared"
 import type { CheckpointState } from "./trail"
-
-/** The post body this module reads back from the API. Parsed, so a wrong shape cannot reach the trail. */
-const PostedReelBody = z.object({ post: z.object({ id: z.string() }).optional() })
 
 /** Checkpoint writes: marking a node done, and posting the reel that proves it. */
 export function useCheckpointWrites({
@@ -54,37 +50,28 @@ export function useCheckpointWrites({
 		async (id: string, caption: string, objectKey: string): Promise<PostReelResult> => {
 			patchCheckpoint(id, { artefacts: 1, caption })
 			const route = routeOf(id)
-			let res: Response
 			try {
-				res = await fetch("/api/posts", {
-					body: JSON.stringify({
-						caption,
-						checkpointKey: id,
-						// Three occasions, three kinds: the pitch at the start of a design week, the ones that mark the hours, and the one that closes a week inside Submit.
-						kind: id.endsWith("-reel-idea") ? "IDEA" : id.endsWith("-reel-submission") ? "SUBMISSION" : "PROGRESS",
-						objectKey,
-						themeProjectId: route?.projectId ?? null,
-					}),
-					headers: { "content-type": "application/json" },
-					method: "POST",
+				const created = await rpc.feed.createPost({
+					caption,
+					checkpointKey: id,
+					// Three occasions, three kinds: the pitch at the start of a design week, the ones that mark the hours, and the one that closes a week inside Submit.
+					kind: id.endsWith("-reel-idea") ? "IDEA" : id.endsWith("-reel-submission") ? "SUBMISSION" : "PROGRESS",
+					objectKey,
+					themeProjectId: route?.projectId ?? null,
 				})
-			} catch {
-				// The one case the old wording was actually right for: the request never arrived.
-				return { error: "Your reel didn't post. Check your connection and try again." }
+				// Re-recording an owed reel lifts the hold now rather than on the refresh, so the map opens back up the moment it is posted.
+				setFacts(f => (f.owedReels.includes(id) ? { ...f, owedReels: f.owedReels.filter(k => k !== id) } : f))
+				return { postId: created.post.id }
+			} catch (err) {
+				// A refusal carries the server's reason; anything without a code never arrived, which is the one case the old wording was actually right for.
+				return {
+					error: rpcErrorCode(err)
+						? rpcErrorMessage(err, "Your reel didn't post. Try again.")
+						: "Your reel didn't post. Check your connection and try again.",
+				}
 			} finally {
 				router.refresh()
 			}
-			if (!res.ok) {
-				// No `data` envelope: ok() returns the payload itself, and only a failure is wrapped. See lib/api.ts.
-				const err: unknown = await res.json().catch(() => null)
-				return { error: errorMessage(err, `Your reel didn't post (error ${res.status}).`) }
-			}
-			// Re-recording an owed reel lifts the hold now rather than on the refresh, so the map opens back up the moment it is posted.
-			setFacts(f => (f.owedReels.includes(id) ? { ...f, owedReels: f.owedReels.filter(k => k !== id) } : f))
-			// A success with a body that is not JSON is the same as one with no post in it: an error to show, not a rejection to the caller.
-			const body = PostedReelBody.safeParse(await res.json().catch(() => null))
-			const postId = body.success ? body.data.post?.id : undefined
-			return postId ? { postId } : { error: "Your reel didn't post. Try again." }
 		},
 		[patchCheckpoint, routeOf, router, setFacts],
 	)

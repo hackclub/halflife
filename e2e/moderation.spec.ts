@@ -30,10 +30,12 @@ test("an admin suspends, then bans, a participant", async ({ admin, openAs }) =>
 	await participantPage.goto("/reels")
 	await expect(participantPage.getByText("Your account is suspended.")).toBeVisible()
 
-	// A write is refused by the guard, not by whichever route body would have run next.
-	const refused = await participantPage.request.put("/api/posts/does-not-exist/like", { data: { liked: true } })
+	// A write is refused by the guard, not by whichever procedure body would have run next.
+	const refused = await participantPage.request.post("/api/rpc/feed/setLike", {
+		data: { json: { id: "does-not-exist", liked: true } },
+	})
 	expect(refused.status()).toBe(403)
-	expect(await refused.json()).toMatchObject({ error: { code: "ACCOUNT_SUSPENDED" } })
+	expect(await refused.text()).toContain("ACCOUNT_SUSPENDED")
 
 	// ── Lift the suspension ────────────────────────────────────────────────────
 	await admin.goto(`/admin/users/${user.id}?tab=moderation`)

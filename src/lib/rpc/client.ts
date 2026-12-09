@@ -33,6 +33,11 @@ export function rpcErrorCode(err: unknown): string | undefined {
 	return code
 }
 
+/** The structured details a refusal carried, when it carried any – the `data` an `HttpError`'s details became on the server. */
+export function rpcErrorData(err: unknown): unknown {
+	return err instanceof ORPCError ? err.data : undefined
+}
+
 /** Run an RPC call and reduce it to the `SendResult` every form already handles. */
 export async function rpcResult<T>(
 	call: () => Promise<T>,

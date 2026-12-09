@@ -69,7 +69,7 @@ async function cookieFor(userId: string): Promise<string> {
 
 /** Surfaces a participant is signed in for. */
 const PARTICIPANT_PAGES = ["/", "/explore", "/reels", "/doomscroller", "/shop", "/projects", "/docs"]
-const PARTICIPANT_APIS = ["/api/feed", "/api/me", "/api/shop/items", "/api/program", "/api/projects"]
+const PARTICIPANT_APIS = ["/api/me", "/api/shop/items", "/api/program", "/api/projects"]
 
 /** Everything that shows another person's data or moves money. */
 const STAFF_SURFACES: [string, string][] = [
@@ -155,6 +155,19 @@ async function main() {
 			.map(([label]) => label)
 		check(`${path} leaks nothing`, found.length === 0, found.join(", "))
 	}
+
+	// The feed is an RPC procedure now, so probe it the way the client calls it – a POST with the input wrapped
+	// the way the RPC codec wraps it. The other participant's reel above is what would be in the page.
+	const feedRes = await fetch(`${BASE}/api/rpc/feed/list`, {
+		body: JSON.stringify({ json: { limit: 5 } }),
+		headers: { "content-type": "application/json", cookie },
+		method: "POST",
+	})
+	const feedText = (await feedRes.text()).replaceAll(ownAvatar, "")
+	const feedFound = forbidden("/api/rpc/feed/list")
+		.filter(([, needle]) => feedText.includes(needle))
+		.map(([label]) => label)
+	check("/api/rpc/feed/list leaks nothing", feedFound.length === 0, feedFound.join(", "))
 
 	// ── Staff surfaces, as somebody with no role at all ──────────────────────
 	const nobody = await db.orm.public.User.create({

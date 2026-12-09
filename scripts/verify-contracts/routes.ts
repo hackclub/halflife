@@ -82,7 +82,6 @@ const STORE_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/projects/[id]/sessions" },
 	{ methods: ["POST"], path: "/api/projects/[id]/submit" },
 	{ methods: ["POST"], path: "/api/projects/[id]/link-sync-repo" },
-	{ methods: ["POST"], path: "/api/posts" },
 	{ methods: ["PATCH"], path: "/api/goal" },
 ]
 
@@ -106,6 +105,15 @@ const RPC_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/rpc/admin/grantCards/createBatch" },
 	{ methods: ["POST"], path: "/api/rpc/admin/grantCards/createExport" },
 	{ methods: ["POST"], path: "/api/rpc/admin/grantCards/processBatch" },
+	{ methods: ["POST"], path: "/api/rpc/feed/addPublicLinks" },
+	{ methods: ["POST"], path: "/api/rpc/feed/createComment" },
+	{ methods: ["POST"], path: "/api/rpc/feed/createPost" },
+	{ methods: ["POST"], path: "/api/rpc/feed/deletePost" },
+	{ methods: ["POST"], path: "/api/rpc/feed/list" },
+	{ methods: ["POST"], path: "/api/rpc/feed/listComments" },
+	{ methods: ["POST"], path: "/api/rpc/feed/listMySubmissionReels" },
+	{ methods: ["POST"], path: "/api/rpc/feed/recordView" },
+	{ methods: ["POST"], path: "/api/rpc/feed/setLike" },
 	{ methods: ["POST"], path: "/api/rpc/handoff/claim" },
 	{ methods: ["POST"], path: "/api/rpc/handoff/mint" },
 	{ methods: ["POST"], path: "/api/rpc/handoff/poll" },
