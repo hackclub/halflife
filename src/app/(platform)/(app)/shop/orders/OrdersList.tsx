@@ -21,61 +21,70 @@ const when = (date: Date | null): string | null =>
 	date ? date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null
 
 /**
- * A participant's order history, with the one change they can make from it: cancelling an order that has not been acted on.
+ * A participant's order history, with the changes they can make from it while an order is still open: switching how it is delivered, and cancelling one staff have not acted on.
  *
- * Everything that changes an order is the server's decision, so a successful cancel ends in a refresh rather than a local patch: the status, the refunded coins and the shelf's "Ordered" state all come back from the same read.
+ * Everything that changes an order is the server's decision, so a change ends in a refresh rather than a local patch: the status, the refunded coins and the shelf's "Ordered" state all come back from the same read. The refresh happens on a refusal too, so a toggle staff have since overtaken disappears instead of staying clickable against a refusal nobody sees.
+ * Feedback is kept on the order it belongs to, beside the buttons that caused it, rather than at the top of the list where a long history hides it.
  */
 export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 	const router = useRouter()
-	const [busy, setBusy] = useState<string | null>(null)
+	const [busy, setBusy] = useState<{ delivery: "SHIP" | "GRANT_CARD" | null; id: string } | null>(null)
 	const [confirming, setConfirming] = useState<string | null>(null)
-	const [error, setError] = useState<string | null>(null)
-	const [notice, setNotice] = useState<string | null>(null)
+	const [feedback, setFeedback] = useState<{ id: string; kind: "error" | "notice"; text: string } | null>(null)
 
 	async function changeDelivery(order: ShopOrderPublic, deliveryPreference: "SHIP" | "GRANT_CARD") {
 		if (busy) return
 
-		setBusy(order.id)
-		setError(null)
-		setNotice(null)
+		setBusy({ delivery: deliveryPreference, id: order.id })
+		setFeedback(null)
 		try {
 			await rpc.shop.changeDelivery({ deliveryPreference, id: order.id })
-			setNotice(
-				deliveryPreference === "SHIP"
-					? `Order #${order.orderNumber} will ship to your address.`
-					: `Order #${order.orderNumber} will be paid as a grant card for its value.`,
-			)
-			router.refresh()
+			setFeedback({
+				id: order.id,
+				kind: "notice",
+				text:
+					deliveryPreference === "SHIP"
+						? `Order #${order.orderNumber} will ship to your address.`
+						: `Order #${order.orderNumber} will be paid as a grant card for its value.`,
+			})
 		} catch (err) {
-			setError(
-				rpcErrorCode(err)
+			setFeedback({
+				id: order.id,
+				kind: "error",
+				text: rpcErrorCode(err)
 					? rpcErrorMessage(err, "That delivery could not be changed")
 					: "Could not reach the server. Your order is unchanged. Try again.",
-			)
+			})
 		} finally {
 			setBusy(null)
+			router.refresh()
 		}
 	}
 
 	async function cancel(order: ShopOrderPublic) {
 		if (busy) return
 
-		setBusy(order.id)
-		setError(null)
-		setNotice(null)
+		setBusy({ delivery: null, id: order.id })
+		setFeedback(null)
 		try {
 			await rpc.shop.cancelOrder({ id: order.id })
 			setConfirming(null)
-			setNotice(`Order #${order.orderNumber} cancelled. ${order.totalCredits} coins are back in your balance.`)
-			router.refresh()
+			setFeedback({
+				id: order.id,
+				kind: "notice",
+				text: `Order #${order.orderNumber} cancelled. ${order.totalCredits} coins are back in your balance.`,
+			})
 		} catch (err) {
-			setError(
-				rpcErrorCode(err)
+			setFeedback({
+				id: order.id,
+				kind: "error",
+				text: rpcErrorCode(err)
 					? rpcErrorMessage(err, "That order could not be cancelled")
 					: "Could not reach the server. Your order is unchanged. Try again.",
-			)
+			})
 		} finally {
 			setBusy(null)
+			router.refresh()
 		}
 	}
 
@@ -91,19 +100,6 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 
 	return (
 		<div className="grid gap-3">
-			{error && (
-				<p
-					className="rounded-xl border-2 border-coral bg-cream px-4 py-3 text-[0.9rem] font-semibold text-coral-deep"
-					role="alert"
-				>
-					{error}
-				</p>
-			)}
-			{notice && (
-				<p className="rounded-xl border-2 border-teal-deep/30 bg-mint/40 px-4 py-3 text-[0.9rem] font-semibold text-teal-ink">
-					{notice}
-				</p>
-			)}
 			<ul className="grid gap-3">
 				{orders.map(order => {
 					const status = STATUS[order.status]
@@ -179,7 +175,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 											size="sm"
 											variant={order.deliveryPreference === "SHIP" ? "solid" : "outline"}
 										>
-											{busy === order.id ? "Saving…" : "Ship it"}
+											{busy?.id === order.id && busy.delivery === "SHIP" ? "Saving…" : "Ship it"}
 										</Button>
 										<Button
 											disabled={busy !== null}
@@ -187,7 +183,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 											size="sm"
 											variant={order.deliveryPreference === "GRANT_CARD" ? "solid" : "outline"}
 										>
-											Grant card
+											{busy?.id === order.id && busy.delivery === "GRANT_CARD" ? "Saving…" : "Grant card"}
 										</Button>
 									</div>
 								)}
@@ -203,7 +199,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 													Keep it
 												</Button>
 												<Button disabled={busy !== null} onClick={() => void cancel(order)} size="sm" variant="coral">
-													{busy === order.id ? "Cancelling…" : "Cancel and refund"}
+													{busy?.id === order.id && busy.delivery === null ? "Cancelling…" : "Cancel and refund"}
 												</Button>
 											</>
 										) : (
@@ -217,6 +213,19 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 											</Button>
 										)}
 									</div>
+								)}
+
+								{feedback?.id === order.id && (
+									<p
+										className={`mt-3 rounded-xl border-2 px-4 py-3 text-[0.9rem] font-semibold ${
+											feedback.kind === "error"
+												? "border-coral bg-cream text-coral-deep"
+												: "border-teal-deep/30 bg-mint/40 text-teal-ink"
+										}`}
+										role={feedback.kind === "error" ? "alert" : undefined}
+									>
+										{feedback.text}
+									</p>
 								)}
 							</Panel>
 						</li>
