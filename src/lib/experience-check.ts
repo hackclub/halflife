@@ -213,6 +213,23 @@ async function gh<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
 	return parsed.success ? parsed.data : null
 }
 
+/**
+ * The repo's name now. A maker who renames their account or moves the repo leaves the old name on the project, and GitHub answers it with a redirect to the repo's id, while `users/<old login>` is a 404. Null when GitHub didn't answer with the repo.
+ */
+async function currentRepoName(name: string): Promise<string | null> {
+	const res = await forgeGet(FORGES.github, `repos/${name}`)
+	const body: unknown = await res.json().catch(() => null)
+	// A route that follows redirects answers with the repo itself; one that doesn't passes on the 301, whose body names the repo's id.
+	const moved = res.status === 301 ? z.object({ url: z.string() }).safeParse(body) : null
+	if (moved?.success) {
+		const id = /\/repositories\/(\d+)$/.exec(moved.data.url)?.[1]
+		return id ? ((await gh(`repositories/${id}`, RepoSchema))?.full_name ?? null) : null
+	}
+	if (!res.ok) return null
+	const repo = RepoSchema.pick({ full_name: true }).safeParse(body)
+	return repo.success ? repo.data.full_name : null
+}
+
 const same = (a: string | null | undefined, b: string | null | undefined): boolean =>
 	(a ?? "").toLowerCase() === (b ?? "").toLowerCase()
 const date = (value: string | null | undefined): string => value?.slice(0, 10) || "unknown"
@@ -258,11 +275,12 @@ async function run(makerId: string, projectId: string): Promise<ExperienceCheck>
 		.select("createdAt", "description", "githubRepo", "id", "namedAt", "theme", "title")
 		.all()
 	const project = projects.find(p => p.id === projectId)
-	const repoName = githubName(project?.githubRepo ?? null)
-	if (!project || !repoName) return { kind: "no-repo" }
+	const savedName = githubName(project?.githubRepo ?? null)
+	if (!project || !savedName) return { kind: "no-repo" }
 	const others = projects.filter(p => p.id !== projectId && (p.namedAt !== null || p.githubRepo !== null))
 
 	try {
+		const repoName = (await currentRepoName(savedName)) ?? savedName
 		const found = await findAccount(repoName, others)
 		if (!found) return { kind: "error", message: "GitHub couldn't be read for this maker." }
 		const check = new Check(project, repoName, others, found.account, found.repos, found.source)

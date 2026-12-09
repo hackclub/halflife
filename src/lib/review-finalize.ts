@@ -744,6 +744,6 @@ export async function applyDeferredBuildApproval(themeProjectId: string): Promis
 	}
 	await db.orm.public.DeferredBuildApproval.where({ id: kept.id }).deleteAndCount()
 	// A held build approval is recorded here and waits for its own T2; its notice goes out then, not at the design's.
-	if (outcome.held) await publishHeldApproval(outcome)
+	if (outcome.held) await publishHeldApproval(outcome, published)
 	else await publishReviewDecision(outcome, published)
 }
