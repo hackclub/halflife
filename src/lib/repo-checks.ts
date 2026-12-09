@@ -3,7 +3,14 @@ import { REPO_FILE_KINDS, type RepoFileKind, readmeBomTable, THEME_REPO_REQUIREM
 import type { Theme } from "@/lib/enums"
 import { fileUrl, forgeByHostname, hostnameOf } from "@/lib/forge"
 import { containsOnshapeLink, isOnshapeLink } from "@/lib/repo"
-import { readmeImageCount, readmeLineCount, readmeSchematicImage, readmeText, scannableReadme } from "@/lib/repo-readme"
+import {
+	readmeImageCount,
+	readmeImageSources,
+	readmeLineCount,
+	readmeSchematicImage,
+	readmeText,
+	scannableReadme,
+} from "@/lib/repo-readme"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { type RepoSnapshot, readRepoFileAt, snapshot } from "@/lib/repo-snapshot"
 import { README_GUIDE_URL } from "@/lib/routes"
@@ -391,6 +398,29 @@ function nonForgeWarn(host: string): RepoCheck {
 		label: "Repo is on another service",
 		status: "warn",
 	}
+}
+
+/**
+ * The images the repo's README embeds, as absolute http(s) links. A relative path is read from the repo's default branch, as the forge renders it. None when the repo can't be read.
+ */
+export async function readmeImageUrls(repoLink: string | null): Promise<string[]> {
+	const ref = repoRefFromLink(repoLink)
+	if (!ref) return []
+	const snap = await snapshot(ref)
+	if (snap.kind !== "ok" || !snap.readme) return []
+	const raw =
+		ref.forge.id === "gitlab"
+			? `https://${ref.forge.hostname}/${ref.ownerPath}/${ref.repo}/-/raw/HEAD/`
+			: `https://raw.githubusercontent.com/${ref.ownerPath}/${ref.repo}/HEAD/`
+	const urls = readmeImageSources(snap.readme).flatMap(source => {
+		try {
+			const url = new URL(source.replace(/^\//, ""), raw)
+			return url.protocol === "https:" || url.protocol === "http:" ? [url.href] : []
+		} catch {
+			return []
+		}
+	})
+	return [...new Set(urls)]
 }
 
 /**

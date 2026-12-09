@@ -77,3 +77,29 @@ export function readmeLineCount(readme: string): number {
 		.split(/\r?\n/)
 		.filter(line => line.trim().length > 0).length
 }
+
+/** Badges and other vector art, which are never a photo of the project. */
+const NOT_A_PHOTO = /\.svg(?:$|[?#])|shields\.io|badgen\.net|badge/i
+
+/**
+ * Where each image the README embeds points, in order, as written: inline Markdown, `<img src>`, and reference-style images through their definitions. Badges are left out.
+ */
+export function readmeImageSources(readme: string): string[] {
+	const text = scannableReadme(readme)
+	const definitions = new Map(
+		[...text.matchAll(/^\s{0,3}\[([^\]\n]+)\]:\s*<?([^\s>]+)>?/gm)].map(([, label = "", url = ""]) => [
+			label.toLowerCase(),
+			url,
+		]),
+	)
+	const sources = [...text.matchAll(README_IMAGE)].flatMap(([image]) => {
+		const inline = /\]\(\s*<?([^\s)>]+)/.exec(image)?.[1]
+		if (inline) return [inline]
+		const html = /\bsrc\s*=\s*["']?([^"'\s>]+)/i.exec(image)?.[1]
+		if (html) return [html]
+		const label = /\]\[([^\]\n]+)\]$/.exec(image)?.[1]
+		const referenced = label ? definitions.get(label.toLowerCase()) : undefined
+		return referenced ? [referenced] : []
+	})
+	return sources.filter(source => !NOT_A_PHOTO.test(source))
+}
