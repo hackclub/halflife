@@ -441,10 +441,11 @@ export async function getUnifiedReview(reviewId: string, viewerId: string): Prom
 	if (review.invalidated || review.result !== ReviewResult.APPROVED || review.reviewerId === null) return null
 	if (project.userId === viewerId) return null
 
+	const justification = await approvalJustification(review)
 	const [generated, options, problem, queue] = await Promise.all([
 		generatedValues({
 			frozenApprovedHours: review.frozenApprovedHours,
-			justification: await approvalJustification(review),
+			justification,
 			phase: submission.phase,
 			themeProjectId: project.id,
 		}),
