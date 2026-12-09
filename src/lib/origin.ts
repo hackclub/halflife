@@ -34,6 +34,25 @@ export function isPublicHost(hostname: string): boolean {
 	return publicHosts().some(pattern => matchesHostPattern(host, pattern))
 }
 
+/**
+ * Does this absolute URL point at a host we serve?
+ *
+ * For subresource URLs in maker-controlled markup (README pictures, a reviewer's preview): loading one fires a
+ * credentialed GET at our own routes from the viewer's browser, so renderers drop these wherever they appear
+ * rather than only in the journal Markdown `safeSrc` guards. Protocol-relative URLs count too, since a browser
+ * resolves them against the page's own scheme, still onto our host.
+ */
+export function isOwnHostUrl(raw: string): boolean {
+	const value = raw.trim()
+	try {
+		if (/^https?:\/\//i.test(value)) return isPublicHost(new URL(value).hostname)
+		if (value.startsWith("//")) return isPublicHost(new URL(`https:${value}`).hostname)
+	} catch {
+		return false
+	}
+	return false
+}
+
 /** Does this hostname match the pattern? `*` matches any run of characters. */
 function matchesHostPattern(host: string, pattern: string): boolean {
 	if (!pattern.includes("*")) return host === pattern

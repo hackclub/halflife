@@ -4,6 +4,7 @@ import DOMPurify from "dompurify"
 import { marked } from "marked"
 import { type ClipboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Icon, type IconName } from "@/components/review/ui"
+import { isOwnHostUrl } from "@/lib/origin"
 import { uploadFile } from "@/lib/use-handoff"
 
 /**
@@ -35,8 +36,32 @@ const TOOLS: readonly Tool[] = Object.freeze([
 const SYNTAX_HELP =
 	"https://docs.github.com/github/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax"
 
-const previewHtml = (source: string): string =>
-	DOMPurify.sanitize(marked.parse(source, { async: false, breaks: true, gfm: true }), { USE_PROFILES: { html: true } })
+const previewHtml = (source: string): string => {
+	const clean = DOMPurify.sanitize(marked.parse(source, { async: false, breaks: true, gfm: true }), {
+		USE_PROFILES: { html: true },
+	})
+	// The preview is the reviewer's browser: a pasted picture at our own host would fire a credentialed GET at
+	// our routes, as it once did from a journal image. Drop own-host subresources from the preview tree, the
+	// same refusal `safeSrc` applies to journal Markdown. Links stay – following one is the reviewer's click.
+	const template = document.createElement("template")
+	template.innerHTML = clean
+	for (const el of template.content.querySelectorAll("[src], [poster], [srcset]")) {
+		for (const attribute of ["src", "poster"] as const) {
+			const value = el.getAttribute(attribute)
+			if (value && isOwnHostUrl(value)) el.removeAttribute(attribute)
+		}
+		const srcset = el.getAttribute("srcset")
+		if (srcset) {
+			const kept = srcset
+				.split(",")
+				.map(candidate => candidate.trim())
+				.filter(candidate => !isOwnHostUrl(candidate.split(/\s+/)[0] ?? ""))
+			if (kept.length > 0) el.setAttribute("srcset", kept.join(", "))
+			else el.removeAttribute("srcset")
+		}
+	}
+	return template.innerHTML
+}
 
 export function MarkdownEditor({
 	id,

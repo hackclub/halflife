@@ -5,6 +5,7 @@ import { decodeText } from '../core/text'
 import { resolvePath } from '../core/source'
 import { Gate, ToolButton, Toolbar } from '../ui/parts'
 import { IMAGE_MIME, rasterizeSvg } from './ImageViewer'
+import { isOwnHostUrl } from '../../../../lib/origin'
 
 const EXTERNAL = /^[a-z][a-z0-9+.-]*:/i
 const ALERT = /^\[!(note|tip|important|warning|caution)\]\s*/i
@@ -20,11 +21,15 @@ async function render(source: FileSource, file: HurtFile, text: string, signal: 
   const [{ marked }, { default: DOMPurify }] = await Promise.all([import('marked'), import('dompurify')])
   const html = await marked.parse(text, { gfm: true, breaks: false })
   const template = document.createElement('template')
+  // The HTML profile only: the SVG profile would keep inline <svg> whose <image>/<a>/<animate> can still aim
+  // subresource loads (and clicks) anywhere the maker likes. An SVG diagram embedded as an <img> file still
+  // renders – it is inline SVG in the Markdown that goes.
   template.innerHTML = DOMPurify.sanitize(html, {
     ADD_ATTR: ['target'],
     FORBID_TAGS: ['style', 'link', 'meta', 'form', 'button', 'textarea', 'select', 'option', 'dialog'],
     FORBID_ATTR: ['style', 'class', 'action', 'formaction', 'popover'],
     SANITIZE_NAMED_PROPS: true,
+    USE_PROFILES: { html: true },
   })
   const content = template.content
   const repoLink = source.webUrl ? (source.fileLink ?? null) : null
@@ -61,6 +66,9 @@ async function render(source: FileSource, file: HurtFile, text: string, signal: 
   }
 
   const rewrite = async (value: string) => {
+    // An absolute URL at our own host is never passed through: the reviewer's browser would fire a credentialed
+    // GET at an attacker-chosen path on this deployment. The journal renderer refuses the same shapes.
+    if (isOwnHostUrl(value)) return null
     const path = repoPath(value)
     return path === null ? value : assetUrl(path).catch(() => null)
   }
