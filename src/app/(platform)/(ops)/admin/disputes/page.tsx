@@ -3,6 +3,7 @@ import Link from "next/link"
 import {
 	Badge,
 	type BadgeTone,
+	Button,
 	EmptyState,
 	Field,
 	FilterBar,
@@ -13,11 +14,12 @@ import {
 	Table,
 	TextInput,
 } from "@/app/components/ui"
+import { IconSearch } from "@/app/components/ui/icons"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { Phase, PhaseStatus } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
-import { Permission } from "@/lib/permissions"
+import { hasRole, Permission, Role } from "@/lib/permissions"
 import { type DisputeReviewer, type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
 import { DISPUTE_PHASE_STATUS_TEXT, DISPUTE_PHASE_STATUS_TONE } from "@/lib/review-state"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
@@ -86,7 +88,7 @@ function statusOf(row: DisputeRow): { label: string; tone: BadgeTone; waiting: "
  * The disputes queue: every maker's challenge to a review decision, waiting ones first. The filters take the state, the phase, where the phase stands now, the reviewer behind the challenged decision, the reviewer who answered it and a search over the project and the participant, and the figures above count the whole queue so they do not move as the list is narrowed.
  */
 export default async function AdminDisputesPage({ searchParams }: Props) {
-	const { user } = await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
+	const { roles, user } = await requirePermissionPage(Permission.REVIEW_SUBMISSIONS)
 	const search = firstValues(await searchParams)
 	const state: DisputeState = STATES.find(value => value === search.state) ?? "open"
 	const phase = Object.values(Phase).find(value => value === search.phase)
@@ -126,9 +128,22 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 	const isActive = (badge: { waiting: "maker" | "staff" | null }): boolean =>
 		badge.waiting === null ? state === "closed" : badge.waiting === statusFilter
 
+	// Contact details are searched only for the callers who may see them elsewhere, as on the projects list.
+	const canSearchContacts = hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR)
 	const now = new Date()
 	const { decisionReviewers, handlers, rows, summary } = await listDisputes(
-		{ activityBefore, handler, openedBefore, phase, phaseStatus, query, reviewer, state, waiting: statusFilter },
+		{
+			activityBefore,
+			handler,
+			openedBefore,
+			phase,
+			phaseStatus,
+			query,
+			reviewer,
+			searchContactDetails: canSearchContacts,
+			state,
+			waiting: statusFilter,
+		},
 		now,
 	)
 
@@ -173,6 +188,19 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 							dispute can outlive: its decision may since have been resubmitted, sent back or approved. Not approved
 							keeps the ones that have not been settled by an approval.
 						</span>
+					}
+					leading={
+						<div className="hl-filters__search">
+							<TextInput
+								aria-label="Search disputes"
+								defaultValue={query ?? ""}
+								name="q"
+								placeholder={canSearchContacts ? "Project, participant, email or Slack ID" : "Project or participant"}
+							/>
+							<Button type="submit">
+								<IconSearch /> Search
+							</Button>
+						</div>
 					}
 					resetHref="/admin/disputes"
 				>
@@ -223,9 +251,6 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 							<Select defaultValue={handler ?? ""} name="handler">
 								{personOptions(handlers, "Any reviewer")}
 							</Select>
-						</Field>
-						<Field label="Search">
-							<TextInput defaultValue={query ?? ""} name="q" placeholder="Project or participant" />
 						</Field>
 					</div>
 				</FilterBar>

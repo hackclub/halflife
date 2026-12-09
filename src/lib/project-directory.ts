@@ -80,6 +80,7 @@ export function toManageDisputes(disputes: ProjectDirectoryDispute[]): ProjectMa
 			resolvedAt: item.resolvedAt?.getTime() ?? null,
 		},
 		phase: item.phase,
+		submissionId: item.submissionId,
 	}))
 }
 
