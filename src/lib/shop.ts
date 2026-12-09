@@ -717,13 +717,16 @@ export async function changeDeliveryPreference(
 		if (deliveryPreference === ShopDeliveryPreference.GRANT_CARD && grantCardCents === null)
 			throw new HttpError("VALIDATION_FAILED", "This order has no coin value to put on a grant card. Ship it instead.")
 
-		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId, status: order.status }).updateAll({
-			deliveryPreference,
-			grantCardCents,
-			grantCardMerchantIds:
-				deliveryPreference === ShopDeliveryPreference.GRANT_CARD && item ? item.grantCardMerchantIds : [],
-			lastActorId: userId,
-		})
+		// Conditional on the stage as read as well as the status, for the same reason `cancelOrder` claims on both: a fulfilment advance committing in between must not leave a grant-card order physically ordered underneath it.
+		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId, status: order.status })
+			.where(row => row.fulfillmentStage.eq(order.fulfillmentStage))
+			.updateAll({
+				deliveryPreference,
+				grantCardCents,
+				grantCardMerchantIds:
+					deliveryPreference === ShopDeliveryPreference.GRANT_CARD && item ? item.grantCardMerchantIds : [],
+				lastActorId: userId,
+			})
 		if (!updated) throw new HttpError("CONFLICT", "This order was decided by someone else")
 		// Read back through the buyer's field list: the write returns every column, and the encrypted and staff-side ones are not the buyer's to see.
 		const fresh = await tx.orm.public.ShopOrder.whereUnique({ id: orderId })
