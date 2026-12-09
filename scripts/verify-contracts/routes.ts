@@ -75,13 +75,6 @@ function fetchOptions(source: string, from: number): string {
 }
 
 /**
- * The repo-sync control selects its method from a variable, so the walker above cannot see which it uses. Stated here instead, which is the point of the script: a method that drifts becomes a 405 the UI cannot explain.
- */
-const COMPONENT_CALLS: { path: string; methods: string[] }[] = [
-	{ methods: ["GET", "POST", "PUT"], path: "/api/projects/[projectId]/repo-sync" },
-]
-
-/**
  * The oRPC calls the typed client makes (`src/lib/rpc/client`), which no `fetch("/api/...")` literal announces.
  *
  * The paths are the router's shape written out by hand, as with the store calls above: each procedure path must be
