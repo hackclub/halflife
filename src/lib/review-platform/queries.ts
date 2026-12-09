@@ -686,6 +686,8 @@ export async function getReviewDetail(
 		return url ? [url] : []
 	})
 	const cover = publicUrlFor(project.coverImageKey)
+	// A build's demo video rides on the hand-in itself, among the gallery's media like a session clip.
+	const demo = row.phase === Phase.BUILD ? publicUrlFor(row.demoVideoKey ?? null) : null
 
 	return {
 		bom,
@@ -773,7 +775,7 @@ export async function getReviewDetail(
 			fundingCapUsd: row.fundingCapUsd,
 			fundingDeclined: row.fundingDeclined,
 			id: row.id,
-			imageUrls: [...(cover ? [cover] : []), ...attachments],
+			imageUrls: [...(cover ? [cover] : []), ...(demo ? [demo] : []), ...attachments],
 			kind: row.phase === Phase.DESIGN ? "design" : "build",
 			notes: row.notes,
 			onTime: row.onTime,
