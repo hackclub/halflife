@@ -31,6 +31,16 @@ const WRITEUP =
 const DESCRIPTION =
 	"A macropad with three keys and a rotary encoder, built on a custom PCB and driven by a small firmware the maker wrote from scratch."
 
+// What `submitPhase` said, or "OK" when the hand-in went through.
+async function attempt(run: () => Promise<unknown>): Promise<string> {
+	try {
+		await run()
+		return "OK"
+	} catch (err) {
+		return err instanceof HttpError ? err.message : String(err)
+	}
+}
+
 async function main() {
 	const { submitPhase } = await import("../src/lib/submissions")
 	const { ensureThemeProject } = await import("../src/lib/provisioning")
@@ -62,16 +72,6 @@ async function main() {
 			title: "Build sitting",
 		})
 		return { project, user }
-	}
-
-	// What `submitPhase` said, or "OK" when the hand-in went through. Argument order matches the function: notes, carts, demo video, then the rest the fixture leaves at their defaults.
-	async function attempt(run: () => Promise<unknown>): Promise<string> {
-		try {
-			await run()
-			return "OK"
-		} catch (err) {
-			return err instanceof HttpError ? err.message : String(err)
-		}
 	}
 
 	const bare = await fixture("bare")
@@ -119,7 +119,7 @@ async function main() {
 	const filmed = await fixture("filmed")
 	const demoKey = `posts/${filmed.user.id}/demo.mp4`
 	await db.orm.public.UploadedObject.create({
-		byteSize: 12345,
+		byteSize: 12_345,
 		contentType: "video/mp4",
 		folder: "posts",
 		objectKey: demoKey,
