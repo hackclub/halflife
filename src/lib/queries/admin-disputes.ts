@@ -1,6 +1,6 @@
 import "server-only"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
-import { displayName } from "@/lib/display-name"
+import { displayName, isEmailLike } from "@/lib/display-name"
 import { Phase, type PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { DAY_MS, parseDbTimestamp } from "@/lib/time"
@@ -21,10 +21,16 @@ export interface DisputeFilters {
 	phase?: Phase
 	/** Only disputes whose phase is in this state now – not the state its challenged decision was made in, which may since have moved on. `not_approved` keeps every phase but the approved ones. */
 	phaseStatus?: PhaseStatus | "not_approved"
-	/** Matched against the project's title, its theme and the participant's name. */
+	/** Matched against the project's title, its theme and the participant's names. */
 	query?: string
 	/** Only disputes whose challenged decision this reviewer made. */
 	reviewer?: string
+	/**
+	 * Match the search against the participant's email and Slack ID too. Only callers who may see contact details pass
+	 * this, as on the projects list: a reviewer searching for an address gets the same answer whether or not it is
+	 * registered here.
+	 */
+	searchContactDetails?: boolean
 	state: DisputeState
 	/** Only the open disputes waiting on staff's reply, or only the ones waiting on the maker's. */
 	waiting?: "maker" | "staff"
@@ -68,7 +74,13 @@ export interface DisputeRow {
 	messageCount: number
 	outcome: string | null
 	participant: string
+	/** The participant's address, kept only so the queue can be searched by it; never drawn, as reviewers are not shown addresses. */
+	participantEmail: string
 	participantId: string
+	/** The participant's full name as HCA sends it, for the search; blank when the stored name is an address. */
+	participantName: string
+	/** The participant's Slack ID, kept only so the queue can be searched by it; never drawn. */
+	participantSlackId: string | null
 	phase: Phase
 	/** Where the phase stands now, which a dispute can outlive: an open one can sit on a phase that has since been resubmitted, sent back or approved. */
 	phaseStatus: PhaseStatus
@@ -101,7 +113,7 @@ const byQueue = (a: DisputeRow, b: DisputeRow): number => {
 /**
  * The disputes queue: filtered and ordered for the page, plus the figures its stat row shows. The figures are for the whole queue, not the filtered view, so the counts stay put while someone narrows the list.
  *
- * Participants are named, not addressed: the queue is open to every REVIEWER, so their emails stay out of it, the way the review queue keeps them out.
+ * Participants are named, not addressed: the queue is open to every REVIEWER, so their emails stay out of it, the way the review queue keeps them out. An address or Slack ID is only ever searched for, and only by a caller who may see contact details.
  */
 export async function listDisputes(filters: DisputeFilters, now: Date = new Date()): Promise<DisputeList> {
 	const found = await db.orm.public.ReviewDispute.include("messages", messages =>
@@ -109,7 +121,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 			.select("authorId", "createdAt", "fromReviewer")
 			.include("author", author => author.select("displayName", "id", "name")),
 	)
-		.include("user", user => user.select("displayName", "id", "name"))
+		.include("user", user => user.select("displayName", "email", "id", "name", "slackId"))
 		.include("submission", submission =>
 			submission
 				.select("id", "phase")
@@ -177,7 +189,10 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 				messageCount: messages.length,
 				outcome: dispute.outcome,
 				participant: displayName(user) ?? "-",
+				participantEmail: user.email,
 				participantId: user.id,
+				participantName: user.name && !isEmailLike(user.name) ? user.name.trim() : "",
+				participantSlackId: user.slackId,
 				phase: submission.phase,
 				phaseStatus: submission.phase === Phase.DESIGN ? project.designStatus : project.buildStatus,
 				projectTitle: projectDisplayTitle(project),
@@ -219,7 +234,10 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		if (filters.waiting === "staff" && !row.awaitingStaff) return false
 		if (filters.waiting === "maker" && (row.resolvedAt !== null || row.awaitingStaff)) return false
 		if (!query) return true
-		return [row.projectTitle, row.themeLabel, row.participant].some(text => text.toLowerCase().includes(query))
+		const terms = [row.projectTitle, row.themeLabel, row.participant, row.participantName]
+		// Contact details are matched only for a caller who may see them, as on the projects list.
+		if (filters.searchContactDetails) terms.push(row.participantEmail, row.participantSlackId ?? "")
+		return terms.some(text => text.toLowerCase().includes(query))
 	})
 
 	const decisionCounts = new Map<string, DisputeReviewer>()
