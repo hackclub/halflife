@@ -10,7 +10,7 @@ import { fieldKey, toFields, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { projectWeekLabel, reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { overrideCells, parseUnifiedOverrides } from "@/lib/airtable/unified-overrides"
 import { projectUrl } from "@/lib/app-url"
-import { scheduledWeekFor } from "@/lib/config/program"
+import { BUILD_WRITEUP_MIN_CHARS, scheduledWeekFor } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
 import { HoursSource, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
@@ -58,10 +58,19 @@ export async function yswsFieldsFor(
 
 	const breakdown = await getHoursBreakdown(themeProjectId, phase)
 
-	// A design is judged from its repo; a build from the video of it working – the closing reel the submit sheet posts under this week's key. A build gets no repo fallback: the repo is already in its own column, and a Playable URL quietly pointing at it would send a build with no video to Unified looking complete.
+	// A design is judged from its repo; a build from the video of it working, attached to the latest hand-in. A build handed in with a write-up of why it does not work yet has no video to carry, and a build gets no repo fallback either way: the repo is already in its own column, and a Playable URL quietly pointing at it would send a build with no video to Unified looking complete. Hand-ins from before demo videos were attached left theirs as a closing reel, which is still read here until the backfill copies it onto the hand-in.
 	let playableUrl = project.githubRepo ?? ""
-	if (phase === Phase.BUILD)
-		playableUrl = publicUrlFor(await buildDemoObjectKey(db, project.userId, themeProjectId, project.theme)) ?? ""
+	if (phase === Phase.BUILD) {
+		const handIn = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
+			.orderBy(submission => submission.createdAt.desc())
+			.select("demoVideoKey", "notes")
+			.first()
+		const failureWriteup = (handIn?.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
+		const demoKey =
+			handIn?.demoVideoKey
+			?? (failureWriteup ? null : await buildDemoObjectKey(db, project.userId, themeProjectId, project.theme))
+		playableUrl = publicUrlFor(demoKey) ?? ""
+	}
 
 	const lapseLinks = timelapseLinks(project.workSessions.flatMap(s => s.timelapses))
 
