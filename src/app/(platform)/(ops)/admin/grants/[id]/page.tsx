@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { GrantCardActions } from "./GrantCardActions"
 import { ResumeGrantCardBatch } from "@/app/components/forms/ResumeGrantCardBatch"
 import { Badge, EmptyState, PageHeader, Panel, Stat, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
@@ -11,6 +10,7 @@ import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { formatUsd } from "@/lib/money"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
+import { GrantCardActions } from "./GrantCardActions"
 
 export const metadata: Metadata = {
 	title: "Grant card batch",

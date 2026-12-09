@@ -108,10 +108,10 @@ export default async function AdminLedgerPage({ searchParams }: Props) {
 				{/* Keyed on the filters, so a new search starts a new list rather than appending to the old one. */}
 				<LedgerList
 					filters={pageParams.toString()}
-					limit={50}
 					initialCursor={nextCursor}
 					initialRows={rows}
 					key={filterParams.toString()}
+					limit={50}
 				/>
 			</Panel>
 		</div>

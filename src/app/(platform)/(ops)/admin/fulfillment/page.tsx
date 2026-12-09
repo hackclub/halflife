@@ -246,11 +246,11 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 					<Panel>
 						{/* Keyed on the filters, so a new search starts a new list rather than appending to the old one. */}
 						<FulfillmentList
-							limit={FULFILLMENT_PAGE_SIZE}
 							filters={linkParams.toString()}
 							initialCursor={orders.nextCursor}
 							initialRows={orders.items.map(toFulfillmentJson)}
 							key={filterKey}
+							limit={FULFILLMENT_PAGE_SIZE}
 						/>
 					</Panel>
 				</>
