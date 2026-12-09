@@ -7,6 +7,12 @@ describe("ledger filters", () => {
 		expect(utcDay("2026-11-01")?.toISOString()).toBe("2026-11-01T00:00:00.000Z")
 	})
 
+	test("drops impossible days Date would roll into a real one", () => {
+		expect(utcDay("2026-02-30")).toBeUndefined()
+		expect(utcDay("2026-13-01")).toBeUndefined()
+		expect(utcDay("2026-04-31")).toBeUndefined()
+	})
+
 	test("drops a date that is not shaped like an input's value", () => {
 		expect(utcDay(undefined)).toBeUndefined()
 		expect(utcDay("")).toBeUndefined()
