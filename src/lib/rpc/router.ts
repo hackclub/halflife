@@ -3,6 +3,8 @@ import { grantCardsRouter } from "@/lib/rpc/routers/grant-cards"
 import { handoffRouter } from "@/lib/rpc/routers/handoff"
 import { meRouter } from "@/lib/rpc/routers/me"
 import { onboardingRouter } from "@/lib/rpc/routers/onboarding"
+import { projectSessionsRouter } from "@/lib/rpc/routers/project-sessions"
+import { projectsRouter } from "@/lib/rpc/routers/projects"
 import { reviewRouter } from "@/lib/rpc/routers/review"
 import { shopRouter } from "@/lib/rpc/routers/shop"
 
@@ -19,6 +21,7 @@ export const appRouter = {
 	handoff: handoffRouter,
 	me: meRouter,
 	onboarding: onboardingRouter,
+	projects: { ...projectsRouter, ...projectSessionsRouter },
 	review: reviewRouter,
 	shop: shopRouter,
 }

@@ -10,7 +10,7 @@ import { useSessionWrites } from "./store-session-writes"
 import { useSubmitWrites } from "./store-submit-writes"
 import { type StoreWrites, useCheckpointRoute, usePatchCheckpoint, type WriteContext } from "./store-writes-shared"
 
-export { type SubmitExtras, send, type UnsubmitTarget } from "./store-writes-shared"
+export type { SubmitExtras, UnsubmitTarget } from "./store-writes-shared"
 
 interface StoreWritesOptions {
 	facts: StoreSnapshot

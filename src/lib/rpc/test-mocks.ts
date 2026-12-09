@@ -4,6 +4,7 @@ import { fail } from "@/lib/api"
 import { type ApiErrorCode, HttpError } from "@/lib/errors"
 import type { Guard } from "@/lib/guards"
 import { Role } from "@/lib/permissions"
+import { installProjectsMocks, projectsState } from "./test-mocks-projects"
 
 /**
  * Shared in-process mock installer for the RPC procedure tests.
@@ -70,26 +71,36 @@ export const dbState = {
 	createdLinks: [] as { [_: string]: unknown }[],
 	createdMessages: [] as { [_: string]: unknown }[],
 	createdNotes: [] as { [_: string]: unknown }[],
+	createdSessionFull: null as { [_: string]: unknown } | null,
+	createdSessions: [] as { [_: string]: unknown }[],
 	dispute: null as { [_: string]: unknown } | null,
 	meUser: null as { [_: string]: unknown } | null,
 	noteRow: null as { [_: string]: unknown } | null,
 	post: null as { checkpointKey: string | null; id: string; themeProjectId: string | null } | null,
 	project: null as { [_: string]: unknown } | null,
+	projectFull: null as { [_: string]: unknown } | null,
+	projectSubmissions: [] as { [_: string]: unknown }[],
 	reels: [] as { [_: string]: unknown }[],
 	review: null as { [_: string]: unknown } | null,
+	sessionRow: null as { [_: string]: unknown } | null,
+	sessionTimelapseRows: [] as { [_: string]: unknown }[],
 	shopOrders: [] as { [_: string]: unknown }[],
 	shopRegion: null as { [_: string]: unknown } | null,
 	standingFlag: null as { [_: string]: unknown } | null,
 	submission: null as { [_: string]: unknown } | null,
+	updateCount: 1,
 	updatedNotes: [] as { [_: string]: unknown }[],
+	updatedSession: null as { [_: string]: unknown } | null,
 	userUpdates: [] as { [_: string]: unknown }[],
 }
 
 /** One reusable stand-in for the query-builder chains the review handlers drive: every narrowing step returns the same chain, `first`/`all` settle from state. */
 interface FakeChain {
+	aggregate(): Promise<unknown>
 	all(): Promise<unknown>
 	cursor(): FakeChain
 	delete(): Promise<unknown>
+	distinct(): FakeChain
 	first(): Promise<unknown>
 	include(): FakeChain
 	limit(): FakeChain
@@ -97,14 +108,17 @@ interface FakeChain {
 	select(): FakeChain
 	update(): Promise<unknown>
 	updateAll(): Promise<unknown>
+	updateAndCount(): Promise<unknown>
 	where(): FakeChain
 }
 
 export function fakeChain(first: () => unknown, all: () => unknown = () => []): FakeChain {
 	const chain: FakeChain = {
+		aggregate: () => Promise.resolve({ claimedToday: 0 }),
 		all: () => Promise.resolve(all()),
 		cursor: () => chain,
 		delete: () => Promise.resolve(),
+		distinct: () => chain,
 		first: () => Promise.resolve(first()),
 		include: () => chain,
 		limit: () => chain,
@@ -112,6 +126,7 @@ export function fakeChain(first: () => unknown, all: () => unknown = () => []): 
 		select: () => chain,
 		update: () => Promise.resolve(),
 		updateAll: () => Promise.resolve(),
+		updateAndCount: () => Promise.resolve(dbState.updateCount),
 		where: () => chain,
 	}
 	return chain
@@ -198,6 +213,12 @@ export const shopState = {
 	} as { [_: string]: unknown },
 }
 
+export const programState = {
+	accessOpen: true,
+	editLock: null as string | null,
+	weekOpen: true,
+}
+
 /** Register every module mock. Call before dynamically importing the router. */
 export function installRpcMocks(): void {
 	void mock.module("@/lib/guards", () => ({
@@ -271,10 +292,17 @@ export function installRpcMocks(): void {
 			USER_COMPLETE_ONBOARDING: "USER_COMPLETE_ONBOARDING",
 			USER_CREATE_POST: "USER_CREATE_POST",
 			USER_CREATE_POST_FAILED: "USER_CREATE_POST_FAILED",
+			USER_CREATE_SESSION: "USER_CREATE_SESSION",
 			USER_DELETE_POST: "USER_DELETE_POST",
+			USER_DELETE_PROJECT: "USER_DELETE_PROJECT",
+			USER_DELETE_SESSION: "USER_DELETE_SESSION",
 			USER_PLACE_ORDER: "USER_PLACE_ORDER",
 			USER_SET_PARTICIPANT_GOAL: "USER_SET_PARTICIPANT_GOAL",
 			USER_SET_PRINTER_GOAL: "USER_SET_PRINTER_GOAL",
+			USER_SUBMIT_PHASE: "USER_SUBMIT_PHASE",
+			USER_UNSUBMIT_PHASE: "USER_UNSUBMIT_PHASE",
+			USER_UPDATE_PROJECT: "USER_UPDATE_PROJECT",
+			USER_UPDATE_SESSION: "USER_UPDATE_SESSION",
 		},
 		logAudit: (entry: { action: string; metadata?: unknown }) => {
 			auditState.entries.push(entry)
@@ -295,82 +323,137 @@ export function installRpcMocks(): void {
 		readPublicReelLink: (platform: string, url: string) =>
 			url.includes("bad") ? { error: `That ${platform} link is not valid` } : { url },
 	}))
-	void mock.module("@/lib/prisma8", () => ({
-		default: {
-			orm: {
-				public: {
-					HcbGrantCard: {
-						where: () =>
-							fakeChain(
-								() => null,
-								() => [],
-							),
-					},
-					PhaseSubmission: {
-						whereUnique: () => fakeChain(() => dbState.submission),
-					},
-					Post: {
-						where: () => ({
-							orderBy: () => ({
-								select: () => ({ all: () => Promise.resolve(dbState.reels) }),
-							}),
-							select: () => ({ first: () => Promise.resolve(dbState.post) }),
-						}),
-					},
-					PublicReel: {
-						createAll: (rows: { [_: string]: unknown }[]) => {
-							dbState.createdLinks.push(...rows)
-							return Promise.resolve()
-						},
-						where: () => ({ select: () => ({ all: () => Promise.resolve([]) }) }),
-					},
-					ReviewDispute: {
-						whereUnique: () => fakeChain(() => dbState.dispute),
-					},
-					ReviewDisputeMessage: {
-						create: (row: { [_: string]: unknown }) => {
-							dbState.createdMessages.push(row)
-							return Promise.resolve({ body: row.body, id: "message-1" })
-						},
-					},
-					ReviewNote: {
-						create: (row: { [_: string]: unknown }) => {
-							dbState.createdNotes.push(row)
-							return Promise.resolve({ id: "note-1" })
-						},
-						where: () => fakeChain(() => dbState.standingFlag),
-						whereUnique: () => fakeChain(() => dbState.noteRow),
-					},
-					ShopOrder: {
-						where: () =>
-							fakeChain(
-								() => null,
-								() => dbState.shopOrders,
-							),
-					},
-					ShopRegion: {
-						whereUnique: () => fakeChain(() => dbState.shopRegion),
-					},
-					SubmissionReview: {
-						where: () => fakeChain(() => dbState.review),
-					},
-					ThemeProject: {
-						where: () => fakeChain(() => dbState.project),
-					},
-					User: {
-						where: () => ({
-							update: (row: { [_: string]: unknown }) => {
-								dbState.userUpdates.push(row)
-								return Promise.resolve()
-							},
-						}),
-						whereUnique: () => fakeChain(() => dbState.meUser),
-					},
+	void mock.module("@/lib/prisma8", () => {
+		const models = {
+			HcbGrantCard: {
+				where: () =>
+					fakeChain(
+						() => null,
+						() => [],
+					),
+			},
+			PhaseSubmission: {
+				where: () =>
+					fakeChain(
+						() => dbState.submission,
+						() => dbState.projectSubmissions,
+					),
+				whereUnique: () => fakeChain(() => dbState.submission),
+			},
+			Post: {
+				where: () => ({
+					orderBy: () => ({
+						select: () => ({ all: () => Promise.resolve(dbState.reels) }),
+					}),
+					select: () => ({ first: () => Promise.resolve(dbState.post) }),
+				}),
+			},
+			PublicReel: {
+				createAll: (rows: { [_: string]: unknown }[]) => {
+					dbState.createdLinks.push(...rows)
+					return Promise.resolve()
+				},
+				where: () => ({ select: () => ({ all: () => Promise.resolve([]) }) }),
+			},
+			ReviewDispute: {
+				whereUnique: () => fakeChain(() => dbState.dispute),
+			},
+			ReviewDisputeMessage: {
+				create: (row: { [_: string]: unknown }) => {
+					dbState.createdMessages.push(row)
+					return Promise.resolve({ body: row.body, id: "message-1" })
 				},
 			},
-			transaction: (fn: (tx: unknown) => unknown) => Promise.resolve(fn({})),
-		},
-	}))
+			ReviewNote: {
+				create: (row: { [_: string]: unknown }) => {
+					dbState.createdNotes.push(row)
+					return Promise.resolve({ id: "note-1" })
+				},
+				where: () => fakeChain(() => dbState.standingFlag),
+				whereUnique: () => fakeChain(() => dbState.noteRow),
+			},
+			SessionMedia: {
+				createAll: (rows: { [_: string]: unknown }[]) => {
+					dbState.createdSessions.push(...rows)
+					return Promise.resolve()
+				},
+			},
+			SessionTimelapse: {
+				createAll: (rows: { [_: string]: unknown }[]) => {
+					dbState.createdSessions.push(...rows)
+					return Promise.resolve()
+				},
+				where: () =>
+					fakeChain(
+						() => null,
+						() => dbState.sessionTimelapseRows,
+					),
+			},
+			ShopOrder: {
+				where: () =>
+					fakeChain(
+						() => null,
+						() => dbState.shopOrders,
+					),
+			},
+			ShopRegion: {
+				whereUnique: () => fakeChain(() => dbState.shopRegion),
+			},
+			SubmissionReview: {
+				where: () => fakeChain(() => dbState.review),
+			},
+			ThemeProject: {
+				where: () =>
+					fakeChain(
+						() => dbState.projectFull ?? dbState.project,
+						() => [],
+					),
+				whereUnique: () => fakeChain(() => dbState.projectFull ?? dbState.project),
+			},
+			User: {
+				where: () => ({
+					update: (row: { [_: string]: unknown }) => {
+						dbState.userUpdates.push(row)
+						return Promise.resolve()
+					},
+				}),
+				whereUnique: () => fakeChain(() => dbState.meUser),
+			},
+			WeekExtension: {
+				whereUnique: () => fakeChain(() => null),
+			},
+			WorkSession: {
+				create: (row: { [_: string]: unknown }) => {
+					dbState.createdSessions.push(row)
+					return Promise.resolve({ id: "session-1", weekNumber: 1, ...row })
+				},
+				where: () =>
+					fakeChain(
+						() => dbState.sessionRow,
+						() => [],
+					),
+				whereUnique: () => {
+					const chain = fakeChain(() => dbState.updatedSession)
+					const afterInclude = {
+						...chain,
+						firstOrThrow: () => Promise.resolve(dbState.createdSessionFull),
+						include: () => afterInclude,
+					}
+					return {
+						...chain,
+						firstOrThrow: () => Promise.resolve(dbState.updatedSession),
+						include: () => afterInclude,
+					}
+				},
+			},
+		}
+		const fakeDb = {
+			orm: { public: models },
+			transaction: (fn: (tx: { orm: { public: typeof models } }) => unknown) => Promise.resolve(fn(fakeDb)),
+		}
+		return { default: fakeDb }
+	})
+
 	void mock.module("@/lib/review-claims", () => ({
 		claimSubmission: (submissionId: string) => {
 			claimState.calls.push(submissionId)
@@ -403,10 +486,17 @@ export function installRpcMocks(): void {
 		unapprovePhase: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/program", () => ({
+		assertDesignOpen: () => Promise.resolve(),
 		assertWeekStarted: () =>
 			profileState.weekBlocked
 				? Promise.reject(new HttpError("WEEK_NOT_STARTED", "Week 1 has not started"))
 				: Promise.resolve(),
+		changedProjectKeys: (project: { [_: string]: unknown }, data: { [_: string]: unknown }) =>
+			Object.entries(data)
+				.filter(([, v]) => v !== undefined)
+				.map(([k]) => k),
+		deadlinePassedFor: () => false,
+		FROZEN_PHASE_STATUSES: [],
 		getProgramSettings: () => Promise.resolve({ airtableSyncEnabled: false }),
 		getShopAccess: () =>
 			Promise.resolve({
@@ -415,7 +505,17 @@ export function installRpcMocks(): void {
 				open: true,
 				reason: "OPEN",
 			}),
+		getSubmissionAccess: () => Promise.resolve({ open: programState.accessOpen }),
+		ignoresSchedule: () => Promise.resolve(false),
+		isPhaseDecided: () => false,
 		isTimeZone: (zone: string) => zone === "Europe/London" || zone === "UTC",
+		isWeekOpen: () => Promise.resolve(programState.weekOpen),
+		projectDescriptionLockReason: () => null,
+		projectEditLockReason: () => programState.editLock,
+		SUBMISSIONS_CLOSED_MESSAGE: "Submissions are closed",
+		WEEK_CLOSED_MESSAGE: "That week is closed",
+		weekCloseFor: () => new Date(Date.now() + 86_400_000),
+		workedDayFor: () => "2026-01-01",
 	}))
 	void mock.module("@/lib/airtable/client", () => ({
 		getAirtableConfig: () => null,
@@ -493,6 +593,7 @@ export function installRpcMocks(): void {
 	}))
 
 	installProfileMocks()
+	installProjectsMocks()
 }
 
 /** The code a thrown ORPCError carries, so assertions narrow instead of asserting. */
@@ -516,6 +617,7 @@ function installProfileMocks(): void {
 	void mock.module("@/lib/currency", () => ({
 		getBalances: () => Promise.resolve({ bankedCoins: 200, coins: 500 }),
 		getEarnedCredit: () => Promise.resolve(42),
+		lockUserCredit: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/printer", () => ({
 		getPrinterQualification: () => Promise.resolve({ qualified: true }),
@@ -524,10 +626,12 @@ function installProfileMocks(): void {
 		avatarUrl: () => "https://avatar.test/me.png",
 	}))
 	void mock.module("@/lib/identity-reminder-needed", () => ({
+		identityNeeded: () => Promise.resolve(profileState.identityNeeded),
 		identityReminderNeeded: () => Promise.resolve(profileState.identityNeeded),
 	}))
 	void mock.module("@/lib/shipping-address", () => ({
 		addressReminderNeeded: () => Promise.resolve(profileState.addressNeeded),
+		handInAddressMissing: () => Promise.resolve(false),
 	}))
 	void mock.module("@/lib/airtable/nps", () => ({
 		readNpsState: () => Promise.resolve(profileState.npsState),
@@ -560,10 +664,18 @@ function installProfileMocks(): void {
 	}))
 	void mock.module("@/lib/analytics", () => ({
 		markProjectCreated: () => Promise.resolve(),
+		markSubmission: () => Promise.resolve(),
+		recomputeActiveDays: () => Promise.resolve(),
+		recomputeWeek: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/repo-sync", () => ({
 		enableRepoSync: (projectId: string) => {
 			profileState.repoSyncCalls.push(projectId)
+			return Promise.resolve()
+		},
+		getRepoSyncState: () => Promise.resolve(projectsState.repoSyncState),
+		scheduleRepoSync: (id: string) => {
+			projectsState.repoSyncCalls.push(id)
 			return Promise.resolve()
 		},
 	}))

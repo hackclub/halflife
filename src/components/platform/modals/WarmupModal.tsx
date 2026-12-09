@@ -6,14 +6,13 @@ import { WeekPainting } from "@/components/platform/art"
 import { IconArrowRight } from "@/components/platform/icons"
 import { RepoInput, repoIsValid } from "@/components/platform/RepoField"
 import { Button, Field, inputClass, OptionRow, TextInput } from "@/components/platform/ui"
-import { errorMessage } from "@/lib/api-error"
 import { submitFloorFor } from "@/lib/config/printers"
 import { WARMUP_THEME } from "@/lib/config/program"
 import { BUILD_HOURS, TIERS } from "@/lib/curriculum"
 import { cx } from "@/lib/cx"
 import { fmtHours } from "@/lib/numbers"
 import { validateRepoField } from "@/lib/repo"
-import { isRecord } from "@/lib/unknown"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { Modal, ModalTitle } from "./Modal"
 
 /**
@@ -36,28 +35,22 @@ export function WarmupModal({ onClose, closesOn }: { onClose(): void; closesOn: 
 		setSaving(true)
 		setError(null)
 		try {
-			const res = await fetch("/api/projects/warmup", {
-				body: JSON.stringify({
-					description: desc.trim(),
-					githubRepo: validateRepoField(repo).url,
-					phase,
-					requestedTier: tier,
-					title: name.trim(),
-				}),
-				headers: { "content-type": "application/json" },
-				method: "POST",
+			const { id } = await rpc.projects.createWarmup({
+				description: desc.trim(),
+				githubRepo: validateRepoField(repo).url,
+				phase,
+				requestedTier: tier,
+				title: name.trim(),
 			})
-			const payload: unknown = await res.json().catch(() => null)
-			const id = isRecord(payload) && typeof payload.id === "string" ? payload.id : null
-			if (!res.ok || !id) {
-				setError(errorMessage(payload, `The project was not created (${res.status}). Try again.`))
-				return
-			}
 			router.push(`/projects/${id}`)
 			router.refresh()
 			onClose()
-		} catch {
-			setError("Could not reach the server. Nothing was created. Try again.")
+		} catch (err) {
+			setError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "The project was not created. Try again.")
+					: "Could not reach the server. Nothing was created. Try again.",
+			)
 		} finally {
 			setSaving(false)
 		}

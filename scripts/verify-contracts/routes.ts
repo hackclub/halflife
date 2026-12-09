@@ -74,15 +74,6 @@ function fetchOptions(source: string, from: number): string {
 	return source.slice(from, i)
 }
 
-/** The store posts through a helper rather than calling fetch directly. */
-// The `[id]` segments below are the route's own shape, written out by hand on purpose: the point of the table is to state what the client is believed to send, and interpolating a real value would check the wrong thing.
-const STORE_CALLS: { path: string; methods: string[] }[] = [
-	{ methods: ["PATCH"], path: "/api/projects/[id]" },
-	{ methods: ["POST"], path: "/api/projects/[id]/sessions" },
-	{ methods: ["POST"], path: "/api/projects/[id]/submit" },
-	{ methods: ["POST"], path: "/api/projects/[id]/link-sync-repo" },
-]
-
 /**
  * The repo-sync control selects its method from a variable, so the walker above cannot see which it uses. Stated here instead, which is the point of the script: a method that drifts becomes a 405 the UI cannot explain.
  */
@@ -147,6 +138,16 @@ const RPC_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/rpc/shop/listItems" },
 	{ methods: ["POST"], path: "/api/rpc/shop/listOrders" },
 	{ methods: ["POST"], path: "/api/rpc/shop/setRegion" },
+	{ methods: ["POST"], path: "/api/rpc/projects/create" },
+	{ methods: ["POST"], path: "/api/rpc/projects/createSession" },
+	{ methods: ["POST"], path: "/api/rpc/projects/createWarmup" },
+	{ methods: ["POST"], path: "/api/rpc/projects/deleteProject" },
+	{ methods: ["POST"], path: "/api/rpc/projects/linkSyncRepo" },
+	{ methods: ["POST"], path: "/api/rpc/projects/preflight" },
+	{ methods: ["POST"], path: "/api/rpc/projects/submit" },
+	{ methods: ["POST"], path: "/api/rpc/projects/unsubmit" },
+	{ methods: ["POST"], path: "/api/rpc/projects/update" },
+	{ methods: ["POST"], path: "/api/rpc/projects/updateSession" },
 ]
 
 const routes = routeTable()
@@ -168,7 +169,6 @@ function routeFor(path: string): Set<string> | null {
 export function checkRouteMethods(): void {
 	for (const call of [
 		...clientCalls(),
-		...STORE_CALLS.map(c => ({ ...c, file: "src/lib/store.tsx" })),
 		...COMPONENT_CALLS.map(c => ({ ...c, file: "src/components/platform/RepoSyncSettings.tsx" })),
 		...RPC_CALLS.map(c => ({ ...c, file: "src/lib/rpc/client.ts" })),
 	]) {

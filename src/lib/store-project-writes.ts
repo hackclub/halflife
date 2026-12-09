@@ -2,16 +2,10 @@
 
 import type { useRouter } from "next/navigation"
 import { type Dispatch, type SetStateAction, useCallback, useRef } from "react"
-import { z } from "zod"
-import { errorMessage } from "./api-error"
 import type { StoreSnapshot } from "./queries/store"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
 import type { ProjectPatch } from "./store"
-import { send } from "./store-writes"
 import type { Project } from "./types"
-
-/** The project bodies this module reads back from the API. Parsed, so a wrong shape cannot reach the trail. */
-const CreatedProjectBody = z.object({ id: z.string() })
-const LinkSyncRepoBody = z.object({ githubRepo: z.string().nullish() })
 
 interface ProjectWritesOptions {
 	facts: StoreSnapshot
@@ -45,13 +39,7 @@ export function useProjectWrites({ facts, router, setFacts }: ProjectWritesOptio
 			if (pending) return pending
 			const request = (async () => {
 				try {
-					const res = await fetch("/api/projects", {
-						body: JSON.stringify({ weekId }),
-						headers: { "content-type": "application/json" },
-						method: "POST",
-					})
-					if (!res.ok) return null
-					const { id } = CreatedProjectBody.parse(await res.json())
+					const { id } = await rpc.projects.create({ weekId })
 					setFacts(f => ({ ...f, projectIdByWeek: { ...f.projectIdByWeek, [weekId]: id } }))
 					return id
 				} catch {
@@ -82,20 +70,22 @@ export function useProjectWrites({ facts, router, setFacts }: ProjectWritesOptio
 					? f
 					: { ...f, projects: [...f.projects, { ...p, id }] },
 			)
-			const saved = await send(
-				`/api/projects/${id}`,
-				{
+			try {
+				await rpc.projects.update({
 					description: p.description,
+					id,
 					requestedTier: p.tier,
 					title: p.name,
 					...(p.githubRepo ? { githubRepo: p.githubRepo } : {}),
 					...(p.starterProjectId === undefined ? {} : { starterProjectId: p.starterProjectId }),
-				},
-				"PATCH",
-			)
-			router.refresh()
-			// The row exists by now, so a retry from the sheet reuses it through ensureProject and sends the details again.
-			return saved ? null : "The project was created, but its details did not save. Try again."
+				})
+				return null
+			} catch {
+				// The row exists by now, so a retry from the sheet reuses it through ensureProject and sends the details again.
+				return "The project was created, but its details did not save. Try again."
+			} finally {
+				router.refresh()
+			}
 		},
 		[ensureProject, router, setFacts],
 	)
@@ -107,19 +97,12 @@ export function useProjectWrites({ facts, router, setFacts }: ProjectWritesOptio
 	 */
 	const setProjectRepo = useCallback(
 		async (id: string, url: string | null): Promise<string | null> => {
-			let res: Response
 			try {
-				res = await fetch(`/api/projects/${id}`, {
-					body: JSON.stringify({ githubRepo: url }),
-					headers: { "content-type": "application/json" },
-					method: "PATCH",
-				})
-			} catch {
-				return "Could not reach the server. Try again."
-			}
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				return errorMessage(err, "That did not save. Try again.")
+				await rpc.projects.update({ githubRepo: url, id })
+			} catch (err) {
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not save. Try again.")
+					: "Could not reach the server. Try again."
 			}
 			setFacts(f => ({
 				...f,
@@ -133,16 +116,14 @@ export function useProjectWrites({ facts, router, setFacts }: ProjectWritesOptio
 
 	const linkSyncRepoToProject = useCallback(
 		async (id: string): Promise<string | null> => {
-			let res: Response
+			let url: string
 			try {
-				res = await fetch(`/api/projects/${id}/link-sync-repo`, { method: "POST" })
-			} catch {
-				return "Could not reach the server. Try again."
+				;({ githubRepo: url } = await rpc.projects.linkSyncRepo({ id }))
+			} catch (err) {
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not save. Try again.")
+					: "Could not reach the server. Try again."
 			}
-			const body: unknown = await res.json().catch(() => null)
-			if (!res.ok) return errorMessage(body, "That did not save. Try again.")
-			const parsed = LinkSyncRepoBody.safeParse(body)
-			const url = parsed.success ? (parsed.data.githubRepo ?? null) : null
 			setFacts(f => ({
 				...f,
 				projects: f.projects.map(p => (p.id === id ? { ...p, githubRepo: url } : p)),
@@ -155,26 +136,20 @@ export function useProjectWrites({ facts, router, setFacts }: ProjectWritesOptio
 
 	const updateProject = useCallback(
 		async (id: string, patch: ProjectPatch): Promise<string | null> => {
-			let res: Response
 			try {
-				res = await fetch(`/api/projects/${id}`, {
-					body: JSON.stringify({
-						...(patch.name === undefined ? {} : { title: patch.name }),
-						...(patch.description === undefined ? {} : { description: patch.description }),
-						...(patch.coverImageKey === undefined ? {} : { coverImageKey: patch.coverImageKey }),
-						...(patch.githubRepo === undefined ? {} : { githubRepo: patch.githubRepo }),
-						...(patch.tier === undefined ? {} : { requestedTier: patch.tier }),
-						...(patch.starterProjectId === undefined ? {} : { starterProjectId: patch.starterProjectId }),
-					}),
-					headers: { "content-type": "application/json" },
-					method: "PATCH",
+				await rpc.projects.update({
+					id,
+					...(patch.name === undefined ? {} : { title: patch.name }),
+					...(patch.description === undefined ? {} : { description: patch.description }),
+					...(patch.coverImageKey === undefined ? {} : { coverImageKey: patch.coverImageKey }),
+					...(patch.githubRepo === undefined ? {} : { githubRepo: patch.githubRepo }),
+					...(patch.tier === undefined ? {} : { requestedTier: patch.tier }),
+					...(patch.starterProjectId === undefined ? {} : { starterProjectId: patch.starterProjectId }),
 				})
-			} catch {
-				return "Could not reach the server. Try again."
-			}
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				return errorMessage(err, "That did not save. Try again.")
+			} catch (err) {
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not save. Try again.")
+					: "Could not reach the server. Try again."
 			}
 			setFacts(f => ({
 				...f,
@@ -206,22 +181,15 @@ export function useProjectWrites({ facts, router, setFacts }: ProjectWritesOptio
 				...f,
 				projects: f.projects.map(p => (p.id === id ? { ...p, tier } : p)),
 			}))
-			let res: Response
 			try {
-				res = await fetch(`/api/projects/${id}`, {
-					body: JSON.stringify({ requestedTier: tier }),
-					headers: { "content-type": "application/json" },
-					method: "PATCH",
-				})
-			} catch {
+				await rpc.projects.update({ id, requestedTier: tier })
+			} catch (err) {
 				router.refresh()
-				return "Could not reach the server. Try again."
+				return rpcErrorCode(err)
+					? rpcErrorMessage(err, "That tier did not save. Try again.")
+					: "Could not reach the server. Try again."
 			}
 			router.refresh()
-			if (!res.ok) {
-				const err: unknown = await res.json().catch(() => null)
-				return errorMessage(err, "That tier did not save. Try again.")
-			}
 			return null
 		},
 		[router, setFacts],

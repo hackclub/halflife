@@ -3,7 +3,7 @@
 import { useCallback } from "react"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
 import type { PostReelResult } from "./store"
-import { type StoreWrites, send, type WriteContext } from "./store-writes-shared"
+import type { StoreWrites, WriteContext } from "./store-writes-shared"
 import type { CheckpointState } from "./trail"
 
 /** Checkpoint writes: marking a node done, and posting the reel that proves it. */
@@ -26,7 +26,9 @@ export function useCheckpointWrites({
 			if (route && id.endsWith("-submit")) {
 				void (async () => {
 					try {
-						await send(`/api/projects/${route.projectId}/submit`, { phase: route.phase })
+						await rpc.projects.submit({ id: route.projectId, phase: route.phase })
+					} catch {
+						// Swallowed on purpose, as the old send() swallowed: the checkpoint was patched optimistically, and the refresh reloads the server's version either way.
 					} finally {
 						router.refresh()
 					}
