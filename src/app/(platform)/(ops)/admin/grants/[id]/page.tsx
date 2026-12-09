@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ActionButton } from "@/app/components/forms/ActionButton"
+import { GrantCardActions } from "./GrantCardActions"
 import { ResumeGrantCardBatch } from "@/app/components/forms/ResumeGrantCardBatch"
 import { Badge, EmptyState, PageHeader, Panel, Stat, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
@@ -86,24 +86,7 @@ export default async function GrantCardBatchPage({ params }: Props) {
 								<td className="hl-hint">{card.error ?? "-"}</td>
 								<td>
 									<div className="hl-row">
-										{card.status === HcbGrantCardStatus.AMBIGUOUS || card.status === HcbGrantCardStatus.FAILED ? (
-											<ActionButton
-												label="Check HCB"
-												pendingLabel="Checking…"
-												url={`/api/admin/grant-cards/${card.id}/reconcile`}
-											/>
-										) : null}
-										{card.hcbCardGrantId
-										&& card.status !== HcbGrantCardStatus.CANCELED
-										&& card.status !== HcbGrantCardStatus.RETURNED ? (
-											<ActionButton
-												confirm="Cancel this HCB card grant and return its remaining balance to the organisation?"
-												label="Cancel"
-												pendingLabel="Cancelling…"
-												url={`/api/admin/grant-cards/${card.id}/cancel`}
-												variant="danger"
-											/>
-										) : null}
+										<GrantCardActions cardId={card.id} hasGrant={card.hcbCardGrantId !== null} status={card.status} />
 									</div>
 								</td>
 							</tr>

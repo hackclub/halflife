@@ -6,21 +6,15 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Badge, Button, EmptyState, statusLabel, statusTone, Table } from "@/app/components/ui"
 import { formatUtcDate } from "@/lib/deadline"
 import type { DirectoryRow } from "@/lib/directory-rows"
+import { rpc } from "@/lib/rpc/client"
 import { CopyEmail } from "./CopyEmail"
 
-interface DirectoryPage {
-	items: DirectoryRow[]
-	nextCursor: string | null
-}
+const DIRECTORY_STATES = ["flagged", "banned", "suspended", "unverified"] as const
 
-/** Whether a response is a page of the directory, checked before the list trusts it. */
-const isDirectoryPage = (value: unknown): value is DirectoryPage =>
-	typeof value === "object"
-	&& value !== null
-	&& "items" in value
-	&& Array.isArray(value.items)
-	&& "nextCursor" in value
-	&& (typeof value.nextCursor === "string" || value.nextCursor === null)
+/** Whether a filter value is one of the directory's states (the "all" default sends no state at all). */
+function isDirectoryState(value: string): value is (typeof DIRECTORY_STATES)[number] {
+	return (DIRECTORY_STATES as readonly string[]).includes(value)
+}
 
 /** Only a full set of permissions gets a colour of its own, so the column points at the accounts that matter. */
 const levelTone = (level: string): "access" | "muted" => (level === "full" ? "access" : "muted")
@@ -150,14 +144,12 @@ export function UserDirectory({
 		setLoading(true)
 		setFailed(false)
 		try {
-			const params = new URLSearchParams({ cursor })
-			if (q) params.set("q", q)
-			if (state !== "all") params.set("state", state)
-			if (verified) params.set("verified", verified)
-			const res = await fetch(`/api/admin/users?${params}`)
-			if (!res.ok) throw new Error(`HTTP ${res.status}`)
-			const page: unknown = await res.json()
-			if (!isDirectoryPage(page)) throw new Error("Unexpected response")
+			const page = await rpc.admin.listUsers({
+				cursor,
+				...(q ? { q } : {}),
+				...(isDirectoryState(state) ? { state } : {}),
+				...(verified ? { verified } : {}),
+			})
 			setRows(current => [...current, ...page.items])
 			setCursor(page.nextCursor)
 		} catch {

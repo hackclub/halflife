@@ -4,6 +4,7 @@ import { fail } from "@/lib/api"
 import { type ApiErrorCode, HttpError } from "@/lib/errors"
 import type { Guard } from "@/lib/guards"
 import { Role } from "@/lib/permissions"
+import { installAdminMocks } from "./test-mocks-admin"
 import { installProfileMocks, profileState } from "./test-mocks-profile"
 import { installProjectsMocks, projectsState } from "./test-mocks-projects"
 
@@ -43,6 +44,7 @@ export const feedState = {
 		mine: false,
 	},
 	createdPostInputs: [] as { [_: string]: unknown }[],
+	moderationCalls: [] as { [_: string]: unknown }[],
 	owedError: null as HttpError | null,
 	rateLimited: false,
 }
@@ -71,19 +73,25 @@ export const auditState = { entries: [] as { action: string; metadata?: unknown 
 export const reelState = { lockReason: null as string | null }
 
 export const dbState = {
+	adminCount: 2,
 	bomAggregate: { count: 0, sortOrder: null } as { [_: string]: unknown },
+	bomCurrent: [] as { [_: string]: unknown }[],
 	bomItemRow: null as { [_: string]: unknown } | null,
 	bomItems: [] as { [_: string]: unknown }[],
+	bomLatest: null as { [_: string]: unknown } | null,
 	createdLinks: [] as { [_: string]: unknown }[],
 	createdMessages: [] as { [_: string]: unknown }[],
 	createdNotes: [] as { [_: string]: unknown }[],
 	createdSessionFull: null as { [_: string]: unknown } | null,
 	createdSessions: [] as { [_: string]: unknown }[],
 	dispute: null as { [_: string]: unknown } | null,
+	emailTaken: null as { [_: string]: unknown } | null,
+	eventRow: null as { [_: string]: unknown } | null,
 	hackatimeClash: null as { [_: string]: unknown } | null,
 	hackatimeFirst: null as { [_: string]: unknown } | null,
 	hackatimeLinkRow: null as { [_: string]: unknown } | null,
 	hackatimeOther: null as { [_: string]: unknown } | null,
+	ledgerRows: [] as { [_: string]: unknown }[],
 	meUser: null as { [_: string]: unknown } | null,
 	noteRow: null as { [_: string]: unknown } | null,
 	post: null as { checkpointKey: string | null; id: string; themeProjectId: string | null } | null,
@@ -91,18 +99,23 @@ export const dbState = {
 	projectFull: null as { [_: string]: unknown } | null,
 	projectSubmissions: [] as { [_: string]: unknown }[],
 	reels: [] as { [_: string]: unknown }[],
+	reportRow: null as { [_: string]: unknown } | null,
 	review: null as { [_: string]: unknown } | null,
+	roleRow: null as { [_: string]: unknown } | null,
 	sessionRow: null as { [_: string]: unknown } | null,
 	sessionTimelapseRows: [] as { [_: string]: unknown }[],
+	settingsRow: null as { [_: string]: unknown } | null,
 	shopOrders: [] as { [_: string]: unknown }[],
 	shopRegion: null as { [_: string]: unknown } | null,
 	standingFlag: null as { [_: string]: unknown } | null,
 	submission: null as { [_: string]: unknown } | null,
 	themeProjectRow: null as { [_: string]: unknown } | null,
+	upcomingEvents: [] as { [_: string]: unknown }[],
 	updateCount: 1,
 	updatedNotes: [] as { [_: string]: unknown }[],
 	updatedSession: null as { [_: string]: unknown } | null,
 	userUpdates: [] as { [_: string]: unknown }[],
+	weekExtension: null as { [_: string]: unknown } | null,
 }
 
 /** One reusable stand-in for the query-builder chains the review handlers drive: every narrowing step returns the same chain, `first`/`all` settle from state. */
@@ -268,12 +281,49 @@ function installCoreMocks(): void {
 		deleteOwnPost: () => Promise.resolve(),
 		getComments: () => Promise.resolve({ items: [feedState.comment], nextCursor: null }),
 		getFeed: () => Promise.resolve({ items: [feedPost], leading: [], nextCursor: null }),
+		hideComment: (id: string, byId: string, reason: string) => {
+			feedState.moderationCalls.push({ byId, fn: "hideComment", id, reason })
+			return Promise.resolve()
+		},
+		hidePost: (id: string, byId: string, reason: string) => {
+			feedState.moderationCalls.push({ byId, fn: "hidePost", id, reason })
+			return Promise.resolve()
+		},
 		recordView: () => Promise.resolve(3),
+		restoreComment: (id: string) => {
+			feedState.moderationCalls.push({ fn: "restoreComment", id })
+			return Promise.resolve()
+		},
+		restorePost: (id: string) => {
+			feedState.moderationCalls.push({ fn: "restorePost", id })
+			return Promise.resolve()
+		},
 		setLike: () => Promise.resolve({ likeCount: 7, likedByMe: true }),
 	}))
 	void mock.module("@/lib/audit", () => ({
 		AuditAction: {
+			ADMIN_ADJUST_CREDIT: "ADMIN_ADJUST_CREDIT",
+			ADMIN_CHANGE_EMAIL: "ADMIN_CHANGE_EMAIL",
+			ADMIN_CREATE_PROGRAM_EVENT: "ADMIN_CREATE_PROGRAM_EVENT",
+			ADMIN_DELETE_PROGRAM_EVENT: "ADMIN_DELETE_PROGRAM_EVENT",
+			ADMIN_DISMISS_REPORT: "ADMIN_DISMISS_REPORT",
+			ADMIN_FLAG_FRAUD: "ADMIN_FLAG_FRAUD",
+			ADMIN_FORCE_SUBMIT_PHASE: "ADMIN_FORCE_SUBMIT_PHASE",
+			ADMIN_GRANT_EXTENSION: "ADMIN_GRANT_EXTENSION",
+			ADMIN_GRANT_ROLE: "ADMIN_GRANT_ROLE",
+			ADMIN_HIDE_COMMENT: "ADMIN_HIDE_COMMENT",
+			ADMIN_HIDE_POST: "ADMIN_HIDE_POST",
 			ADMIN_RESET_ONBOARDING: "ADMIN_RESET_ONBOARDING",
+			ADMIN_RESOLVE_REPORT: "ADMIN_RESOLVE_REPORT",
+			ADMIN_RESTORE_COMMENT: "ADMIN_RESTORE_COMMENT",
+			ADMIN_RESTORE_POST: "ADMIN_RESTORE_POST",
+			ADMIN_REVOKE_ROLE: "ADMIN_REVOKE_ROLE",
+			ADMIN_SYNC_BOM: "ADMIN_SYNC_BOM",
+			ADMIN_UNDO_BOM_SYNC: "ADMIN_UNDO_BOM_SYNC",
+			ADMIN_UNFLAG_FRAUD: "ADMIN_UNFLAG_FRAUD",
+			ADMIN_UNSUBMIT_PHASE: "ADMIN_UNSUBMIT_PHASE",
+			ADMIN_UPDATE_PROGRAM_EVENT: "ADMIN_UPDATE_PROGRAM_EVENT",
+			ADMIN_UPDATE_PROGRAM_SETTINGS: "ADMIN_UPDATE_PROGRAM_SETTINGS",
 			REVIEW_APPROVE_HOURS: "REVIEW_APPROVE_HOURS",
 			REVIEW_CLAIM: "REVIEW_CLAIM",
 			REVIEW_RELEASE: "REVIEW_RELEASE",
@@ -303,6 +353,11 @@ function installCoreMocks(): void {
 			auditState.entries.push(entry)
 			return Promise.resolve()
 		},
+		logAuditTx: (_tx: unknown, entry: { action: string; metadata?: unknown }) => {
+			auditState.entries.push(entry)
+			return Promise.resolve()
+		},
+		requestInfo: () => Promise.resolve({ ip: null, userAgent: null }),
 	}))
 	void mock.module("@/lib/reel-gate", () => ({
 		assertNoOwedReel: () => (feedState.owedError ? Promise.reject(feedState.owedError) : Promise.resolve()),
@@ -336,6 +391,10 @@ function installCoreMocks(): void {
 					),
 					aggregate: () => Promise.resolve(dbState.bomAggregate),
 				}),
+			},
+			ContentReport: {
+				where: () => fakeChain(() => null),
+				whereUnique: () => fakeChain(() => dbState.reportRow),
 			},
 			HackatimeLink: {
 				create: (row: { [_: string]: unknown }) => {
@@ -371,6 +430,23 @@ function installCoreMocks(): void {
 						select: () => ({ all: () => Promise.resolve(dbState.reels) }),
 					}),
 					select: () => ({ first: () => Promise.resolve(dbState.post) }),
+				}),
+			},
+			ProgramEvent: {
+				create: (row: { [_: string]: unknown }) => Promise.resolve({ id: "event-1", ...row }),
+				where: () =>
+					fakeChain(
+						() => null,
+						() => dbState.upcomingEvents,
+					),
+				whereUnique: () => fakeChain(() => dbState.eventRow),
+			},
+			ProgramSettings: {
+				where: () => ({
+					update: (row: { [_: string]: unknown }) => {
+						dbState.userUpdates.push({ settings: row })
+						return Promise.resolve(dbState.settingsRow)
+					},
 				}),
 			},
 			PublicReel: {
@@ -435,24 +511,57 @@ function installCoreMocks(): void {
 				where: () => fakeChain(() => dbState.review),
 			},
 			ThemeProject: {
-				where: () =>
-					fakeChain(
+				where: () => {
+					const chain = fakeChain(
 						() => dbState.themeProjectRow ?? dbState.projectFull ?? dbState.project,
 						() => [],
-					),
+					)
+					const withUpdate = {
+						...chain,
+						select: () => withUpdate,
+						update: () => Promise.resolve(dbState.projectFull),
+					}
+					return { ...chain, select: () => withUpdate, update: () => Promise.resolve(dbState.projectFull) }
+				},
 				whereUnique: () => fakeChain(() => dbState.projectFull ?? dbState.project),
 			},
 			User: {
+				where: () => {
+					const chain = {
+						select: () => chain,
+						update: (row: { [_: string]: unknown }) => {
+							dbState.userUpdates.push(row)
+							return Promise.resolve(dbState.meUser)
+						},
+						where: () => ({ select: () => ({ first: () => Promise.resolve(dbState.emailTaken) }) }),
+					}
+					return chain
+				},
+				whereUnique: () => {
+					const chain = fakeChain(() => dbState.meUser)
+					return { ...chain, include: () => chain }
+				},
+			},
+			UserRole: {
+				create: (row: { [_: string]: unknown }) => {
+					dbState.createdSessions.push({ role: row })
+					return Promise.resolve({ id: "role-1" })
+				},
 				where: () => ({
-					update: (row: { [_: string]: unknown }) => {
-						dbState.userUpdates.push(row)
-						return Promise.resolve()
-					},
+					...fakeChain(
+						() => dbState.roleRow,
+						() => [],
+					),
+					aggregate: () => Promise.resolve({ count: dbState.adminCount }),
 				}),
-				whereUnique: () => fakeChain(() => dbState.meUser),
 			},
 			WeekExtension: {
-				whereUnique: () => fakeChain(() => null),
+				upsert: (args: { [_: string]: unknown }) => {
+					dbState.userUpdates.push({ weekUpsert: args })
+					return Promise.resolve({})
+				},
+				where: () => fakeChain(() => dbState.weekExtension),
+				whereUnique: () => fakeChain(() => dbState.weekExtension),
 			},
 			WorkSession: {
 				create: (row: { [_: string]: unknown }) => {
@@ -551,6 +660,7 @@ function installReviewMocks(): void {
 		projectDescriptionLockReason: () => null,
 		projectEditLockReason: () => programState.editLock,
 		SUBMISSIONS_CLOSED_MESSAGE: "Submissions are closed",
+		startOfDay: (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()),
 		WEEK_CLOSED_MESSAGE: "That week is closed",
 		weekCloseFor: () => new Date(Date.now() + 86_400_000),
 		workedDayFor: () => "2026-01-01",
@@ -640,6 +750,7 @@ export function installRpcMocks(): void {
 	installReviewMocks()
 	installProfileMocks()
 	installProjectsMocks()
+	installAdminMocks()
 }
 
 /** The code a thrown ORPCError carries, so assertions narrow instead of asserting. */

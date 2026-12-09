@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, Field, Select, TextArea, TextInput } from "@/app/components/ui"
-import { errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
 import { formatShortDate, toLocalInput } from "@/lib/deadline"
 import { type CalendarEvent, EVENT_COLOURS, type EventColour, eventColour, HUDDLE_URL } from "@/lib/events"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { addWeeksInZone, DAY_MS } from "@/lib/time"
 
 const WEEK_MS = 7 * DAY_MS
@@ -56,32 +56,38 @@ export function EventForm({
 		setBusy(true)
 		setError(null)
 
-		const body: { [_: string]: unknown } = {
-			colour,
-			description: description || null,
-			endsAt: endsAt ? new Date(endsAt).toISOString() : null,
-			published,
-			startsAt: startsAt ? new Date(startsAt).toISOString() : null,
-			title,
-			// Only meaningful on a create; the update schema has no such field and `.strict()` would refuse the whole body for carrying one.
-			...(editing ? {} : { repeatWeeks }),
-		}
-
 		try {
-			const res = await fetch(editing ? `/api/admin/events/${editing.id}` : "/api/admin/events", {
-				body: JSON.stringify(body),
-				headers: { "Content-Type": "application/json" },
-				method: editing ? "PATCH" : "POST",
-			})
-			if (!res.ok) {
-				const payload: unknown = await res.json().catch(() => null)
-				setError(errorMessage(payload, `Request failed (${res.status})`))
-				return
-			}
+			// Only meaningful on a create; the update schema has no such field and `.strict()` would refuse the whole body for carrying one.
+			if (editing)
+				await rpc.admin.updateEvent({
+					colour,
+					description: description || null,
+					endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+					id: editing.id,
+					published,
+					startsAt: startsAt ? new Date(startsAt).toISOString() : null,
+					title,
+				})
+			else
+				await rpc.admin.createEvent({
+					colour,
+					description: description || null,
+					endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+					published,
+					repeatWeeks,
+					startsAt: startsAt ? new Date(startsAt).toISOString() : null,
+					title,
+				})
 			onDone()
 			router.refresh()
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not reach the server")
+			setError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "Request failed")
+					: err instanceof Error
+						? err.message
+						: "Could not reach the server",
+			)
 		} finally {
 			setBusy(false)
 		}

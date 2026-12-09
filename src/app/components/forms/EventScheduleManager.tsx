@@ -6,6 +6,7 @@ import { EventForm } from "@/app/components/forms/EventForm"
 import { Badge, Callout, EmptyState, Panel } from "@/app/components/ui"
 import { useBrowserTimeZone, useClock } from "@/lib/browser-state"
 import { type CalendarEvent, calendarDay, dayLabel, eventColour, eventRangeLabel } from "@/lib/events"
+import { rpc } from "@/lib/rpc/client"
 
 /**
  * The admin half of the calendar: the form, and the list it writes.
@@ -63,10 +64,9 @@ export function EventScheduleManager({ events, timeZone }: { events: CalendarEve
 				actions={
 					upcoming.length > 0 ? (
 						<ActionButton
+							action={() => rpc.admin.clearEvents()}
 							confirm={`Delete all ${upcoming.length} upcoming event${upcoming.length === 1 ? "" : "s"}? This cannot be undone.`}
 							label="Clear all upcoming"
-							method="DELETE"
-							url="/api/admin/events"
 							variant="danger"
 						/>
 					) : undefined
@@ -156,16 +156,15 @@ function RowTable({
 										Edit
 									</button>
 									<ActionButton
+										action={(body: { published: boolean }) => rpc.admin.updateEvent({ ...body, id: event.id })}
 										body={{ published: !event.published }}
 										label={event.published ? "Unpublish" : "Publish"}
-										method="PATCH"
-										url={`/api/admin/events/${event.id}`}
 									/>
 									<ActionButton
+										action={() => rpc.admin.deleteEvent({ id: event.id })}
 										confirm={`Delete "${event.title}" on ${dayLabel(calendarDay(event.startsAt, timeZone))}? This cannot be undone. Unpublish it instead if it still happens.`}
 										label="Delete"
-										method="DELETE"
-										url={`/api/admin/events/${event.id}`}
+										variant="danger"
 									/>
 								</td>
 							</tr>

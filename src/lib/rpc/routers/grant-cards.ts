@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { cancelGrantCard, reconcileGrantCard } from "@/lib/grant-card-actions"
 import { createGrantCardBatch } from "@/lib/grant-card-batch"
 import { createGrantCardExportBatch } from "@/lib/grant-card-export"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
@@ -18,6 +19,13 @@ import { cuid } from "@/lib/schemas/common"
 const manageCredit = writePermissionProcedure(Permission.MANAGE_CREDIT)
 
 export const grantCardsRouter = {
+	/** Cancel a live card grant and return its remaining balance to the organisation. */
+	cancelCard: manageCredit
+		.input(z.object({ id: cuid }))
+		.handler(async ({ context, input }) =>
+			cancelGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
+		),
+
 	/** Freeze a preview into a batch of pending card grants. */
 	createBatch: manageCredit
 		.input(grantCardBatchSchema)
@@ -52,4 +60,11 @@ export const grantCardsRouter = {
 			limit: input.limit,
 		}),
 	),
+
+	/** Ask HCB whether an ambiguous attempt actually created a grant. */
+	reconcileCard: manageCredit
+		.input(z.object({ id: cuid }))
+		.handler(async ({ context, input }) =>
+			reconcileGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
+		),
 }

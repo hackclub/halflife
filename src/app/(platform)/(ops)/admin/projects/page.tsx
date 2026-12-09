@@ -145,7 +145,7 @@ export default async function AdminProjectsPage({ searchParams }: Props) {
 			<Panel>
 				{/* Keyed on the filters, so a new search starts a new list rather than appending to the old one. */}
 				<ProjectList
-					baseUrl={`/api/admin/projects?${listParams}`}
+					limit={PROJECT_PAGE_SIZE}
 					canReview={canReview}
 					filters={filterKey}
 					flags={flags}

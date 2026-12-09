@@ -3,20 +3,27 @@ import { useState } from "react"
 import { Button, Callout, TextInput } from "@/app/components/ui"
 import { useBrowserValue, useClock } from "@/lib/browser-state"
 import { toLocalInput } from "@/lib/deadline"
+import { rpc, rpcResult } from "@/lib/rpc/client"
 import { DAY_MS } from "@/lib/time"
-import { sendJson, useAction } from "@/lib/use-action"
+import { useAction } from "@/lib/use-action"
 
 /**
  * Grant, move or clear an extension.
  *
  * An extension reopens passed weeks for journal entries and lets the work be submitted past a global close. The quick buttons count from whichever is later, now or the current extension, so pressing "+1 day" twice gives two.
  */
+/** What an extension grant writes to: the user, one of their weeks, or one theme project. */
+export type ExtensionTarget =
+	| { kind: "themeProject"; projectId: string }
+	| { kind: "user"; userId: string }
+	| { kind: "week"; userId: string; week: number }
+
 export function ExtensionForm({
-	url,
+	target,
 	current,
 }: Readonly<{
-	/** The PATCH endpoint that takes `{ submissionExtensionUntil }`. */
-	url: string
+	/** Where the grant is written. */
+	target: ExtensionTarget
 	/** ISO string of the extension now on record, if any. */
 	current: string | null
 }>) {
@@ -31,9 +38,17 @@ export function ExtensionForm({
 	const active = current !== null && (now === null || new Date(current) > now)
 
 	function save(until: Date | null) {
+		const submissionExtensionUntil = until?.toISOString() ?? null
 		void run(
 			"save",
-			() => sendJson(url, { body: { submissionExtensionUntil: until?.toISOString() ?? null }, method: "PATCH" }),
+			() =>
+				rpcResult<unknown>(() =>
+					target.kind === "user"
+						? rpc.admin.updateUserFlags({ id: target.userId, submissionExtensionUntil })
+						: target.kind === "week"
+							? rpc.admin.setWeekExtension({ id: target.userId, submissionExtensionUntil, week: target.week })
+							: rpc.admin.updateThemeProject({ id: target.projectId, submissionExtensionUntil }),
+				),
 			() => setTyped({ base: current, value: until ? toLocalInput(until) : "" }),
 		)
 	}

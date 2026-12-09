@@ -31,12 +31,22 @@ export const profileState = {
 /** Register the profile/onboarding mocks. Called by `installRpcMocks`. */
 export function installProfileMocks(): void {
 	void mock.module("@/lib/currency", () => ({
-		getBalances: () => Promise.resolve({ bankedCoins: 200, coins: 500 }),
+		appendLedgerEntry: (tx: unknown, entry: { [_: string]: unknown }) => {
+			profileState.npsWrites.push({ ledger: entry, tx: typeof tx })
+			return Promise.resolve({ balanceAfter: 600, balanceBefore: 500 })
+		},
+		CoinBucket: { BANKED: "BANKED", SPENDABLE: "SPENDABLE" },
+		getBalances: () => Promise.resolve({ banked: 200, bankedCoins: 200, coins: 500, spendable: 500, total: 700 }),
 		getEarnedCredit: () => Promise.resolve(42),
+		LedgerKind: { ADMIN_ADJUSTMENT: "ADMIN_ADJUSTMENT" },
 		lockUserCredit: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/printer", () => ({
 		getPrinterQualification: () => Promise.resolve({ qualified: true }),
+		updatePrinterAwardStatus: (id: string, data: unknown) => {
+			profileState.npsWrites.push({ award: id, data })
+			return Promise.resolve({ id, status: "SHIPPED" })
+		},
 	}))
 	void mock.module("@/lib/avatar", () => ({
 		avatarUrl: () => "https://avatar.test/me.png",

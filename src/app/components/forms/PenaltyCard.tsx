@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import { Button, Callout, TextArea, TextInput } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 /** The penalty state as the server page read it, with instants already converted to ISO. */
 export interface PenaltySnapshot {
@@ -20,7 +21,7 @@ export interface PenaltySnapshot {
  *
  * Both live on one card because each action needs to know the other's state: a member under a ban cannot be suspended, and unbanning must ask what to do with the reels the ban hid. Free-text reason is required for anything applied - it is the audit trail's answer to "why is this member gone".
  */
-export function PenaltyCard({ url, ...onRecord }: Readonly<PenaltySnapshot & { url: string }>) {
+export function PenaltyCard({ userId, ...onRecord }: Readonly<PenaltySnapshot & { userId: string }>) {
 	const { busy, error, run, setError } = useAction()
 
 	const [reason, setReason] = useState("")
@@ -31,17 +32,19 @@ export function PenaltyCard({ url, ...onRecord }: Readonly<PenaltySnapshot & { u
 	// The reason on the row belongs to whichever penalty is on. An expired suspension keeps its own reason until cleared, so reading it on "no penalty" would show a note with nothing behind it.
 	const activeReason = onRecord.banned ? onRecord.banReason : onRecord.suspended ? onRecord.suspensionReason : null
 
-	function apply(action: string, extra?: object) {
-		void run(action, () => sendJson(url, { body: { action, ...extra }, method: "POST" }))
-	}
-
 	function handDown() {
 		if (!reason.trim()) {
 			setError("A reason is required")
 			return
 		}
-		if (until) apply("SUSPEND", { reason, until: new Date(until).toISOString() })
-		else apply("BAN", { hideContent, reason })
+		if (until)
+			void run("SUSPEND", () =>
+				rpcResult(() =>
+					rpc.admin.applyPenalty({ action: "SUSPEND", id: userId, reason, until: new Date(until).toISOString() }),
+				),
+			)
+		else
+			void run("BAN", () => rpcResult(() => rpc.admin.applyPenalty({ action: "BAN", hideContent, id: userId, reason })))
 	}
 
 	return (
@@ -61,7 +64,15 @@ export function PenaltyCard({ url, ...onRecord }: Readonly<PenaltySnapshot & { u
 
 			{onRecord.banned ? (
 				<div className="hl-row">
-					<Button disabled={busy !== null} onClick={() => apply("UNBAN", { restoreContent })} type="button">
+					<Button
+						disabled={busy !== null}
+						onClick={() =>
+							void run("UNBAN", () =>
+								rpcResult(() => rpc.admin.applyPenalty({ action: "UNBAN", id: userId, restoreContent })),
+							)
+						}
+						type="button"
+					>
 						Lift ban
 					</Button>
 					{onRecord.rollbackContentHidden ? (
@@ -72,7 +83,13 @@ export function PenaltyCard({ url, ...onRecord }: Readonly<PenaltySnapshot & { u
 					) : null}
 				</div>
 			) : onRecord.suspended ? (
-				<Button disabled={busy !== null} onClick={() => apply("UNSUSPEND")} type="button">
+				<Button
+					disabled={busy !== null}
+					onClick={() =>
+						void run("UNSUSPEND", () => rpcResult(() => rpc.admin.applyPenalty({ action: "UNSUSPEND", id: userId })))
+					}
+					type="button"
+				>
 					Lift suspension
 				</Button>
 			) : null}

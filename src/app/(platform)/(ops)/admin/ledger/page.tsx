@@ -55,7 +55,6 @@ export default async function AdminLedgerPage({ searchParams }: Props) {
 			(entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "",
 		),
 	)
-	const baseUrl = `/api/admin/ledger?${filterParams.toString()}`
 	const pageParams = new URLSearchParams(
 		Object.entries({ from, q, to }).filter(
 			(entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "",
@@ -108,8 +107,8 @@ export default async function AdminLedgerPage({ searchParams }: Props) {
 			<Panel>
 				{/* Keyed on the filters, so a new search starts a new list rather than appending to the old one. */}
 				<LedgerList
-					baseUrl={baseUrl}
 					filters={pageParams.toString()}
+					limit={50}
 					initialCursor={nextCursor}
 					initialRows={rows}
 					key={filterParams.toString()}

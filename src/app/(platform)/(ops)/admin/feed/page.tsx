@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ActionButton } from "@/app/components/forms/ActionButton"
+import { CommentModerationButton, PostModerationButton } from "@/app/components/admin/ModerationButtons"
 import { Badge, EmptyState, LinkButton, PageHeader, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
@@ -76,23 +76,7 @@ export default async function AdminFeedPage() {
 									</td>
 									<td className="hl-mono">{formatUtcDateTime(post.publishedAt ?? post.createdAt)}</td>
 									<td>
-										{post.hiddenAt ? (
-											<ActionButton
-												confirm="Put this reel back in the feed?"
-												label="Restore"
-												method="DELETE"
-												url={`/api/admin/posts/${post.id}/moderate`}
-											/>
-										) : (
-											<ActionButton
-												confirm="Hide this reel from every feed?"
-												label="Hide"
-												reasonPrompt="Why is this reel being hidden?"
-												tone="danger"
-												url={`/api/admin/posts/${post.id}/moderate`}
-												variant="default"
-											/>
-										)}
+										<PostModerationButton hidden={post.hiddenAt !== null} postId={post.id} />
 									</td>
 								</tr>
 							))}
@@ -125,23 +109,7 @@ export default async function AdminFeedPage() {
 									</td>
 									<td className="hl-mono">{formatUtcDateTime(comment.createdAt)}</td>
 									<td>
-										{comment.hiddenAt ? (
-											<ActionButton
-												confirm="Put this comment back in the feed?"
-												label="Restore"
-												method="DELETE"
-												url={`/api/admin/comments/${comment.id}/moderate`}
-											/>
-										) : (
-											<ActionButton
-												confirm="Hide this comment from every feed?"
-												label="Hide"
-												reasonPrompt="Why is this comment being hidden?"
-												tone="danger"
-												url={`/api/admin/comments/${comment.id}/moderate`}
-												variant="default"
-											/>
-										)}
+										<CommentModerationButton commentId={comment.id} hidden={comment.hiddenAt !== null} />
 									</td>
 								</tr>
 							))}

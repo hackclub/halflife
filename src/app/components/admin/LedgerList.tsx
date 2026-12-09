@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import type { LedgerKind } from "@/lib/enums"
 import { ledgerKindLabel, ledgerKindTone } from "@/lib/ledger-filters"
+import { rpc } from "@/lib/rpc/client"
 import { useInfiniteRows } from "./useInfiniteRows"
 
 /** One ledger line as the API sends it: the timestamp as text, the rest as the server computed it. */
@@ -18,19 +19,6 @@ export interface LedgerListRow {
 	user: { id: string; name: string | null }
 }
 
-interface LedgerPage {
-	items: LedgerListRow[]
-	nextCursor: string | null
-}
-
-const isLedgerPage = (value: unknown): value is LedgerPage =>
-	typeof value === "object"
-	&& value !== null
-	&& "items" in value
-	&& Array.isArray(value.items)
-	&& "nextCursor" in value
-	&& (typeof value.nextCursor === "string" || value.nextCursor === null)
-
 /** Figures that line up when read down a column, right-aligned on the cell itself so the edge follows the column rather than each value. */
 const NUMERIC = { fontVariantNumeric: "tabular-nums", textAlign: "right" } as const
 
@@ -38,16 +26,24 @@ const NUMERIC = { fontVariantNumeric: "tabular-nums", textAlign: "right" } as co
  * The ledger's rows, loading the next page as the bottom of the table comes into view. The filters are in `baseUrl`, so a new search remounts this list rather than appending to the old one. A row's kind badge links back to the page with that kind added to `filters`, the same search with one more condition.
  */
 export function LedgerList({
-	baseUrl,
 	filters,
 	initialCursor,
 	initialRows,
-}: Readonly<{ baseUrl: string; filters: string; initialCursor: string | null; initialRows: LedgerListRow[] }>) {
+	limit,
+}: Readonly<{ filters: string; initialCursor: string | null; initialRows: LedgerListRow[]; limit: number }>) {
+	const filterParams = new URLSearchParams(filters)
 	const { cursor, failed, loadMore, loading, rows, sentinel } = useInfiniteRows<LedgerListRow>({
-		baseUrl,
+		fetchPage: pageCursor =>
+			rpc.admin.listLedger({
+				cursor: pageCursor,
+				...(filterParams.get("from") ? { from: filterParams.get("from") ?? undefined } : {}),
+				...(filterParams.get("kind") ? { kind: filterParams.get("kind") ?? undefined } : {}),
+				...(filterParams.get("q") ? { q: filterParams.get("q") ?? undefined } : {}),
+				...(filterParams.get("to") ? { to: filterParams.get("to") ?? undefined } : {}),
+				limit,
+			}),
 		initialCursor,
 		initialRows,
-		isPage: isLedgerPage,
 	})
 	const kindHref = (kind: LedgerKind): Route => {
 		const params = new URLSearchParams(filters)

@@ -38,14 +38,14 @@ export function UserExtensionPanels({
 					global close. For one project only, use its row on the Projects tab; for one week, including a week with no
 					project yet, use the week extension below.
 				</p>
-				<ExtensionForm current={extensionUntil?.toISOString() ?? null} url={`/api/admin/users/${userId}`} />
+				<ExtensionForm current={extensionUntil?.toISOString() ?? null} target={{ kind: "user", userId }} />
 			</Panel>
 			<Panel title="Week extension">
 				<p className="hl-hint" style={{ marginTop: 0 }}>
 					Give one week more time, including a week they have not started and so have no project row for. The extension
 					stays on the week and covers its project once they begin it.
 				</p>
-				<WeekExtensionForm options={options} urlPrefix={`/api/admin/users/${userId}/weeks`} />
+				<WeekExtensionForm options={options} userId={userId} />
 			</Panel>
 		</>
 	)

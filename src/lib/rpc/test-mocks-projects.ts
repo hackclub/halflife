@@ -1,5 +1,5 @@
-import { HttpError } from "@/lib/errors"
 import { mock } from "bun:test"
+import { HttpError } from "@/lib/errors"
 import { dbState, shopState } from "./test-mocks"
 
 /**
@@ -9,6 +9,7 @@ import { dbState, shopState } from "./test-mocks"
  */
 
 export const projectsState = {
+	airtableSkipped: false,
 	analyticsCalls: [] as string[],
 	blocked: null as string | null,
 	bomLock: null as string | null,
@@ -68,12 +69,14 @@ export function installProjectsMocks(): void {
 	void mock.module("@/lib/airtable/sync", () => ({
 		removeSubmissionFromYsws: () => Promise.resolve(),
 		syncProjectCoverToYsws: () => Promise.resolve(),
+		syncSubmissionToYsws: () =>
+			Promise.resolve(projectsState.airtableSkipped ? { skipped: "unconfigured" } : { ok: true }),
 	}))
 	void mock.module("@/lib/airtable/loops", () => ({
 		syncLoopsWeekSubmitted: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/side-effects", () => ({
-		trackSideEffect: () => Promise.resolve(),
+		trackSideEffect: (_kind: unknown, _meta: unknown, fn: () => Promise<unknown>) => Promise.resolve(fn()),
 	}))
 	void mock.module("@/lib/config/onboarding", () => ({
 		starterProjectsFor: () => [{ id: "starter-1" }],
@@ -103,6 +106,10 @@ export function installProjectsMocks(): void {
 		unsubmitPhase: (...args: unknown[]) => {
 			projectsState.unsubmitCalls.push({ args })
 			return Promise.resolve()
+		},
+		withdrawFromReview: (...args: unknown[]) => {
+			projectsState.unsubmitCalls.push({ args })
+			return Promise.resolve({ userId: "maker-1" })
 		},
 	}))
 	void mock.module("@/lib/submit-effects", () => ({

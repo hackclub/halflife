@@ -1,3 +1,7 @@
+import { adminUsersRouter } from "@/lib/rpc/routers/admin"
+import { adminModerationRouter } from "@/lib/rpc/routers/admin-moderation"
+import { adminOpsRouter } from "@/lib/rpc/routers/admin-ops"
+import { adminProgramRouter } from "@/lib/rpc/routers/admin-program"
 import { feedRouter } from "@/lib/rpc/routers/feed"
 import { grantCardsRouter } from "@/lib/rpc/routers/grant-cards"
 import { handoffRouter } from "@/lib/rpc/routers/handoff"
@@ -17,6 +21,10 @@ import { shopRouter } from "@/lib/rpc/routers/shop"
  */
 export const appRouter = {
 	admin: {
+		...adminUsersRouter,
+		...adminProgramRouter,
+		...adminModerationRouter,
+		...adminOpsRouter,
 		grantCards: grantCardsRouter,
 	},
 	feed: feedRouter,

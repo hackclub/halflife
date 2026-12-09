@@ -3,33 +3,22 @@
 import type { ProjectManageFlags } from "@/app/components/admin/ProjectManagePanel"
 import { useInfiniteRows } from "@/app/components/admin/useInfiniteRows"
 import { Button, EmptyState, Table } from "@/app/components/ui"
+import { rpc } from "@/lib/rpc/client"
 import { ProjectRow, type ProjectRowData } from "./ProjectRow"
-
-interface ProjectPage {
-	items: ProjectRowData[]
-	nextCursor: string | null
-}
-
-const isProjectPage = (value: unknown): value is ProjectPage =>
-	typeof value === "object"
-	&& value !== null
-	&& "items" in value
-	&& Array.isArray(value.items)
-	&& "nextCursor" in value
-	&& (typeof value.nextCursor === "string" || value.nextCursor === null)
 
 /**
  * The project rows, loading the next page as the bottom of the table comes into view. The filters are in `baseUrl`, so a new search remounts this list rather than appending to the old one.
  */
 export function ProjectList({
-	baseUrl,
 	canReview,
 	filters,
 	flags,
 	initialCursor,
 	initialRows,
+	limit,
 }: Readonly<{
-	baseUrl: string
+	/** The page size the server read the first page with, so later pages continue at the same size. */
+	limit: number
 	/** Whether the viewer may open the review platform, so a row offers its link only when it would not 404. */
 	canReview: boolean
 	/** The filters as a query string, so a row's theme, tier or status can link to the list filtered by it. */
@@ -38,11 +27,22 @@ export function ProjectList({
 	initialCursor: string | null
 	initialRows: ProjectRowData[]
 }>) {
+	const filterParams = new URLSearchParams(filters)
 	const { cursor, failed, loadMore, loading, rows, sentinel } = useInfiniteRows<ProjectRowData>({
-		baseUrl,
+		fetchPage: pageCursor =>
+			rpc.admin.listAdminProjects({
+				cursor: pageCursor,
+				limit,
+				...(filterParams.get("build") ? { build: filterParams.get("build") ?? undefined } : {}),
+				...(filterParams.get("design") ? { design: filterParams.get("design") ?? undefined } : {}),
+				...(filterParams.get("extended") ? { extended: filterParams.get("extended") ?? undefined } : {}),
+				...(filterParams.get("q") ? { q: filterParams.get("q") ?? undefined } : {}),
+				...(filterParams.get("theme") ? { theme: filterParams.get("theme") ?? undefined } : {}),
+				...(filterParams.get("tier") ? { tier: filterParams.get("tier") ?? undefined } : {}),
+				...(filterParams.get("unstarted") ? { unstarted: filterParams.get("unstarted") ?? undefined } : {}),
+			}),
 		initialCursor,
 		initialRows,
-		isPage: isProjectPage,
 		keyOf: data => data.id,
 	})
 	const canManage = Object.values(flags).some(Boolean)

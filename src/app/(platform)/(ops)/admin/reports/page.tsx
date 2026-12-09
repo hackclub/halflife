@@ -1,7 +1,7 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { ActionButton } from "@/app/components/forms/ActionButton"
+import { ReportDecisionButtons } from "@/app/components/admin/ModerationButtons"
 import { Badge, EmptyState, PageHeader, Panel } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
@@ -221,51 +221,16 @@ function ReportDetail({ report, threshold }: { report: ContentReportRow; thresho
 				{report.reporter ? <Link href={`/admin/users/${report.reporter.id}`}>{reporterName}</Link> : reporterName} on{" "}
 				{formatUtcDateTime(parseDbTimestamp(report.createdAt))}
 			</p>
-			<ReportActions report={report} subject={subject} />
-		</div>
-	)
-}
-
-function ReportActions({ report, subject }: { report: ContentReportRow; subject: Subject }) {
-	return (
-		<div className="hl-row">
-			{!subject.gone
-				&& (subject.hideUrl || subject.restoreUrl || subject.hidden)
-				&& (subject.hidden ? (
-					subject.restoreUrl ? (
-						<ActionButton
-							confirm="Put this reel back in the feed?"
-							label="Restore"
-							method="DELETE"
-							url={subject.restoreUrl}
-						/>
-					) : (
-						<span className="hl-hint">hidden</span>
-					)
-				) : subject.hideUrl ? (
-					<ActionButton
-						confirm={`${subject.hideLabel} this ${subject.kind}?`}
-						label={subject.hideLabel}
-						reasonPrompt={`Why is this ${subject.kind} being hidden?`}
-						tone="danger"
-						url={subject.hideUrl}
-						variant="default"
-					/>
-				) : null)}
-			{report.status === "OPEN" && (
-				<>
-					<ActionButton
-						confirm="Close this report as reviewed?"
-						label="Resolve"
-						url={`/api/admin/reports/${report.id}/resolve`}
-					/>
-					<ActionButton
-						confirm="Close this report as no violation?"
-						label="Dismiss"
-						url={`/api/admin/reports/${report.id}/dismiss`}
-					/>
-				</>
-			)}
+			<ReportDecisionButtons
+				gone={subject.gone}
+				hidden={subject.hidden}
+				hideLabel={subject.hideLabel}
+				kindLabel={subject.kind}
+				reportId={report.id}
+				status={report.status}
+				subjectId={subject.subjectId}
+				subjectKind={subject.subjectKind}
+			/>
 		</div>
 	)
 }
@@ -277,11 +242,11 @@ interface Subject {
 	gone: boolean
 	hidden: boolean
 	hideLabel: string
-	hideUrl: string | null
 	href: Route<`/admin/users/${string}` | `/projects/${string}` | `/projects/${string}#${string}`>
 	kind: string
 	preview: string
-	restoreUrl: string | null
+	subjectId: string | null
+	subjectKind: "comment" | "post" | null
 }
 
 function subjectOf(report: ContentReportRow): Subject {
@@ -292,11 +257,11 @@ function subjectOf(report: ContentReportRow): Subject {
 		gone: true,
 		hidden: false,
 		hideLabel: "Hide",
-		hideUrl: null,
 		href: "#",
 		kind: "",
 		preview: "",
-		restoreUrl: null,
+		subjectId: null,
+		subjectKind: null,
 	}
 	if (report.target === "REEL" && report.post) {
 		const { post } = report
@@ -307,11 +272,11 @@ function subjectOf(report: ContentReportRow): Subject {
 			gone: post.deletedAt !== null,
 			hidden: post.hiddenAt !== null,
 			hideLabel: "Hide",
-			hideUrl: post.hiddenAt ? null : `/api/admin/posts/${post.id}/moderate`,
 			href: `/doomscroller?reel=${post.id}`,
 			kind: "reel",
 			preview: post.caption,
-			restoreUrl: post.hiddenAt ? `/api/admin/posts/${post.id}/moderate` : null,
+			subjectId: post.id,
+			subjectKind: "post",
 		}
 	}
 	if (report.target === "REEL_COMMENT" && report.comment) {
@@ -323,11 +288,11 @@ function subjectOf(report: ContentReportRow): Subject {
 			gone: comment.deletedAt !== null,
 			hidden: comment.hiddenAt !== null,
 			hideLabel: "Hide",
-			hideUrl: comment.hiddenAt ? null : `/api/admin/comments/${comment.id}/moderate`,
 			href: `/doomscroller?reel=${comment.postId}&comments=1`,
 			kind: "comment",
 			preview: comment.body,
-			restoreUrl: null,
+			subjectId: comment.id,
+			subjectKind: "comment",
 		}
 	}
 	if (report.target === "PROJECT" && report.themeProject) {
@@ -339,11 +304,11 @@ function subjectOf(report: ContentReportRow): Subject {
 			gone: project.deletedAt !== null,
 			hidden: false,
 			hideLabel: "Hide",
-			hideUrl: null,
 			href: `/projects/${project.id}`,
 			kind: "project",
 			preview: project.title || "untitled project",
-			restoreUrl: null,
+			subjectId: null,
+			subjectKind: "comment",
 		}
 	}
 	if (report.target === "USER" && report.targetUser) {
@@ -355,11 +320,11 @@ function subjectOf(report: ContentReportRow): Subject {
 			gone: false,
 			hidden: false,
 			hideLabel: "Hide",
-			hideUrl: null,
 			href: `/admin/users/${user.id}`,
 			kind: "user",
 			preview: displayName(user) ?? "a maker",
-			restoreUrl: null,
+			subjectId: null,
+			subjectKind: "comment",
 		}
 	}
 	if (report.target === "DEVLOG" && report.workSession) {
@@ -373,11 +338,11 @@ function subjectOf(report: ContentReportRow): Subject {
 			gone: session.deletedAt !== null,
 			hidden: false,
 			hideLabel: "Hide",
-			hideUrl: null,
 			href: `/projects/${project.id}#${session.id}`,
 			kind: "entry",
 			preview: session.content ?? session.title,
-			restoreUrl: null,
+			subjectId: null,
+			subjectKind: "comment",
 		}
 	}
 	return none

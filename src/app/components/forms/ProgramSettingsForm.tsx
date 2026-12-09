@@ -1,7 +1,8 @@
 "use client"
 import { useState } from "react"
 import { Button, Callout, Field, TextInput } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 export function ProgramSettingsForm({
 	initial,
@@ -31,9 +32,9 @@ export function ProgramSettingsForm({
 		void run(
 			"submit",
 			() =>
-				sendJson("/api/admin/program", {
-					// The start date has its own form (ProgramStartForm): moving it moves every week's lock, so it is not something to change in passing.
-					body: {
+				rpcResult(() =>
+					rpc.admin.updateProgramSettings({
+						// The start date has its own form (ProgramStartForm): moving it moves every week's lock, so it is not something to change in passing.
 						airtableSyncEnabled: form.airtableSyncEnabled,
 						autoTakedownReportThreshold: form.autoTakedownReportThreshold,
 						buildSubmissionsLastDay: form.buildSubmissionsLastDay,
@@ -46,9 +47,8 @@ export function ProgramSettingsForm({
 						shopOpen: form.shopOpen,
 						submissionsCloseAt: form.submissionsCloseAt ? new Date(`${form.submissionsCloseAt}Z`).toISOString() : null,
 						submissionsOpen: form.submissionsOpen,
-					},
-					method: "PATCH",
-				}),
+					}),
+				),
 			() => setSaved(true),
 		)
 	}

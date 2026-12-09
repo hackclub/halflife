@@ -18,11 +18,11 @@ export interface WeekExtensionOption {
  */
 export function WeekExtensionForm({
 	options,
-	urlPrefix,
+	userId,
 }: Readonly<{
 	options: WeekExtensionOption[]
-	/** The week number is appended, e.g. `/api/admin/users/abc/weeks/3`. */
-	urlPrefix: string
+	/** The user whose week extensions these are. */
+	userId: string
 }>) {
 	const [week, setWeek] = useState(options[0]?.week ?? 1)
 	const selected = options.find(option => option.week === week)
@@ -41,7 +41,7 @@ export function WeekExtensionForm({
 					</option>
 				))}
 			</Select>
-			<ExtensionForm current={selected?.current ?? null} key={week} url={`${urlPrefix}/${week}`} />
+			<ExtensionForm current={selected?.current ?? null} key={week} target={{ kind: "week", userId, week }} />
 		</div>
 	)
 }

@@ -1,18 +1,16 @@
 "use client"
 import { Button, Callout } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 const ROLES = ["ADMIN", "REVIEWER", "FULFILLER", "AUDITOR"] as const
 
 export function RoleEditor({ userId, current }: Readonly<{ userId: string; current: string[] }>) {
 	const { busy, error, run } = useAction()
 
-	function toggle(role: string, held: boolean) {
+	function toggle(role: (typeof ROLES)[number], held: boolean) {
 		void run(role, () =>
-			sendJson(`/api/admin/users/${userId}/roles`, {
-				body: { role },
-				method: held ? "DELETE" : "POST",
-			}),
+			rpcResult(() => (held ? rpc.admin.revokeRole({ id: userId, role }) : rpc.admin.grantRole({ id: userId, role }))),
 		)
 	}
 
