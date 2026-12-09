@@ -56,6 +56,12 @@ const CONSOLE_ONLY = [
 	"--color-surface-sunken",
 	"--color-border",
 	"--color-accent-bright",
+	"--color-series-1",
+	"--color-series-2",
+	"--color-series-3",
+	"--color-series-4",
+	"--color-series-5",
+	"--color-series-6",
 ]
 
 describe("console palette", () => {
