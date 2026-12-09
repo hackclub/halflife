@@ -2,7 +2,6 @@ import { or } from "@prisma/orm-postgres/orm-client"
 import type { Metadata, Route } from "next"
 import Link from "next/link"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { ActionButton } from "@/app/components/forms/ActionButton"
 import { ItemCostField } from "@/app/components/forms/ItemCostField"
 import { ShopItemForm } from "@/app/components/forms/ShopItemForm"
 import { ShopItemImport } from "@/app/components/forms/ShopItemImport"
@@ -27,6 +26,7 @@ import { Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { containsPattern } from "@/lib/text"
+import { ShopItemActiveButton, ShopRegionToggleButton } from "./ShopButtons"
 
 export const metadata: Metadata = {
 	title: "Shop items",
@@ -245,23 +245,7 @@ async function CatalogueTab({
 								<td>
 									{/* The stack is a div, not the cell: a flex cell stops stretching to its row, so its border sat short of the others. */}
 									<div className="hl-shop-actions">
-										{item.active ? (
-											<ActionButton
-												confirm="Retire this item? Existing orders keep working."
-												label="Retire"
-												method="DELETE"
-												url={`/api/admin/shop/items/${item.id}`}
-												variant="danger"
-											/>
-										) : (
-											<ActionButton
-												body={{ active: true }}
-												label="Re-list"
-												method="PATCH"
-												url={`/api/admin/shop/items/${item.id}`}
-												variant="primary"
-											/>
-										)}
+										<ShopItemActiveButton active={item.active} id={item.id} />
 									</div>
 								</td>
 							</tr>
@@ -298,17 +282,7 @@ async function RegionsTab() {
 								<Badge tone={region.active ? "success" : "muted"}>{region.active ? "active" : "off"}</Badge>
 							</td>
 							<td>
-								<ActionButton
-									body={{ active: !region.active }}
-									confirm={
-										region.active
-											? "Switch this region off? Everyone on it falls back to base pricing."
-											: "Switch this region on?"
-									}
-									label={region.active ? "Switch off" : "Switch on"}
-									method="PATCH"
-									url={`/api/admin/shop/regions/${region.id}`}
-								/>
+								<ShopRegionToggleButton active={region.active} id={region.id} />
 							</td>
 						</tr>
 					))}
