@@ -12,7 +12,7 @@ export type EntrySave = "saving" | "error" | null
 /**
  * Fabricate's per-entry deflation: "count as" a time in hours and minutes, and a staff-only note, autosaved.
  *
- * Saved through `/api/review/hours`, the route the console uses, so the same rules apply – the phase must be in review, another reviewer's live claim refuses the write, and nobody approves hours on their own work. The route stores hours, so the time is converted on the way out and back.
+ * Saved through the `review.saveSessionHours` procedure, the same write the console's hours endpoint enforced, so the same rules apply – the phase must be in review, another reviewer's live claim refuses the write, and nobody approves hours on their own work. The route stores hours, so the time is converted on the way out and back.
  */
 export function EntryReview({ entry, onSaving }: { entry: ReviewEntry; onSaving(id: string, state: EntrySave): void }) {
 	const runtime = useReviewRuntime()

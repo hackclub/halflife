@@ -19,6 +19,18 @@ export const rpc: RouterClient<AppRouter> = createORPCClient(
 	}),
 )
 
+/**
+ * The same client, with fetch `keepalive` forced on.
+ *
+ * Only for calls that must survive the page going away – the review screen releases its claim and flushes autosaved hours from unmount cleanup and `pagehide`, where a normal request is cancelled with the document. Bodies stay far under the 64 KB keepalive limit because these procedures take ids and single entries.
+ */
+export const rpcKeepalive: RouterClient<AppRouter> = createORPCClient(
+	new RPCLink({
+		fetch: (request, init) => fetch(request, { ...init, credentials: "same-origin", keepalive: true }),
+		url: "/api/rpc",
+	}),
+)
+
 /** The message to show a person for a failed RPC call: the server's own refusal text when it sent one, the fallback otherwise. */
 export function rpcErrorMessage(err: unknown, fallback: string): string {
 	if (err instanceof ORPCError) return err.message || fallback

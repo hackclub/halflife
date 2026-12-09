@@ -1,6 +1,7 @@
 import { feedRouter } from "@/lib/rpc/routers/feed"
 import { grantCardsRouter } from "@/lib/rpc/routers/grant-cards"
 import { handoffRouter } from "@/lib/rpc/routers/handoff"
+import { reviewRouter } from "@/lib/rpc/routers/review"
 
 /**
  * The RPC router, served from `/api/rpc`.
@@ -13,6 +14,7 @@ export const appRouter = {
 	},
 	feed: feedRouter,
 	handoff: handoffRouter,
+	review: reviewRouter,
 }
 
 export type AppRouter = typeof appRouter

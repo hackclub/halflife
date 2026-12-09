@@ -117,6 +117,20 @@ const RPC_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/rpc/handoff/claim" },
 	{ methods: ["POST"], path: "/api/rpc/handoff/mint" },
 	{ methods: ["POST"], path: "/api/rpc/handoff/poll" },
+	{ methods: ["POST"], path: "/api/rpc/review/addNote" },
+	{ methods: ["POST"], path: "/api/rpc/review/adjustHours" },
+	{ methods: ["POST"], path: "/api/rpc/review/claim" },
+	{ methods: ["POST"], path: "/api/rpc/review/closeDispute" },
+	{ methods: ["POST"], path: "/api/rpc/review/decide" },
+	{ methods: ["POST"], path: "/api/rpc/review/overrideDecision" },
+	{ methods: ["POST"], path: "/api/rpc/review/releaseClaim" },
+	{ methods: ["POST"], path: "/api/rpc/review/removeNote" },
+	{ methods: ["POST"], path: "/api/rpc/review/replyToDispute" },
+	{ methods: ["POST"], path: "/api/rpc/review/robertAction" },
+	{ methods: ["POST"], path: "/api/rpc/review/saveSessionHours" },
+	{ methods: ["POST"], path: "/api/rpc/review/saveUnified" },
+	{ methods: ["POST"], path: "/api/rpc/review/sendDisputeBack" },
+	{ methods: ["POST"], path: "/api/rpc/review/sporkAction" },
 ]
 
 const routes = routeTable()

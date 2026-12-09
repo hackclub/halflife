@@ -8,9 +8,7 @@ test("a reviewer can claim and return a design submission", async ({ openAs }) =
 	await page.goto(`/reviews/${submission.submissionId}`)
 	await expect(page.getByRole("button", { name: "Claim review" })).toBeVisible()
 	const claimed = page.waitForResponse(
-		response =>
-			response.url().endsWith(`/api/review/submissions/${submission.submissionId}/claim`)
-			&& response.request().method() === "POST",
+		response => response.url().endsWith("/api/rpc/review/claim") && response.request().method() === "POST",
 	)
 	await page.getByRole("button", { name: "Claim review" }).click()
 	expect((await claimed).status()).toBe(200)
@@ -21,9 +19,7 @@ test("a reviewer can claim and return a design submission", async ({ openAs }) =
 	await expect(page.getByRole("button", { name: "Return for changes" })).toBeEnabled()
 
 	const decided = page.waitForResponse(
-		response =>
-			response.url().endsWith(`/api/review/submissions/${submission.submissionId}/decision`)
-			&& response.request().method() === "POST",
+		response => response.url().endsWith("/api/rpc/review/decide") && response.request().method() === "POST",
 	)
 	await page.getByRole("button", { name: "Return for changes" }).click()
 	expect((await decided).status()).toBe(200)
