@@ -29,13 +29,15 @@ describe("cappedRequest", () => {
 				controller.close()
 			},
 		})
-		const request = new Request("https://example.test/x", {
+		// Streams need duplex outside Bun; harmless there, required on Node. Named in the type because Bun's
+		// RequestInit does not list it, and an inline literal would be an excess-property error.
+		const init: RequestInit & { duplex: string } = {
 			body,
+			duplex: "half",
 			headers: { "content-type": "application/json" },
 			method: "POST",
-			// Streams need duplex outside Bun; harmless there, required on Node.
-			...({ duplex: "half" } as object),
-		} as RequestInit)
+		}
+		const request = new Request("https://example.test/x", init)
 		expect(await cappedRequest(request, 1024)).toBeNull()
 	})
 })

@@ -151,9 +151,8 @@ export async function getFeed(
 	// reel; after a dated one, the older dated reels.
 	const ordered = feedOrdered()
 	const at = position?.at ?? null
-	const positioned = !position
-		? ordered
-		: at === null
+	const positioned = position
+		? at === null
 			? ordered.where(post => or(and(post.publishedAt.isNull(), post.id.lt(position.id)), post.publishedAt.isNotNull()))
 			: ordered.where(post =>
 					or(
@@ -161,6 +160,7 @@ export async function getFeed(
 						and(post.publishedAt.eq(formatDbTimestamp(at)), post.id.lt(position.id)),
 					),
 				)
+		: ordered
 	const fetched = await positioned.limit(opts.limit + 1).all()
 	const rows = fetched.map(withAuthor)
 	// The program day whose streak every author's cached run is read against; the same expiry every other surface uses.
@@ -487,7 +487,7 @@ export function addComment(postId: string, userId: string, body: string): Promis
 }
 
 /** Delete your own comment, returning the post's count after the decrement. Moderators use `hideComment` instead. */
-export async function deleteOwnComment(commentId: string, userId: string): Promise<number> {
+export function deleteOwnComment(commentId: string, userId: string): Promise<number> {
 	return db.transaction(async tx => {
 		// `hiddenAt: null` too: a moderator-hidden comment already had its decrement when it was hidden, so letting the owner delete it as well would take the count down a second time and could drive it negative.
 		const count = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId, userId })

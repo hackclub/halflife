@@ -21,24 +21,26 @@ function streamed(chunks: readonly string[]): Response {
 
 describe("fetchWithRetry", () => {
 	test("returns a small streamed body intact", async () => {
-		globalThis.fetch = async () => streamed(["hello ", "world"])
+		globalThis.fetch = () => Promise.resolve(streamed(["hello ", "world"]))
 		const res = await fetchWithRetry("https://example.test/x", { retries: 0 })
 		expect(await res.text()).toBe("hello world")
 	})
 
 	test("refuses a streamed body past the cap instead of buffering it whole", async () => {
 		let calls = 0
-		globalThis.fetch = async () => {
+		globalThis.fetch = () => {
 			calls++
 			// Just over the 4 MB cap, in pieces, with no content-length to pre-refuse on.
-			return streamed([
-				"x".repeat(1024 * 1024),
-				"x".repeat(1024 * 1024),
-				"x".repeat(1024 * 1024),
-				"x".repeat(1024 * 1024 + 1),
-			])
+			return Promise.resolve(
+				streamed([
+					"x".repeat(1024 * 1024),
+					"x".repeat(1024 * 1024),
+					"x".repeat(1024 * 1024),
+					"x".repeat(1024 * 1024 + 1),
+				]),
+			)
 		}
-		const err = await fetchWithRetry("https://example.test/x", { retries: 0 }).catch(e => e)
+		const err: unknown = await fetchWithRetry("https://example.test/x", { retries: 0 }).catch((err_: unknown) => err_)
 		expect(err).toBeInstanceOf(Error)
 		expect(String(err instanceof Error ? err.message : err)).toContain("response too large")
 		expect(calls).toBe(1)
@@ -46,9 +48,9 @@ describe("fetchWithRetry", () => {
 
 	test("a 5xx gets another attempt and the later answer is returned", async () => {
 		let calls = 0
-		globalThis.fetch = async () => {
+		globalThis.fetch = () => {
 			calls++
-			return calls === 1 ? new Response("oops", { status: 503 }) : streamed(["recovered"])
+			return Promise.resolve(calls === 1 ? new Response("oops", { status: 503 }) : streamed(["recovered"]))
 		}
 		const res = await fetchWithRetry("https://example.test/x", { retries: 1 })
 		expect(res.status).toBe(200)

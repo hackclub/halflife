@@ -13,15 +13,17 @@ export function createSlot(max: number): () => Promise<() => void> {
 	const waiting: (() => void)[] = []
 
 	return async () => {
-		if (inFlight >= max) await new Promise<void>(resolve => waiting.push(resolve))
-		else inFlight++
+		if (inFlight >= max) {
+			const { promise, resolve } = Promise.withResolvers<void>()
+			waiting.push(resolve)
+			await promise
+		} else inFlight++
 
 		let released = false
 		return () => {
 			if (released) return
 			released = true
-			const next = waiting.shift()
-			if (next) next()
+			if (waiting.length > 0) waiting.shift()?.()
 			else inFlight--
 		}
 	}

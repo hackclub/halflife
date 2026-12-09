@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { createSlot } from "@/lib/concurrency"
 
-const tick = async (): Promise<void> => {
-	await Promise.resolve()
-	await Promise.resolve()
+/** A promise with its settled state observable, for asserting who holds a slot and who is still queued. */
+function tracked<T>(promise: Promise<T>): { settled(): boolean; value: Promise<T> } {
+	let settled = false
+	// oxlint-disable-next-line promise/prefer-await-to-then -- observing settlement is the point of the helper
+	const value = promise.then(release => {
+		settled = true
+		return release
+	})
+	return { settled: () => settled, value }
 }
 
 describe("createSlot", () => {
@@ -11,27 +17,19 @@ describe("createSlot", () => {
 		const acquire = createSlot(1)
 		const releaseFirst = await acquire()
 
-		let waiterHolds = false
-		const waiting = acquire().then(release => {
-			waiterHolds = true
-			return release
-		})
+		const waiter = tracked(acquire())
 		// A second caller arriving in the same tick as the release, before the queued waiter's wake-up runs. The
 		// slot passes straight to the waiter, so this caller queues behind it instead of taking the freed slot.
 		releaseFirst()
-		let lateHolds = false
-		const late = acquire().then(release => {
-			lateHolds = true
-			return release
-		})
+		const late = tracked(acquire())
 
-		const releaseWaiter = await waiting
-		expect(waiterHolds).toBe(true)
-		expect(lateHolds).toBe(false)
+		const releaseWaiter = await waiter.value
+		expect(waiter.settled()).toBe(true)
+		expect(late.settled()).toBe(false)
 
 		releaseWaiter()
-		const releaseLate = await late
-		expect(lateHolds).toBe(true)
+		const releaseLate = await late.value
+		expect(late.settled()).toBe(true)
 		releaseLate()
 	})
 
@@ -39,51 +37,38 @@ describe("createSlot", () => {
 		const acquire = createSlot(1)
 		const release = await acquire()
 
-		let secondHolds = false
-		const second = acquire().then(next => {
-			secondHolds = true
-			return next
-		})
+		const second = tracked(acquire())
 		release()
 		release()
-		await tick()
+		await Promise.resolve()
+		await Promise.resolve()
 
-		let thirdHolds = false
-		const third = acquire().then(next => {
-			thirdHolds = true
-			return next
-		})
-		const releaseSecond = await second
-		expect(secondHolds).toBe(true)
-		expect(thirdHolds).toBe(false)
+		const third = tracked(acquire())
+		const releaseSecond = await second.value
+		expect(second.settled()).toBe(true)
+		expect(third.settled()).toBe(false)
 
 		releaseSecond()
-		const releaseThird = await third
-		expect(thirdHolds).toBe(true)
+		const releaseThird = await third.value
+		expect(third.settled()).toBe(true)
 		releaseThird()
 	})
 
 	test("admits up to max holders at once and queues the rest in order", async () => {
 		const acquire = createSlot(2)
-		const order: string[] = []
 		const first = await acquire()
 		const second = await acquire()
-		const thirdWait = acquire().then(release => {
-			order.push("third")
-			return release
-		})
-		const fourthWait = acquire().then(release => {
-			order.push("fourth")
-			return release
-		})
+		const third = tracked(acquire())
+		const fourth = tracked(acquire())
 
 		first()
-		const third = await thirdWait
-		expect(order).toEqual(["third"])
+		const releaseThird = await third.value
+		expect(third.settled()).toBe(true)
+		expect(fourth.settled()).toBe(false)
 		second()
-		const fourth = await fourthWait
-		expect(order).toEqual(["third", "fourth"])
-		third()
-		fourth()
+		const releaseFourth = await fourth.value
+		expect(fourth.settled()).toBe(true)
+		releaseThird()
+		releaseFourth()
 	})
 })

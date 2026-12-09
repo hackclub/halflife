@@ -81,8 +81,8 @@
 	},
 	"overrides": {
 		"@prisma/orm-toolchain": "8.0.0-rc.28",
-		"zod": "^4.6.7",
-		"tar": "^8.0.0"
+		"tar": "^8.0.0",
+		"zod": "^4.6.7"
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.19.0",
