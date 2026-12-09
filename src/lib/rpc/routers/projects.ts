@@ -358,6 +358,7 @@ export const projectsRouter = {
 			input.phase,
 			sanitizeOptional(input.notes),
 			input.attachmentKeys,
+			input.demoVideoKey ?? null,
 			input.partialFundingAccepted,
 			input.fundingDeclined,
 			input.noMicrocontroller,

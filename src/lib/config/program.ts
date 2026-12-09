@@ -62,6 +62,13 @@ export const ONBOARDING_CHECKPOINT_ID = "w1-onboard"
 export const MIN_PROJECT_DESCRIPTION_CHARS = 100
 
 /**
+ * How much a maker who says their build does not work yet has to write before they can hand it in without a demo video.
+ *
+ * The write-up stands in for the video, so it has to say why the project does not work and what the maker would change. Forty characters is one honest sentence; anything shorter is a shrug the reviewer cannot judge.
+ */
+export const BUILD_WRITEUP_MIN_CHARS = 40
+
+/**
  * Streaks.
  *
  * A day counts when the participant files a work session on that day in the program timezone, so the streak is derived from work rather than from logging in. Backdating an entry to the day it was worked does not extend the streak.

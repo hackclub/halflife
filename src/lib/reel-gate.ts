@@ -97,9 +97,9 @@ export async function getOwedReelKeys(userId: string): Promise<string[]> {
 }
 
 /**
- * The object key of the video a build is judged from: the newest published closing reel posted under this project's build key, or null when there is none.
+ * The object key of a build's demo video as the older hand-ins left it: the newest published closing reel posted under this project's build key, or null when there is none.
  *
- * The submit sheet posts that reel before it hands the week in, and the unified database's Playable URL is read back from it, so the gate in `submitPhase` and the row Unified receives have to look for the same post. Only a published one counts: a hidden or removed reel is no longer evidence anyone can open, however live its bytes still are.
+ * Builds now attach their demo video to the hand-in itself (`PhaseSubmission.demoVideoKey`), so this is only the fallback for rows written before that – the unified row writer and the backfill that copies these keys onto their submissions. Only a published reel counts: a hidden or removed one is no longer evidence anyone can open, however live its bytes still are.
  */
 export async function buildDemoObjectKey(
 	client: DbOrTx,

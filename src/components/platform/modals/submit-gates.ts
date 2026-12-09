@@ -1,3 +1,4 @@
+import { BUILD_WRITEUP_MIN_CHARS } from "@/lib/config/program"
 import { fmtHours } from "@/lib/numbers"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 
@@ -53,13 +54,13 @@ export function canAdvance({
 		step === 1
 			? repoReady
 			: isBuild
-				? clip
+				? // A working build hands in its demo video; one that does not work yet hands in the write-up instead.
+					(works === "yes" ? clip !== null : works === "no" && writeup.trim().length >= BUILD_WRITEUP_MIN_CHARS)
 					&& descriptionReady
 					&& starterDescriptionReady
 					&& !outOfSubmissions
 					&& acknowledgementsComplete
 					&& changesReady
-					&& (works === "yes" || (works === "no" && writeup.trim().length >= 40))
 				: step === 2
 					? // No funding, no order, no carts to screenshot: a declined empty BOM carries no cart evidence.
 						(carts > 0 || fundingDeclined) && !tierBlocked && fundingOk
@@ -109,16 +110,15 @@ export function nextBlocker(gates: SubmitGates): string | null {
 	if (tierBlocked)
 		return `Your tier needs ${fmtHours(tierShortHours)} more design time than you have logged this week. Pick a tier you have earned.`
 	if (!fundingOk) return "Tick the box agreeing to cover the part of the cart the grant does not."
-	if (isBuild)
-		return clip
-			? works === "no" && writeup.trim().length < 40
-				? "Say what needs to change in a sentence or two."
-				: descriptionReady
-					? starterDescriptionReady
-						? null
-						: starterDescriptionBlocker
-					: descriptionBlocker
-			: "Record your demo video to carry on."
+	if (isBuild) {
+		if (!works) return "Say whether it works yet before submitting."
+		if (works === "yes" && !clip) return "Record your demo video to carry on."
+		if (works === "no" && writeup.trim().length < BUILD_WRITEUP_MIN_CHARS)
+			return "Write up why it does not work yet and what you would change."
+		if (!descriptionReady) return descriptionBlocker
+		if (!starterDescriptionReady) return starterDescriptionBlocker
+		return null
+	}
 	if (step === 2) return carts === 0 && !fundingDeclined ? "Add a screenshot of your cart above to carry on." : null
 	if (!clip) return "Record your closing reel to carry on."
 	if (!hasCover) return "Add a cover image to your project before you can submit."

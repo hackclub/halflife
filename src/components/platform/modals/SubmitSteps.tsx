@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { IconCamera, IconCart, IconCheck, IconFilm, IconPencil, IconWarning } from "@/components/platform/icons"
 import { ReelCapture } from "@/components/platform/reels/ReelCapture"
 import { Chip, Field, inputClass, OptionRow } from "@/components/platform/ui"
-import { MIN_PROJECT_DESCRIPTION_CHARS } from "@/lib/config/program"
+import { BUILD_WRITEUP_MIN_CHARS, MIN_PROJECT_DESCRIPTION_CHARS } from "@/lib/config/program"
 import { cx } from "@/lib/cx"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 import { useStore } from "@/lib/store"
@@ -404,41 +404,24 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 		works,
 		writeup,
 	} = sheet
+	const writeupReady = writeup.trim().length >= BUILD_WRITEUP_MIN_CHARS
+	const demoReady = isBuild && works === "no" ? writeupReady : Boolean(clip)
 	return (
 		<div>
 			<ModalTitle
 				sub={
 					isBuild
-						? "Thirty to sixty seconds of the project working, with your voice explaining what it does."
+						? works === "no"
+							? "No working video yet? Say why it does not work and what you would change instead."
+							: "Thirty to sixty seconds of the project working, with your voice explaining what it does."
 						: "One last reel walking through the finished design. Thirty seconds is plenty."
 				}
 			>
-				{isBuild ? "Show it working" : "Final submission reel"}
+				{isBuild ? (works === "no" ? "Say what is not working" : "Show it working") : "Final submission reel"}
 			</ModalTitle>
 
-			<div className="grid gap-2">
-				<p className="label flex items-center gap-2 text-navy-soft">
-					<IconCamera className="text-base" /> {isBuild ? "Your demo video" : "Your closing reel"}
-				</p>
-				<p className="text-[0.88rem] leading-snug text-navy-soft">
-					{isBuild
-						? "Point the camera at the thing, turn it on, and talk over it."
-						: "Pan across the schematic, the layout, and the render."}
-				</p>
-				<ReelCapture
-					objectKey={clip}
-					onCaptured={(key, url) => {
-						setClip(key)
-						setClipUrl(url ?? null)
-						setClosingPostId(null)
-					}}
-				/>
-			</div>
-
-			<SubmissionReelPicker checkpointKey={reelCheckpointId} onSelect={reuseClosingReel} selectedId={closingPostId} />
-
 			{isBuild && (
-				<div className="mt-6">
+				<div className="mb-6">
 					<p className="label mb-2 text-magenta">Does it work?</p>
 					<div className="grid gap-2.5 sm:grid-cols-2">
 						<OptionRow onClick={() => setWorks("yes")} selected={works === "yes"}>
@@ -448,33 +431,62 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 							<span className="text-[0.95rem] font-bold text-navy">Not yet</span>
 						</OptionRow>
 					</div>
+				</div>
+			)}
 
-					{works === "no" && (
-						<div className="mt-4">
-							<Field
-								hint="Reviewers pass honest failures and fail silent ones. Say what you would do next."
-								id="writeup"
-								label="What needs to change"
-							>
-								<textarea
-									className={cx(inputClass, "resize-none")}
-									id="writeup"
-									onChange={e => setWriteup(e.target.value)}
-									placeholder="The display initialises but stays blank. I think the reset pin is floating, so next revision ties it through a 10k to 3V3 and I will bodge it in the meantime."
-									rows={5}
-									value={writeup}
-								/>
-							</Field>
-							<p
-								className={cx(
-									"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
-									writeup.trim().length >= 40 ? "text-teal-ink" : "text-navy-soft",
-								)}
-							>
-								{writeup.trim().length} / 40 characters
-							</p>
-						</div>
-					)}
+			{!(isBuild && works === "no") && (
+				<>
+					<div className="grid gap-2">
+						<p className="label flex items-center gap-2 text-navy-soft">
+							<IconCamera className="text-base" /> {isBuild ? "Your demo video" : "Your closing reel"}
+						</p>
+						<p className="text-[0.88rem] leading-snug text-navy-soft">
+							{isBuild
+								? "Point the camera at the thing, turn it on, and talk over it."
+								: "Pan across the schematic, the layout, and the render."}
+						</p>
+						<ReelCapture
+							objectKey={clip}
+							onCaptured={(key, url) => {
+								setClip(key)
+								setClipUrl(url ?? null)
+								setClosingPostId(null)
+							}}
+						/>
+					</div>
+
+					<SubmissionReelPicker
+						checkpointKey={reelCheckpointId}
+						onSelect={reuseClosingReel}
+						selectedId={closingPostId}
+					/>
+				</>
+			)}
+
+			{isBuild && works === "no" && (
+				<div>
+					<Field
+						hint="Reviewers pass honest failures and fail silent ones. No video needed: say why it does not work yet and what you would change to make it work."
+						id="writeup"
+						label="Why it does not work, and what you would change"
+					>
+						<textarea
+							className={cx(inputClass, "resize-none")}
+							id="writeup"
+							onChange={e => setWriteup(e.target.value)}
+							placeholder="The display initialises but stays blank. I think the reset pin is floating, so next revision ties it through a 10k to 3V3 and I will bodge it in the meantime."
+							rows={5}
+							value={writeup}
+						/>
+					</Field>
+					<p
+						className={cx(
+							"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
+							writeupReady ? "text-teal-ink" : "text-navy-soft",
+						)}
+					>
+						{writeup.trim().length} / {BUILD_WRITEUP_MIN_CHARS} characters
+					</p>
 				</div>
 			)}
 
@@ -523,9 +535,21 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 						<IconCheck className="text-[0.9rem]" /> BOM ${bomTotal.toFixed(2)} · tier {tier}
 					</Chip>
 				)}
-				<Chip tone={clip ? "teal" : "muted"}>
-					{clip ? <IconCheck className="text-[0.9rem]" /> : <IconFilm className="text-[0.9rem]" />}{" "}
-					{clip ? "Video attached" : "Video missing"}
+				<Chip tone={demoReady ? "teal" : "muted"}>
+					{demoReady ? (
+						<IconCheck className="text-[0.9rem]" />
+					) : isBuild && works === "no" ? (
+						<IconPencil className="text-[0.9rem]" />
+					) : (
+						<IconFilm className="text-[0.9rem]" />
+					)}{" "}
+					{isBuild && works === "no"
+						? writeupReady
+							? "Write-up ready"
+							: "Write-up missing"
+						: clip
+							? "Video attached"
+							: "Video missing"}
 				</Chip>
 			</div>
 

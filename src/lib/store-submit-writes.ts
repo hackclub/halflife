@@ -25,6 +25,7 @@ export function useSubmitWrites({
 					...(extra.extraNotes ? { extraNotes: extra.extraNotes } : {}),
 					...(extra.changesSinceLast ? { changesSinceLast: extra.changesSinceLast } : {}),
 					attachmentKeys: extra.attachmentKeys ?? [],
+					...(extra.demoVideoKey ? { demoVideoKey: extra.demoVideoKey } : {}),
 					// Only ever sent as true, so a stale tick from a cart that has since shrunk cannot ride along on the next one. Same for a declined grant: the server records what this hand-in said, not what a previous one did.
 					...(extra.partialFundingAccepted ? { partialFundingAccepted: true } : {}),
 					...(extra.fundingDeclined ? { fundingDeclined: true } : {}),

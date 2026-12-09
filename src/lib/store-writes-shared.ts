@@ -13,6 +13,8 @@ import type { SessionLog } from "./types"
 export interface SubmitExtras {
 	attachmentKeys?: string[]
 	changesSinceLast?: string
+	/** The build's demo video key, attached to the hand-in rather than posted as a reel. */
+	demoVideoKey?: string
 	extraNotes?: string
 	fundingDeclined?: boolean
 	noMicrocontroller?: boolean

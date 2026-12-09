@@ -159,7 +159,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	const [acknowledgedAll, setAcknowledgedAll] = useState(false)
 	const acknowledgementsComplete = acknowledgedLimit && acknowledgedNoMore && acknowledgedAll
 
-	// The closing reel is a reel like any other and goes on the trail under its own key, so the week's timeline shows it where it happened rather than swallowing it inside the submission.
+	// A design's closing reel is a reel like any other and goes on the trail under its own key, so the week's timeline shows it where it happened rather than swallowing it inside the submission. A build posts no reel: its demo video is attached to the hand-in itself, and this key only names the older reels the picker can still offer back.
 	const reelCheckpointId = week.projectId ? `wu-${week.projectId}-reel-submission` : `w${week.id}-reel-submission`
 	const closingSubject =
 		week.id === WARMUP_WEEK_ID ? `Warm-up: ${project?.name ?? "my project"}` : `Week ${week.id}: ${week.theme}`
@@ -244,7 +244,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	/**
 	 * Handing a week in, in the order the pieces depend on each other.
 	 *
-	 * The tier first, awaited, because it is what the reviewer will be deciding against and what the server prices the parts list and gates the hours on. Fire-and-forget here used to let the hand-in reach the gate before the request had landed, so a tier picked in this sheet was still read at the previous one – a Tier 2 cart refused against Tier 1's grant. Then the closing reel, awaited, so the submission a reviewer opens – and the YSWS row written just after it, which looks the reel up – already has the video rather than one arriving behind it. It is posted once: a retry after a refused hand-in reuses it. The submission last, and only once it has gone through is the reel offered for posting online.
+	 * The tier first, awaited, because it is what the reviewer will be deciding against and what the server prices the parts list and gates the hours on. Fire-and-forget here used to let the hand-in reach the gate before the request had landed, so a tier picked in this sheet was still read at the previous one – a Tier 2 cart refused against Tier 1's grant. Then, for a design, the closing reel, awaited, so the submission a reviewer opens already has the video rather than one arriving behind it; it is posted once, and a retry after a refused hand-in reuses it. A build posts no reel: its demo video rides on the hand-in as `demoVideoKey`, or its write-up rides as the notes when the maker says it does not work yet. The submission last, and only once it has gone through is a design's reel offered for posting online.
 	 */
 	async function submit() {
 		if (submitting) return
@@ -260,7 +260,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 			}
 		}
 		let postId = closingPostId
-		if (clip && !postId) {
+		if (!isBuild && clip && !postId) {
 			const posted = await postReel(reelCheckpointId, closingCaption, clip)
 			// The button already refuses to submit without a clip, so a closing reel that did not land is the same situation and stops here too: handing the week in without it would leave a reviewer a submission with no video and the maker none the wiser.
 			if (posted.error) {
@@ -274,6 +274,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		const refused = await submitPhase(checkpoint.id, {
 			attachmentKeys: carts.map(c => c.objectKey),
 			changesSinceLast: resubmitting ? changesSinceLast.trim() || undefined : undefined,
+			...(isBuild && clip ? { demoVideoKey: clip } : {}),
 			extraNotes: extraNotes.trim() || undefined,
 			fundingDeclined,
 			noMicrocontroller: firmwareMissing && noMicrocontroller,
@@ -286,10 +287,10 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 			return
 		}
 		// Into the store rather than local state: the refresh this triggers flips the week to in_review, and the checkpoint router shows the celebration from there so it survives.
-		if (postId)
+		if (postId && !isBuild)
 			setSharePost({
-				// Design only: build weeks earn flat, so "past your tier" means nothing there. The hours are the week's own total – the same basis the sheet's floor and target read – though a reviewer can still adjust them.
-				celebration: isBuild ? undefined : { extraHours: Math.max(0, hours - week.earnFrom) },
+				// The hours are the week's own total – the same basis the sheet's floor and target read – though a reviewer can still adjust them.
+				celebration: { extraHours: Math.max(0, hours - week.earnFrom) },
 				checkpointId: checkpoint.id,
 				eyebrow: `${weekName(week)} · Submitted`,
 				postId,

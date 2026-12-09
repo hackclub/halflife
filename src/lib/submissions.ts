@@ -6,7 +6,7 @@ import { partsFundingFor } from "@/lib/bom"
 import { fundingAgreementMissing } from "@/lib/bom-policy"
 import { usesStarterDefaultDescription } from "@/lib/config/onboarding"
 import { submitFloorFor } from "@/lib/config/printers"
-import { MIN_PROJECT_DESCRIPTION_CHARS, scheduledWeekFor } from "@/lib/config/program"
+import { BUILD_WRITEUP_MIN_CHARS, MIN_PROJECT_DESCRIPTION_CHARS, scheduledWeekFor } from "@/lib/config/program"
 import { firmwareWaiverCovers } from "@/lib/config/repo-checks"
 import { getTierOrThrow, projectTierId } from "@/lib/config/tiers"
 import { lockUserCredit } from "@/lib/currency"
@@ -28,7 +28,7 @@ import {
 	SUBMISSIONS_CLOSED_MESSAGE,
 	weekNumberForDate,
 } from "@/lib/program"
-import { assertNoOwedReel, buildDemoObjectKey } from "@/lib/reel-gate"
+import { assertNoOwedReel } from "@/lib/reel-gate"
 import { checkRepo } from "@/lib/repo-checks"
 import { RESUBMISSION_LIMIT, SUBMISSION_LIMIT_MESSAGE, submissionBudget } from "@/lib/resubmissions"
 import { parseDbTimestamp } from "@/lib/time"
@@ -137,6 +137,7 @@ export async function submitPhase(
 	phase: Phase,
 	notes: string | null,
 	attachmentKeys: string[] = [],
+	demoVideoKey: string | null = null,
 	partialFundingAccepted = false,
 	fundingDeclined = false,
 	noMicrocontroller = false,
@@ -195,11 +196,13 @@ export async function submitPhase(
 			"Upload a photo or screenshot of the project as its cover before submitting this phase",
 		)
 
-	// A build is judged from the video of it working: the closing reel the submit sheet posts under this week's key, and the same post the unified database's Playable URL is read back from. The sheet already refuses to carry on without one; this is that gate held by the server, so a hand-in that bypasses the sheet cannot reach review – or Unified – with nothing to watch. A forced submit is exempt: an admin handing a phase in on a maker's behalf has no way to attach the maker's video.
-	const buildDemoMissing =
-		"Attach a video of the project working before submitting this build. Reviewers judge a build from it, and Unified requires it."
-	if (phase === Phase.BUILD && !options.force && !(await buildDemoObjectKey(db, userId, themeProjectId, project.theme)))
-		throw new HttpError("UNPROCESSABLE", buildDemoMissing)
+	// A build is judged from the video of it working, attached to this hand-in – or, when the maker says it does not work yet, from their write-up in `notes` instead: why it does not work and what they would change. The submit sheet asks which it is and refuses to carry on without the matching evidence; this is that gate held by the server, so a hand-in that bypasses the sheet cannot reach review – or Unified – with nothing to judge it by. The write-up is the maker's own declaration that the build is not working, which is exactly the honest-failure path, so its presence is the evidence. A forced submit is exempt: an admin handing a phase in on a maker's behalf has no way to attach the maker's video.
+	const failureWriteup = (notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
+	if (phase === Phase.BUILD && !options.force && !demoVideoKey && !failureWriteup)
+		throw new HttpError(
+			"UNPROCESSABLE",
+			"Attach a video of the project working before submitting this build, or write up why it does not work yet and what you would change.",
+		)
 
 	// Handing a week in is a checkpoint too; a deleted reel still owed holds it. A forced submit answers for it instead.
 	if (!options.force) await assertNoOwedReel(userId)
@@ -211,6 +214,13 @@ export async function submitPhase(
 	// And the object behind the key has to be a checked upload, not a name: the confirmation record is what an upload
 	// leaves behind after its bytes, size and type were verified.
 	await requireConfirmedUploads(userId, attachmentKeys, ["sessions", "covers"])
+
+	// The demo video is evidence like the carts: a design carries none, and a build's has to be the maker's own checked upload, never a name somebody typed or a stranger's key.
+	if (demoVideoKey && phase !== Phase.BUILD)
+		throw new HttpError("VALIDATION_FAILED", "A demo video is only handed in with a build")
+	if (demoVideoKey && !isOwnedKey(userId, demoVideoKey))
+		throw new HttpError("VALIDATION_FAILED", "Those uploads are not yours")
+	if (demoVideoKey) await requireConfirmedUploads(userId, [demoVideoKey], ["posts"])
 
 	const breakdown = await getHoursBreakdown(themeProjectId, phase)
 	// Counted in hours rather than in entries: a HACKATIME_TRACKED entry is a journal entry that claims no time of its own, so counting entries would let a phase be handed in with no countable work at all.
@@ -324,14 +334,6 @@ export async function submitPhase(
 			if (current.resubmissions >= RESUBMISSION_LIMIT) throw new HttpError("SUBMISSION_LIMIT", SUBMISSION_LIMIT_MESSAGE)
 		}
 
-		// The build demo is re-read on the transaction client for the same reason: the closing reel can be deleted while the week is still open, between the pre-check above and this write. A build claimed in that gap would be in review with no video to judge.
-		if (
-			phase === Phase.BUILD
-			&& !options.force
-			&& !(await buildDemoObjectKey(tx, userId, themeProjectId, project.theme))
-		)
-			throw new HttpError("UNPROCESSABLE", buildDemoMissing)
-
 		// Claim the phase first, conditionally on it still being one that can be submitted. Two concurrent submits both read the same outside state, so without this both would create an open submission and both flip the status; the row lock makes the loser's update match nothing.
 		const claimed = await tx.orm.public.ThemeProject.where({ deletedAt: null, id: themeProjectId, userId })
 			.where(row =>
@@ -345,6 +347,7 @@ export async function submitPhase(
 		return tx.orm.public.PhaseSubmission.create({
 			attachmentKeys,
 			changesSinceLast,
+			demoVideoKey: phase === Phase.BUILD ? demoVideoKey : null,
 			extraNotes: makerNotes.extraNotes ?? null,
 			fundingCapUsd: agreedPartial ? funding.capUsd : null,
 			fundingDeclined: phase === Phase.DESIGN && fundingDeclined,
