@@ -16,11 +16,14 @@ import { formatDbTimestamp } from "@/lib/time"
  */
 
 /**
- * Neither the maker who filed the dispute nor the reviewer whose decision it questions may settle it.
+ * Neither the maker who filed the dispute nor – unless the decider is an admin – the reviewer whose decision it questions may settle it.
  *
- * `REVIEW_SUBMISSIONS` is held by every reviewer, so without this a reviewer could resolve a dispute about their own decision – or a maker who is also a reviewer could close their own. The check runs before either ending writes anything.
+ * `REVIEW_SUBMISSIONS` is held by every reviewer, so without this a reviewer could resolve a dispute about their own decision, or a maker who is also a reviewer could close their own.
+ * An admin is exempt from the second half because an admin may already override anyone's decision, including their own, and without the exemption a dispute about the only admin's decision could never be settled at all.
+ * The first half holds for admins too: settling a dispute you filed about your own project would be ruling in your own favour, which the decision override also refuses.
+ * The check runs before either ending writes anything, and either ending still writes the audit row naming who settled it.
  */
-async function assertUninvolved(disputeId: string, deciderId: string): Promise<void> {
+async function assertUninvolved(disputeId: string, deciderId: string, isAdmin = false): Promise<void> {
 	const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: disputeId })
 		.select("submissionId", "userId")
 		.first()
@@ -32,7 +35,7 @@ async function assertUninvolved(disputeId: string, deciderId: string): Promise<v
 	})
 		.select("id")
 		.first()
-	if (decided) throw new HttpError("FORBIDDEN", "You cannot settle a dispute about your own decision")
+	if (!isAdmin && decided) throw new HttpError("FORBIDDEN", "You cannot settle a dispute about your own decision")
 }
 
 /** The phase a dispute is about, and the project it belongs to, for finding its Airtable row. */
@@ -48,8 +51,13 @@ async function disputedPhase(disputeId: string): Promise<{ phase: Phase; themePr
 /**
  * Close a dispute with the decision left standing. Changes no state beyond the dispute and its Airtable mark.
  */
-export async function closeDispute(disputeId: string, reviewerId: string, reviewerEmail: string | null): Promise<void> {
-	await assertUninvolved(disputeId, reviewerId)
+export async function closeDispute(
+	disputeId: string,
+	reviewerId: string,
+	reviewerEmail: string | null,
+	isAdmin = false,
+): Promise<void> {
+	await assertUninvolved(disputeId, reviewerId, isAdmin)
 	const closed = await db.orm.public.ReviewDispute.where({ id: disputeId })
 		.where(dispute => dispute.resolvedAt.isNull())
 		.updateAndCount({
@@ -83,6 +91,7 @@ export async function sendDisputedPhaseBack(
 	disputeId: string,
 	reviewerId: string,
 	reviewerEmail: string | null,
+	isAdmin = false,
 ): Promise<void> {
 	const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: disputeId })
 		.select("id", "resolvedAt")
@@ -90,7 +99,7 @@ export async function sendDisputedPhaseBack(
 		.first()
 	if (!dispute?.submission) throw new HttpError("NOT_FOUND", "Dispute not found")
 	if (dispute.resolvedAt) throw new HttpError("CONFLICT", "That dispute is already resolved")
-	await assertUninvolved(disputeId, reviewerId)
+	await assertUninvolved(disputeId, reviewerId, isAdmin)
 
 	const { submission } = dispute
 	const { phase, themeProjectId } = submission

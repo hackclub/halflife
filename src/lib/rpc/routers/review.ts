@@ -244,10 +244,10 @@ export const reviewRouter = {
 	/**
 	 * Leave the disputed decision standing and close the dispute.
 	 *
-	 * A reviewer's judgement that the decision was right, so nothing moves but the dispute itself. Sending one back for review is the other ending, and is gated harder (`sendDisputeBack`).
+	 * A reviewer's judgement that the decision was right, so nothing moves but the dispute itself. Sending one back for review is the other ending, and is gated harder (`sendDisputeBack`). An admin may close a dispute about their own decision; a reviewer may not, and nobody may close their own filed dispute (see `assertUninvolved`).
 	 */
 	closeDispute: reviewWrite.input(idInput).handler(async ({ context, input }) => {
-		await closeDispute(input.id, context.gate.user.id, context.gate.user.email)
+		await closeDispute(input.id, context.gate.user.id, context.gate.user.email, hasRole(context.gate.roles, Role.ADMIN))
 		return { resolved: true }
 	}),
 
@@ -723,10 +723,15 @@ export const reviewRouter = {
 	/**
 	 * Agree with a dispute and send the hand-in back for a fresh review.
 	 *
-	 * This undoes a decision and re-sends the ship, so it needs `OVERRIDE_DECISIONS` rather than the plain review permission that replying and closing take.
+	 * This undoes a decision and re-sends the ship, so it needs `OVERRIDE_DECISIONS` rather than the plain review permission that replying and closing take. It is the admin ending, so an admin may uphold a dispute about their own decision; nobody may uphold their own filed dispute (see `assertUninvolved`).
 	 */
 	sendDisputeBack: overrideWrite.input(idInput).handler(async ({ context, input }) => {
-		await sendDisputedPhaseBack(input.id, context.gate.user.id, context.gate.user.email)
+		await sendDisputedPhaseBack(
+			input.id,
+			context.gate.user.id,
+			context.gate.user.email,
+			hasRole(context.gate.roles, Role.ADMIN),
+		)
 		return { sentBack: true }
 	}),
 

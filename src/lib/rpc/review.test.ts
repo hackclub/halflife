@@ -181,10 +181,19 @@ describe("review procedures", () => {
 		expect(dbState.createdMessages).toHaveLength(1)
 	})
 
-	test("closeDispute and sendDisputeBack delegate", async () => {
+	test("closeDispute and sendDisputeBack delegate, with the admin exemption for the default admin caller", async () => {
 		expect(await client.review.closeDispute({ id: "dispute-1" })).toEqual({ resolved: true })
 		expect(await client.review.sendDisputeBack({ id: "dispute-1" })).toEqual({ sentBack: true })
-		expect(disputesState.calls).toEqual(["close:dispute-1", "sendBack:dispute-1"])
+		expect(disputesState.calls).toEqual([
+			{ action: "close", id: "dispute-1", isAdmin: true },
+			{ action: "sendBack", id: "dispute-1", isAdmin: true },
+		])
+	})
+
+	test("closeDispute passes a non-admin reviewer through without the admin exemption", async () => {
+		guardState.roles = [Role.REVIEWER]
+		expect(await client.review.closeDispute({ id: "dispute-1" })).toEqual({ resolved: true })
+		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: false }])
 	})
 
 	test("robertAction sends for another's ship and refuses an outcome from a non-admin", async () => {
