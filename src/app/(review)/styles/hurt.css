@@ -201,6 +201,7 @@
   text-align: left;
   cursor: pointer;
 }
+a.hurt-files__row { text-decoration: none; }
 .hurt-files__row:hover { background: var(--panel-wash); color: var(--color-paper); }
 .hurt-files__row.is-selected { background: var(--panel-wash-heavy); border-left-color: var(--color-bone); color: var(--color-paper); }
 .hurt-files__row.is-risky { color: var(--color-warn); }
@@ -306,6 +307,20 @@
 .hurt-tree__swatch { flex: none; width: 0.6rem; height: 0.6rem; background: var(--color-grey-2); border: var(--border-hair) solid var(--color-ink); }
 .hurt-tree__name { overflow: hidden; text-overflow: ellipsis; }
 .hurt-tree__count { margin-left: auto; color: var(--color-grey-3); font-size: 0.75rem; }
+.hurt-model__side--tabs { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.hurt-model__tabs { display: flex; border-bottom: var(--border-hair) solid var(--hurt-line); }
+.hurt-model__tabs button { flex: 1 1 0; padding: 0.45rem 0.5rem; background: none; border: 0; border-bottom: var(--border-ui) solid transparent; color: var(--color-grey-2); font: inherit; cursor: pointer; }
+.hurt-model__tabs button:hover { color: var(--color-paper); }
+.hurt-model__tabs button.is-active { color: var(--color-paper); font-weight: 700; border-bottom-color: var(--color-bone); }
+.hurt-joints { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; height: 100%; }
+.hurt-joints__list { overflow: auto; padding-top: 0.25rem; }
+.hurt-joints__row { position: relative; padding-left: 0.5rem; gap: 0.4rem; }
+.hurt-joints__row .icon { flex: none; width: 0.9rem; height: 0.9rem; color: var(--color-warn); }
+.hurt-joints__detail { display: grid; gap: 0.6rem; padding: 0.6rem 0.7rem; border-top: var(--border-hair) solid var(--hurt-line); }
+.hurt-joints__control { display: grid; gap: 0.25rem; font-weight: 400; color: var(--color-grey-3); }
+.hurt-joints__control strong { color: var(--color-bone); font-variant-numeric: tabular-nums; }
+.hurt-joints__control input[type='range'] { width: 100%; }
+.hurt-joints__actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 
 /* --- Blender scenes ------------------------------------------------------ */
 

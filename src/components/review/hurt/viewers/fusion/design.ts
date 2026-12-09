@@ -1,4 +1,5 @@
 import type { Vec } from '../brep/types'
+import { readJoints, type DesignJoint } from './joints'
 
 const COMPONENT = 'E03784ED-5E19-4E14-B9F2-3B07017018CD'
 const OCCURRENCE = 'CE2913AA-CFE0-4F04-9102-24424ED3BCFA'
@@ -97,6 +98,7 @@ const EARLY_NUMBER = 10
 const REF = 11
 const TYPED_REF = 51
 const MATERIAL_APPEARANCE = '_physmat_aspects:'
+const MATERIAL_ID = 36
 const HIDDEN = '2BB3BB69-B0FD-4D56-B4CD-DEBD30847BE3'
 const CAMERA = '736DEAAF-2425-405E-B871-003AAB726295'
 const CAMERA_UP = 114
@@ -137,6 +139,7 @@ export interface DesignBody {
   appearance: string | null
   inherited: boolean
   overrides: Map<string, DesignAppearance>
+  material: string | null
 }
 
 export interface DesignBodies {
@@ -162,12 +165,14 @@ export interface DesignMesh {
   matrix: number[] | null
   appearance: string | null
   inherited: boolean
+  material: string | null
 }
 
 export interface DesignComponent {
   name: string
   lists: DesignBodies[]
   meshes: DesignMesh[]
+  material: string | null
 }
 
 export interface DesignGroup {
@@ -196,6 +201,8 @@ export interface Design {
   moved: Map<number, number>
   meshSteps: Map<string, number>
   up: 'y' | 'z'
+  joints: DesignJoint[]
+  solved: Map<number, number[]>
 }
 
 interface Ref {
@@ -210,7 +217,7 @@ interface Chunk {
   id: number
 }
 
-class Segment {
+export class Segment {
   readonly guids: string[] = []
   readonly classOf = new Map<number, number>()
   readonly chunks = new Map<number, Chunk[]>()
@@ -360,7 +367,7 @@ function linkOf(segment: Segment, data: Uint8Array) {
   return null
 }
 
-function string(data: Uint8Array, at: number) {
+export function string(data: Uint8Array, at: number) {
   if (at + 4 > data.length) return null
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const length = view.getUint32(at, true)
@@ -405,7 +412,7 @@ function rigid(values: number[], scaled = false) {
   return true
 }
 
-function findMatrix(data: Uint8Array, scaled = false) {
+export function findMatrix(data: Uint8Array, scaled = false) {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   for (let i = 0; i + 128 <= data.length; i++) {
     if (view.getFloat64(i + 120, true) !== 1) continue
@@ -487,6 +494,7 @@ function readBody(segment: Segment, id: number) {
     ...massProperties(data),
     ...bodyAppearance(segment, data, refs, at),
     overrides,
+    material: materialOf(segment, data, refs),
   }
 }
 
@@ -503,6 +511,7 @@ function readEarlyBody(segment: Segment, id: number, data: Uint8Array, view: Dat
     centre: null,
     ...bodyAppearance(segment, data, refs, after),
     overrides: new Map(),
+    material: materialOf(segment, data, refs),
   }
 }
 
@@ -515,6 +524,26 @@ function bodyAppearance(segment: Segment, data: Uint8Array, refs: Ref[], after: 
     appearance: appearance ? assetId(appearance.value) : null,
     inherited: !!named?.value.includes(MATERIAL_APPEARANCE),
   }
+}
+
+function materialOf(segment: Segment, data: Uint8Array, refs: Ref[]) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  const ref = refs.find(
+    (ref) =>
+      segment.guidOf(ref.id) === ASSET_LIBRARY &&
+      ref.end + 4 <= data.length &&
+      view.getUint32(ref.end, true) === MATERIAL_ID,
+  )
+  const material = ref && string(data, ref.end)?.value
+  return material && GUID.test(material) ? assetId(material) : null
+}
+
+function componentMaterial(segment: Segment, id: number) {
+  for (const data of segment.all(id)) {
+    const material = materialOf(segment, data, segment.refs(data))
+    if (material) return material
+  }
+  return null
 }
 
 function assetId(value: string) {
@@ -553,6 +582,7 @@ function readMesh(segment: Segment, id: number, data: Uint8Array, refs: Ref[], b
     blob,
     matrix: findMatrix(data, true),
     ...bodyAppearance(segment, data, refs, at),
+    material: materialOf(segment, data, refs),
   }
 }
 
@@ -689,7 +719,12 @@ export function readDesign(meta: Uint8Array, bulk: Uint8Array, blobs: string[]):
   )
   const components = new Map<number, DesignComponent>()
   for (const id of segment.objects(COMPONENT))
-    components.set(id, { name: componentName(segment, id), lists: [], meshes: [] })
+    components.set(id, {
+      name: componentName(segment, id),
+      lists: [],
+      meshes: [],
+      material: componentMaterial(segment, id),
+    })
   if (components.size === 0) return null
 
   const members = new Map<number, DesignBody[]>()
@@ -773,6 +808,7 @@ export function readDesign(meta: Uint8Array, bulk: Uint8Array, blobs: string[]):
     ...readAppearances(segment, components, byId, top),
     ...readTimeline(segment, components, byId),
     up: homeUp(segment),
+    ...readJoints(segment, timelineEntries(segment), byId, placed, top),
   }
 }
 
@@ -851,15 +887,19 @@ function sketchSteps(segment: Segment, entries: number[], index: Map<number, num
   return sketches
 }
 
+function timelineEntries(segment: Segment) {
+  const lists = segment.objects(TIMELINE).map((id) => segment.refs(segment.data(id)).map((ref) => ref.id))
+  return [...new Set(lists.sort((a, b) => b.length - a.length)[0] ?? [])].filter(
+    (id) => segment.guidOf(id) !== FEATURE_CONTAINER && segment.guidOf(id) !== TIMELINE_GROUP,
+  )
+}
+
 function readTimeline(
   segment: Segment,
   components: Map<number, DesignComponent>,
   occurrences: Map<number, DesignOccurrence>,
 ) {
-  const lists = segment.objects(TIMELINE).map((id) => segment.refs(segment.data(id)).map((ref) => ref.id))
-  const entries = [...new Set(lists.sort((a, b) => b.length - a.length)[0] ?? [])].filter(
-    (id) => segment.guidOf(id) !== FEATURE_CONTAINER && segment.guidOf(id) !== TIMELINE_GROUP,
-  )
+  const entries = timelineEntries(segment)
   const index = new Map(entries.map((id, i) => [id, i]))
   const occurrenceSteps = new Map<number, number>()
   const counts = new Map<string, number>()

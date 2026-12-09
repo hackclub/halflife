@@ -29,6 +29,37 @@ export interface ModelPart {
   area: number
   volume: number
   matrix?: Float32Array | null
+  look?: PartLook | null
+}
+
+export interface PartLook {
+  material?: string | null
+  density?: number | null
+  appearance?: string | null
+  opacity?: number | null
+  metalness?: number | null
+  roughness?: number | null
+}
+
+export type JointKind = 'rigid' | 'revolute' | 'slider' | 'cylindrical' | 'pin-slot' | 'planar' | 'ball'
+
+export interface JointRange {
+  min: number | null
+  max: number | null
+  value: number
+}
+
+export interface ModelJoint {
+  name: string
+  kind: JointKind
+  origin: number[]
+  axis: number[] | null
+  slide?: number[] | null
+  moving: number[]
+  fixed: number[]
+  rotation?: JointRange | null
+  translation?: JointRange | null
+  suppressed?: boolean
 }
 
 export interface ModelNode {
@@ -55,6 +86,7 @@ export interface ModelData {
   info?: { label: string; value: string }[]
   hidden?: number[]
   timeline?: ModelTimeline
+  joints?: ModelJoint[]
 }
 
 export interface ModelTimeline {
@@ -85,6 +117,7 @@ export interface PartInput {
   faceColors?: (number | null)[] | null
   colors?: Uint8Array | null
   uv?: Float32Array | null
+  look?: PartLook | null
 }
 
 export const DEFAULT_COLOR = 0xb6c0be
@@ -128,6 +161,7 @@ export function analyzePart(input: PartInput): ModelPart {
     triangles,
     area: stats.area,
     volume: stats.volume,
+    look: input.look ?? null,
   }
 }
 

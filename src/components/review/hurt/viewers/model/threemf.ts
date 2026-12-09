@@ -1,7 +1,7 @@
 import { Color, Matrix4, SRGBColorSpace } from 'three'
 import { openZip } from '../../core/archive'
 import { decode } from '../eagle/xml'
-import type { ModelNode, PartInput } from './analyze'
+import type { ModelNode, PartInput, PartLook } from './analyze'
 
 export interface ThreeMfMesh {
   vertices: Float32Array
@@ -33,9 +33,21 @@ export interface ThreeMfPart {
   unit: string
 }
 
+export interface ThreeMfFilament {
+  type: string
+  colour: string
+  density: number | null
+}
+
+export interface ThreeMfSlicer {
+  filaments: ThreeMfFilament[]
+  objects: Map<string, { extruder: number; parts: Map<string, number> }>
+}
+
 export interface ThreeMfDocument {
   root: string
   parts: Map<string, ThreeMfPart>
+  slicer: ThreeMfSlicer | null
 }
 
 export const THREEMF_MM: Record<string, number> = {
@@ -53,6 +65,11 @@ const ATTR = /(?:[\w.-]+:)?([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 const MODEL_PART = /^3D\/.+\.model$/i
 const ROOT_TARGET = /<Relationship\b[^>]*\bTarget\s*=\s*["']([^"']+\.model)["']/i
 const FALLBACK = new Set(['texture2d', 'texture2dgroup', 'pbmetallicdisplayproperties', 'beamlattice'])
+const SLICER_PROJECT = 'metadata/project_settings.config'
+const SLICER_MODEL = 'metadata/model_settings.config'
+const SLICER_OBJECT = /<object\b([^>]*)>([\s\S]*?)<\/object>/g
+const SLICER_PART = /<part\b([^>]*)>([\s\S]*?)<\/part>/g
+const SLICER_EXTRUDER = /<metadata\s+key="extruder"\s+value="(\d+)"/
 
 function attributes(body: string) {
   const out: Record<string, string> = {}
@@ -200,6 +217,38 @@ function readPart(name: string, text: string): ThreeMfPart | null {
   return part
 }
 
+function list(value: unknown) {
+  return Array.isArray(value) ? value.map(String) : []
+}
+
+function readSlicer(project: string, model: string): ThreeMfSlicer | null {
+  let settings: Record<string, unknown>
+  try {
+    settings = JSON.parse(project)
+  } catch {
+    return null
+  }
+  const types = list(settings.filament_type)
+  if (types.length === 0) return null
+  const colours = list(settings.filament_colour)
+  const densities = list(settings.filament_density)
+  const filaments = types.map((type, i) => {
+    const density = parseFloat(densities[i])
+    return { type, colour: colours[i] ?? '', density: density > 0 ? density : null }
+  })
+  const objects: ThreeMfSlicer['objects'] = new Map()
+  for (const [, head, body] of model.matchAll(SLICER_OBJECT)) {
+    const parts = new Map<string, number>()
+    for (const [, partHead, partBody] of body.matchAll(SLICER_PART)) {
+      const extruder = Number(SLICER_EXTRUDER.exec(partBody)?.[1] ?? 0)
+      if (extruder > 0) parts.set(attributes(partHead).id, extruder)
+    }
+    const extruder = Number(SLICER_EXTRUDER.exec(body.replace(SLICER_PART, ''))?.[1] ?? 1)
+    objects.set(attributes(head).id, { extruder: extruder > 0 ? extruder : 1, parts })
+  }
+  return { filaments, objects }
+}
+
 export async function readThreeMf(bytes: ArrayBuffer): Promise<ThreeMfDocument | null> {
   const zip = openZip(bytes)
   const decoder = new TextDecoder()
@@ -217,10 +266,28 @@ export async function readThreeMf(bytes: ArrayBuffer): Promise<ThreeMfDocument |
     if (!part) return null
     parts.set(name, part)
   }
-  return { root: root.name, parts }
+  const project = byName.get(SLICER_PROJECT)
+  const model = byName.get(SLICER_MODEL)
+  const slicer =
+    project && model ? readSlicer(decoder.decode(await zip.read(project)), decoder.decode(await zip.read(model))) : null
+  return { root: root.name, parts, slicer }
 }
 
-export function threeMfModel({ root, parts }: ThreeMfDocument) {
+function alpha(style: string | undefined) {
+  const value = style && /^#[0-9a-f]{8}$/i.test(style) ? parseInt(style.slice(7, 9), 16) / 255 : 1
+  return value < 1 ? value : null
+}
+
+function lookOf(base: { name: string; color: string } | undefined, filament: PartLook | null) {
+  const own: PartLook = {
+    ...(base?.name ? { material: base.name } : {}),
+    ...(alpha(base?.color) ? { opacity: alpha(base?.color) } : {}),
+  }
+  const look = { ...filament, ...own }
+  return Object.keys(look).length ? look : null
+}
+
+export function threeMfModel({ root, parts, slicer }: ThreeMfDocument) {
   const inputs: PartInput[] = []
   const color = new Color()
   const linear = new Map<string[], Uint8Array>()
@@ -262,15 +329,27 @@ export function threeMfModel({ root, parts }: ThreeMfDocument) {
     return found
   }
 
-  const meshNodes = (object: ThreeMfObject, world: Matrix4): ModelNode[] => {
+  const filamentOf = (top: string | null, component: string | null) => {
+    const settings = top === null ? undefined : slicer?.objects.get(top)
+    const extruder = settings && ((component !== null && settings.parts.get(component)) || settings.extruder)
+    const filament = extruder ? slicer!.filaments[extruder - 1] : undefined
+    if (!filament) return null
+    return {
+      color: filament.colour ? hex(filament.colour) : null,
+      look: { material: filament.type, ...(filament.density ? { density: filament.density } : {}) } as PartLook,
+    }
+  }
+
+  const meshNodes = (object: ThreeMfObject, world: Matrix4, filament: ReturnType<typeof filamentOf>): ModelNode[] => {
     const { vertices, triangles, pids, props } = object.mesh!
+    const shared = filament?.look ?? null
     const count = triangles.length / 3
     const corner = (t: number, k: number) => (props && props[t * 3 + k] >= 0 ? props[t * 3 + k] : -1)
     const push = (input: Omit<PartInput, 'name' | 'normal'>) => {
-      inputs.push({ name: object.name || `Mesh ${inputs.length + 1}`, normal: null, ...input })
+      inputs.push({ name: object.name || `Mesh ${inputs.length + 1}`, normal: null, look: shared, ...input })
       return [{ name: object.name, parts: [inputs.length - 1], children: [] }]
     }
-    const indexed = (list: number[] | null, packed: number): ModelNode[] => {
+    const indexed = (list: number[] | null, packed: number, look = shared): ModelNode[] => {
       const total = list ? list.length : count
       if (remap.length < vertices.length / 3) remap = new Int32Array(vertices.length / 3).fill(-1)
       const index = new Uint32Array(total * 3)
@@ -288,9 +367,9 @@ export function threeMfModel({ root, parts }: ThreeMfDocument) {
         position.set(vertices.subarray(v * 3, v * 3 + 3), i * 3)
         remap[v] = -1
       })
-      return used.length < 3 ? [] : push({ color: packed, position: transform(position, world), index })
+      return used.length < 3 ? [] : push({ color: packed, position: transform(position, world), index, look })
     }
-    if (!pids && !object.pid) return indexed(null, 0xffffff)
+    if (!pids && !object.pid) return indexed(null, filament?.color ?? 0xffffff)
     const groups: Record<string, number[]> = {}
     for (let t = 0; t < count; t++) (groups[pids?.[t] ?? object.pid ?? 'default'] ??= []).push(t)
     const part = parts.get(object.part)!
@@ -300,12 +379,15 @@ export function threeMfModel({ root, parts }: ThreeMfDocument) {
       if (pid === 'default' || base) {
         const byIndex: Record<number, number[]> = {}
         for (const t of list) (byIndex[base ? (corner(t, 0) >= 0 ? corner(t, 0) : object.pindex) : 0] ??= []).push(t)
-        return Object.entries(byIndex).flatMap(([index, entry]) => indexed(entry, hex(base?.[Number(index)]?.color)))
+        return Object.entries(byIndex).flatMap(([index, entry]) =>
+          indexed(entry, hex(base?.[Number(index)]?.color), lookOf(base?.[Number(index)], shared)),
+        )
       }
       if (!palette) return []
       const rgb = paletteOf(palette)
       const position = new Float32Array(list.length * 9)
       const colors = new Uint8Array(list.length * 9)
+      const used = new Set<number>()
       list.forEach((t, i) => {
         const first = corner(t, 0) >= 0 ? corner(t, 0) : object.pindex
         for (let k = 0; k < 3; k++) {
@@ -313,20 +395,30 @@ export function threeMfModel({ root, parts }: ThreeMfDocument) {
           position.set(vertices.subarray(v * 3, v * 3 + 3), i * 9 + k * 3)
           const entry = k > 0 && corner(t, k) >= 0 ? corner(t, k) : first
           if (entry < palette.length) colors.set(rgb.subarray(entry * 3, entry * 3 + 3), i * 9 + k * 3)
+          used.add(entry)
         }
       })
-      return push({ color: null, position: transform(position, world), index: null, colors })
+      const opacities = new Set([...used].map((entry) => alpha(palette[entry])))
+      const opacity = opacities.size === 1 ? [...opacities][0] : null
+      const look = opacity ? { ...shared, opacity } : shared
+      return push({ color: null, position: transform(position, world), index: null, colors, look })
     })
   }
 
-  const node = (object: ThreeMfObject, world: Matrix4, open: Set<ThreeMfObject>): ModelNode => {
+  const node = (
+    object: ThreeMfObject,
+    world: Matrix4,
+    open: Set<ThreeMfObject>,
+    top: string | null,
+    component: string | null,
+  ): ModelNode => {
     const entry: ModelNode = { name: object.name, parts: [], children: [] }
-    if (object.mesh) entry.children = meshNodes(object, world)
+    if (object.mesh) entry.children = meshNodes(object, world, filamentOf(top, component))
     else if (!open.has(object)) {
       open.add(object)
       for (const ref of object.components) {
         const child = find(ref.part, ref.id)
-        if (child) entry.children.push(node(child, placed(world, ref.transform), open))
+        if (child) entry.children.push(node(child, placed(world, ref.transform), open, top, ref.id))
       }
       open.delete(object)
     }
@@ -338,7 +430,7 @@ export function threeMfModel({ root, parts }: ThreeMfDocument) {
   const scene: ModelNode = { name: '', parts: [], children: [] }
   for (const item of parts.get(root)!.build) {
     const object = find(item.part, item.id)
-    if (object) scene.children.push(node(object, placed(world, item.transform), new Set()))
+    if (object) scene.children.push(node(object, placed(world, item.transform), new Set(), item.id, null))
   }
   return { parts: inputs, root: scene }
 }
