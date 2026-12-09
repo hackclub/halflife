@@ -334,6 +334,8 @@ export interface UnifiedList {
 export interface UnifiedReviewDetail {
 	/** Why the row can't be written from here, or null when it can. */
 	airtableProblem: string | null
+	/** For a build: the maker handed it in saying it does not work yet, with a write-up in place of a demo video. Such a build can be sent with no Playable URL. */
+	buildFailureWriteup: boolean
 	claimedHours: number
 	/** For a build: when its design reached the unified database, "" when it hasn't. Null for a design. */
 	designSentAt: string | null

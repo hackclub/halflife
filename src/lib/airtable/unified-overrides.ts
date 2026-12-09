@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
+import { BUILD_WRITEUP_MIN_CHARS } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
 
 /**
@@ -70,12 +71,12 @@ export function hoursCell(text: string): number | null {
 }
 
 /**
- * Whether this approval is missing the one thing Unified requires of it: a build's playable video URL, read from its demo reel.
+ * Whether this approval is missing the one thing Unified requires of it: a build's playable video URL, read from its demo video.
  *
- * A design's Playable URL is its repo, which every row has. A build's is the video, so a build generated without one – a forced hand-in, an import – must not be sent on looking complete. The admin can still supply the link by hand in the T2 form.
+ * A design's Playable URL is its repo, which every row has. A build's is the video, so a build generated without one – a forced hand-in, an import – must not be sent on looking complete. The admin can still supply the link by hand in the T2 form. The one build that may go without is the honest failure, handed in with a write-up of why it does not work yet in place of a video: the write-up is its evidence, and there is no video to link.
  */
-export const playableUrlMissing = (phase: Phase, playableUrl: string): boolean =>
-	phase === Phase.BUILD && playableUrl.trim() === ""
+export const playableUrlMissing = (phase: Phase, playableUrl: string, notes?: string | null): boolean =>
+	phase === Phase.BUILD && playableUrl.trim() === "" && (notes ?? "").trim().length < BUILD_WRITEUP_MIN_CHARS
 
 /** One column's cell from the form's text: the hours as a number, everything else as trimmed text. */
 export const unifiedCell = (key: UnifiedFieldKey, text: string): string | number | null =>

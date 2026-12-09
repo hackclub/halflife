@@ -508,7 +508,12 @@ function UnifiedReviewInner({
 						{detail.designSentAt
 							? `The design went to Unified on ${detail.designSentAt}.`
 							: "The design hasn't been sent to Unified yet, so check it first."}{" "}
-						The Playable URL is the build reel.
+						The Playable URL is the build demo video.{" "}
+						{currentValue("playableUrl").trim() === ""
+							? detail.buildFailureWriteup
+								? "This build was handed in with a write-up instead of a demo video, so there is no Playable URL to send."
+								: "No playable video URL was generated for this build, so it cannot be sent to Unified until one is added below."
+							: null}
 					</p>
 				</Paper>
 			) : null}
@@ -572,7 +577,13 @@ function UnifiedReviewInner({
 					<div className="form__actions">
 						<button
 							className="btn btn--ink btn--approve"
-							disabled={busy || sent || detail.airtableProblem !== null || screenshots.length === 0}
+							disabled={
+								busy
+								|| sent
+								|| detail.airtableProblem !== null
+								|| screenshots.length === 0
+								|| (detail.kind === "build" && currentValue("playableUrl").trim() === "" && !detail.buildFailureWriteup)
+							}
 							type="submit"
 						>
 							Approve T2 &amp; submit to Unified
