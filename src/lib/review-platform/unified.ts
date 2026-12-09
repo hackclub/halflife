@@ -12,6 +12,7 @@ import {
 	isUnifiedFieldKey,
 	MAX_SCREENSHOTS,
 	parseUnifiedOverrides,
+	playableUrlMissing,
 	UNIFIED_EDITABLE,
 	type UnifiedFieldValues,
 	type UnifiedOverrides,
@@ -653,9 +654,6 @@ export async function saveUnifiedReview(
 	if (justification && !review.justification)
 		await db.orm.public.SubmissionReview.where({ id: review.id }).updateAll({ justification })
 
-	// Applying the approval is what moves the phase, pays the coins and the grant, and makes the row's own status `Approved`. A legacy approval paid at T1 returns null and is left alone.
-	const applied = input.approve ? await applyHeldApproval(review.id, adminId) : null
-
 	const generated = await generatedValues({
 		frozenApprovedHours: review.frozenApprovedHours,
 		justification,
@@ -679,7 +677,16 @@ export async function saveUnifiedReview(
 	if (!screenshots.every(isHttpUrl)) throw new HttpError("VALIDATION_FAILED", "Screenshots must be http(s) links")
 	if (input.approve && screenshots.length === 0)
 		throw new HttpError("VALIDATION_FAILED", "Pick at least one screenshot")
+	// A build's Playable URL is its demo video, which Unified requires. A build generated without one (a forced hand-in, an import) can still be sent once an admin adds the link here.
+	if (input.approve && playableUrlMissing(submission.phase, values.playableUrl))
+		throw new HttpError(
+			"VALIDATION_FAILED",
+			"Build approvals need a playable video URL: add the build's demo video link before sending it to Unified",
+		)
 	if (screenshots.join("\n") !== generated.screenshots.join("\n")) overrides.screenshots = screenshots
+
+	// Applying the approval is what moves the phase, pays the coins and the grant, and makes the row's own status `Approved`. It sits after the checks above, so a refused send leaves a held approval held rather than paid but unsent. A legacy approval paid at T1 returns null and is left alone.
+	const applied = input.approve ? await applyHeldApproval(review.id, adminId) : null
 
 	await db.orm.public.SubmissionReview.where({ id: review.id }).updateAll({
 		// Spread into a plain object, which is what the JSON column takes.
