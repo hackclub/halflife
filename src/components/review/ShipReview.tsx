@@ -7,6 +7,7 @@ import { DecisionPanel } from "@/components/review/DecisionPanel"
 import type { EntrySave } from "@/components/review/EntryReview"
 import { ExperienceCheck, useExperienceCheck } from "@/components/review/ExperienceCheck"
 import { formatDuration } from "@/components/review/format"
+import { HackatimeReview } from "@/components/review/HackatimeReview"
 import { useStoredToggle, useStoredWidth } from "@/components/review/hooks"
 import { PendingJournal } from "@/components/review/PendingJournal"
 import {
@@ -291,6 +292,9 @@ function ShipReviewInner({
 						<h2 className="page-head__eyebrow">
 							Journal ({entries.length} {entries.length === 1 ? "entry" : "entries"} · {formatDuration(claimedSeconds)}{" "}
 							claimed · {formatDuration(countedSeconds)} counted{lapseLabel})
+							{detail.breakdown.hackatimeHours > 0 || (detail.breakdown.hackatimeLinks ?? []).length > 0
+								? ` + Hackatime ${formatDuration(Math.round(detail.breakdown.hackatimeHours * 3600))} = ${formatDuration(Math.round(detail.breakdown.computedTotal * 3600))}`
+								: ""}
 						</h2>
 						{canDeflateProject ? (
 							<label className="deflation__switch">
@@ -336,6 +340,14 @@ function ShipReviewInner({
 							</div>
 						)}
 						<div className="deflation__entries">
+							{projectMode ? null : (
+								<HackatimeReview
+									editable={pending && viewer.canReviewHours && !runtime.offline}
+									links={detail.breakdown.hackatimeLinks ?? []}
+									mine={mine}
+									onSaving={entrySaving}
+								/>
+							)}
 							{projectMode ? (
 								<>
 									<ProjectLapses entries={entries} />

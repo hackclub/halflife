@@ -1,14 +1,14 @@
 import occtimportjs from '../../vendor/occt/occt-import-js.js'
 // Half Life: served by app/api/reviews/assets from vendor/occt, in place of Vite's `?url` import.
 // `v` is the wasm's sha256 prefix: browsers cache the asset for a day, so bump it whenever the wasm changes or they pair the new glue with the old build.
-const occtWasm = '/api/reviews/assets/occt-import-js.wasm?v=d71697d4'
+const occtWasm = '/api/reviews/assets/occt-import-js.wasm?v=50ae3f02'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { openZip } from '../../core/archive'
 import { serveWorker, transferablesOf } from '../../core/workers'
 import { readBlend } from '../blender/read'
 import { unescapeXml } from '../cadsource/shared'
-import { readFusion, readFusionHistory, type FusionShape } from '../fusion/read'
+import { readFusion, readFusionHistory, type FusionJoint, type FusionShape } from '../fusion/read'
 import { readParasolid, type ParasolidModel, type ParasolidShape } from '../parasolid/read'
 import { assemblyComponents } from '../parasolid/assembly'
 import { solidworksSections } from '../cadsource/solidworks'
@@ -24,6 +24,7 @@ import {
   uprightAxis,
   type ModelData,
   type ModelHistory,
+  type ModelJoint,
   type ModelNode,
   type ModelPart,
   type ModelPreview,
@@ -399,11 +400,14 @@ async function readFcstd({ bytes }: Record<string, unknown>, progress: (message:
   const visible = new Set<string>()
   const colors = new Map<string, number>()
   const appearances = new Map<string, string>()
+  const opacities = new Map<string, number>()
   for (const block of xmlElements(gui, '<ViewProvider name="', '</ViewProvider>')) {
     const name = xmlAttribute(block.slice(0, block.indexOf('>') + 1), 'name') ?? ''
     if (/<Bool value="true"/.test(xmlProperty(block, 'Visibility'))) visible.add(name)
     const color = xmlProperty(block, 'ShapeColor').match(/<PropertyColor value="(\d+)"/)?.[1]
     if (color) colors.set(name, Number(color) >>> 8)
+    const transparency = Number(xmlProperty(block, 'Transparency').match(/<Integer value="(\d+)"/)?.[1] ?? 0)
+    if (transparency > 0 && transparency <= 100) opacities.set(name, 1 - transparency / 100)
     const appearance = xmlProperty(block, 'ShapeAppearance').match(/<MaterialList file="([^"]+)"/)?.[1]
     if (appearance) appearances.set(name, appearance)
   }
@@ -503,8 +507,10 @@ async function readFcstd({ bytes }: Record<string, unknown>, progress: (message:
       }
     }
     const color = colors.get(object.name)
+    const opacity = opacities.get(object.name)
+    const look = opacity === undefined ? null : { opacity }
     const indices = shapeParts.map((part) => {
-      parts.push(placedPart({ ...part, name: label, color: part.color ?? color ?? null }, matrix))
+      parts.push(placedPart({ ...part, name: label, color: part.color ?? color ?? null, look }, matrix))
       return parts.length - 1
     })
     if (indices.length) root.children.push({ name: label, parts: indices, children: [] })
@@ -565,7 +571,9 @@ async function meshShapes(shapes: Map<string, FusionShape>, progress: (message: 
   for (const [key, shape] of shapes) {
     if (shape.mesh) {
       const { positions: position, indices: index } = shape.mesh
-      meshed.set(key, [analyzePart({ name: '', color: packColor(shape.colour), position, normal: null, index })])
+      meshed.set(key, [
+        analyzePart({ name: '', color: packColor(shape.colour), position, normal: null, index, look: shape.look }),
+      ])
       continue
     }
     if (!shape.step || !reader) continue
@@ -576,7 +584,10 @@ async function meshShapes(shapes: Map<string, FusionShape>, progress: (message: 
       continue
     }
     failed += unmeshed(result)
-    meshed.set(key, partsFromOcct(result, undefined, appearance(shape)).parts)
+    meshed.set(
+      key,
+      partsFromOcct(result, undefined, appearance(shape)).parts.map((part) => ({ ...part, look: shape.look })),
+    )
   }
   return { meshed, failed }
 }
@@ -591,6 +602,7 @@ async function readF3d({ bytes, name }: Record<string, unknown>, progress: (mess
   const appear: (number | null)[] = []
   const changed: number[][] = []
   const keys: string[] = []
+  const paths: string[][] = []
   const root: ModelNode = { name: '', parts: [], children: [] }
   if (fusion.instances.length > 0) {
     const { meshed, failed } = await meshShapes(fusion.shapes, progress)
@@ -618,6 +630,7 @@ async function readF3d({ bytes, name }: Record<string, unknown>, progress: (mess
         appear.push(instance.appear)
         changed.push(instance.changed)
         keys.push(instance.shape)
+        paths.push(instance.path)
         nodeFor(instance.path).parts.push(parts.length)
         parts.push(placedPart({ ...part, name: instance.name }, matrix))
       }
@@ -645,7 +658,24 @@ async function readF3d({ bytes, name }: Record<string, unknown>, progress: (mess
           ...(fusion.history ? { keys } : {}),
         }
       : undefined
-  return finishModel(parts, root, { unit: 'mm', upAxis: fusion.up, warnings, preview, hidden, timeline }, null)
+  const joints = fusionJoints(fusion.joints, paths)
+  return finishModel(
+    parts,
+    root,
+    { unit: 'mm', upAxis: fusion.up, warnings, preview, hidden, timeline, ...(joints.length ? { joints } : {}) },
+    null,
+  )
+}
+
+function fusionJoints(joints: FusionJoint[], paths: string[][]): ModelJoint[] {
+  const side = (path: string[]) =>
+    paths.flatMap((at, part) =>
+      (path.length === 0 ? at.length === 0 : path.every((label, i) => at[i] === label)) ? [part] : [],
+    )
+  return joints.flatMap(({ moving, fixed, ...joint }) => {
+    const parts = side(moving)
+    return parts.length ? [{ ...joint, moving: parts, fixed: side(fixed) }] : []
+  })
 }
 
 async function readF3dHistory(
@@ -702,7 +732,12 @@ async function meshSolids(shapes: ParasolidShape[], progress: (message: string, 
       return []
     }
     failed += unmeshed(result)
-    return partsFromOcct(result, shape.name, appearance(shape)).parts.map((part) => ({ ...part, name: shape.name }))
+    const look = shape.material ? { material: shape.material, density: shape.density ?? null } : null
+    return partsFromOcct(result, shape.name, appearance(shape)).parts.map((part) => ({
+      ...part,
+      name: shape.name,
+      look,
+    }))
   })
   return { meshed, failed }
 }

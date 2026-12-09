@@ -20,6 +20,22 @@ import { round2 } from "@/lib/money"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
+/** One linked Hackatime project's time in a breakdown. */
+export interface HackatimeLinkHours {
+	/** The reviewer's figure, which replaces the computed one. Null until a reviewer sets it. */
+	approvedSeconds: number | null
+	/** Tracked less overlap: what the link counts unless a reviewer sets it. */
+	claimedSeconds: number
+	id: string
+	/** False when no timelapse is filed under this Hackatime project, or the overlap with them could not be read, so nothing was subtracted. */
+	overlapChecked: boolean
+	/** Seconds taken off because a timelapse already covers them. */
+	overlapSeconds: number
+	project: string
+	/** What Hackatime reports for the phase's week. */
+	trackedSeconds: number
+}
+
 export interface HoursBreakdown {
 	/** journalHours + hackatimeHours. The reviewer's default. */
 	computedTotal: number
@@ -28,7 +44,12 @@ export interface HoursBreakdown {
 	/** This phase's frozen hours on ThemeProject, once its review has landed. */
 	frozenTotal: number | null
 
+	/** What Hackatime counts before a reviewer sets a link's hours: tracked time less the overlap with timelapses. The Hackatime half of the claim. */
+	hackatimeClaimedHours: number
+	/** Hackatime as counted: each link's reviewer-set hours where there are any, else its computed time. */
 	hackatimeHours: number
+	/** Each linked Hackatime project, so the review can show and cut them one by one. */
+	hackatimeLinks: HackatimeLinkHours[]
 	/**
 	 * Seconds taken back off Hackatime because a Lapse recording of the same sitting already sits under this link's project. Reported so the number on the review page is explainable rather than just smaller than Hackatime says.
 	 */
@@ -94,6 +115,8 @@ export async function getHoursBreakdown(
 	}
 
 	let hackatimeHours = 0
+	let hackatimeClaimedSeconds = 0
+	const hackatimeLinks: HackatimeLinkHours[] = []
 	let hackatimeStale = false
 	let hackatimeOverlapSeconds = 0
 	let hackatimeOverlapUnknown = false
@@ -112,8 +135,23 @@ export async function getHoursBreakdown(
 
 	for (const link of links) {
 		// A reviewer override replaces the live value permanently, so there is nothing to fetch and nothing that can go stale. It is also a human decision made against a breakdown that already showed the overlap, so it stands untouched: the subtraction is for computed values.
+		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject)
 		if (link.hoursApproved !== null) {
 			hackatimeHours += link.hoursApproved
+			// Still read from the cache, so the claim and the review show what the reviewer cut from.
+			const tracked = link.cachedSeconds ?? 0
+			const cached = windows.length > 0 ? overlapFromCache(windows, parseCachedOverlap(link.cachedOverlap)) : null
+			const subtracted = cached === null ? 0 : capSubtraction(tracked, cached)
+			hackatimeClaimedSeconds += tracked - subtracted
+			hackatimeLinks.push({
+				approvedSeconds: Math.round(link.hoursApproved * 3600),
+				claimedSeconds: tracked - subtracted,
+				id: link.id,
+				overlapChecked: cached !== null,
+				overlapSeconds: subtracted,
+				project: link.hackatimeProject,
+				trackedSeconds: tracked,
+			})
 			continue
 		}
 		let linkSeconds = 0
@@ -136,9 +174,9 @@ export async function getHoursBreakdown(
 		}
 
 		// Subtract the minutes this link counted that a Lapse recording of the same sitting already covers. Without this the same sitting is paid twice, or paid as Hackatime time with no devlog behind it. A link with no recording naming it has nothing to compare, and no request to make.
-		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject)
 		// A recording with no window cannot be asked about at all: its tracked seconds, if any, stay in this total but the overlap reads as unchecked, which blocks an approval that leans on it.
 		if (recordings.unwindowed) hackatimeOverlapUnknown = true
+		const trackedSeconds = linkSeconds
 		let overlap: number | null = null
 		if (windows.length > 0) {
 			if (live && hackatimeUserId) {
@@ -164,6 +202,16 @@ export async function getHoursBreakdown(
 		}
 
 		hackatimeHours += linkSeconds / 3600
+		hackatimeClaimedSeconds += linkSeconds
+		hackatimeLinks.push({
+			approvedSeconds: null,
+			claimedSeconds: linkSeconds,
+			id: link.id,
+			overlapChecked: overlap !== null && !recordings.unwindowed,
+			overlapSeconds: trackedSeconds - linkSeconds,
+			project: link.hackatimeProject,
+			trackedSeconds,
+		})
 	}
 
 	const claimedSeconds = journalHoursClaimed * 3600
@@ -175,7 +223,9 @@ export async function getHoursBreakdown(
 		computedTotal,
 		effectiveHours: frozenTotal ?? computedTotal,
 		frozenTotal,
+		hackatimeClaimedHours: round2(hackatimeClaimedSeconds / 3600),
 		hackatimeHours: round2(hackatimeHours),
+		hackatimeLinks,
 		hackatimeOverlapSeconds,
 		hackatimeOverlapUnknown,
 		hackatimeStale,

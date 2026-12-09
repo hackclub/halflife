@@ -187,10 +187,11 @@ export const reviewRouter = {
 				const text = composeJustification({
 					approvedAt: parseDbTimestamp(review.createdAt),
 					approvedHours: outcome.approvedHours,
-					claimedHours: detail.breakdown.journalHoursClaimed + detail.breakdown.hackatimeHours,
+					claimedHours: detail.breakdown.journalHoursClaimed + detail.breakdown.hackatimeClaimedHours,
 					context: detail.justification,
 					entries: detail.entries,
 					hackatimeHours: detail.breakdown.hackatimeHours,
+					hackatimeLinks: detail.breakdown.hackatimeLinks,
 					// A whole-project deflation is accounted for by its own note, which the review keeps as `deflationReason`.
 					...(review.projectHours === null ? {} : { hoursJustification: review.deflationReason ?? "", project: true }),
 					reviewer: viewer.displayName,
@@ -325,6 +326,7 @@ export const reviewRouter = {
 				&& (await getProgramSettings()).airtableSyncEnabled
 				&& getAirtableConfig() !== null,
 			hoursOverride: body.result === ReviewResult.APPROVED ? (projectHours ?? body.hoursOverride ?? null) : null,
+			justification,
 			projectHours,
 			reason,
 			result: body.result,

@@ -5,7 +5,7 @@ import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
 // Half Life: Next bundles a worker only when it sees `new Worker(new URL(...))` written out, so this is a factory rather than Vite's `?worker&url` import.
 const modelWorker = (name: string) => new Worker(new URL('./model.worker.ts', import.meta.url), { name, type: 'module' })
 import { WorkerClient } from '../../core/workers'
-import { DEFAULT_COLOR, EDGE_ARC, EDGE_CIRCLE, type ModelData, type ModelPart } from './analyze'
+import { DEFAULT_COLOR, EDGE_ARC, EDGE_CIRCLE, type ModelData, type ModelPart, type PartLook } from './analyze'
 import { faceOfTriangle } from './measure'
 
 export interface PartView {
@@ -56,7 +56,14 @@ const TOOL_OPACITY = 0.35
 const HOVER_EMISSIVE = 0x2a6158
 const CAP_COLOR = 0xcf8a94
 const SNAP_PX = 12
+const DRAG_PX = 5
 const SOLID_HIDDEN_LAYER = 1
+const MIN_OPACITY = 0.25
+const MAX_METALNESS = 0.45
+const MIN_ROUGHNESS = 0.3
+const JOINT_COLOR = 0xf1c40f
+const JOINT_SIZE = 0.06
+const IDENTITY = new THREE.Matrix4()
 
 export class ModelScene {
   readonly renderer: THREE.WebGLRenderer
@@ -76,6 +83,9 @@ export class ModelScene {
   onClick: ((hit: Hit | null, event: PointerEvent) => void) | null = null
   onDoubleClick: ((hit: Hit | null) => void) | null = null
   onHover: ((hit: Hit | null, event: PointerEvent) => void) | null = null
+  onDragStart: ((hit: Hit, event: PointerEvent) => boolean) | null = null
+  onDrag: ((ray: THREE.Ray, event: PointerEvent) => void) | null = null
+  onDragEnd: (() => void) | null = null
 
   readonly #container: HTMLElement
   readonly #overlay: HTMLElement
@@ -92,6 +102,9 @@ export class ModelScene {
   readonly #edgeMaterial: THREE.LineBasicMaterial
   readonly #measureMaterial = new THREE.LineBasicMaterial({ color: 0xf1c40f, depthTest: false, transparent: true })
   readonly #overlayGroup = new THREE.Group()
+  readonly #jointGroup = new THREE.Group()
+  readonly #jointMaterial = new THREE.MeshBasicMaterial({ color: JOINT_COLOR, depthTest: false, transparent: true })
+  #poses = new Map<number, THREE.Matrix4>()
   readonly #labels: Label[] = []
   readonly #resize: ResizeObserver
   readonly #wireWorker = new WorkerClient(modelWorker, 'wireframe builder')
@@ -104,6 +117,8 @@ export class ModelScene {
   #frame = 0
   #explode = 0
   #pointerDown: { x: number; y: number } | null = null
+  #dragging: number | null = null
+  #dragMoved = false
   #hoverFrame = 0
   #disposed = false
 
@@ -126,7 +141,7 @@ export class ModelScene {
     this.scene.environmentIntensity = 0.55
     pmrem.dispose()
     this.scene.background = new THREE.Color(BACKGROUND)
-    this.scene.add(this.root, this.#overlayGroup)
+    this.scene.add(this.root, this.#overlayGroup, this.#jointGroup)
 
     this.#perspective = new THREE.PerspectiveCamera(35, 1, 0.01, 1000)
     this.#orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 1000)
@@ -151,10 +166,11 @@ export class ModelScene {
     this.#overlayGroup.add(this.#snapMarker)
 
     const canvas = this.renderer.domElement
-    canvas.addEventListener('pointerdown', this.#handleDown)
+    canvas.addEventListener('pointerdown', this.#handleDown, { capture: true })
     canvas.addEventListener('pointerup', this.#handleUp)
     canvas.addEventListener('pointermove', this.#handleMove)
     canvas.addEventListener('pointerleave', this.#handleLeave)
+    canvas.addEventListener('pointercancel', this.#handleCancel)
     canvas.addEventListener('dblclick', this.#handleDoubleClick)
     this.#resize = new ResizeObserver(() => this.resize())
     this.#resize.observe(container)
@@ -169,7 +185,7 @@ export class ModelScene {
       this.#addView(
         part,
         id,
-        materials?.[id] ? this.#adopt(materials[id]!) : this.#material(part.color, !!part.colors),
+        materials?.[id] ? this.#adopt(materials[id]!) : this.#material(part.color, !!part.colors, part.look),
         shared,
       ),
     )
@@ -181,7 +197,9 @@ export class ModelScene {
   append(parts: ModelPart[], tools: number[] = []) {
     const first = this.views.length
     const shared: SharedGeometry = new Map()
-    parts.forEach((part, i) => this.#addView(part, first + i, this.#material(part.color, !!part.colors), shared))
+    parts.forEach((part, i) =>
+      this.#addView(part, first + i, this.#material(part.color, !!part.colors, part.look), shared),
+    )
     for (const i of tools) {
       const view = this.views[first + i]
       view.tool = true
@@ -204,11 +222,9 @@ export class ModelScene {
     mesh.name = part.name
     mesh.raycast = acceleratedRaycast
     mesh.userData.part = id
-    if (part.matrix) {
-      mesh.matrixAutoUpdate = false
-      mesh.matrix.fromArray(part.matrix)
-      mesh.matrixWorldNeedsUpdate = true
-    }
+    mesh.matrixAutoUpdate = false
+    if (part.matrix) mesh.matrix.fromArray(part.matrix)
+    mesh.matrixWorldNeedsUpdate = true
     const edges = geometries.edges ? this.#edgeLines(geometries.edges) : null
     if (edges) mesh.add(edges)
     this.root.add(mesh)
@@ -235,6 +251,8 @@ export class ModelScene {
     this.hidden.clear()
     this.selected.clear()
     this.hovered = null
+    this.#poses = new Map()
+    this.setJoint(null)
     this.setMeasurements([])
   }
 
@@ -250,14 +268,16 @@ export class ModelScene {
     for (const set of this.#derived.values()) Object.values(set).forEach((m) => m?.dispose())
     this.#edgeMaterial.dispose()
     this.#measureMaterial.dispose()
+    this.#jointMaterial.dispose()
     ;(this.#grid as THREE.GridHelper | null)?.dispose()
     this.scene.environment?.dispose()
     this.controls.dispose()
     const canvas = this.renderer.domElement
-    canvas.removeEventListener('pointerdown', this.#handleDown)
+    canvas.removeEventListener('pointerdown', this.#handleDown, { capture: true })
     canvas.removeEventListener('pointerup', this.#handleUp)
     canvas.removeEventListener('pointermove', this.#handleMove)
     canvas.removeEventListener('pointerleave', this.#handleLeave)
+    canvas.removeEventListener('pointercancel', this.#handleCancel)
     canvas.removeEventListener('dblclick', this.#handleDoubleClick)
     this.renderer.dispose()
     this.renderer.forceContextLoss()
@@ -379,18 +399,62 @@ export class ModelScene {
   setExplode(amount: number) {
     const changed = amount !== this.#explode
     this.#explode = amount
-    const center = this.bounds.getCenter(new THREE.Vector3())
-    for (const view of this.views) {
-      const { mesh, part } = view
-      mesh.position
-        .copy(view.center)
-        .sub(center)
-        .multiplyScalar(amount * 1.5)
-      if (part.matrix) mesh.matrix.makeTranslation(mesh.position).multiply(new THREE.Matrix4().fromArray(part.matrix))
-      mesh.updateMatrixWorld(true)
-    }
+    this.#placeViews()
     if (changed) this.fit()
     else this.render()
+  }
+
+  setPoses(poses: Map<number, THREE.Matrix4>) {
+    this.#poses = poses
+    this.#placeViews()
+    this.render()
+  }
+
+  setJoint(joint: { origin: number[]; axis: number[] | null; slide?: number[] | null } | null, pose?: THREE.Matrix4) {
+    for (const child of [...this.#jointGroup.children]) {
+      this.#jointGroup.remove(child)
+      child.traverse((object) => (object as THREE.Mesh).geometry?.dispose())
+    }
+    if (joint) {
+      const size = this.modelSize * JOINT_SIZE
+      const origin = new THREE.Vector3().fromArray(joint.origin)
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(size * 0.12, 16, 12), this.#jointMaterial)
+      ball.position.copy(origin)
+      this.#jointGroup.add(ball)
+      for (const direction of [joint.axis, joint.slide]) {
+        if (!direction) continue
+        const axis = new THREE.Vector3().fromArray(direction).normalize()
+        const arrow = new THREE.ArrowHelper(axis, origin, size * 1.6, JOINT_COLOR, size * 0.35, size * 0.18)
+        arrow.traverse((object) => {
+          const material = (object as THREE.Mesh).material as THREE.Material | undefined
+          if (material) material.depthTest = false
+          object.renderOrder = 10
+        })
+        this.#jointGroup.add(arrow)
+      }
+      ball.renderOrder = 10
+    }
+    this.#jointGroup.matrixAutoUpdate = false
+    this.#jointGroup.matrix.copy(pose ?? IDENTITY)
+    this.#jointGroup.matrixWorldNeedsUpdate = true
+    this.render()
+  }
+
+  #placeViews() {
+    const center = this.bounds.getCenter(new THREE.Vector3())
+    const offset = new THREE.Vector3()
+    for (const view of this.views) {
+      const { mesh, part } = view
+      offset
+        .copy(view.center)
+        .sub(center)
+        .multiplyScalar(this.#explode * 1.5)
+      mesh.matrix.makeTranslation(offset)
+      const pose = this.#poses.get(view.id)
+      if (pose) mesh.matrix.multiply(pose)
+      if (part.matrix) mesh.matrix.multiply(new THREE.Matrix4().fromArray(part.matrix))
+      mesh.updateMatrixWorld(true)
+    }
   }
 
   get explode() {
@@ -416,13 +480,22 @@ export class ModelScene {
     this.render()
   }
 
-  pick(clientX: number, clientY: number): Hit | null {
+  ray(clientX: number, clientY: number) {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     )
     this.#raycaster.setFromCamera(ndc, this.camera)
+    return this.#raycaster.ray.clone()
+  }
+
+  setCursor(cursor: string) {
+    this.renderer.domElement.style.cursor = cursor
+  }
+
+  pick(clientX: number, clientY: number): Hit | null {
+    this.ray(clientX, clientY)
     const clipped = this.#clipping.length > 0
     let best: Hit | null = null
     let bestDistance = Infinity
@@ -629,16 +702,22 @@ export class ModelScene {
     return (2 * distance * Math.tan(THREE.MathUtils.degToRad(this.#perspective.fov / 2))) / height
   }
 
-  #material(color: number | null, vertexColors: boolean) {
-    const key = `${vertexColors ? 'v' : (color ?? 'd')}`
+  #material(color: number | null, vertexColors: boolean, look?: PartLook | null) {
+    const opacity = Math.max(MIN_OPACITY, Math.min(1, look?.opacity ?? 1))
+    const metalness = Math.min(MAX_METALNESS, look?.metalness ?? 0.05)
+    const roughness = Math.max(MIN_ROUGHNESS, look?.roughness ?? 0.62)
+    const key = `${vertexColors ? 'v' : (color ?? 'd')}|${opacity}|${metalness}|${roughness}`
     let material = this.#materials.get(key)
     if (!material) {
       material = this.#patch(
         new THREE.MeshStandardMaterial({
           color: vertexColors ? 0xffffff : (color ?? DEFAULT_COLOR),
           vertexColors,
-          metalness: 0.05,
-          roughness: 0.62,
+          metalness,
+          roughness,
+          transparent: opacity < 1,
+          opacity,
+          depthWrite: opacity === 1,
           side: THREE.DoubleSide,
           polygonOffset: true,
           polygonOffsetFactor: 1,
@@ -838,16 +917,46 @@ export class ModelScene {
 
   #handleDown = (event: PointerEvent) => {
     this.#pointerDown = { x: event.clientX, y: event.clientY }
+    if (event.button !== 0 || !this.onDragStart) return
+    const hit = this.pick(event.clientX, event.clientY)
+    if (!hit || !this.onDragStart(hit, event)) return
+    this.#dragging = event.pointerId
+    this.#dragMoved = false
+    this.controls.enabled = false
+    this.renderer.domElement.setPointerCapture(event.pointerId)
+    event.stopImmediatePropagation()
+  }
+
+  #endDrag() {
+    if (this.#dragging === null) return false
+    const canvas = this.renderer.domElement
+    if (canvas.hasPointerCapture(this.#dragging)) canvas.releasePointerCapture(this.#dragging)
+    this.#dragging = null
+    this.controls.enabled = true
+    this.onDragEnd?.()
+    return this.#dragMoved
+  }
+
+  #handleCancel = () => {
+    this.#pointerDown = null
+    this.#endDrag()
   }
 
   #handleUp = (event: PointerEvent) => {
     const down = this.#pointerDown
     this.#pointerDown = null
+    if (this.#endDrag()) return
     if (!down || event.button !== 0 || Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) return
     this.onClick?.(this.pick(event.clientX, event.clientY), event)
   }
 
   #handleMove = (event: PointerEvent) => {
+    if (this.#dragging === event.pointerId) {
+      const down = this.#pointerDown
+      if (!this.#dragMoved && down && Math.hypot(event.clientX - down.x, event.clientY - down.y) < DRAG_PX) return
+      this.#dragMoved = true
+      return this.onDrag?.(this.ray(event.clientX, event.clientY), event)
+    }
     if (event.buttons !== 0 || !this.onHover) return
     cancelAnimationFrame(this.#hoverFrame)
     this.#hoverFrame = requestAnimationFrame(() => this.onHover?.(this.pick(event.clientX, event.clientY), event))

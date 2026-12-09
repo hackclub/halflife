@@ -18,6 +18,8 @@ import { loadModel, loadModelHistory } from './load'
 import { ModelScene, type Hit, type SectionState, type Snap, type ViewName } from './engine'
 import AssemblyTree from './AssemblyTree'
 import Timeline from './Timeline'
+import JointsPanel from './JointsPanel'
+import { carried, drivable, jointPoses, slides, startDrag, turns, type JointDrive } from './joints'
 import {
   describe,
   edgeEntity,
@@ -30,7 +32,7 @@ import {
   type Entity,
   type Measurement,
 } from './measure'
-import type { ModelData, ModelHistory, ModelUnit } from './analyze'
+import type { ModelData, ModelHistory, ModelUnit, PartLook } from './analyze'
 import { NoGeometry, SavedPreview } from '../blender/Extras'
 
 type Mode = 'select' | 'measure' | 'hide'
@@ -86,6 +88,9 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
   const [step, setStep] = useState<number | null>(null)
   const [past, setPast] = useState<{ first: number; history: ModelHistory } | null>(null)
   const [pastStatus, setPastStatus] = useState<string | null>(null)
+  const [sideTab, setSideTab] = useState<'parts' | 'joints'>('parts')
+  const [activeJoint, setActiveJoint] = useState<number | null>(null)
+  const [drives, setDrives] = useState<Map<number, JointDrive>>(new Map())
 
   useLayoutEffect(() => {
     const created = new ModelScene(stage.current!, overlay.current!)
@@ -112,13 +117,55 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
     if (explodeInput.current) explodeInput.current.value = '0'
     setUnitOverride(null)
     setUp(state.value.model.upAxis)
-    setTree(state.value.model.parts.length > 1)
+    setTree(state.value.model.parts.length > 1 || !!state.value.model.joints?.length)
+    setSideTab('parts')
+    setActiveJoint(null)
+    setDrives(new Map())
     setStep(state.value.model.timeline ? state.value.model.timeline.steps.length - 1 : null)
     setPast(null)
     setPastStatus(null)
   }, [scene, state])
 
   const timeline = model?.timeline ?? null
+  const joints = model?.joints ?? null
+  const poses = useMemo(() => (joints && drives.size ? jointPoses(joints, drives) : new Map()), [joints, drives])
+  useEffect(() => scene?.setPoses(poses), [scene, poses])
+  useEffect(() => {
+    const joint = activeJoint === null ? null : joints?.[activeJoint]
+    scene?.setJoint(joint ?? null, joint ? poses.get(joint.fixed[0]) : undefined)
+  }, [scene, joints, activeJoint, poses])
+  const chooseJoint = useCallback(
+    (index: number | null) => {
+      setActiveJoint(index)
+      if (index !== null && joints) setSelected(new Set(carried(joints, index)))
+    },
+    [joints],
+  )
+  const chooseJointRef = useRef(chooseJoint)
+  chooseJointRef.current = chooseJoint
+  const driveJoint = useCallback(
+    (index: number, drive: JointDrive) => setDrives((current) => new Map(current).set(index, drive)),
+    [],
+  )
+  const resetJoints = useCallback(() => setDrives(new Map()), [])
+  const [dragging, setDragging] = useState(false)
+  const armedJoint = activeJoint !== null && joints && drivable(joints[activeJoint]) ? joints[activeJoint] : null
+  const jointOwners = useMemo(() => {
+    const owners = new Map<number, { index: number; size: number }>()
+    joints?.forEach((joint, index) => {
+      if (!drivable(joint)) return
+      const parts = carried(joints, index)
+      for (const part of parts) {
+        const owner = owners.get(part)
+        if (!owner || parts.length < owner.size) owners.set(part, { index, size: parts.length })
+      }
+    })
+    return owners
+  }, [joints])
+  const armed = useMemo(
+    () => new Set(activeJoint !== null && joints && drivable(joints[activeJoint]) ? carried(joints, activeJoint) : []),
+    [joints, activeJoint],
+  )
   const open = step !== null
   useEffect(() => {
     if (!open || !scene || !timeline?.keys || past) return
@@ -267,8 +314,20 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
 
   const focusParts = useCallback((parts: number[]) => scene?.fit(parts), [scene])
 
-  const handlers = useRef({ mode, hide, pending, unit })
-  handlers.current = { mode, hide, pending, unit }
+  const handlers = useRef({
+    mode,
+    hide,
+    pending,
+    unit,
+    jointOwners,
+    armed,
+    activeJoint,
+    joints,
+    drives,
+    poses,
+  })
+  handlers.current = { mode, hide, pending, unit, jointOwners, armed, activeJoint, joints, drives, poses }
+  const drag = useRef<((ray: THREE.Ray) => JointDrive | null) | null>(null)
 
   useEffect(() => {
     if (!scene) return
@@ -279,7 +338,39 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
       } else {
         scene.showSnap(null)
         scene.setHovered(hit?.view.id ?? null)
+        const { mode: currentMode, armed: ready, jointOwners: owners } = handlers.current
+        const id = hit?.view.id
+        scene.setCursor(
+          currentMode !== 'select' || id === undefined ? '' : ready.has(id) ? 'grab' : owners.has(id) ? 'pointer' : '',
+        )
       }
+    }
+    scene.onDragStart = (hit: Hit, event: PointerEvent) => {
+      const { mode: currentMode, armed: ready, activeJoint: index, joints: all } = handlers.current
+      if (currentMode !== 'select' || index === null || !all || !ready.has(hit.view.id)) return false
+      const joint = all[index]
+      drag.current = startDrag(
+        joint,
+        handlers.current.poses.get(joint.fixed[0]),
+        scene.ray(event.clientX, event.clientY),
+        handlers.current.drives.get(index),
+        scene.modelSize,
+        event.shiftKey,
+      )
+      if (!drag.current) return false
+      scene.setCursor('grabbing')
+      setDragging(true)
+      return true
+    }
+    scene.onDrag = (ray: THREE.Ray) => {
+      const index = handlers.current.activeJoint
+      const next = drag.current?.(ray)
+      if (next && index !== null) setDrives((current) => new Map(current).set(index, next))
+    }
+    scene.onDragEnd = () => {
+      drag.current = null
+      scene.setCursor('grab')
+      setDragging(false)
     }
     scene.onClick = (hit: Hit | null, event: PointerEvent) => {
       const { mode: currentMode, hide: hideParts, pending: first, unit: currentUnit } = handlers.current
@@ -291,9 +382,20 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
         setPending(null)
         return
       }
-      if (!hit) return setSelected(new Set())
+      if (!hit) {
+        setActiveJoint(null)
+        return setSelected(new Set())
+      }
       if (currentMode === 'hide' || event.altKey) return hideParts([hit.view.id])
       const id = hit.view.id
+      const multiple = event.shiftKey || event.ctrlKey || event.metaKey
+      const owner = multiple ? undefined : handlers.current.jointOwners.get(id)
+      if (owner && owner.index !== handlers.current.activeJoint) {
+        setReveal(id)
+        return chooseJointRef.current(owner.index)
+      }
+      if (!multiple) setActiveJoint(null)
+      if (owner) return setSelected(new Set())
       setReveal(id)
       setSelected((s) => {
         if (!(event.shiftKey || event.ctrlKey || event.metaKey))
@@ -311,6 +413,9 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
       scene.onHover = null
       scene.onClick = null
       scene.onDoubleClick = null
+      scene.onDragStart = null
+      scene.onDrag = null
+      scene.onDragEnd = null
     }
   }, [scene])
 
@@ -463,8 +568,13 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
         {model?.preview && model.parts.length > 0 && (
           <ToolButton icon="image" label="Saved preview" active={preview} onClick={() => setPreview((v) => !v)} />
         )}
-        {model && model.parts.length > 1 && (
-          <ToolButton icon="list" label="Parts list" active={tree} onClick={() => setTree((v) => !v)} />
+        {model && (model.parts.length > 1 || !!joints?.length) && (
+          <ToolButton
+            icon="list"
+            label={joints?.length ? 'Parts and joints' : 'Parts list'}
+            active={tree}
+            onClick={() => setTree((v) => !v)}
+          />
         )}
         {timeline && (
           <ToolButton
@@ -564,6 +674,21 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
                   </dl>
                 )
               )}
+              {mode === 'select' && armedJoint && !(tree && sideTab === 'joints') && (
+                <>
+                  <p className="hurt-model__hint">
+                    Drag the highlighted parts to move {armedJoint.name}
+                    {turns(armedJoint) && slides(armedJoint) ? ' (hold Shift to slide)' : ''}. Click empty space to let
+                    go.
+                  </p>
+                  {drives.size > 0 && (
+                    <button type="button" className="hurt-tool hurt-tool--text" onClick={resetJoints}>
+                      <HurtIcon name="undo" />
+                      <span>Reset joints</span>
+                    </button>
+                  )}
+                </>
+              )}
               {mode === 'hide' && (
                 <p className="hurt-model__hint">
                   Click parts to hide them. Hidden parts can't be clicked, so you can dig into an assembly.
@@ -596,17 +721,47 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
             </div>
           )}
         </div>
-        {model && tree && model.parts.length > 1 && (
-          <aside className="hurt-model__side">
-            <AssemblyTree
-              model={model}
-              hidden={hidden}
-              selected={selected}
-              reveal={reveal}
-              onSelect={selectParts}
-              onVisibility={setVisibility}
-              onFocus={focusParts}
-            />
+        {model && tree && (model.parts.length > 1 || !!joints?.length) && (
+          <aside className={joints?.length ? 'hurt-model__side hurt-model__side--tabs' : 'hurt-model__side'}>
+            {!!joints?.length && (
+              <div className="hurt-model__tabs" role="tablist">
+                {(['parts', 'joints'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={sideTab === tab}
+                    className={sideTab === tab ? 'is-active' : undefined}
+                    onClick={() => setSideTab(tab)}
+                  >
+                    {tab === 'parts' ? 'Parts' : `Joints (${joints.length})`}
+                  </button>
+                ))}
+              </div>
+            )}
+            {sideTab === 'joints' && joints?.length ? (
+              <JointsPanel
+                model={model}
+                unit={unit}
+                size={scene?.modelSize ?? 1}
+                active={activeJoint}
+                drives={drives}
+                onActive={chooseJoint}
+                onDrive={driveJoint}
+                onReset={resetJoints}
+                dragging={dragging}
+              />
+            ) : (
+              <AssemblyTree
+                model={model}
+                hidden={hidden}
+                selected={selected}
+                reveal={reveal}
+                onSelect={selectParts}
+                onVisibility={setVisibility}
+                onFocus={focusParts}
+              />
+            )}
           </aside>
         )}
         {timeline && step !== null && !empty && (
@@ -740,6 +895,27 @@ function summarize(model: ModelData, selected: Set<number>, unit: ModelUnit) {
     { label: 'Surface', value: formatArea(area, unit) },
   ]
   if (ids.length === 1 && volume > 0) readings.push({ label: 'Volume', value: formatVolume(volume, unit) })
+  const looks = ids.map((id) => model.parts[id].look ?? null)
+  const shared = (pick: (look: PartLook) => string | null | undefined) => {
+    const values = new Set(looks.map((look) => (look && pick(look)) || null))
+    return values.size === 1 ? [...values][0] : values.has(null) ? null : 'Mixed'
+  }
+  const material = shared((look) => look.material)
+  const appearance = shared((look) => look.appearance)
+  if (material) readings.push({ label: 'Material', value: material })
+  if (appearance) readings.push({ label: 'Appearance', value: appearance })
+  const mass = ids.reduce(
+    (sum, id, i) => sum + Math.max(model.parts[id].volume, 0) * CUBIC_CENTIMETRES[unit] * (looks[i]?.density ?? NaN),
+    0,
+  )
+  if (mass > 0) readings.push({ label: 'Mass', value: formatMass(mass) })
   readings.push({ label: 'Triangles', value: triangles.toLocaleString() })
   return { title: ids.length === 1 ? model.parts[ids[0]].name : `${ids.length} parts selected`, readings }
+}
+
+const CUBIC_CENTIMETRES: Record<ModelUnit, number> = { mm: 1e-3, cm: 1, m: 1e6, in: 16.387064, unknown: 1e-3 }
+
+function formatMass(grams: number) {
+  if (grams >= 1000) return `${(grams / 1000).toFixed(grams >= 10_000 ? 1 : 2)} kg`
+  return `${grams.toFixed(grams >= 100 ? 0 : grams >= 10 ? 1 : 2)} g`
 }

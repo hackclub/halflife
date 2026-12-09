@@ -11,6 +11,10 @@ const BODY_SECTION = /(-Partition|\/LocalBodies)$/
 const SKIPPED_SECTION = /Ghost/
 const SECTION_CONFIG = /Config-(\d+)-/
 const ACTIVE_CONFIG = /<swConfiguration\s[^<>]*swMostRecentConfiguration="YES"[^<>]*>/
+const CONFIGURATION = /<Configuration\s[^<>]*>/g
+const UNSPECIFIED = /<[^<>]*>/
+const DENSITY_AT = 84
+const DENSITY_KG_M3 = [100, 25_000]
 const MAX_TRANSMIT = 512 * 1024 * 1024
 const MAX_RECORDS = 1_000_000
 const TRANSMIT = 'TRANSMIT FILE'
@@ -23,6 +27,8 @@ export interface ParasolidShape {
   splines: number
   colour: number[] | null
   faceColours: (number[] | null)[]
+  material?: string | null
+  density?: number | null
 }
 
 export interface ParasolidModel {
@@ -105,6 +111,22 @@ async function activeConfig(container: ReturnType<typeof solidworksSections>) {
   return Number.isInteger(id) ? id : null
 }
 
+async function configMaterial(container: ReturnType<typeof solidworksSections>, config: number | null) {
+  const keywords = await container.read('swXmlContents/KeyWords')
+  const tags = keywords ? (xmlText(keywords).match(CONFIGURATION) ?? []) : []
+  const tag =
+    config === null ? (tags.length === 1 ? tags[0] : undefined) : tags.find((t) => attr(t, 'id') === String(config))
+  const material = tag && attr(tag, 'Material')?.trim()
+  if (!material || UNSPECIFIED.test(material)) return { material: null, density: null }
+  const data = await container.read(`Contents/Config-${attr(tag, 'id')}-LWDATA`)
+  const density =
+    data && data.length >= DENSITY_AT + 8
+      ? new DataView(data.buffer, data.byteOffset, data.byteLength).getFloat64(DENSITY_AT, true)
+      : NaN
+  const known = density >= DENSITY_KG_M3[0] && density <= DENSITY_KG_M3[1]
+  return { material, density: known ? density / 1000 : null }
+}
+
 export async function readParasolid(bytes: Uint8Array, name: string, config?: number | null): Promise<ParasolidModel> {
   const warnings = new Set<string>()
   if (!isSwContainer(bytes)) {
@@ -131,6 +153,11 @@ export async function readParasolid(bytes: Uint8Array, name: string, config?: nu
         warnings.add(`Some geometry in this part could not be read: ${error.message}`)
       }
   }
-  found.forEach((shape, i) => (shape.name = `Body${i + 1}`))
+  const { material, density } = await configMaterial(container, wanted)
+  found.forEach((shape, i) => {
+    shape.name = `Body${i + 1}`
+    shape.material = material
+    shape.density = density
+  })
   return { shapes: found, preview: await container.read('PreviewPNG'), up: 'y', warnings: [...warnings] }
 }

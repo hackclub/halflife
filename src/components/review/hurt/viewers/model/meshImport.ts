@@ -3,7 +3,7 @@ import type { FileSource, HurtFile } from '../../types'
 import { archiveSource, resolvePath } from '../../core/source'
 import { openZip } from '../../core/archive'
 import { formatBytes } from '../../core/format'
-import type { ModelNode, ModelUnit, PartInput } from './analyze'
+import type { ModelNode, ModelUnit, PartInput, PartLook } from './analyze'
 import { THREEMF_MM } from './threemf'
 
 export interface ImportOptions {
@@ -52,7 +52,14 @@ export async function importWithThree(
         resources = (json && (await gltfResources(source, file, json, base, options))) || resources
         const gltf = await new GLTFLoader(resources.manager).parseAsync(bytes, base)
         object = gltf.scene
-        if (OCCT_GLTF.test(String(gltf.asset?.generator ?? ''))) primitives = primitiveGroups(gltf.parser, object)
+        if (OCCT_GLTF.test(String(gltf.asset?.generator ?? ''))) {
+          primitives = primitiveGroups(gltf.parser, object)
+          object.traverse((node) => {
+            const material = (node as THREE.Mesh).material
+            for (const each of Array.isArray(material) ? material : material ? [material] : [])
+              each.userData.noLook = true
+          })
+        }
         break
       }
       case 'obj': {
@@ -404,14 +411,30 @@ async function expandVrml(text: string, source: FileSource, dir: string, signal?
 
 function meshOf(geometry: THREE.BufferGeometry) {
   const color = geometry.getAttribute('color')
-  return new THREE.Mesh(
-    geometry,
-    new THREE.MeshStandardMaterial({ vertexColors: !!color, color: color ? 0xffffff : 0xb6c0be }),
-  )
+  const material = new THREE.MeshStandardMaterial({ vertexColors: !!color, color: color ? 0xffffff : 0xb6c0be })
+  material.userData.noLook = true
+  return new THREE.Mesh(geometry, material)
+}
+
+function lookOf(material: THREE.Material | null): PartLook | null {
+  if (!material || material.userData.noLook) return null
+  const look: PartLook = {}
+  if (material.name) look.appearance = material.name
+  if (material.transparent && material.opacity < 1) look.opacity = material.opacity
+  const standard = material as THREE.MeshStandardMaterial
+  if (
+    standard.isMeshStandardMaterial &&
+    !(standard.roughness === 1 && (standard.metalness === 0 || standard.metalness === 1))
+  ) {
+    look.metalness = standard.metalness
+    look.roughness = standard.roughness
+  }
+  return Object.keys(look).length ? look : null
 }
 
 interface Piece {
   material: THREE.Material | null
+  look: PartLook | null
   color: number | null
   position: Float32Array
   normal: Float32Array | null
@@ -479,6 +502,7 @@ function flatten(
       return [
         {
           material: textured || color ? material : null,
+          look: lookOf(material),
           color:
             material && 'color' in material && !color ? (material as THREE.MeshStandardMaterial).color.getHex() : null,
           position: gather(position, vertices, 3, (v) => v.applyMatrix4(transform)),
@@ -520,6 +544,7 @@ function flatten(
       vertices += piece.position.length / 3
       at += corners[i]
     })
+    const look = JSON.stringify(list[0].look)
     parts.push({
       name,
       color: list[0].color,
@@ -528,6 +553,7 @@ function flatten(
       index,
       faces,
       faceColors: list.map((piece) => piece.color),
+      look: list.every((piece) => JSON.stringify(piece.look) === look) ? list[0].look : null,
     })
     materials.push(null)
     return [parts.length - 1]

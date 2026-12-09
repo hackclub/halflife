@@ -39,7 +39,10 @@ export interface JustificationInput {
 	claimedHours: number
 	context: JustificationContext
 	entries: readonly ReviewEntry[]
+	/** Hackatime as counted after review. */
 	hackatimeHours: number
+	/** Each linked Hackatime project, so one a reviewer cut is listed with the deflated entries. */
+	hackatimeLinks?: readonly HackatimeCut[]
 	/** The reviewer's account of the hours, from the decision panel's "Hours justification". */
 	hoursJustification?: string
 	/** The time was deflated for the project as a whole (the hours override), not per entry, and the hours justification says what was cut and why. */
@@ -48,6 +51,19 @@ export interface JustificationInput {
 	reviewer: string
 	technicalFeatures: string
 }
+
+/** A linked Hackatime project as the justification needs it. */
+export interface HackatimeCut {
+	approvedSeconds: number | null
+	claimedSeconds: number
+	project: string
+}
+
+/** The links a reviewer counted for less than they track. */
+const cutLinks = (input: JustificationInput): HackatimeCut[] =>
+	(input.hackatimeLinks ?? []).filter(
+		link => link.approvedSeconds !== null && link.approvedSeconds < link.claimedSeconds,
+	)
 
 /** What the hours paragraph puts before the reviewer's "Hours justification". */
 const HOURS_JUSTIFICATION_LEAD =
@@ -188,15 +204,22 @@ function hoursSection(input: JustificationInput): string {
 	}
 	const counted = input.entries.filter(entry => entry.countsHours)
 	const deflated = counted.filter(entry => entry.approvedSeconds !== null && entry.approvedSeconds < entry.secondsSpent)
-	const deflatedSeconds = deflated.reduce((sum, entry) => sum + entry.secondsSpent - approvedOf(entry), 0)
+	const links = cutLinks(input)
+	const deflatedSeconds =
+		deflated.reduce((sum, entry) => sum + entry.secondsSpent - approvedOf(entry), 0)
+		+ links.reduce((sum, link) => sum + link.claimedSeconds - (link.approvedSeconds ?? link.claimedSeconds), 0)
 	const deflation =
-		deflated.length > 0
-			? `${fromSeconds(deflatedSeconds)} hours of deflation was applied:\n${deflated
-					.map(entry => {
+		deflated.length + links.length > 0
+			? `${fromSeconds(deflatedSeconds)} hours of deflation was applied:\n${[
+					...deflated.map(entry => {
 						const note = entry.reviewerNote?.trim() ? `. ${oneLine(entry.reviewerNote)}` : ""
 						return `- ${entryLabel(entry)}: ${fromSeconds(entry.secondsSpent)}h to ${fromSeconds(approvedOf(entry))}h${note}`
-					})
-					.join("\n")}`
+					}),
+					...links.map(
+						link =>
+							`- Hackatime (${link.project}): ${fromSeconds(link.claimedSeconds)}h to ${fromSeconds(link.approvedSeconds ?? link.claimedSeconds)}h`,
+					),
+				].join("\n")}`
 			: "No deflation was applied."
 	const fromEntries = counted.reduce((sum, entry) => sum + approvedOf(entry), 0) / 3600 + input.hackatimeHours
 	const byHand =
@@ -218,9 +241,15 @@ export function composeJustification(input: JustificationInput): string {
 		lapsed.length > 0
 			? `Timelapses: ${lapsed.length} of ${entries.length} entries have one.\n${lapsed.map(entry => `- ${entryLabel(entry)}: ${entry.timelapseUrls.join(", ")}`).join("\n")}`
 			: "Timelapses: none linked."
+	// Tracked is what the links count before review; a link the reviewer cut adds what was counted.
+	const trackedHackatime = input.hackatimeLinks
+		? input.hackatimeLinks.reduce((sum, link) => sum + link.claimedSeconds, 0) / 3600
+		: input.hackatimeHours
+	const countedHackatime =
+		cutLinks(input).length > 0 ? `, ${fromHours(input.hackatimeHours)}h counted after review` : ""
 	const hackatime =
 		context.hackatimeProjects.length > 0 || input.hackatimeHours > 0
-			? `Hackatime: ${fromHours(input.hackatimeHours)}h tracked${context.hackatimeProjects.length > 0 ? ` in ${context.hackatimeProjects.join(", ")}` : ""}${context.hackatimeId ? ` (Hackatime ID ${context.hackatimeId})` : ""}.`
+			? `Hackatime: ${fromHours(trackedHackatime)}h tracked${context.hackatimeProjects.length > 0 ? ` in ${context.hackatimeProjects.join(", ")}` : ""}${context.hackatimeId ? ` (Hackatime ID ${context.hackatimeId})` : ""}${countedHackatime}.`
 			: null
 	const features = oneLine(input.technicalFeatures)
 

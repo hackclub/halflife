@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import HurtIcon from '../../ui/HurtIcon'
-import type { ModelData, ModelNode } from './analyze'
+import type { ModelData, ModelNode, PartLook } from './analyze'
 
 interface Row {
   key: string
@@ -188,7 +188,11 @@ export default memo(function AssemblyTree({
                 {row.part !== null && (
                   <span
                     className="hurt-tree__swatch"
-                    style={{ background: color === null ? undefined : `#${color.toString(16).padStart(6, '0')}` }}
+                    title={lookTitle(model.parts[row.part].look)}
+                    style={{
+                      background: color === null ? undefined : `#${color.toString(16).padStart(6, '0')}`,
+                      opacity: model.parts[row.part].look?.opacity ?? undefined,
+                    }}
                   />
                 )}
                 <span className="hurt-tree__name">{row.name}</span>
@@ -201,3 +205,7 @@ export default memo(function AssemblyTree({
     </div>
   )
 })
+
+function lookTitle(look: PartLook | null | undefined) {
+  return [look?.material, look?.appearance].filter(Boolean).join(' · ') || undefined
+}

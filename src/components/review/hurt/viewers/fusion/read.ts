@@ -2,6 +2,7 @@ import { isZip, openZip, type Archive, type ArchiveEntry } from '../../core/arch
 import { Acis } from '../acis/acis'
 import { Sab, SabError } from '../acis/sab'
 import type { Body } from '../brep/types'
+import type { JointKind, JointRange, PartLook } from '../model/analyze'
 import { StepWriter } from '../brep/step'
 import {
   contextKey,
@@ -12,9 +13,11 @@ import {
   type DesignGroup,
   type DesignMesh,
 } from './design'
+import { jointRanges } from './joints'
 import { LzmaError } from './lzma'
 import { ParaMeshError, readParaMesh, type MeshData } from './paramesh'
-import { readProtein } from './protein'
+import { readProteinAssets, type ProteinAsset } from './protein'
+import { dressed, finishOf, physicalOf, type Finish } from './materials'
 
 const BLOB = /(^|\/)Breps\.BlobParts\/[^/]+\.smbh?$/i
 const MESH = /(^|\/)ParaMeshGeometry\.BlobParts\/[^/]+\.paramesh$/i
@@ -50,6 +53,20 @@ export interface FusionShape {
   mesh: MeshData | null
   colour: number[] | null
   faceColours: (number[] | null)[]
+  look: PartLook | null
+}
+
+export interface FusionJoint {
+  name: string
+  kind: JointKind
+  origin: number[]
+  axis: number[] | null
+  slide?: number[] | null
+  moving: string[]
+  fixed: string[]
+  rotation?: JointRange | null
+  translation?: JointRange | null
+  suppressed: boolean
 }
 
 export interface FusionInstance {
@@ -75,6 +92,7 @@ export interface FusionModel {
   times: (number | null)[]
   groups: DesignGroup[]
   history: boolean
+  joints: FusionJoint[]
 }
 
 export interface FusionHistory {
@@ -106,6 +124,7 @@ interface Placement {
   matrix: number[] | null
   visible: boolean
   tint: number[] | null
+  finish: Finish | null
   appear: number | null
 }
 
@@ -129,6 +148,7 @@ interface LoadedDesign {
   blobs: Map<string, ArchiveEntry>
   meshes: Map<string, ArchiveEntry>
   colours: Map<string, number[]>
+  assets: Map<string, ProteinAsset>
 }
 
 interface Scope {
@@ -363,14 +383,16 @@ async function loadDesign(
       design = null
     }
   const colours = new Map<string, number[]>()
+  const assets = new Map<string, ProteinAsset>()
   for (const entry of archive.entries.filter((e) => !e.dir && PROTEIN.test(e.name))) {
     const found = await archive
       .read(entry)
-      .then(readProtein)
-      .catch(() => new Map<string, number[]>())
-    for (const [id, rgb] of found) if (!colours.has(id)) colours.set(id, rgb)
+      .then(readProteinAssets)
+      .catch(() => ({ colours: new Map<string, number[]>(), assets: new Map<string, ProteinAsset>() }))
+    for (const [id, rgb] of found.colours) if (!colours.has(id)) colours.set(id, rgb)
+    for (const [id, asset] of found.assets) if (!assets.has(id)) assets.set(id, asset)
   }
-  return { name, item, version, references: [], archive, design, blobs, meshes, colours }
+  return { name, item, version, references: [], archive, design, blobs, meshes, colours, assets }
 }
 
 function extend(groups: Map<string, number[]>, item: string | null, id: number) {
@@ -384,16 +406,30 @@ function shade(tint: number[] | null) {
 
 function paint(
   design: LoadedDesign,
-  record: Pick<DesignBody, 'appearance' | 'inherited'> & { overrides?: DesignBody['overrides'] },
+  record: Pick<DesignBody, 'appearance' | 'inherited'> & {
+    overrides?: DesignBody['overrides']
+    material?: string | null
+  },
   tint: number[] | null,
+  finish: Finish | null = null,
+  material: string | null = null,
 ) {
   const of = (asset: string | null | undefined) => (asset && design.colours.get(asset)) || null
-  const colour = (record.inherited ? null : of(record.appearance)) ?? tint ?? of(record.appearance)
+  const own = record.inherited ? null : of(record.appearance)
+  const colour = own ?? tint ?? of(record.appearance)
   const face = (appearance: string | undefined) => {
     const override = appearance === undefined ? undefined : record.overrides?.get(appearance)
     return override ? (override.colour ?? of(override.asset) ?? colour) : colour
   }
-  return { colour, face }
+  const physical = physicalOf(design.assets, record.material ?? material)
+  const look = dressed(
+    physical,
+    (own && finishOf(design.assets, record.appearance)) ||
+      (tint && finish) ||
+      finishOf(design.assets, record.appearance) ||
+      finishOf(design.assets, physical?.appearance),
+  )
+  return { colour, face, look }
 }
 
 class Builder {
@@ -401,6 +437,7 @@ class Builder {
   readonly instances: FusionInstance[] = []
   readonly warnings = new Set<string>()
   readonly finals = new Map<string, number>()
+  readonly occurrences = new Map<number, { path: string[]; matrix: number[] | null }>()
   private readonly parsed = new Map<string, Entity[]>()
   private readonly sabs = new Map<string, Sab>()
   private toolCost = 0
@@ -455,8 +492,9 @@ class Builder {
               mesh: null,
               colour: colours.colour,
               faceColours: writer.written.map((face) => colours.face(face.appearance)),
+              look: colours.look,
             }
-          : { step: '', faces: 0, splines: 0, spans: 0, mesh: null, colour: null, faceColours: [] },
+          : { step: '', faces: 0, splines: 0, spans: 0, mesh: null, colour: null, faceColours: [], look: null },
       )
     }
     if (this.shapes.get(key)!.step) this.place(key, name, at, changed)
@@ -626,12 +664,19 @@ class Builder {
         mesh: null,
         colour,
         faceColours: writer.written.map(() => colour),
+        look: null,
       })
     }
     this.place(key, name, { ...at, appear: from }, [], until, true)
   }
 
-  private async addHistory(design: LoadedDesign, id: number, list: DesignComponent['lists'][number], at: Placement) {
+  private async addHistory(
+    design: LoadedDesign,
+    id: number,
+    list: DesignComponent['lists'][number],
+    at: Placement,
+    material: string | null,
+  ) {
     const entries = await this.bodies(design, list.blob)
     const sab = this.sabs.get(`${design.name}|${list.blob}`)
     const attributed = entries.some(({ body }) => body.attributed)
@@ -663,7 +708,7 @@ class Builder {
       const owner = {
         key,
         name: info?.name ?? (i === undefined ? REMOVED_BODY : `Body${i + 1}`),
-        colours: paint(design, info ?? NO_APPEARANCE, at.tint),
+        colours: paint(design, info ?? NO_APPEARANCE, at.tint, at.finish, material),
       }
       for (const version of history) owners.set(version, owner)
     }
@@ -699,6 +744,7 @@ class Builder {
           mesh: null,
           colour: owner.colours.colour,
           faceColours: writer.written.map((face) => owner.colours.face(face.appearance)),
+          look: owner.colours.look,
         })
         this.place(key, owner.name, { ...at, appear: version.from }, [version.from], version.until)
         last.set(owner.key, { text, instance: this.instances[this.instances.length - 1] })
@@ -706,18 +752,20 @@ class Builder {
     }
   }
 
-  private async addMesh(design: LoadedDesign, id: string, mesh: DesignMesh, at: Placement) {
+  private async addMesh(design: LoadedDesign, id: string, mesh: DesignMesh, at: Placement, material: string | null) {
     const key = `${design.name}|${id}`
     if (!this.shapes.has(key)) {
       const data = await this.meshData(design, mesh.blob)
+      const colours = paint(design, mesh, at.tint, at.finish, material)
       this.shapes.set(key, {
         step: '',
         faces: 0,
         splines: 0,
         spans: 0,
         mesh: data && placeMesh(data, mesh.matrix),
-        colour: paint(design, mesh, at.tint).colour,
+        colour: colours.colour,
         faceColours: [],
+        look: colours.look,
       })
     }
     const appear = (design === this.top ? design.design?.meshSteps.get(mesh.blob) : undefined) ?? at.appear
@@ -762,11 +810,14 @@ class Builder {
     const graph = design.design!
     const component = graph.components.get(id)
     if (!component || depth > MAX_DEPTH) return
-    const tint = this.tint(design, graph.componentAppearances.get(id)) ?? at.tint
+    const own = graph.componentAppearances.get(id)
+    const ownTint = this.tint(design, own)
+    const tint = ownTint ?? at.tint
+    const finish = ownTint ? finishOf(design.assets, own) : at.finish
     const history = design === this.top ? graph : null
     const list = chooseList(component)
     if (list && this.history) {
-      if (history) await this.addHistory(design, id, list, { ...at, tint })
+      if (history) await this.addHistory(design, id, list, { ...at, tint, finish }, component.material)
     } else if (list) {
       const parsed = await this.bodies(design, list.blob)
       const bodies = (
@@ -781,13 +832,19 @@ class Builder {
         const changed = (info && history?.bodySteps.get(info.id)) || []
         const appear = changed.length ? Math.min(...changed) : at.appear
         const shown = at.visible && (info?.visible ?? orphanShown(list.bodies, body))
-        const colours = paint(design, info ?? NO_APPEARANCE, tint)
-        this.add(key, body, name, { ...at, visible: shown, tint, appear }, colours, changed)
+        const colours = paint(design, info ?? NO_APPEARANCE, tint, finish, component.material)
+        this.add(key, body, name, { ...at, visible: shown, tint, finish, appear }, colours, changed)
       })
     }
     if (!this.history)
       for (const [i, mesh] of component.meshes.entries())
-        await this.addMesh(design, `${id}|${mesh.blob}#${i}${shade(tint)}`, mesh, { ...at, tint })
+        await this.addMesh(
+          design,
+          `${id}|${mesh.blob}#${i}${shade(tint)}`,
+          mesh,
+          { ...at, tint, finish },
+          component.material,
+        )
     const used = new Set<string>()
     const label = (name: string, index: number | null) => {
       let count = index === null ? 1 : index + 1
@@ -810,22 +867,26 @@ class Builder {
           placed: target.placed.get(key),
           hidden: target.hidden.has(key),
           colour: this.tint(scope.design, target.appearances.get(key)),
+          finish: finishOf(scope.design.assets, target.appearances.get(key)),
         }
       })
       const placement = found.find((entry) => entry.placed)
+      const own = (design === this.top && graph.solved.get(occurrence.id)) || occurrence.matrix
       const placed = placement
         ? multiply(placement.scope.base, columnMajor(placement.placed!))
-        : multiply(at.matrix, occurrence.matrix && columnMajor(occurrence.matrix))
+        : multiply(at.matrix, own && columnMajor(own))
       const child = {
         path: at.path,
         matrix: placed,
         visible: at.visible && !found.some((entry) => entry.hidden),
         tint: found.find((entry) => entry.colour)?.colour ?? tint,
+        finish: found.find((entry) => entry.colour)?.finish ?? finish,
         appear: history?.occurrenceSteps.get(occurrence.id) ?? at.appear,
       }
       if (occurrence.component !== null) {
         const name = graph.components.get(occurrence.component)?.name || 'Component'
         const path = [...at.path, label(name, occurrence.index)]
+        if (design === this.top) this.occurrences.set(occurrence.id, { path, matrix: placed })
         await this.component(design, occurrence.component, { ...child, path }, depth + 1, next)
         continue
       }
@@ -838,7 +899,9 @@ class Builder {
         continue
       }
       const title = linked.version ? `${linked.name} v${linked.version}` : linked.name
-      await this.design(linked, { ...child, path: [...at.path, label(title, occurrence.index)] }, depth + 1, next)
+      const path = [...at.path, label(title, occurrence.index)]
+      if (design === this.top) this.occurrences.set(occurrence.id, { path, matrix: placed })
+      await this.design(linked, { ...child, path }, depth + 1, next)
     }
   }
 
@@ -862,7 +925,7 @@ class Builder {
           body,
           `Body${i + 1}`,
           at,
-          paint(design, NO_APPEARANCE, at.tint),
+          paint(design, NO_APPEARANCE, at.tint, at.finish),
           [],
         ),
       )
@@ -920,7 +983,39 @@ async function openFusion(bytes: ArrayBuffer, name: string) {
   return { top, linked }
 }
 
-const ORIGIN: Placement = { path: [], matrix: null, visible: true, tint: null, appear: null }
+function unit(vector: number[]) {
+  const length = Math.hypot(...vector)
+  return length > 0 ? vector.map((value) => value / length) : null
+}
+
+function jointsOf(top: LoadedDesign, placements: Builder['occurrences']): FusionJoint[] {
+  return (top.design?.joints ?? []).flatMap((joint) => {
+    const side = (id: number | null) => (id === null ? { path: [], matrix: null } : placements.get(id))
+    const [one, two] = [side(joint.one), side(joint.two)]
+    if (!one || !two) return []
+    const frame = multiply(two.matrix, columnMajor(joint.frames[1]))!
+    const moving = multiply(one.matrix, columnMajor(joint.frames[0]))!
+    const axis = (motion: (typeof joint.motions)[number] | undefined) =>
+      motion ? unit(frame.slice(motion.axis * 4, motion.axis * 4 + 3)) : null
+    const turn = joint.motions.find((motion) => motion.rotation)
+    const slide = joint.motions.find((motion) => !motion.rotation)
+    return [
+      {
+        name: joint.name,
+        kind: joint.kind,
+        origin: frame.slice(12, 15),
+        axis: joint.kind === 'ball' ? null : axis(turn ?? slide),
+        slide: turn && slide ? axis(slide) : null,
+        moving: one.path,
+        fixed: two.path,
+        ...jointRanges(joint, moving, frame),
+        suppressed: false,
+      },
+    ]
+  })
+}
+
+const ORIGIN: Placement = { path: [], matrix: null, visible: true, tint: null, finish: null, appear: null }
 
 export async function readFusion(bytes: ArrayBuffer, name: string): Promise<FusionModel> {
   const { top, linked } = await openFusion(bytes, name)
@@ -937,6 +1032,7 @@ export async function readFusion(bytes: ArrayBuffer, name: string): Promise<Fusi
     times: top.design?.times ?? [],
     groups: top.design?.groups ?? [],
     history: top.design?.states.some(Boolean) ?? false,
+    joints: jointsOf(top, builder.occurrences),
   }
 }
 
