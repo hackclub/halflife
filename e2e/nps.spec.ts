@@ -29,5 +29,6 @@ test("the NPS follow-up keeps the saved score and cannot be closed until an answ
 	await send.click()
 
 	await expect(dialog).toHaveCount(0)
-	expect(JSON.parse(submitted).json).toMatchObject({ howDoingWell: "The trail", howLikelyRecommend: 9 })
+	const body: unknown = JSON.parse(submitted)
+	expect(body).toMatchObject({ json: { howDoingWell: "The trail", howLikelyRecommend: 9 } })
 })
