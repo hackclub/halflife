@@ -164,7 +164,6 @@ export default async function AdminDisputePage({ params }: Props) {
 
 			<DisputeThread
 				canSendBack={hasPermission(roles, Permission.OVERRIDE_DECISIONS)}
-				reviewerActions
 				dispute={{
 					at: dispute.createdAt.getTime(),
 					id: dispute.id,
@@ -179,6 +178,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					outcome: dispute.outcome,
 					resolvedAt: dispute.resolvedAt?.getTime() ?? null,
 				}}
+				reviewerActions
 				surface="console"
 				viewer="reviewer"
 			/>
