@@ -7,11 +7,9 @@ import { Role } from "@/lib/permissions"
 import { installAdminMocks } from "./test-mocks-admin"
 import { feedState, installFeedMocks } from "./test-mocks-feed"
 import { installProfileMocks, profileState } from "./test-mocks-profile"
-
-export { feedState, reelState } from "./test-mocks-feed"
-
 import { installProjectsMocks, projectsState } from "./test-mocks-projects"
 
+export { feedState, reelState } from "./test-mocks-feed"
 export { profileState } from "./test-mocks-profile"
 
 /**
@@ -162,7 +160,7 @@ export const adjustState = { calls: [] as { [_: string]: unknown }[] }
 
 export const unifiedState = { calls: [] as { [_: string]: unknown }[] }
 
-export const disputesState = { calls: [] as string[] }
+export const disputesState = { calls: [] as { action: string; id: string; isAdmin: boolean }[] }
 
 export const telescreenState = { calls: [] as string[], configured: true }
 
@@ -708,12 +706,12 @@ function installReviewMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/disputes", () => ({
-		closeDispute: (id: string) => {
-			disputesState.calls.push(`close:${id}`)
+		closeDispute: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean) => {
+			disputesState.calls.push({ action: "close", id, isAdmin: isAdmin ?? false })
 			return Promise.resolve()
 		},
-		sendDisputedPhaseBack: (id: string) => {
-			disputesState.calls.push(`sendBack:${id}`)
+		sendDisputedPhaseBack: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean) => {
+			disputesState.calls.push({ action: "sendBack", id, isAdmin: isAdmin ?? false })
 			return Promise.resolve()
 		},
 	}))
