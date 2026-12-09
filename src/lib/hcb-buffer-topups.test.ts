@@ -11,6 +11,7 @@ import {
 	MAKER_RETURN_STATUS,
 	matchLegacyProject,
 	memoKind,
+	moneyBackCents,
 	returnedBy,
 	returnedById,
 	returnedByMaker,
@@ -167,6 +168,36 @@ describe("fundsReturn", () => {
 			fundsReturn([disbursement({ amountCents: 2711, memo: "Return of funds from grant to Zoe" })])?.amountCents,
 		).toBe(2711)
 		expect(fundsReturn([disbursement({ memo: "Returning canceled grant to Zoe" })])).toBeNull()
+	})
+
+	test("the same memo on an already-cancelled grant is found as well", () => {
+		expect(
+			fundsReturn([disbursement({ amountCents: 1972, memo: "Return of funds from canceled grant to Zoe" })])
+				?.amountCents,
+		).toBe(1972)
+	})
+})
+
+describe("moneyBackCents", () => {
+	test("a withdrawal and a hand-back are both money back, so neither counts as spend", () => {
+		// $97.24 granted plus a $5.76 top-up, a $19.72 withdrawal taken back by an admin, and $0.48 handed back by the maker: $82.80 was spent.
+		const rows = [
+			disbursement({ amountCents: 9724, memo: "Grant to Chronos" }),
+			disbursement({ amountCents: 576, memo: "Topup of grant to Chronos" }),
+			disbursement({ amountCents: -1972, memo: "Withdrawal from grant to Chronos" }),
+			disbursement({ amountCents: 48, memo: "Returning canceled grant to Chronos" }),
+		]
+		expect(moneyBackCents(rows)).toBe(2020)
+		expect(spentFromReturn(10300, moneyBackCents(rows))).toBe(8280)
+	})
+
+	test("a balance that came back in two disbursements is summed, by magnitude either way HCB signs it", () => {
+		const rows = [
+			disbursement({ amountCents: -100, memo: "Returning canceled grant to Zoe" }),
+			disbursement({ amountCents: 250, memo: "Return of funds from canceled grant to Zoe" }),
+			disbursement({ amountCents: 3210, memo: "Return of funds from grant to Zoe" }),
+		]
+		expect(moneyBackCents(rows)).toBe(3560)
 	})
 })
 
