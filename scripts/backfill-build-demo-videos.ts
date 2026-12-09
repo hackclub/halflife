@@ -1,12 +1,12 @@
-import { BUILD_WRITEUP_MIN_CHARS } from "../src/lib/config/program"
-import { Phase } from "../src/lib/enums"
+import { BUILD_WRITEUP_MIN_CHARS, submissionReelKey } from "../src/lib/config/program"
+import { Phase, PostStatus } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
-import { buildDemoObjectKey } from "../src/lib/reel-gate"
+import { parseDbTimestamp } from "../src/lib/time"
 
 /**
  * Copy each legacy build's closing-reel video onto its hand-in.
  *
- * Builds used to hand in their demo as a published submission reel, and the unified row read the video back from that post. Builds now attach the video to the hand-in itself (`PhaseSubmission.demoVideoKey`), so this copies the newest published closing reel for the project onto every one of its build hand-ins that has no demo video yet. Hand-ins with a failure write-up (a build that does not work yet) are left alone: they have no video by design. Hand-ins with neither may predate the reel requirement or have had their reel hidden or deleted; they are reported and left for an admin to chase.
+ * Builds used to hand in their demo as a published submission reel, and the unified row read the video back from that post. Builds now attach the video to the hand-in itself (`PhaseSubmission.demoVideoKey`), so this copies the reel belonging to each hand-in onto it: the newest published closing reel posted for that hand-in – after the project's previous build hand-in, and no later than this one. Copying the project's newest reel onto every hand-in instead would show an early, returned hand-in holding a video that did not exist when it was judged. Hand-ins with a failure write-up (a build that does not work yet) are left alone: they have no video by design. Hand-ins with neither may predate the reel requirement or have had their reel hidden or deleted; they are reported and left for an admin to chase.
  *
  * Read-only unless `--commit` is passed. Safe to run again: hand-ins already carrying a demo video are skipped.
  *
@@ -19,15 +19,22 @@ async function main() {
 	const submissions = await db.orm.public.PhaseSubmission.where({ phase: Phase.BUILD })
 		.where(submission => submission.demoVideoKey.isNull())
 		.orderBy(submission => submission.createdAt.asc())
-		.select("id", "notes", "themeProjectId")
+		.select("createdAt", "id", "notes", "themeProjectId")
 		.include("themeProject", project => project.select("theme", "title", "userId"))
 		.all()
 
 	const plan: { demoVideoKey: string; id: string; title: string }[] = []
 	let failures = 0
 	let missing = 0
+	// Submissions arrive in hand-in order (oldest first, across projects), so this is each project's previous
+	// hand-in: the reel copied onto a hand-in must sit after it, or it is an earlier hand-in's video reused.
+	const previousByProject = new Map<string, number>()
 
 	for (const submission of submissions) {
+		const handedInAt = parseDbTimestamp(submission.createdAt).getTime()
+		const previousAt = previousByProject.get(submission.themeProjectId) ?? null
+		previousByProject.set(submission.themeProjectId, handedInAt)
+
 		if ((submission.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS) {
 			failures += 1
 			continue
@@ -37,7 +44,20 @@ async function main() {
 			missing += 1
 			continue
 		}
-		const demoVideoKey = await buildDemoObjectKey(db, project.userId, submission.themeProjectId, project.theme)
+		const reels = await db.orm.public.Post.where({
+			checkpointKey: submissionReelKey(submission.themeProjectId, project.theme, Phase.BUILD),
+			deletedAt: null,
+			status: PostStatus.PUBLISHED,
+			userId: project.userId,
+		})
+			.orderBy(post => post.createdAt.desc())
+			.select("createdAt", "objectKey")
+			.all()
+		const demoVideoKey =
+			reels.find(reel => {
+				const postedAt = parseDbTimestamp(reel.createdAt).getTime()
+				return postedAt <= handedInAt && (previousAt === null || postedAt > previousAt)
+			})?.objectKey ?? null
 		if (!demoVideoKey) {
 			missing += 1
 			console.warn(`no demo video found for hand-in ${submission.id} ("${project.title}")`)
