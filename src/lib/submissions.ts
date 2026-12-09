@@ -199,6 +199,14 @@ export async function submitPhase(
 
 	// A build is judged from the video of it working, attached to this hand-in – or, when the maker says it does not work yet, from their write-up in `notes` instead: why it does not work and what they would change. The submit sheet asks which it is and refuses to carry on without the matching evidence; this is that gate held by the server, so a hand-in that bypasses the sheet cannot reach review – or Unified – with nothing to judge it by. The write-up is the maker's own declaration that the build is not working, which is exactly the honest-failure path, so its presence is the evidence. A forced submit is exempt: an admin handing a phase in on a maker's behalf has no way to attach the maker's video.
 	const failureWriteup = (notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
+	// Both at once is two contradictory stories for one build – a video of it working and a declaration that it
+	// does not work yet – and downstream reads the video first while classifying the hand-in as a no-video
+	// failure. Refuse rather than pick for the maker: the sheet sends one or the other.
+	if (phase === Phase.BUILD && !options.force && demoVideoKey && failureWriteup)
+		throw new HttpError(
+			"VALIDATION_FAILED",
+			"Send the demo video of it working or the write-up of why it does not work yet, not both.",
+		)
 	if (phase === Phase.BUILD && !options.force && !demoVideoKey && !failureWriteup)
 		throw new HttpError(
 			"UNPROCESSABLE",

@@ -274,7 +274,9 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		const refused = await submitPhase(checkpoint.id, {
 			attachmentKeys: carts.map(c => c.objectKey),
 			changesSinceLast: resubmitting ? changesSinceLast.trim() || undefined : undefined,
-			...(isBuild && clip ? { demoVideoKey: clip } : {}),
+			// A clip recorded under "yes" and then set aside for "not yet" stays in the sheet (switching back
+			// restores it), but it is not sent with a failure write-up: the hand-in carries one story or the other.
+			...(isBuild && clip && works !== "no" ? { demoVideoKey: clip } : {}),
 			extraNotes: extraNotes.trim() || undefined,
 			fundingDeclined,
 			noMicrocontroller: firmwareMissing && noMicrocontroller,
