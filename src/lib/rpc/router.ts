@@ -1,0 +1,16 @@
+import { grantCardsRouter } from "@/lib/rpc/routers/grant-cards"
+import { handoffRouter } from "@/lib/rpc/routers/handoff"
+
+/**
+ * The RPC router, served from `/api/rpc`.
+ *
+ * Rest routes keep serving the endpoints that are not browser JSON calls – webhooks, integrations, multipart uploads, file downloads, better-auth – and the session-gated, payload-consuming browser calls move here one area at a time. The client imports only this router's type (`RouterClient<typeof appRouter>` in `lib/rpc/client`), so procedure renames and input/output changes are compile errors at every call site.
+ */
+export const appRouter = {
+	admin: {
+		grantCards: grantCardsRouter,
+	},
+	handoff: handoffRouter,
+}
+
+export type AppRouter = typeof appRouter

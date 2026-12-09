@@ -89,7 +89,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
  *
  * `same-site` is refused as well, and that is the whole point: `hackclub.com` and `hackclub.dev` are not public suffixes, so every `*.hackclub.com` and `*.hackclub.dev` page counts as same-site with the app – including the unrelated projects sharing `*.k.hackclub.dev`. Browsers send cookies on same-site requests, so accepting them would leave every one of those pages able to write with a signed-in member's session. Only the app calling itself, `same-origin`, is allowed.
  */
-function isForeignWrite(req: NextRequest): boolean {
+export function isForeignWrite(req: { method: string; headers: Headers }): boolean {
 	if (SAFE_METHODS.has(req.method)) return false
 	const site = req.headers.get("sec-fetch-site")
 	return site !== null && site !== "same-origin"
@@ -146,18 +146,21 @@ export function withRole<C extends object = object>(
 	return guardedRoute(() => requireRole(role), handler)
 }
 
+/** The write-role check on its own, so the RPC guard middleware in `lib/rpc/server` resolves the same gate the REST wrapper does. */
+export async function requireWriteRole(role: Role): Promise<Guard> {
+	const ctx = await resolveAllowed()
+	if (ctx.error) return ctx
+	if (!hasRole(ctx.roles, role)) return { error: fail("FORBIDDEN", `Requires the ${role} role`) }
+	if (ctx.penalty !== "none") return { error: fail("ACCOUNT_SUSPENDED", "Your account is unable to act") }
+	return ctx
+}
+
 /** A write route that needs the named role, while the caller's penalty state allows acting. */
 export function withWriteRole<C extends object = object>(
 	role: Role,
 	handler: GuardedHandler<C>,
 ): (req: NextRequest, ctx?: C) => Promise<NextResponse> {
-	return guardedRoute(async () => {
-		const ctx = await resolveAllowed()
-		if (ctx.error) return ctx
-		if (!hasRole(ctx.roles, role)) return { error: fail("FORBIDDEN", `Requires the ${role} role`) }
-		if (ctx.penalty !== "none") return { error: fail("ACCOUNT_SUSPENDED", "Your account is unable to act") }
-		return ctx
-	}, handler)
+	return guardedRoute(() => requireWriteRole(role), handler)
 }
 
 /** A write route any signed-in participant may call, while their penalty state allows acting. */
@@ -167,16 +170,19 @@ export function withWriteSession<C extends object = object>(
 	return guardedRoute(requireActiveSession, handler)
 }
 
+/** The write-permission check on its own, so the RPC guard middleware in `lib/rpc/server` resolves the same gate the REST wrapper does. */
+export async function requireWritePermission(permission: Permission): Promise<Guard> {
+	const gate = await requirePermission(permission)
+	if (gate.error) return gate
+	// A staff member under a penalty is refused the same way: the check is on the person, not the roster seat.
+	if (gate.penalty !== "none") return { error: fail("ACCOUNT_SUSPENDED", "Your account is unable to act") }
+	return gate
+}
+
 /** A write route that needs the named staff permission, while their penalty state allows acting. */
 export function withWritePermission<C extends object = object>(
 	permission: Permission,
 	handler: GuardedHandler<C>,
 ): (req: NextRequest, ctx?: C) => Promise<NextResponse> {
-	return guardedRoute(async () => {
-		const gate = await requirePermission(permission)
-		if (gate.error) return gate
-		// A staff member under a penalty is refused the same way: the check is on the person, not the roster seat.
-		if (gate.penalty !== "none") return { error: fail("ACCOUNT_SUSPENDED", "Your account is unable to act") }
-		return gate
-	}, handler)
+	return guardedRoute(() => requireWritePermission(permission), handler)
 }

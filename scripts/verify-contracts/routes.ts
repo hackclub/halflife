@@ -93,6 +93,24 @@ const COMPONENT_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["GET", "POST", "PUT"], path: "/api/projects/[projectId]/repo-sync" },
 ]
 
+/**
+ * The oRPC calls the typed client makes (`src/lib/rpc/client`), which no `fetch("/api/...")` literal announces.
+ *
+ * The paths are the router's shape written out by hand, as with the store calls above: each procedure path must be
+ * served by the catch-all route, which the walker sees as `/api/rpc/[...rest]` and matches across segments. The
+ * typed client itself cannot drift from the router – that is the compiler's job now – so what this table pins is
+ * that every procedure a client calls still has a serving route, and that the serving route still exports the
+ * method the RPC transport posts with.
+ */
+const RPC_CALLS: { path: string; methods: string[] }[] = [
+	{ methods: ["POST"], path: "/api/rpc/admin/grantCards/createBatch" },
+	{ methods: ["POST"], path: "/api/rpc/admin/grantCards/createExport" },
+	{ methods: ["POST"], path: "/api/rpc/admin/grantCards/processBatch" },
+	{ methods: ["POST"], path: "/api/rpc/handoff/claim" },
+	{ methods: ["POST"], path: "/api/rpc/handoff/mint" },
+	{ methods: ["POST"], path: "/api/rpc/handoff/poll" },
+]
+
 const routes = routeTable()
 
 function routeFor(path: string): Set<string> | null {
@@ -100,7 +118,9 @@ function routeFor(path: string): Set<string> | null {
 	// A static segment beats the variable one it shares a slot with – `bom/import` is its own route, not `bom/[itemId]` – and Next resolves it that way, so a client calling `bom/import` must be checked against the import route. The fewest variables is that rule spelled out; without it the walker could hand back `[itemId]` and report a POST as a 405 that Next would never send.
 	let best: { methods: Set<string>; dynamic: number } | null = null
 	for (const [url, methods] of routes) {
-		if (!new RegExp(`^${url.replaceAll(/\[[^\]]+\]/g, "[^/]+")}$`).test(clean)) continue
+		// A catch-all segment (`[...rest]`, the RPC mount) spans the remaining path, segments and all; a plain `[id]` is exactly one.
+		const pattern = url.replaceAll(/\[\.\.\.[^\]]+\]/g, ".+").replaceAll(/\[[^\]]+\]/g, "[^/]+")
+		if (!new RegExp(`^${pattern}$`).test(clean)) continue
 		const dynamic = (url.match(/\[/g) ?? []).length
 		if (!best || dynamic < best.dynamic) best = { dynamic, methods }
 	}
@@ -112,6 +132,7 @@ export function checkRouteMethods(): void {
 		...clientCalls(),
 		...STORE_CALLS.map(c => ({ ...c, file: "src/lib/store.tsx" })),
 		...COMPONENT_CALLS.map(c => ({ ...c, file: "src/components/platform/RepoSyncSettings.tsx" })),
+		...RPC_CALLS.map(c => ({ ...c, file: "src/lib/rpc/client.ts" })),
 	]) {
 		const exported = routeFor(call.path)
 		const label = `${call.path} [${call.methods.join("/")}]`

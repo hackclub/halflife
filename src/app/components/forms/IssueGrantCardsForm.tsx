@@ -7,7 +7,8 @@ import { z } from "zod"
 import { Badge, Button, Callout, Modal, Table } from "@/app/components/ui"
 import { formatUsd } from "@/lib/money"
 import { type GrantCardBatchOutcome, processGrantCardBatch } from "@/lib/process-grant-card-batch"
-import { type SendResult, sendJsonParsed, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { type SendResult, useAction } from "@/lib/use-action"
 
 const PreviewRow = z.object({
 	amountCents: z.number(),
@@ -36,11 +37,6 @@ const PreviewSchema = z.object({
 	eligible: z.array(PreviewRow),
 	excluded: z.array(ExclusionRow),
 	fingerprint: z.string(),
-	totalCents: z.number(),
-})
-
-const Batch = z.object({
-	batchId: z.string(),
 	totalCents: z.number(),
 })
 
@@ -99,9 +95,7 @@ export function IssueGrantCardsForm({ initial }: Readonly<{ initial: PreviewData
 		setFinished(false)
 		void run("issue", async () => {
 			try {
-				const created = await sendJsonParsed(Batch, "/api/admin/grant-cards/batches", {
-					body: { fingerprint: preview.fingerprint },
-				})
+				const created = await rpcResult(() => rpc.admin.grantCards.createBatch({ fingerprint: preview.fingerprint }))
 				if (!created.ok) return created
 				setBatchId(created.data.batchId)
 				const processedBatch = await processBatch(created.data.batchId)
