@@ -89,14 +89,12 @@ test("a suspended participant cannot spend, report or log work", async ({ admin,
 	await form.getByRole("button", { name: "Suspend" }).click()
 	await expect(admin.getByText(/Suspended until/)).toBeVisible({ timeout: 15_000 })
 
-	const attempts = [{ body: { reason: "SPAM", targetId: "does-not-exist", targetType: "USER" }, url: "/api/reports" }]
-	for (const attempt of attempts) {
-		const refused = await page.request.post(attempt.url, { data: attempt.body })
-		expect(refused.status()).toBe(403)
-		expect(await refused.json()).toMatchObject({ error: { code: "ACCOUNT_SUSPENDED" } })
-	}
-
-	// Logging work and buying are RPC procedures now: same guard-first refusal, in the RPC error shape.
+	// Spending, reporting and logging work are RPC procedures now: same guard-first refusal, in the RPC error shape.
+	const reportRefused = await page.request.post("/api/rpc/reports/create", {
+		data: { json: { reason: "SPAM", target: "USER", targetId: "does-not-exist" } },
+	})
+	expect(reportRefused.status()).toBe(403)
+	expect(await reportRefused.text()).toContain("ACCOUNT_SUSPENDED")
 	const sessionRefused = await page.request.post("/api/rpc/projects/createSession", {
 		data: { json: { hoursClaimed: 1, id: "does-not-exist", phase: "DESIGN", title: "x" } },
 	})
