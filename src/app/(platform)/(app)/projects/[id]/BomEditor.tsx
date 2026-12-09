@@ -18,7 +18,7 @@ import {
 	type Draft,
 	draftOf,
 	EMPTY,
-	FIELD_NAMES,
+	isDraftField,
 	parsePrice,
 	requiredMessage,
 } from "./bom-editor-model"
@@ -104,9 +104,8 @@ function validationFields(err: unknown): (keyof Draft)[] {
 	const fields: (keyof Draft)[] = []
 	for (const issue of issues) {
 		const path = isRecord(issue) ? issue.path : undefined
-		const first = Array.isArray(path) ? path[0] : undefined
-		if (typeof first === "string" && first in FIELD_NAMES && !fields.includes(first as keyof Draft))
-			fields.push(first as keyof Draft)
+		const first: unknown = Array.isArray(path) ? path[0] : undefined
+		if (typeof first === "string" && isDraftField(first) && !fields.includes(first)) fields.push(first)
 	}
 	return fields
 }
