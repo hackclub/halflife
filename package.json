@@ -18,6 +18,7 @@
 		"backfill:declined-funding-coins": "bun --conditions=react-server scripts/backfill-declined-funding-coins.ts",
 		"backfill:zero-hours-coins": "bun --conditions=react-server scripts/backfill-zero-hours-coins.ts",
 		"build": "next build",
+		"build-demo:backfill": "bun --conditions=react-server scripts/backfill-build-demo-videos.ts",
 		"db:deploy": "prisma db migrate",
 		"db:generate": "prisma contract emit && bun scripts/generate-enums.ts && biome check --write src/lib/enums.ts",
 		"db:migrate": "prisma db migrate",
