@@ -4,9 +4,8 @@ import { useEffect, useState } from "react"
 import { Modal, ModalTitle } from "@/components/platform/modals/Modal"
 import { setNpsNudgeActive } from "@/components/platform/modals/nps-nudge"
 import { Button, Field, TextArea } from "@/components/platform/ui"
-import { errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
-import { isRecord } from "@/lib/unknown"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 const SCORE_HINT = ["Not at all likely", "", "", "", "", "", "", "", "", "", "Extremely likely"]
 
@@ -82,17 +81,12 @@ export function NpsGate() {
 		let cancelled = false
 		void (async () => {
 			try {
-				const res = await fetch("/api/me/nps", { cache: "no-store" })
-				const payload: unknown = await res.json().catch(() => null)
+				const payload = await rpc.me.npsState()
 				if (cancelled) return
 				// A status that could not be read is not "no score": treating it as one parks the user behind a modal that cannot be dismissed or saved. Skipping the prompt is the failure mode that leaves the dashboard usable.
-				if (!res.ok || !isRecord(payload)) {
-					setSkipped(true)
-					return
-				}
-				if (typeof payload.skipped === "string") setSkipped(true)
+				if ("skipped" in payload) setSkipped(true)
 				if (typeof payload.score === "number") setScore(payload.score)
-				if (payload.textsDone === true) setTextsDone(true)
+				if (payload.textsDone) setTextsDone(true)
 			} catch {
 				// Unreachable status never blocks, for the reason above.
 				if (!cancelled) setSkipped(true)
@@ -122,19 +116,15 @@ export function NpsGate() {
 		setSavingScore(true)
 		setScoreError(null)
 		try {
-			const res = await fetch("/api/me/nps", {
-				body: JSON.stringify({ howLikelyRecommend: draft }),
-				headers: { "content-type": "application/json" },
-				method: "POST",
-			})
-			const payload: unknown = await res.json().catch(() => null)
-			if (!res.ok) {
-				setScoreError(errorMessage(payload, `Your score was not saved (${res.status}). Try again.`))
-				return
-			}
+			await rpc.me.submitNpsScore({ howLikelyRecommend: draft })
 			setScore(draft)
-		} catch {
-			setScoreError("Could not reach the server. Nothing was saved. Try again.")
+		} catch (err) {
+			// A refusal carries the server's reason; anything without a code never arrived.
+			setScoreError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "Your score was not saved. Try again.")
+					: "Could not reach the server. Nothing was saved. Try again.",
+			)
 		} finally {
 			setSavingScore(false)
 		}
@@ -145,24 +135,19 @@ export function NpsGate() {
 		setSavingTexts(true)
 		setTextsError(null)
 		try {
-			const res = await fetch("/api/me/nps/texts", {
-				body: JSON.stringify({
-					...(selectedTextsScore === null ? {} : { howLikelyRecommend: selectedTextsScore }),
-					...(doingWell.trim() ? { howDoingWell: doingWell.trim() } : {}),
-					...(improve.trim() ? { howImprove: improve.trim() } : {}),
-				}),
-				headers: { "content-type": "application/json" },
-				method: "POST",
+			await rpc.me.submitNpsTexts({
+				...(selectedTextsScore === null ? {} : { howLikelyRecommend: selectedTextsScore }),
+				...(doingWell.trim() ? { howDoingWell: doingWell.trim() } : {}),
+				...(improve.trim() ? { howImprove: improve.trim() } : {}),
 			})
-			const payload: unknown = await res.json().catch(() => null)
-			if (!res.ok) {
-				setTextsError(errorMessage(payload, `Your feedback was not saved (${res.status}). Try again.`))
-				return
-			}
 			if (selectedTextsScore !== null) setScore(selectedTextsScore)
 			setTextsDone(true)
-		} catch {
-			setTextsError("Could not reach the server. Nothing was saved. Try again.")
+		} catch (err) {
+			setTextsError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "Your feedback was not saved. Try again.")
+					: "Could not reach the server. Nothing was saved. Try again.",
+			)
 		} finally {
 			setSavingTexts(false)
 		}

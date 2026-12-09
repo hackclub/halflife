@@ -1,6 +1,8 @@
 import { feedRouter } from "@/lib/rpc/routers/feed"
 import { grantCardsRouter } from "@/lib/rpc/routers/grant-cards"
 import { handoffRouter } from "@/lib/rpc/routers/handoff"
+import { meRouter } from "@/lib/rpc/routers/me"
+import { onboardingRouter } from "@/lib/rpc/routers/onboarding"
 import { reviewRouter } from "@/lib/rpc/routers/review"
 
 /**
@@ -14,6 +16,8 @@ export const appRouter = {
 	},
 	feed: feedRouter,
 	handoff: handoffRouter,
+	me: meRouter,
+	onboarding: onboardingRouter,
 	review: reviewRouter,
 }
 

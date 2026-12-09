@@ -12,8 +12,8 @@ import {
 	parseDismissedAt,
 } from "@/lib/address-reminder"
 import { useStoredValue, writeStored } from "@/lib/browser-state"
+import { rpc } from "@/lib/rpc/client"
 import { useStore, useStoreUi } from "@/lib/store"
-import { isRecord } from "@/lib/unknown"
 
 /** Where a maker adds or checks the address we ship to. */
 const ADDRESSES_URL = "https://auth.hackclub.com/addresses"
@@ -28,10 +28,8 @@ function snooze(): void {
 
 async function readNeeded(): Promise<boolean | null> {
 	try {
-		const res = await fetch("/api/me/shipping-address", { cache: "no-store" })
-		const payload: unknown = await res.json().catch(() => null)
-		if (!res.ok || !isRecord(payload)) return null
-		return payload.needed === true
+		const { needed } = await rpc.me.shippingAddressNeeded()
+		return needed
 	} catch {
 		// An unreachable check leaves the reminder off; the next page load asks again.
 		return null

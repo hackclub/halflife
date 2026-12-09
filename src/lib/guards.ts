@@ -18,7 +18,7 @@ export interface SessionUser {
 	id: string
 	image: string | null
 	name: string | null
-	/** The IANA zone on file, so the shell only sends the browser's own when it differs. Null until one is captured (see app/api/me/timezone). */
+	/** The IANA zone on file, so the shell only sends the browser's own when it differs. Null until one is captured (see rpc.me.setTimezone). */
 	timezone: string | null
 }
 

@@ -27,6 +27,7 @@ import { EventScheduleButton } from "@/components/platform/shell/EventScheduleBu
 import { cx } from "@/lib/cx"
 import type { CalendarEvent } from "@/lib/events"
 import { PLATFORM_HOME } from "@/lib/routes"
+import { rpc } from "@/lib/rpc/client"
 import { useStore, useStoreUi } from "@/lib/store"
 import logoArt from "../../../../public/art/logo.png"
 import { AccountMenu } from "./AccountMenu"
@@ -137,11 +138,7 @@ export function AppShell({
 		if (!zone || zone === timezone) return
 		void (async () => {
 			try {
-				await fetch("/api/me/timezone", {
-					body: JSON.stringify({ timezone: zone }),
-					headers: { "content-type": "application/json" },
-					method: "PUT",
-				})
+				await rpc.me.setTimezone({ timezone: zone })
 			} catch {
 				// Silent: nothing on the page depends on it, and the next load tries again.
 			}

@@ -6,7 +6,7 @@ import { fieldKey, RSVP, RSVP_TABLE_ID } from "@/lib/airtable/schema"
 /**
  * Who the referral links are bringing in.
  *
- * A referral link is `/?ref=<code>` (see /api/me/referral), and the code lands on a sign-up's `referred_by` cell. So the ranking is a walk of the same Airtable `Signups` list the counter and the Loops sync use – the landing form writes straight there (lib/site/signups), and Postgres only holds a fallback buffer, so Airtable is the only place the attribution actually lives.
+ * A referral link is `/?ref=<code>` (see rpc.me.referralLink), and the code lands on a sign-up's `referred_by` cell. So the ranking is a walk of the same Airtable `Signups` list the counter and the Loops sync use – the landing form writes straight there (lib/site/signups), and Postgres only holds a fallback buffer, so Airtable is the only place the attribution actually lives.
  *
  * The code a link carries is the referrer's own `Loops - halfLifeReferralNumber`, which sits on their sign-up row in the same list. One walk therefore yields both halves: each row's own code names its `referred_by` value back to an email, and `referred_by` says who the link brought in. A code with no owner row (legacy, or a row since removed) still counts, with the referrer blank rather than the sign-up dropped.
  */

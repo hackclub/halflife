@@ -124,14 +124,8 @@ export const OnboardingViewSchema: z.ZodType<OnboardingView> = z.object({
 		.nullable(),
 })
 
-/** The route's answer: the view, or the error envelope a refusal carries. */
-export const OnboardingResponseSchema = z.object({
-	error: z.object({ message: z.string().optional() }).optional(),
-	onboarding: OnboardingViewSchema.optional(),
-})
-
 /**
- * The API and the dashboard modal deliberately share this view model. The server remains authoritative for progress; the client only chooses which answered step to display.
+ * The procedures and the dashboard modal deliberately share this view model. The server remains authoritative for progress; the client only chooses which answered step to display.
  */
 export function toOnboardingView(state: OnboardingStateData): OnboardingView {
 	const themeIndex = THEMES.findIndex(t => t.id === state.theme)

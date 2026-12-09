@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { isRecord } from "@/lib/unknown"
+import { rpc } from "@/lib/rpc/client"
 
 type PublicReelReferral = { state: "loading" } | { state: "ready"; link: string } | { state: "error" }
 
@@ -16,15 +16,9 @@ export function usePublicReelReferral(step: "ask" | "links" | "saved"): PublicRe
 		let cancelled = false
 		void (async () => {
 			try {
-				// A POST, because the route writes: reading a link assigns the referral code and records the address on the signup list.
-				const res = await fetch("/api/me/referral", { cache: "no-store", method: "POST" })
-				const body: unknown = await res.json().catch(() => null)
-				if (cancelled) return
-				setReferral(
-					res.ok && isRecord(body) && typeof body.link === "string"
-						? { link: body.link, state: "ready" }
-						: { state: "error" },
-				)
+				// A write procedure, because reading a link assigns the referral code and records the address on the signup list.
+				const { link } = await rpc.me.referralLink()
+				if (!cancelled) setReferral({ link, state: "ready" })
 			} catch {
 				if (!cancelled) setReferral({ state: "error" })
 			}

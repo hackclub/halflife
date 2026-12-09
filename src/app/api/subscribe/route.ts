@@ -29,7 +29,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 		})
 		if (!result.ok) return NextResponse.json({ error: result.error, ok: false }, { status: result.status })
 
-		// Says nothing about whether the address was already on the list, and never returns the stored referral code: this endpoint is unauthenticated, so a `duplicate` flag or a code made it an oracle for anyone's registration status. The signed-in owner gets their link from /api/me/referral, which reads the session's own email.
+		// Says nothing about whether the address was already on the list, and never returns the stored referral code: this endpoint is unauthenticated, so a `duplicate` flag or a code made it an oracle for anyone's registration status. The signed-in owner gets their link from the rpc.me.referralLink procedure, which reads the session's own email.
 		return NextResponse.json({ ok: true })
 	} catch {
 		return NextResponse.json({ error: "Something broke on our end. Try again shortly.", ok: false }, { status: 500 })

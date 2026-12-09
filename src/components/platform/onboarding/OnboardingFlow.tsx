@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { OnboardingResponseSchema, type OnboardingView } from "@/lib/onboarding-view"
+import { type OnboardingView, OnboardingViewSchema } from "@/lib/onboarding-view"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import {
 	ExperienceStep,
 	IdeaStep,
@@ -46,22 +47,21 @@ export function OnboardingFlow({ initial, onComplete }: Readonly<{ initial: Onbo
 		return Math.max(0, current - 1)
 	}
 
-	async function send(body: unknown, opts: { advance?: boolean } = {}): Promise<OnboardingView | null> {
+	async function send(
+		body: Parameters<typeof rpc.onboarding.submitStep>[0],
+		opts: { advance?: boolean } = {},
+	): Promise<OnboardingView | null> {
 		setBusy(true)
 		setError(null)
 		try {
-			const res = await fetch("/api/onboarding", {
-				body: JSON.stringify(body),
-				headers: { "Content-Type": "application/json" },
-				method: "POST",
-			})
-			const parsed = OnboardingResponseSchema.safeParse(await res.json().catch(() => null))
-			if (!res.ok || !parsed.success || !parsed.data.onboarding) {
-				setError((parsed.success ? parsed.data.error?.message : undefined) ?? `Something went wrong (${res.status})`)
+			const { onboarding } = await rpc.onboarding.submitStep(body)
+			const parsed = OnboardingViewSchema.safeParse(onboarding)
+			if (!parsed.success) {
+				setError("Something went wrong")
 				return null
 			}
 
-			const next = parsed.data.onboarding
+			const next = parsed.data
 			setView(next)
 			if (next.completed) {
 				onComplete?.()
@@ -71,7 +71,7 @@ export function OnboardingFlow({ initial, onComplete }: Readonly<{ initial: Onbo
 			if (opts.advance !== false) setViewing(current => Math.min(current + 1, next.steps.length - 1))
 			return next
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Something went wrong")
+			setError(rpcErrorCode(err) ? rpcErrorMessage(err, "Something went wrong") : "Something went wrong")
 			return null
 		} finally {
 			setBusy(false)

@@ -11,8 +11,8 @@ import { Button, LinkButton } from "@/components/platform/ui"
 import { parseDismissedAt } from "@/lib/address-reminder"
 import { useStoredValue, writeStored } from "@/lib/browser-state"
 import { IDENTITY_REMINDER_KEY, IDENTITY_REMINDER_SNOOZE_MS, identityReminderDue } from "@/lib/identity-reminder"
+import { rpc } from "@/lib/rpc/client"
 import { useStore, useStoreUi } from "@/lib/store"
-import { isRecord } from "@/lib/unknown"
 
 /** Where a maker goes to verify their identity with Hack Club. */
 const VERIFY_URL = "https://auth.hackclub.com"
@@ -27,10 +27,8 @@ function snooze(): void {
 
 async function readNeeded(): Promise<boolean | null> {
 	try {
-		const res = await fetch("/api/me/identity", { cache: "no-store" })
-		const payload: unknown = await res.json().catch(() => null)
-		if (!res.ok || !isRecord(payload)) return null
-		return payload.needed === true
+		const { needed } = await rpc.me.identityNeeded()
+		return needed
 	} catch {
 		// An unreachable check leaves the reminder off; the next page load asks again.
 		return null

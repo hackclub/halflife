@@ -77,12 +77,10 @@ function fetchOptions(source: string, from: number): string {
 /** The store posts through a helper rather than calling fetch directly. */
 // The `[id]` segments below are the route's own shape, written out by hand on purpose: the point of the table is to state what the client is believed to send, and interpolating a real value would check the wrong thing.
 const STORE_CALLS: { path: string; methods: string[] }[] = [
-	{ methods: ["POST"], path: "/api/onboarding" },
 	{ methods: ["PATCH"], path: "/api/projects/[id]" },
 	{ methods: ["POST"], path: "/api/projects/[id]/sessions" },
 	{ methods: ["POST"], path: "/api/projects/[id]/submit" },
 	{ methods: ["POST"], path: "/api/projects/[id]/link-sync-repo" },
-	{ methods: ["PATCH"], path: "/api/goal" },
 ]
 
 /**
@@ -131,6 +129,18 @@ const RPC_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/rpc/review/saveUnified" },
 	{ methods: ["POST"], path: "/api/rpc/review/sendDisputeBack" },
 	{ methods: ["POST"], path: "/api/rpc/review/sporkAction" },
+	{ methods: ["POST"], path: "/api/rpc/me/get" },
+	{ methods: ["POST"], path: "/api/rpc/me/identityNeeded" },
+	{ methods: ["POST"], path: "/api/rpc/me/npsState" },
+	{ methods: ["POST"], path: "/api/rpc/me/referralLink" },
+	{ methods: ["POST"], path: "/api/rpc/me/setGoal" },
+	{ methods: ["POST"], path: "/api/rpc/me/setTimezone" },
+	{ methods: ["POST"], path: "/api/rpc/me/shippingAddressNeeded" },
+	{ methods: ["POST"], path: "/api/rpc/me/submitNpsScore" },
+	{ methods: ["POST"], path: "/api/rpc/me/submitNpsTexts" },
+	{ methods: ["POST"], path: "/api/rpc/onboarding/getState" },
+	{ methods: ["POST"], path: "/api/rpc/onboarding/reset" },
+	{ methods: ["POST"], path: "/api/rpc/onboarding/submitStep" },
 ]
 
 const routes = routeTable()

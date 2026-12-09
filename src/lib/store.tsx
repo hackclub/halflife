@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { errorMessage } from "@/lib/api-error"
 import { ParticipantGoal } from "@/lib/enums"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { COINS_PER_HOUR, type PrinterGoal, printerById } from "./config/printers"
 import type { StoreSnapshot } from "./queries/store"
 import { type IntroPhase, useStoreCeremony } from "./store-ceremony"
@@ -369,15 +369,12 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 	 * The full redo, for admins checking the flow. The server clears the answers first; only then is the ceremony reseeded, and without `replaying`, so once the refreshed snapshot says onboarding is not done the intro runs on into the setup checkpoint as it would for someone new.
 	 */
 	const redoOnboarding = useCallback(async (): Promise<string | null> => {
-		let res: Response
 		try {
-			res = await fetch("/api/onboarding/reset", { method: "POST" })
-		} catch {
-			return "Could not reach the server. Nothing was reset, so try again."
-		}
-		if (!res.ok) {
-			const payload: unknown = await res.json().catch(() => null)
-			return errorMessage(payload, `Could not reset onboarding (${res.status})`)
+			await rpc.onboarding.reset()
+		} catch (err) {
+			return rpcErrorCode(err)
+				? rpcErrorMessage(err, "Could not reset onboarding. Try again.")
+				: "Could not reach the server. Nothing was reset, so try again."
 		}
 		setFacts(f => ({ ...f, onboardingDone: false }))
 		reseedCeremony()

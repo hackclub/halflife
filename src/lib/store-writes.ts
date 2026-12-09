@@ -2,9 +2,9 @@
 
 import type { useRouter } from "next/navigation"
 import { type Dispatch, type SetStateAction, useCallback } from "react"
-import { errorMessage } from "./api-error"
 import type { ParticipantGoal } from "./enums"
 import type { StoreSnapshot } from "./queries/store"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
 import { useCheckpointWrites } from "./store-checkpoint-writes"
 import { useSessionWrites } from "./store-session-writes"
 import { useSubmitWrites } from "./store-submit-writes"
@@ -51,18 +51,13 @@ export function useStoreWrites({ facts, router, setFacts }: StoreWritesOptions):
 		async (goal: ParticipantGoal, printerGoalId?: string): Promise<string | null> => {
 			let refusal: string | null = null
 			try {
-				const res = await fetch("/api/goal", {
-					body: JSON.stringify(printerGoalId ? { goal, printerGoalId } : { goal }),
-					headers: { "content-type": "application/json" },
-					method: "PATCH",
-				})
-				if (res.ok) setFacts(f => ({ ...f, goalId: printerGoalId ?? f.goalId, participantGoal: goal }))
-				else {
-					const err: unknown = await res.json().catch(() => null)
-					refusal = errorMessage(err, "That did not save. Try again.")
-				}
-			} catch {
-				refusal = "Could not reach the server. Try again."
+				await rpc.me.setGoal(printerGoalId ? { goal, printerGoalId } : { goal })
+				setFacts(f => ({ ...f, goalId: printerGoalId ?? f.goalId, participantGoal: goal }))
+			} catch (err) {
+				// A refusal carries the server's reason; anything without a code never arrived.
+				refusal = rpcErrorCode(err)
+					? rpcErrorMessage(err, "That did not save. Try again.")
+					: "Could not reach the server. Try again."
 			}
 
 			// Either way the server has the last word, so a write that landed elsewhere while this one was refused cannot sit on top of it.

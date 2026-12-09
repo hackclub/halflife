@@ -71,6 +71,7 @@ export const dbState = {
 	createdMessages: [] as { [_: string]: unknown }[],
 	createdNotes: [] as { [_: string]: unknown }[],
 	dispute: null as { [_: string]: unknown } | null,
+	meUser: null as { [_: string]: unknown } | null,
 	noteRow: null as { [_: string]: unknown } | null,
 	post: null as { checkpointKey: string | null; id: string; themeProjectId: string | null } | null,
 	project: null as { [_: string]: unknown } | null,
@@ -79,6 +80,7 @@ export const dbState = {
 	standingFlag: null as { [_: string]: unknown } | null,
 	submission: null as { [_: string]: unknown } | null,
 	updatedNotes: [] as { [_: string]: unknown }[],
+	userUpdates: [] as { [_: string]: unknown }[],
 }
 
 /** One reusable stand-in for the query-builder chains the review handlers drive: every narrowing step returns the same chain, `first`/`all` settle from state. */
@@ -139,6 +141,28 @@ export const disputesState = { calls: [] as string[] }
 export const telescreenState = { calls: [] as string[], configured: true }
 
 export const afterState = { count: 0 }
+
+export const profileState = {
+	addressNeeded: false,
+	identityNeeded: true,
+	noEmail: false,
+	npsSkipped: false,
+	npsState: { score: 7, textsDone: false } as { [_: string]: unknown },
+	npsWrites: [] as { [_: string]: unknown }[],
+	onboardingRaw: { reached: 2 } as { [_: string]: unknown },
+	repoSyncCalls: [] as string[],
+	resetCalls: [] as string[],
+	signupResult: { ok: true, referralCode: "ABC123" } as { [_: string]: unknown },
+	submitCalls: [] as { [_: string]: unknown }[],
+	submitResult: {
+		completed: false,
+		repoRequest: null,
+		state: { project: { id: "project-1" }, reached: 3 },
+		touchedProject: false,
+	} as { [_: string]: unknown },
+	weekBlocked: false,
+}
+
 /** Register every module mock. Call before dynamically importing the router. */
 export function installRpcMocks(): void {
 	void mock.module("@/lib/guards", () => ({
@@ -202,13 +226,18 @@ export function installRpcMocks(): void {
 	}))
 	void mock.module("@/lib/audit", () => ({
 		AuditAction: {
+			ADMIN_RESET_ONBOARDING: "ADMIN_RESET_ONBOARDING",
 			REVIEW_APPROVE_HOURS: "REVIEW_APPROVE_HOURS",
 			REVIEW_CLAIM: "REVIEW_CLAIM",
 			REVIEW_RELEASE: "REVIEW_RELEASE",
+			USER_ADVANCE_ONBOARDING: "USER_ADVANCE_ONBOARDING",
 			USER_COMMENT_POST: "USER_COMMENT_POST",
+			USER_COMPLETE_ONBOARDING: "USER_COMPLETE_ONBOARDING",
 			USER_CREATE_POST: "USER_CREATE_POST",
 			USER_CREATE_POST_FAILED: "USER_CREATE_POST_FAILED",
 			USER_DELETE_POST: "USER_DELETE_POST",
+			USER_SET_PARTICIPANT_GOAL: "USER_SET_PARTICIPANT_GOAL",
+			USER_SET_PRINTER_GOAL: "USER_SET_PRINTER_GOAL",
 		},
 		logAudit: (entry: { action: string; metadata?: unknown }) => {
 			auditState.entries.push(entry)
@@ -281,8 +310,18 @@ export function installRpcMocks(): void {
 					ThemeProject: {
 						where: () => fakeChain(() => dbState.project),
 					},
+					User: {
+						where: () => ({
+							update: (row: { [_: string]: unknown }) => {
+								dbState.userUpdates.push(row)
+								return Promise.resolve()
+							},
+						}),
+						whereUnique: () => fakeChain(() => dbState.meUser),
+					},
 				},
 			},
+			transaction: (fn: (tx: unknown) => unknown) => Promise.resolve(fn({})),
 		},
 	}))
 	void mock.module("@/lib/review-claims", () => ({
@@ -317,7 +356,12 @@ export function installRpcMocks(): void {
 		unapprovePhase: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/program", () => ({
+		assertWeekStarted: () =>
+			profileState.weekBlocked
+				? Promise.reject(new HttpError("WEEK_NOT_STARTED", "Week 1 has not started"))
+				: Promise.resolve(),
 		getProgramSettings: () => Promise.resolve({ airtableSyncEnabled: false }),
+		isTimeZone: (zone: string) => zone === "Europe/London" || zone === "UTC",
 	}))
 	void mock.module("@/lib/airtable/client", () => ({
 		getAirtableConfig: () => null,
@@ -391,6 +435,61 @@ export function installRpcMocks(): void {
 	void mock.module("next/server", () => ({
 		after: () => {
 			afterState.count += 1
+		},
+	}))
+
+	void mock.module("@/lib/currency", () => ({
+		getBalances: () => Promise.resolve({ bankedCoins: 200, coins: 500 }),
+		getEarnedCredit: () => Promise.resolve(42),
+	}))
+	void mock.module("@/lib/printer", () => ({
+		getPrinterQualification: () => Promise.resolve({ qualified: true }),
+	}))
+	void mock.module("@/lib/avatar", () => ({
+		avatarUrl: () => "https://avatar.test/me.png",
+	}))
+	void mock.module("@/lib/identity-reminder-needed", () => ({
+		identityReminderNeeded: () => Promise.resolve(profileState.identityNeeded),
+	}))
+	void mock.module("@/lib/shipping-address", () => ({
+		addressReminderNeeded: () => Promise.resolve(profileState.addressNeeded),
+	}))
+	void mock.module("@/lib/airtable/nps", () => ({
+		readNpsState: () => Promise.resolve(profileState.npsState),
+		writeNpsScore: (userId: string, score: number) => {
+			profileState.npsWrites.push({ score, userId })
+			return Promise.resolve(profileState.npsSkipped ? { skipped: "unconfigured" } : {})
+		},
+		writeNpsTexts: (userId: string, data: unknown) => {
+			profileState.npsWrites.push({ data, userId })
+			return Promise.resolve(profileState.npsSkipped ? { skipped: "unconfigured" } : {})
+		},
+	}))
+	void mock.module("@/lib/site/signups", () => ({
+		normalizeEmail: (email: string) => (profileState.noEmail ? null : email.trim().toLowerCase()),
+		recordSignup: () => Promise.resolve(profileState.signupResult),
+	}))
+	void mock.module("@/lib/onboarding", () => ({
+		getOnboardingState: () => Promise.resolve(profileState.onboardingRaw),
+		resetOnboarding: (userId: string) => {
+			profileState.resetCalls.push(userId)
+			return Promise.resolve()
+		},
+		submitStep: (userId: string, step: unknown) => {
+			profileState.submitCalls.push({ step, userId })
+			return Promise.resolve(profileState.submitResult)
+		},
+	}))
+	void mock.module("@/lib/onboarding-view", () => ({
+		toOnboardingView: (state: { reached: number }) => ({ marker: "view", reached: state.reached }),
+	}))
+	void mock.module("@/lib/analytics", () => ({
+		markProjectCreated: () => Promise.resolve(),
+	}))
+	void mock.module("@/lib/repo-sync", () => ({
+		enableRepoSync: (projectId: string) => {
+			profileState.repoSyncCalls.push(projectId)
+			return Promise.resolve()
 		},
 	}))
 }
