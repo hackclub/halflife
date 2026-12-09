@@ -56,7 +56,7 @@ describe("csvCell / csvRow", () => {
 	})
 
 	test("neutralises a leading formula character in a string cell", () => {
-		expect(csvCell("=HYPERLINK('x','y')")).toBe("'=HYPERLINK('x','y')")
+		expect(csvCell("=HYPERLINK('x','y')")).toBe(`"'=HYPERLINK('x','y')"`)
 		expect(csvCell("+SUM(A1:A9)")).toBe("'+SUM(A1:A9)")
 		expect(csvCell("  @cmd")).toBe("'  @cmd")
 		expect(csvCell(-5)).toBe("-5")
