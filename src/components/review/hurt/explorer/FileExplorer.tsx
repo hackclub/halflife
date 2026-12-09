@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { FileSource, HurtFile } from '../types'
 import { formatBytes } from '../core/format'
-import { displayKind, isLibraryPath, pinnedGroups } from '../core/classify'
+import { pinnedGroups } from '../core/classify'
 import { usePrepStatus, useSniffVersion } from '../core/prefetch'
 import { useSizeVersion } from '../core/source'
 import HurtIcon from '../ui/HurtIcon'
@@ -12,14 +12,12 @@ interface Folder {
   path: string
   folders: Folder[]
   files: HurtFile[]
-  interesting: boolean
 }
 
 const SEARCH_LIMIT = 300
-const EXPAND_ROWS = 1500
 
 function buildTree(files: HurtFile[]) {
-  const root: Folder = { name: '', path: '', folders: [], files: [], interesting: false }
+  const root: Folder = { name: '', path: '', folders: [], files: [] }
   const folders = new Map<string, Folder>([['', root]])
   for (const file of files) {
     let parent = root
@@ -28,7 +26,7 @@ function buildTree(files: HurtFile[]) {
       path = path ? `${path}/${part}` : part
       let folder = folders.get(path)
       if (!folder) {
-        folder = { name: part, path, folders: [], files: [], interesting: false }
+        folder = { name: part, path, folders: [], files: [] }
         folders.set(path, folder)
         parent.folders.push(folder)
       }
@@ -36,17 +34,12 @@ function buildTree(files: HurtFile[]) {
     }
     parent.files.push(file)
   }
-  const mark = (folder: Folder): boolean => {
-    const own =
-      folder.files.some((f) => !['html', 'text', 'binary', 'image'].includes(displayKind(f))) &&
-      !isLibraryPath(folder.path)
-    const nested = folder.folders.map(mark).some(Boolean)
-    folder.interesting = own || nested
+  const sort = (folder: Folder) => {
+    folder.folders.forEach(sort)
     folder.folders.sort((a, b) => a.name.localeCompare(b.name))
     folder.files.sort((a, b) => a.name.localeCompare(b.name))
-    return folder.interesting
   }
-  mark(root)
+  sort(root)
   return root
 }
 
@@ -73,19 +66,7 @@ export default function FileExplorer({
   latestSelect.current = onSelect
   const select = useCallback((file: HurtFile) => latestSelect.current(file), [])
 
-  useEffect(() => {
-    const expanded = new Set<string>()
-    const pending = [...tree.folders]
-    let rows = tree.folders.length + tree.files.length
-    for (let folder = pending.shift(); folder; folder = pending.shift()) {
-      if (!folder.interesting) continue
-      rows += folder.folders.length + folder.files.length
-      if (rows > EXPAND_ROWS) break
-      expanded.add(folder.path)
-      pending.push(...folder.folders)
-    }
-    setOpen(expanded)
-  }, [tree])
+  useEffect(() => setOpen(new Set()), [tree])
 
   useEffect(() => {
     if (!selected) return
