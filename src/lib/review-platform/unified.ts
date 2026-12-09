@@ -27,8 +27,11 @@ import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { applyHeldApproval } from "@/lib/review-apply"
+import { composeJustification, signedJustification } from "@/lib/review-platform/justification"
+import { getReviewDetail } from "@/lib/review-platform/queries"
 import type {
 	ReviewOption,
+	ReviewViewer,
 	UnifiedFilters,
 	UnifiedList,
 	UnifiedReviewDetail,
@@ -302,6 +305,52 @@ interface Generated {
 }
 
 /**
+ * The approval's justification, composed from the decision when the review holds none.
+ *
+ * Approvals from 2026-11-25 until the decision route saved it again were stored without one, though the reviewer's technical features and any whole-project deflation note were kept. The reviewer's free-text hours justification of a per-entry deflation was not, so it is missing from what this composes.
+ */
+async function approvalJustification(review: {
+	createdAt: string
+	deflationReason: string | null
+	frozenApprovedHours: number | null
+	justification: string | null
+	projectHours: number | null
+	reviewer: { displayName: string | null; name: string | null } | null
+	reviewerName: string | null
+	submissionId: string
+	technicalFeatures: string | null
+}): Promise<string | null> {
+	if (review.justification) return review.justification
+	const reviewer = displayName(review.reviewer, review.reviewerName ?? "Reviewer")
+	const viewer: ReviewViewer = {
+		canOverride: false,
+		canReviewHours: false,
+		canReviewUnified: true,
+		canSetGrant: false,
+		displayName: reviewer,
+		id: "",
+		isAdmin: false,
+		seesEmail: false,
+		seesRiskFlags: false,
+	}
+	const detail = await getReviewDetail(review.submissionId, viewer)
+	if (!detail) return null
+	const text = composeJustification({
+		approvedAt: parseDbTimestamp(review.createdAt),
+		approvedHours: review.frozenApprovedHours ?? detail.breakdown.computedTotal,
+		claimedHours: detail.breakdown.journalHoursClaimed + detail.breakdown.hackatimeClaimedHours,
+		context: detail.justification,
+		entries: detail.entries,
+		hackatimeHours: detail.breakdown.hackatimeHours,
+		hackatimeLinks: detail.breakdown.hackatimeLinks,
+		...(review.projectHours === null ? {} : { hoursJustification: review.deflationReason ?? "", project: true }),
+		reviewer,
+		technicalFeatures: review.technicalFeatures ?? "",
+	})
+	return signedJustification(text, reviewer)
+}
+
+/**
  * What Half Life would put in each T2 column on its own: the row as hand-in writes it, with the hours and justification the decision wrote.
  *
  * The hours are the decision's figure – the approved total when the review cut the claim, else the claim – which is what `Optional - Override Hours Spent` holds after the decision (see `deflationColumns` in lib/airtable/review-decision). The justification is the approval's own account (see lib/review-platform/justification).
@@ -395,7 +444,7 @@ export async function getUnifiedReview(reviewId: string, viewerId: string): Prom
 	const [generated, options, problem, queue] = await Promise.all([
 		generatedValues({
 			frozenApprovedHours: review.frozenApprovedHours,
-			justification: review.justification,
+			justification: await approvalJustification(review),
 			phase: submission.phase,
 			themeProjectId: project.id,
 		}),
@@ -484,18 +533,24 @@ export async function saveUnifiedReview(
 ): Promise<{ sent: boolean }> {
 	const review = await db.orm.public.SubmissionReview.whereUnique({ id: reviewId })
 		.select(
+			"createdAt",
 			"deflationReason",
 			"feedback",
 			"frozenApprovedHours",
 			"id",
 			"invalidated",
 			"justification",
+			"projectHours",
 			"reason",
 			"result",
 			"reviewerEmail",
 			"reviewerId",
+			"reviewerName",
+			"submissionId",
+			"technicalFeatures",
 			"unifiedApprovedAt",
 		)
+		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
 		.include("submission", handIn =>
 			handIn
 				.select("phase", "themeProjectId")
@@ -522,12 +577,17 @@ export async function saveUnifiedReview(
 	const recordId = await lastRecordId(submission.themeProjectId, submission.phase)
 	if (problem || !recordId) throw new HttpError("NOT_CONFIGURED", problem ?? "This hand-in has no Airtable row")
 
+	// Kept on the review once composed, so the row's later writes carry the same account.
+	const justification = await approvalJustification(review)
+	if (justification && !review.justification)
+		await db.orm.public.SubmissionReview.where({ id: review.id }).updateAll({ justification })
+
 	// Applying the approval is what moves the phase, pays the coins and the grant, and makes the row's own status `Approved`. A legacy approval paid at T1 returns null and is left alone.
 	const applied = input.approve ? await applyHeldApproval(review.id, adminId) : null
 
 	const generated = await generatedValues({
 		frozenApprovedHours: review.frozenApprovedHours,
-		justification: review.justification,
+		justification,
 		phase: submission.phase,
 		themeProjectId: submission.themeProjectId,
 	})
@@ -571,7 +631,7 @@ export async function saveUnifiedReview(
 			review.reviewerEmail,
 			review.deflationReason,
 			review.reason,
-			review.justification,
+			justification,
 		)
 		if (!mirrored.updated && mirrored.reason !== "no_row" && mirrored.reason !== "sync_disabled")
 			throw new HttpError("UNAVAILABLE", `Airtable refused the approval's status: ${mirrored.reason ?? "unknown"}`)
@@ -584,7 +644,7 @@ export async function saveUnifiedReview(
 			{
 				deflationReason: review.deflationReason,
 				feedback: review.feedback,
-				justification: review.justification,
+				justification,
 				reason: review.reason,
 				reviewerEmail: review.reviewerEmail,
 			},

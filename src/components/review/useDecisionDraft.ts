@@ -8,6 +8,8 @@ import { composeJustification, editBeforeTail, mergeEdits } from "@/lib/review-p
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 export interface DecisionDraft {
+	/** The total the approval will freeze. */
+	approvedHours: number
 	awardUsd: number | null
 	clearFeedback(): void
 	clearHoursJustification(): void
@@ -20,6 +22,8 @@ export interface DecisionDraft {
 	grant: string
 	grantInvalid: boolean
 	grantUsd: number | null
+	/** Whether a linked Hackatime project was counted for less than it tracks. It has no note of its own, so the hours justification is required to say why. */
+	hackatimeCut: boolean
 	hoursInvalid: boolean
 	hoursJustification: string
 	hoursOverride: string
@@ -81,12 +85,17 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 
 	// What the approval will freeze (see `finalizeReview`), against the claim hand-in wrote to the row's `Hours spent (self reported)`.
 	const approvedHours = (hoursInvalid ? null : hoursValue) ?? detail.breakdown.computedTotal
-	const claimedHours = detail.breakdown.journalHoursClaimed + detail.breakdown.hackatimeHours
+	const claimedHours =
+		detail.breakdown.journalHoursClaimed + (detail.breakdown.hackatimeClaimedHours ?? detail.breakdown.hackatimeHours)
 	const deflated = projectDeflation.on
 		? approvedHours < claimedHours
 		: detail.entries.some(
 				entry => entry.countsHours && entry.approvedSeconds !== null && entry.approvedSeconds < entry.secondsSpent,
 			)
+	const hackatimeCut = // An offline pack saved before links were listed has none.
+		(detail.breakdown.hackatimeLinks ?? []).some(
+			link => link.approvedSeconds !== null && link.approvedSeconds < link.claimedSeconds,
+		)
 	const signOff = `\n\n${detail.justification.signOff}`
 	const generatedAt = (approvedAt: Date): string =>
 		composeJustification({
@@ -96,6 +105,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 			context: detail.justification,
 			entries: detail.entries,
 			hackatimeHours: detail.breakdown.hackatimeHours,
+			hackatimeLinks: detail.breakdown.hackatimeLinks,
 			hoursJustification,
 			project: projectDeflation.on,
 			reviewer: viewer.displayName,
@@ -124,6 +134,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 	}
 
 	return {
+		approvedHours,
 		awardUsd,
 		clearFeedback,
 		clearHoursJustification,
@@ -135,6 +146,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 		grant,
 		grantInvalid,
 		grantUsd,
+		hackatimeCut,
 		hoursInvalid,
 		hoursJustification,
 		hoursOverride,

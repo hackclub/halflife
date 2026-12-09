@@ -66,6 +66,7 @@ export function DecisionPanel({
 	const design = ship.kind === "design"
 	const open = ship.reviewable || replacing
 	const {
+		approvedHours,
 		awardUsd,
 		clearFeedback,
 		clearHoursJustification,
@@ -77,6 +78,7 @@ export function DecisionPanel({
 		grant,
 		grantInvalid,
 		grantUsd,
+		hackatimeCut,
 		hoursInvalid,
 		hoursJustification,
 		hoursOverride,
@@ -103,7 +105,7 @@ export function DecisionPanel({
 	const [savedNote, setSavedNote] = useState<string | null>(null)
 	const { confirm: confirmReject, dialog: rejectDialog } = useReviewConfirm()
 	// With no journal cut, the reviewer has to say why the hours stand as claimed; a whole-project deflation always has to say what it cut and why.
-	const hoursJustificationMissing = (projectDeflation.on || !deflated) && !hoursJustification.trim()
+	const hoursJustificationMissing = (projectDeflation.on || !deflated || hackatimeCut) && !hoursJustification.trim()
 	// A changed decision tells the maker why, approval included: the message is all they get to explain it.
 	const messageMissing = replacing && !feedback.trim()
 
@@ -305,9 +307,11 @@ export function DecisionPanel({
 						hint={
 							projectDeflation.on
 								? `Required to approve. What was deflated and why, for the whole project${hoursValue === null ? "" : ` (counting ${formatHours(hoursValue)})`}. Also on the Journal & hours tab.`
-								: deflated
-									? "Optional. Why the approved hours are what they are, added to the justification below."
-									: "Required to approve, since no journal was deflated. Why the approved hours are what they are, added to the justification below."
+								: hackatimeCut
+									? "Required to approve, since Hackatime was counted for less than it tracks. Why, added to the justification below."
+									: deflated
+										? "Optional. Why the approved hours are what they are, added to the justification below."
+										: "Required to approve, since no journal was deflated. Why the approved hours are what they are, added to the justification below."
 						}
 						id="hours_justification"
 						label="Hours justification"
@@ -338,7 +342,10 @@ export function DecisionPanel({
 						onClick={() => void act("approve")}
 						type="button"
 					>
-						Approve
+						Approve · {formatHours(approvedHours)}
+						{detail.breakdown.hackatimeHours > 0 && !projectDeflation.on
+							? ` (${formatHours(detail.breakdown.hackatimeHours)} Hackatime)`
+							: ""}
 						{design && picked ? ` · Tier ${picked.id}` : ""}
 						{funded && awardUsd !== null ? ` · ${formatDollars(awardUsd)} grant` : ""}
 					</button>

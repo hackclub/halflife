@@ -53,7 +53,7 @@ export const useHoursJustification = (detail: ReviewDetail): readonly [string, (
 const typedSeconds = (time: string): number | null => (time.trim() === "" ? null : (parseDuration(time) ?? Number.NaN))
 
 const claimedSecondsOf = ({ breakdown }: ReviewDetail): number =>
-	Math.round((breakdown.journalHoursClaimed + breakdown.hackatimeHours) * 3600)
+	Math.round((breakdown.journalHoursClaimed + (breakdown.hackatimeClaimedHours ?? breakdown.hackatimeHours)) * 3600)
 
 /** The time and account boxes, with what was reported and how much the time cuts. */
 function ProjectTimeFields({

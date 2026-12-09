@@ -108,6 +108,14 @@ export const saveSessionHours = (
 		}),
 	)
 
+/** A linked Hackatime project's counted hours, through the same route as an entry's. */
+export const saveHackatimeHours = (link: { hoursApproved: number; id: string }, keepalive = false): Promise<unknown> =>
+	rpcCall(
+		(keepalive ? rpcKeepalive : rpc).review.saveSessionHours({
+			decisions: [{ hoursApproved: link.hoursApproved, id: link.id, kind: "hackatime" }],
+		}),
+	)
+
 /** `takeBack` replaces the reviewer's own standing decision with this one, in the same request. */
 export type DecisionBody = (
 	| {
