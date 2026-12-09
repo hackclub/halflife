@@ -78,7 +78,7 @@
 		"verify:uploads": "bun --conditions=react-server scripts/verify-uploads.ts"
 	},
 	"overrides": {
-		"@prisma/orm-toolchain": "8.0.0-rc.25",
+		"@prisma/orm-toolchain": "8.0.0-rc.28",
 		"zod": "^4.6.7"
 	},
 	"dependencies": {
