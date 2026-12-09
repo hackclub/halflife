@@ -173,9 +173,13 @@ async function unifiedQueueFast(viewerId: string, filters: UnifiedQueueFilters):
 	const waiting = await waitingApprovals()
 	if (Date.now() - lastBackgroundSettle > BACKGROUND_SETTLE_MS) {
 		lastBackgroundSettle = Date.now()
-		after(() =>
-			settleAlreadySent(waiting).catch((err: unknown) => console.error("[unified] background settle failed:", err)),
-		)
+		after(async () => {
+			try {
+				await settleAlreadySent(waiting)
+			} catch (err) {
+				console.error("[unified] background settle failed:", err)
+			}
+		})
 	}
 	const mine = waiting.filter(
 		item =>
