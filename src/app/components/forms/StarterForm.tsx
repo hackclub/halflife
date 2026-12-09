@@ -4,7 +4,8 @@ import { Button, Callout, Select } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
 import { starterProjectsFor } from "@/lib/config/onboarding"
 import type { Theme } from "@/lib/enums"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 const NONE = ""
 
@@ -30,10 +31,7 @@ export function StarterForm({
 			: "Clear this project's starter? It is recorded in the audit log."
 		if ((await confirm({ message, title: picked ? "Set the starter?" : "Clear the starter?" })) === null) return
 		void run("save", () =>
-			sendJson(`/api/admin/theme-projects/${projectId}`, {
-				body: { starterProjectId: value === NONE ? null : value },
-				method: "PATCH",
-			}),
+			rpcResult(() => rpc.admin.updateThemeProject({ id: projectId, starterProjectId: value === NONE ? null : value })),
 		)
 	}
 
