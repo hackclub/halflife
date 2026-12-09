@@ -50,6 +50,23 @@ function clientCalls(): { file: string; path: string; methods: string[] }[] {
 				.filter((m): m is string => Boolean(m))
 			calls.push({ file, methods: methods.length > 0 ? methods : ["GET"], path })
 		}
+		// The two call forms the fetch scan cannot see: an ActionButton posts to its url prop without ever writing fetch(, and sendJson carries its URL as an argument. Both default to POST unless the same tag or options object names another method. (A call through a variable – fetch(url) – still reads as nothing, which is how the BOM panel's deleted route survived until it was read by hand.)
+		for (const match of source.matchAll(/\burl=\{?`(\/api[^`]*)`\}?|\burl="(\/api[^"]*)"/g)) {
+			const path = match[1] ?? match[2] ?? ""
+			const at = match.index ?? 0
+			const start = source.lastIndexOf("<", at)
+			// The tag's closing > – skipping the > of any => in a prop value, which would end the scan inside the tag.
+			let end = at
+			while (end !== -1 && source[end - 1] === "=") end = source.indexOf(">", end + 1)
+			const method = /method="(\w+)"/.exec(source.slice(start, end === -1 ? at + 400 : end))?.[1] ?? "POST"
+			calls.push({ file, methods: [method], path })
+		}
+		for (const match of source.matchAll(/\bsendJson(?:Parsed)?\(\s*(?:[\w.]+\s*,\s*)?["'`](\/api[^"'`]*)["'`]/g)) {
+			const path = match[1] ?? ""
+			const options = fetchOptions(source, (match.index ?? 0) + match[0].length)
+			const method = /method:\s*"(\w+)"/.exec(options)?.[1] ?? "POST"
+			calls.push({ file, methods: [method], path })
+		}
 	}
 	return calls
 }

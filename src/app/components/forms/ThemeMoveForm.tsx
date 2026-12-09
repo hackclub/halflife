@@ -4,7 +4,8 @@ import { Button, Callout, Select } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
 import { THEMES, themeLabel, WARMUP_THEME } from "@/lib/config/program"
 import type { Theme } from "@/lib/enums"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 const OPTIONS = [WARMUP_THEME, ...THEMES]
 
@@ -29,9 +30,7 @@ export function ThemeMoveForm({ projectId, current }: Readonly<{ projectId: stri
 			})) === null
 		)
 			return
-		void run("save", () =>
-			sendJson(`/api/admin/theme-projects/${projectId}`, { body: { theme: value }, method: "PATCH" }),
-		)
+		void run("save", () => rpcResult(() => rpc.admin.updateThemeProject({ id: projectId, theme: value })))
 	}
 
 	return (

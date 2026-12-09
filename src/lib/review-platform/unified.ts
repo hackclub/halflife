@@ -1,4 +1,5 @@
 import "server-only"
+import { after } from "next/server"
 import { getAirtableConfig } from "@/lib/airtable/client"
 import { deflationFor, numberCell } from "@/lib/airtable/deflation"
 import { columnExists } from "@/lib/airtable/field-probe"
@@ -26,6 +27,7 @@ import { notifyApprovalSentOn } from "@/lib/notifications"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { readmeImageUrls } from "@/lib/repo-checks"
 import { applyHeldApproval } from "@/lib/review-apply"
 import { composeJustification, signedJustification } from "@/lib/review-platform/justification"
 import { getReviewDetail } from "@/lib/review-platform/queries"
@@ -157,6 +159,57 @@ export async function unifiedQueue(viewerId: string): Promise<string[]> {
 	const sent = await settleAlreadySent(waiting)
 	return waiting.filter(item => !sent.has(item.id) && item.userId !== viewerId).map(item => item.id)
 }
+
+/** When the review page last settled the queue in the background, so prefetches and quick clicks through don't each read the base. */
+let lastBackgroundSettle = 0
+const BACKGROUND_SETTLE_MS = 60_000
+
+/**
+ * The queue as the review page needs it, for its position and next link, read from the database alone.
+ *
+ * Settling against the base reads Airtable for every waiting row, which took the page seconds; it runs after the response instead, at most once a minute, and the dashboard still settles before it lists.
+ */
+async function unifiedQueueFast(viewerId: string, filters: UnifiedQueueFilters): Promise<string[]> {
+	const waiting = await waitingApprovals()
+	if (Date.now() - lastBackgroundSettle > BACKGROUND_SETTLE_MS) {
+		lastBackgroundSettle = Date.now()
+		after(() =>
+			settleAlreadySent(waiting).catch((err: unknown) => console.error("[unified] background settle failed:", err)),
+		)
+	}
+	const mine = waiting.filter(
+		item =>
+			item.userId !== viewerId
+			&& (!filters.reviewer || item.reviewerId === filters.reviewer)
+			&& (!filters.kind || (item.phase === Phase.DESIGN ? "design" : "build") === filters.kind),
+	)
+	const q = filters.q.trim().toLowerCase()
+	if (!q || mine.length === 0) return mine.map(item => item.id)
+	const named = await db.orm.public.SubmissionReview.where(review => review.id.in(mine.map(item => item.id)))
+		.select("id", "reviewerName")
+		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
+		.include("submission", handIn =>
+			handIn.include("themeProject", owned => owned.include("user", user => user.select("displayName", "name"))),
+		)
+		.all()
+	const matches = new Set(
+		named
+			.filter(review => {
+				const project = review.submission?.themeProject
+				if (!project) return false
+				return [
+					projectDisplayTitle(project),
+					displayName(project.user, "A maker"),
+					displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
+				].some(text => text.toLowerCase().includes(q))
+			})
+			.map(review => review.id),
+	)
+	return mine.filter(item => matches.has(item.id)).map(item => item.id)
+}
+
+/** The dashboard's filters a review page carries, so Skip, approve and the position walk only the rows the admin narrowed to. */
+export type UnifiedQueueFilters = Pick<UnifiedFilters, "kind" | "q" | "reviewer">
 
 /** How many sent approvals the dashboard's sent tab lists, newest first. */
 const SENT_LIMIT = 300
@@ -389,13 +442,16 @@ async function generatedValues(review: {
 	return { claimedHours: claimed, fields: values, screenshots }
 }
 
-/** The images a screenshot can be picked from: the cover, the hand-in's attachments, then the phase's journal images. */
-async function screenshotOptions(submission: {
-	attachmentKeys: readonly (string | null)[] | null
-	phase: Phase
-	themeProjectId: string
-}): Promise<string[]> {
-	const [project, sessions] = await Promise.all([
+/** The images a screenshot can be picked from: the cover, the hand-in's attachments, the phase's journal images, then the README's images. */
+async function screenshotOptions(
+	submission: {
+		attachmentKeys: readonly (string | null)[] | null
+		phase: Phase
+		themeProjectId: string
+	},
+	repoLink: string | null,
+): Promise<string[]> {
+	const [project, sessions, readme] = await Promise.all([
 		db.orm.public.ThemeProject.whereUnique({ id: submission.themeProjectId }).select("coverImageKey").first(),
 		db.orm.public.WorkSession.where({
 			deletedAt: null,
@@ -405,6 +461,10 @@ async function screenshotOptions(submission: {
 			.include("media", media => media.orderBy(m => m.sortOrder.asc()))
 			.orderBy(session => session.createdAt.asc())
 			.all(),
+		readmeImageUrls(repoLink).catch((err: unknown) => {
+			console.warn("[unified] README images unavailable:", err)
+			return []
+		}),
 	])
 	const keys = [
 		project?.coverImageKey ?? null,
@@ -412,7 +472,7 @@ async function screenshotOptions(submission: {
 		...sessions.flatMap(session => session.media.map(m => m.objectKey)),
 	]
 	const urls = keys.map(key => publicUrlFor(key ?? null)).filter((url): url is string => Boolean(url))
-	return [...new Set(urls)]
+	return [...new Set([...urls, ...readme])]
 }
 
 /** Why the row can't be written from here, or null when it can. */
@@ -425,8 +485,24 @@ async function airtableProblem(themeProjectId: string, phase: Phase): Promise<st
 	return null
 }
 
+/** A build goes to the unified database after its design, so the screen says whether the design is there yet. Null for a design. */
+async function designSentAtFor(themeProjectId: string, phase: Phase): Promise<string | null> {
+	if (phase !== Phase.BUILD) return null
+	const design = await db.orm.public.SubmissionReview.where({ invalidated: false, result: ReviewResult.APPROVED })
+		.where(row => row.submission.some(other => other.themeProjectId.eq(themeProjectId)))
+		.where(row => row.submission.some(other => other.phase.eq(Phase.DESIGN)))
+		.orderBy(row => row.createdAt.desc())
+		.select("unifiedApprovedAt")
+		.first()
+	return design?.unifiedApprovedAt ? shortStamp(design.unifiedApprovedAt) : ""
+}
+
 /** The approval as T2 shows it, or null when it is not a standing website approval this admin may check. */
-export async function getUnifiedReview(reviewId: string, viewerId: string): Promise<UnifiedReviewDetail | null> {
+export async function getUnifiedReview(
+	reviewId: string,
+	viewerId: string,
+	filters: UnifiedQueueFilters,
+): Promise<UnifiedReviewDetail | null> {
 	const review = await db.orm.public.SubmissionReview.whereUnique({ id: reviewId })
 		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
 		.include("unifiedApprovedBy", admin => admin.select("displayName", "name"))
@@ -441,32 +517,22 @@ export async function getUnifiedReview(reviewId: string, viewerId: string): Prom
 	if (review.invalidated || review.result !== ReviewResult.APPROVED || review.reviewerId === null) return null
 	if (project.userId === viewerId) return null
 
-	const justification = await approvalJustification(review)
-	const [generated, options, problem, queue] = await Promise.all([
-		generatedValues({
-			frozenApprovedHours: review.frozenApprovedHours,
-			justification,
-			phase: submission.phase,
-			themeProjectId: project.id,
-		}),
-		screenshotOptions(submission),
+	const [generated, options, problem, queue, designSentAt] = await Promise.all([
+		approvalJustification(review).then(justification =>
+			generatedValues({
+				frozenApprovedHours: review.frozenApprovedHours,
+				justification,
+				phase: submission.phase,
+				themeProjectId: project.id,
+			}),
+		),
+		screenshotOptions(submission, project.githubRepo),
 		airtableProblem(project.id, submission.phase),
-		review.unifiedApprovedAt ? Promise.resolve(null) : unifiedQueue(viewerId),
+		review.unifiedApprovedAt ? Promise.resolve(null) : unifiedQueueFast(viewerId, filters),
+		designSentAtFor(project.id, submission.phase),
 	])
 	const overrides = parseUnifiedOverrides(review.unifiedOverrides)
 	const screenshots = overrides.screenshots ?? generated.screenshots
-
-	// A build goes to the unified database after its design, so the screen says whether the design is there yet.
-	let designSentAt: string | null = null
-	if (submission.phase === Phase.BUILD) {
-		const design = await db.orm.public.SubmissionReview.where({ invalidated: false, result: ReviewResult.APPROVED })
-			.where(row => row.submission.some(other => other.themeProjectId.eq(project.id)))
-			.where(row => row.submission.some(other => other.phase.eq(Phase.DESIGN)))
-			.orderBy(row => row.createdAt.desc())
-			.select("unifiedApprovedAt")
-			.first()
-		designSentAt = design?.unifiedApprovedAt ? shortStamp(design.unifiedApprovedAt) : ""
-	}
 
 	const index = queue ? queue.indexOf(review.id) : -1
 	const others = queue ? queue.filter(id => id !== review.id) : []

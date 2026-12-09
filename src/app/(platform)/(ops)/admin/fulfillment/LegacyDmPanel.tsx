@@ -9,9 +9,9 @@ import { useConfirm } from "@/app/components/ui/useConfirm"
 import { formatUtcDateTime } from "@/lib/deadline"
 import type { LegacyShopDmRecord, LegacyShopPreview, LegacyShopSendOutcome } from "@/lib/legacy-shop-dm"
 import type { LegacyShopBuyer } from "@/lib/legacy-shop-dm-policy"
+import { rpc, rpcResult } from "@/lib/rpc/client"
 import { LEGACY_SHOP_DM_SEND_MAX } from "@/lib/schemas/admin"
 import { parseDbTimestamp } from "@/lib/time"
-import { sendJsonParsed } from "@/lib/use-action"
 
 const sendResultSchema = z.object({
 	outcomes: z.array(
@@ -132,14 +132,17 @@ function SendPanel({ buyers }: Readonly<{ buyers: LegacyShopBuyer[] }>) {
 				chosen.map(buyer => buyer.userId),
 				LEGACY_SHOP_DM_SEND_MAX,
 			)) {
-				const result = await sendJsonParsed(sendResultSchema, "/api/admin/fulfillment/legacy-dm/send", {
-					body: { userIds: chunk },
-				})
-				if (!result.ok) {
-					setError(result.message)
+				const attempt = await rpcResult(() => rpc.admin.sendLegacyDms({ userIds: chunk }))
+				if (!attempt.ok) {
+					setError(attempt.message)
 					return
 				}
-				collected.push(...result.data.outcomes)
+				const parsed = sendResultSchema.safeParse(attempt.data)
+				if (!parsed.success) {
+					setError("The server's answer was not in the expected shape")
+					return
+				}
+				collected.push(...parsed.data.outcomes)
 			}
 		} finally {
 			// Whatever went out is recorded and the page re-read, even when a later chunk was refused.
@@ -262,17 +265,20 @@ function TestPanel() {
 		setBusy(true)
 		setResult(null)
 		try {
-			const answer = await sendJsonParsed(testResultSchema, "/api/admin/fulfillment/legacy-dm/test", {
-				body: { slackId: target },
-			})
-			if (!answer.ok) {
-				setResult({ text: answer.message, tone: "danger" })
+			const sent = await rpcResult(() => rpc.admin.sendLegacyDmTest({ slackId: target }))
+			if (!sent.ok) {
+				setResult({ text: sent.message, tone: "danger" })
+				return
+			}
+			const parsed = testResultSchema.safeParse(sent.data)
+			if (!parsed.success) {
+				setResult({ text: "The server's answer was not in the expected shape", tone: "danger" })
 				return
 			}
 			setResult(
-				answer.data.result.status === "SENT"
+				parsed.data.result.status === "SENT"
 					? { text: `Test sent to ${target}. It is in the history below.`, tone: "info" }
-					: { text: `Not sent: ${answer.data.result.error ?? "Slack did not confirm the message"}`, tone: "danger" },
+					: { text: `Not sent: ${parsed.data.result.error ?? "Slack did not confirm the message"}`, tone: "danger" },
 			)
 		} finally {
 			setBusy(false)

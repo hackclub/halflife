@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { type DragEvent, Fragment, type ReactNode, useState } from "react"
+import { type DragEvent, Fragment, type ReactNode, useRef, useState } from "react"
 import { saveUnified } from "@/components/review/api"
 import { FormErrors, PageHead, Paper, StatusTag, TierTag } from "@/components/review/ui"
 import { HardLink } from "@/components/site/HardLink"
@@ -13,6 +13,8 @@ import {
 	withTechnicalFeatures,
 } from "@/lib/review-platform/justification"
 import type { UnifiedField, UnifiedReviewDetail } from "@/lib/review-platform/types"
+import { IMAGE_ACCEPT } from "@/lib/uploads/image-accept"
+import { uploadFile } from "@/lib/use-handoff"
 
 interface Layout {
 	key: string
@@ -58,10 +60,13 @@ function Thumb({ url }: { url: string }) {
 
 type Drag = { from: "picked"; index: number } | { from: "option"; url: string }
 
+/** Whether a drag carries files from the computer, rather than a thumbnail from the picker. */
+const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files")
+
 /**
  * Fabricate's screenshot picker: the chosen screenshots in order, the first being the cover, reordered by dragging or the arrows, and the rest of the project's images to pick from.
  *
- * Fabricate's upload tile is left out: Half Life's uploads are scoped to a maker's own journal, so a T2 screenshot is one the maker already put on the project.
+ * An admin can add their own images too, from the upload tile or by dropping files anywhere on the picker. Each goes into the next free slot, or into the pool once the slots are full.
  */
 function ScreenshotPicker({
 	generated,
@@ -79,8 +84,40 @@ function ScreenshotPicker({
 	const [drag, setDrag] = useState<Drag | null>(null)
 	const [over, setOver] = useState<number | null>(null)
 	const [open, setOpen] = useState(false)
-	const pool = options.filter(url => !value.includes(url))
+	const [added, setAdded] = useState<string[]>([])
+	const [uploading, setUploading] = useState(0)
+	const [uploadError, setUploadError] = useState<string | null>(null)
+	const [dropping, setDropping] = useState(false)
+	const input = useRef<HTMLInputElement>(null)
+	const pool = [...new Set([...options, ...added])].filter(url => !value.includes(url))
 	const full = value.length >= max
+
+	async function upload(files: FileList | null): Promise<void> {
+		const images = Array.from(files ?? []).filter(file => IMAGE_ACCEPT.split(",").includes(file.type))
+		if (images.length === 0) {
+			if (files?.length) setUploadError("Only PNG, JPEG, WebP or GIF images can be added.")
+			return
+		}
+		setUploadError(null)
+		setOpen(true)
+		setUploading(images.length)
+		const next = [...value]
+		// One at a time, as the journal does: parallel uploads share one uplink and each one stretches past the edge's timeout.
+		for (const file of images) {
+			try {
+				const { url } = await uploadFile(file, "sessions")
+				if (!url) throw new Error("Uploads have no public URL on this deployment.")
+				setAdded(current => [...current, url])
+				if (next.length < max && !next.includes(url)) {
+					next.push(url)
+					onChange([...next])
+				}
+			} catch (err) {
+				setUploadError(`${file.name}: ${err instanceof Error ? err.message : "upload failed"}`)
+			}
+			setUploading(count => count - 1)
+		}
+	}
 
 	function move(from: number, to: number): void {
 		if (to < 0 || to >= value.length || from === to) return
@@ -123,7 +160,24 @@ function ScreenshotPicker({
 	})
 
 	return (
-		<div className="shot-picker">
+		<fieldset
+			aria-label="Screenshots"
+			className={["shot-picker", dropping ? "is-dropping" : ""].filter(Boolean).join(" ")}
+			onDragLeave={e => {
+				if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDropping(false)
+			}}
+			onDragOver={e => {
+				if (drag || !hasFiles(e)) return
+				e.preventDefault()
+				setDropping(true)
+			}}
+			onDrop={e => {
+				if (drag || !hasFiles(e)) return
+				e.preventDefault()
+				setDropping(false)
+				void upload(e.dataTransfer.files)
+			}}
+		>
 			<ol className="shot-picker__picked">
 				{value.map((url, i) => (
 					<li
@@ -188,8 +242,31 @@ function ScreenshotPicker({
 						</>
 					)}
 				</summary>
-				<p className="field__hint">Drag to reorder, or drop an image onto a slot to swap it in. Click one to add it.</p>
+				<p className="field__hint">
+					Drag to reorder, or drop an image onto a slot to swap it in. Click one to add it, or drop image files here to
+					upload your own.
+				</p>
+				{uploadError ? <p className="field__error">{uploadError}</p> : null}
 				<div className="shot-picker__pool">
+					<button
+						className="btn btn--outline shot-picker__upload"
+						disabled={uploading > 0}
+						onClick={() => input.current?.click()}
+						type="button"
+					>
+						{uploading > 0 ? `Uploading ${uploading}…` : "Upload images"}
+					</button>
+					<input
+						accept={IMAGE_ACCEPT}
+						hidden
+						multiple
+						onChange={e => {
+							void upload(e.currentTarget.files)
+							e.currentTarget.value = ""
+						}}
+						ref={input}
+						type="file"
+					/>
 					{pool.map(url => (
 						<button
 							className="shot-picker__option"
@@ -208,7 +285,7 @@ function ScreenshotPicker({
 					))}
 				</div>
 			</details>
-		</div>
+		</fieldset>
 	)
 }
 
@@ -220,10 +297,18 @@ const labelOf = (field: UnifiedField): string => field.label.replace(/^Optional 
  *
  * Every field starts at what Half Life writes on its own, or at an override an admin saved earlier; "reset" puts the generated value back. Saving writes the fields to the row; approving writes them and ticks `Automation - Submit to Unified YSWS`, then moves on to the next approval waiting.
  *
- * `check` is the unified database's duplicate lookup, streamed in by the page so a slow base does not hold up the form.
+ * `check` is the unified database's duplicate lookup, streamed in by the page so a slow base does not hold up the form. `query` is the dashboard's filters as a search string ("" or "?reviewer=…"), kept on every link back into the queue.
  */
-export function UnifiedReview({ check, detail }: { check: ReactNode; detail: UnifiedReviewDetail }) {
-	return <UnifiedReviewInner check={check} detail={detail} key={detail.id} />
+export function UnifiedReview({
+	check,
+	detail,
+	query,
+}: {
+	check: ReactNode
+	detail: UnifiedReviewDetail
+	query: string
+}) {
+	return <UnifiedReviewInner check={check} detail={detail} key={detail.id} query={query} />
 }
 
 /** A field the approving reviewer filled at T1. Without `onChange` it is read-only; with one it edits its paragraph of the justification in place. */
@@ -258,7 +343,15 @@ function reviewerNote(
 	)
 }
 
-function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: UnifiedReviewDetail }) {
+function UnifiedReviewInner({
+	check,
+	detail,
+	query,
+}: {
+	check: ReactNode
+	detail: UnifiedReviewDetail
+	query: string
+}) {
 	const router = useRouter()
 	const initial = Object.fromEntries(detail.fields.map(column => [column.key, column.value]))
 	const [values, setValues] = useState<{ [_: string]: string }>(initial)
@@ -290,7 +383,7 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 		try {
 			await saveUnified(detail.id, { approve, fields: values, screenshots })
 			if (approve) {
-				router.push(detail.nextId ? `/reviews/unified/${detail.nextId}` : "/reviews/unified")
+				router.push(detail.nextId ? `/reviews/unified/${detail.nextId}${query}` : `/reviews/unified${query}`)
 				router.refresh()
 				return
 			}
@@ -384,7 +477,7 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 							Approved review
 						</Link>
 						{detail.nextId ? (
-							<Link className="btn btn--outline" href={`/reviews/unified/${detail.nextId}`}>
+							<Link className="btn btn--outline" href={`/reviews/unified/${detail.nextId}${query}`} prefetch>
 								Skip
 							</Link>
 						) : null}
@@ -393,7 +486,7 @@ function UnifiedReviewInner({ check, detail }: { check: ReactNode; detail: Unifi
 				className="page-head--pinned page-head--compact"
 				eyebrow={
 					<>
-						<Link href="/reviews/unified">←</Link> ·{" "}
+						<Link href={`/reviews/unified${query}`}>←</Link> ·{" "}
 						{detail.position === null ? "T2 review" : `T2 review ${detail.position} of ${detail.total}`} ·{" "}
 						<Link href={`/reviews/${detail.submissionId}`}>Review</Link> · {detail.makerName} · approved by{" "}
 						{detail.reviewerName} on {detail.reviewedAt} · {detail.claimedHours}h claimed{" "}

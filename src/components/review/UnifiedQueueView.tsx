@@ -26,7 +26,18 @@ const listHref = (filters: UnifiedFilters): Route => {
 	return query ? `/reviews/unified?${query}` : "/reviews/unified"
 }
 
-const href = (id: string): Route<`/reviews/unified/${string}`> => `/reviews/unified/${id}`
+/** A row's review page, carrying the filters that narrow the queue it walks (status and sender don't: it only walks waiting rows). */
+const reviewHref = (
+	id: string,
+	filters: UnifiedFilters,
+): Route<`/reviews/unified/${string}` | `/reviews/unified/${string}?${string}`> => {
+	const params = new URLSearchParams()
+	if (filters.kind) params.set("kind", filters.kind)
+	if (filters.reviewer) params.set("reviewer", filters.reviewer)
+	if (filters.q) params.set("q", filters.q)
+	const query = params.toString()
+	return query ? `/reviews/unified/${id}?${query}` : `/reviews/unified/${id}`
+}
 
 function OptionSelect({
 	all,
@@ -75,6 +86,7 @@ export function UnifiedQueueView({ filters: rendered, list }: { filters: Unified
 	}
 
 	const first = rendered.status === "waiting" ? list.rows[0] : undefined
+	const href = (id: string) => reviewHref(id, rendered)
 
 	return (
 		<>
@@ -166,7 +178,7 @@ export function UnifiedQueueView({ filters: rendered, list }: { filters: Unified
 								: "Nothing here."}
 						</p>
 					) : (
-						<UnifiedTable rows={list.rows} sent={rendered.status === "sent"} />
+						<UnifiedTable filters={rendered} rows={list.rows} sent={rendered.status === "sent"} />
 					)}
 				</Paper>
 			</div>
@@ -175,8 +187,9 @@ export function UnifiedQueueView({ filters: rendered, list }: { filters: Unified
 }
 
 /** The approvals as a table, each row opening its T2 screen. */
-function UnifiedTable({ rows, sent }: { rows: UnifiedRow[]; sent: boolean }) {
+function UnifiedTable({ filters, rows, sent }: { filters: UnifiedFilters; rows: UnifiedRow[]; sent: boolean }) {
 	const router = useRouter()
+	const href = (id: string) => reviewHref(id, filters)
 	return (
 		<div className="table-wrap">
 			<table className="table">

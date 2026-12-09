@@ -5,18 +5,27 @@ import { UnifiedCheck } from "@/components/review/UnifiedCheck"
 import { UnifiedReview } from "@/components/review/UnifiedReview"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
-import { getUnifiedReview } from "@/lib/review-platform/unified"
+import { getUnifiedReview, type UnifiedQueueFilters } from "@/lib/review-platform/unified"
 
 export const metadata: Metadata = { title: "T2 review" }
 
 interface Props {
 	params: Promise<{ id: string }>
+	searchParams: Promise<{ kind?: string; q?: string; reviewer?: string }>
 }
 
-export default async function UnifiedReviewPage({ params }: Props) {
+export default async function UnifiedReviewPage({ params, searchParams }: Props) {
 	const { user } = await requirePermissionPage(Permission.REVIEW_UNIFIED)
-	const detail = await getUnifiedReview((await params).id, user.id)
+	// The dashboard's filters ride along, so the queue this page walks is the one the admin narrowed to.
+	const query = await searchParams
+	const filters: UnifiedQueueFilters = {
+		kind: query.kind === "design" || query.kind === "build" ? query.kind : "",
+		q: query.q?.trim() ?? "",
+		reviewer: query.reviewer ?? "",
+	}
+	const detail = await getUnifiedReview((await params).id, user.id, filters)
 	if (!detail) notFound()
+	const carried = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString()
 	const fieldValue = (key: string): string => detail.fields.find(field => field.key === key)?.value ?? ""
 	return (
 		<UnifiedReview
@@ -31,6 +40,7 @@ export default async function UnifiedReviewPage({ params }: Props) {
 				</Suspense>
 			}
 			detail={detail}
+			query={carried ? `?${carried}` : ""}
 		/>
 	)
 }
