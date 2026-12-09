@@ -150,14 +150,15 @@ export async function getFeed(
 	// reels behind the nulls. After a null position come the rest of the nulls (by id) and then every dated
 	// reel; after a dated one, the older dated reels.
 	const ordered = feedOrdered()
+	const at = position?.at ?? null
 	const positioned = !position
 		? ordered
-		: position.at === null
+		: at === null
 			? ordered.where(post => or(and(post.publishedAt.isNull(), post.id.lt(position.id)), post.publishedAt.isNotNull()))
 			: ordered.where(post =>
 					or(
-						post.publishedAt.lt(formatDbTimestamp(position.at)),
-						and(post.publishedAt.eq(formatDbTimestamp(position.at)), post.id.lt(position.id)),
+						post.publishedAt.lt(formatDbTimestamp(at)),
+						and(post.publishedAt.eq(formatDbTimestamp(at)), post.id.lt(position.id)),
 					),
 				)
 	const fetched = await positioned.limit(opts.limit + 1).all()
