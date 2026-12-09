@@ -360,6 +360,14 @@ export const adminOpsRouter = {
 				.first()
 			if (!before) throw new HttpError("NOT_FOUND", "Project not found")
 
+			// The extension half of this edit is the same self-granted deadline `setWeekExtension` refuses.
+			if (
+				before.userId === context.gate.user.id
+				&& parsed.submissionExtensionUntil !== undefined
+				&& parsed.submissionExtensionUntil !== before.submissionExtensionUntil
+			)
+				throw new HttpError("FORBIDDEN", "You cannot extend your own project")
+
 			const data: {
 				starterProjectId?: string | null
 				submissionExtensionUntil?: string | null
