@@ -67,19 +67,20 @@ describe("timelapseWindow", () => {
 })
 
 describe("windowsForLink", () => {
-	test("keeps only the recordings that name the link's project", () => {
+	test("keeps the recordings that name the link's project and the unnamed ones, drops other names", () => {
 		const matching = { end: 30, start: 20 }
+		const unnamedWindow = { end: 10, start: 0 }
 		const recordings = [
 			{ hackatimeProject: "a", window: matching },
 			{ hackatimeProject: "b", window: { end: 50, start: 40 } },
-			{ hackatimeProject: null, window: { end: 10, start: 0 } },
+			{ hackatimeProject: null, window: unnamedWindow },
 		]
-		expect(windowsForLink(recordings, "a")).toEqual([matching])
+		expect(windowsForLink(recordings, "a")).toEqual([matching, unnamedWindow])
 	})
 
-	test("a recording with no project name is never a window for a link", () => {
+	test("a recording with no project name is a window for every named link, and for no unnamed one", () => {
 		const unnamed = [{ hackatimeProject: null, window: { end: 10, start: 0 } }]
-		expect(windowsForLink(unnamed, "a")).toEqual([])
+		expect(windowsForLink(unnamed, "a")).toEqual([{ end: 10, start: 0 }])
 		expect(windowsForLink(unnamed, "")).toEqual([])
 	})
 
