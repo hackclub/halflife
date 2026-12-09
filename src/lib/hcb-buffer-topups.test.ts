@@ -7,6 +7,7 @@ import {
 	grantReturn,
 	grantReturnedAt,
 	HCB_SYSTEM_USER_ID,
+	issuedGrantCents,
 	legacyProjectKeys,
 	MAKER_RETURN_STATUS,
 	matchLegacyProject,
@@ -271,6 +272,22 @@ describe("returnHcbStatus", () => {
 		expect(returnHcbStatus({ grantStatus: "canceled", makerRequested: false, preActivation: true })).toBe(
 			"canceled before activation",
 		)
+	})
+})
+
+describe("issuedGrantCents", () => {
+	test("the amount HCB first gave the grant is read off its Grant disbursement, whatever later moved the amount", () => {
+		const rows = [
+			disbursement({ amountCents: -1972, memo: "Withdrawal from grant to Chronos" }),
+			disbursement({ amountCents: 576, memo: "Topup of grant to Chronos" }),
+			disbursement({ amountCents: 9724, memo: "Grant to Chronos" }),
+		]
+		expect(issuedGrantCents(rows)).toBe(9724)
+	})
+
+	test("no Grant disbursement means nothing is guessed", () => {
+		expect(issuedGrantCents([disbursement({ amountCents: -5, memo: "Grant to Chronos" })])).toBeNull()
+		expect(issuedGrantCents([])).toBeNull()
 	})
 })
 

@@ -426,12 +426,15 @@ export async function readGrantReturn(grant: HcbCardGrantSummary): Promise<Grant
  *
  * One request per grant: the caller decides which grants are worth asking about.
  */
+/** What HCB first gave a grant, from disbursements already read: the amount on its "Grant to …" disbursement. */
+export const issuedGrantCents = (disbursements: readonly GrantDisbursement[]): number | null =>
+	disbursements.find(d => d.memo?.startsWith(GRANT_ISSUE_MEMO_PREFIX) && d.amountCents > 0)?.amountCents ?? null
+
 export async function readGrantIssuedCents(grant: HcbCardGrantSummary): Promise<number | null> {
 	const read = await listCardGrantDisbursements(grant.id)
 	if (read.kind === "unreadable")
 		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read`)
-	const issued = read.rows.find(d => d.memo?.startsWith(GRANT_ISSUE_MEMO_PREFIX) && d.amountCents > 0)
-	return issued?.amountCents ?? null
+	return issuedGrantCents(read.rows)
 }
 
 /**
@@ -616,10 +619,18 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 				+ sitePayments
 					.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
 					.reduce((sum, p) => sum + p.amountCents, 0)
-			const themeProjectId = matchLegacyProject(
+			// A withdrawal lowers HCB's amount below the figure the export row was written for, so the net amount can miss a grant that paid.
+			// The amount HCB first gave the grant is offered as well, from the disbursements already read, as the reconciler offers it.
+			const netProjectId = matchLegacyProject(
 				{ email: grant.email, originalCents: grant.amountCents - topUpCents },
 				legacyProjects,
 			)
+			const issuedCents = issuedGrantCents(read.rows)
+			const issuedProjectId =
+				issuedCents === null
+					? null
+					: matchLegacyProject({ email: grant.email, originalCents: issuedCents }, legacyProjects)
+			const themeProjectId = netProjectId ?? issuedProjectId
 			if (themeProjectId !== null)
 				legacyCopies.push({
 					grantAmountCents: grant.amountCents,
