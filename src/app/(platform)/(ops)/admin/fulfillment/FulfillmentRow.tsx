@@ -52,7 +52,7 @@ function statusHref(filters: string, status: string): Route {
  */
 export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; order: FulfillmentOrderJson }>) {
 	const [open, setOpen] = useState(false)
-	const grantCard = order.grantCard
+	const { grantCard } = order
 	const active = order.status === "PENDING" || order.status === "ON_HOLD"
 	const status = STATUS[order.status]
 	const tracking = [order.trackingCarrier, order.trackingNumber].filter(Boolean).join(" ")
