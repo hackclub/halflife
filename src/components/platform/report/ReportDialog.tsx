@@ -3,9 +3,9 @@
 import { useState } from "react"
 import { Modal, ModalTitle } from "@/components/platform/modals/Modal"
 import { Button, borderedInputClass, Field, OptionRow } from "@/components/platform/ui"
-import { errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
 import { isAutoTakedownTarget, REPORT_REASONS, type ReportReason, type ReportTargetInput } from "@/lib/reports"
+import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * Report something for staff: a reason picker, an optional note, and a send.
@@ -51,29 +51,23 @@ export function ReportDialog({
 		setSending(true)
 		setError(null)
 		try {
-			const res = await fetch("/api/reports", {
-				body: JSON.stringify({
-					reason,
-					target: target.type,
-					targetId: target.id,
-					...(details.trim() ? { details: details.trim() } : {}),
-				}),
-				headers: { "content-type": "application/json" },
-				method: "POST",
+			const { hidden } = await rpc.reports.create({
+				reason,
+				target: target.type,
+				targetId: target.id,
+				...(details.trim() ? { details: details.trim() } : {}),
 			})
-			if (!res.ok) {
-				setError(errorMessage(await res.json().catch(() => null), "That report did not send. Try again."))
-				return
-			}
-			const result: unknown = await res.json().catch(() => null)
-			const hidden = typeof result === "object" && result !== null && "hidden" in result && result.hidden === true
 			setDone(
 				hidden
 					? "Thanks. Enough people reported it, so it is hidden from feeds while staff review it."
 					: "Thanks, staff will take a look.",
 			)
-		} catch {
-			setError("Could not reach the server. Try again.")
+		} catch (err) {
+			setError(
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That report did not send. Try again.")
+					: "Could not reach the server. Try again.",
+			)
 		} finally {
 			setSending(false)
 		}

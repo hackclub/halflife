@@ -6,7 +6,6 @@ import { useState } from "react"
 import { IconArrowRight, IconFilm, IconPlus, IconTrash, IconX } from "@/components/platform/icons"
 import { PublicReelModal } from "@/components/platform/modals/CheckpointModals"
 import { Button, Chip, Panel } from "@/components/platform/ui"
-import { ignoredBody, readErrorMessage, readJson } from "@/lib/api-error"
 import { fmtDate } from "@/lib/projects"
 import { PLATFORM_INFO } from "@/lib/public-reels"
 import type { MyReel, MyReelGroup } from "@/lib/queries/reels"
@@ -114,19 +113,13 @@ function ReelRow({ reel, onAdd, onChanged }: { reel: MyReel; onAdd(): void; onCh
 		setRemoving(id)
 		setError(null)
 		try {
-			await readJson(
-				await fetch(`/api/public-reels/${id}`, { method: "DELETE" }),
-				ignoredBody,
-				"That link didn't remove",
-			)
+			await rpc.feed.removePublicLink({ id })
 			onChanged()
 		} catch (err) {
 			setError(
-				readErrorMessage(
-					err,
-					"The server's answer was not in the expected shape. Try again.",
-					"That link didn't remove. Try again.",
-				),
+				rpcErrorCode(err)
+					? rpcErrorMessage(err, "That link didn't remove. Try again.")
+					: "That link didn't remove. Try again.",
 			)
 		} finally {
 			setRemoving(null)

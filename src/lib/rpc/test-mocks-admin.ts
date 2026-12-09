@@ -45,6 +45,8 @@ export function installAdminMocks(): void {
 		toProjectRow: (project: { id: string }) => ({ id: project.id }),
 	}))
 	void mock.module("@/lib/queries/fulfillment", () => ({
+		FULFILLMENT_ORDER_STATUSES: ["PENDING", "ON_HOLD", "FULFILLED", "CANCELLED"],
+		fulfillmentStageOf: (order: { fulfillmentStage?: string }) => order.fulfillmentStage ?? "UNFULFILLED",
 		listFulfillmentOrders: () =>
 			Promise.resolve({
 				items: [{ id: "order-1", placedAt: new Date("2026-01-01T00:00:00.000Z") }],

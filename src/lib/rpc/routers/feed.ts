@@ -5,6 +5,7 @@ import { HttpError } from "@/lib/errors"
 import {
 	addComment,
 	createPost,
+	deleteOwnComment,
 	deleteOwnPost,
 	type FeedItem,
 	getComments,
@@ -198,6 +199,21 @@ export const feedRouter = {
 		}
 	}),
 
+	/** Delete one of your own comments. */
+	deleteComment: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+		await deleteOwnComment(input.id, context.gate.user.id)
+
+		await logAudit({
+			action: AuditAction.USER_DELETE_COMMENT,
+			actorEmail: context.gate.user.email,
+			actorId: context.gate.user.id,
+			targetId: input.id,
+			targetType: "PostComment",
+		})
+
+		return { deleted: true }
+	}),
+
 	/**
 	 * Delete one of your own posts.
 	 *
@@ -286,6 +302,13 @@ export const feedRouter = {
 	recordView: writeProcedure.input(postIdInput).handler(async ({ context, input }) => ({
 		viewCount: await recordView(input.id, context.gate.user.id),
 	})),
+
+	/** Take back a public link you added. Only your own; removing it also frees the link to be added again. */
+	removePublicLink: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+		const count = await db.orm.public.PublicReel.where({ id: input.id, userId: context.gate.user.id }).deleteAndCount()
+		if (count === 0) throw new HttpError("NOT_FOUND", "Link not found")
+		return { deleted: true }
+	}),
 
 	/** Set the like state explicitly – idempotent, unlike a toggle. */
 	setLike: writeProcedure

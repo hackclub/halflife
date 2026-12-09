@@ -1,11 +1,13 @@
-import { ok, parseBody } from "@/lib/api"
-import { createGrantCardMerchant } from "@/lib/grant-card-merchant-admin"
-import { withPermission, withWritePermission } from "@/lib/guards"
+import { ok } from "@/lib/api"
+import { withPermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
-import { grantCardMerchantSchema } from "@/lib/schemas/admin"
 
 export const dynamic = "force-dynamic"
+
+/**
+ * The merchants read stays REST (the admin page reads the same rows server-side); creating and editing merchants are RPC procedures in `lib/rpc/routers/admin-shop`.
+ */
 
 /** Every grant card merchant, with how many shop items link to it. */
 export const GET = withPermission(Permission.MANAGE_SHOP, async () => {
@@ -18,15 +20,4 @@ export const GET = withPermission(Permission.MANAGE_SHOP, async () => {
 	return ok({
 		merchants: merchants.map(merchant => ({ ...merchant, itemCount: counts.get(merchant.id) ?? 0 })),
 	})
-})
-
-export const POST = withWritePermission(Permission.MANAGE_SHOP, async (req: Request, { gate }) => {
-	const parsed = await parseBody(req, grantCardMerchantSchema)
-	if (parsed.error) return parsed.error
-	const { data } = parsed
-	const merchant = await createGrantCardMerchant(
-		{ merchantIds: data.merchantIds, name: data.name, sourceNote: data.sourceNote },
-		gate.user,
-	)
-	return ok({ merchant }, { status: 201 })
 })

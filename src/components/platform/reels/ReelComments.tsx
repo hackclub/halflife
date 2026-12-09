@@ -167,8 +167,7 @@ export function ReelComments({
 		})
 		onPatch(id, { commentCount: Math.max(0, count - 1) })
 		try {
-			const res = await fetch(`/api/comments/${c.id}`, { method: "DELETE" })
-			if (!res.ok) throw new Error(String(res.status))
+			await rpc.feed.deleteComment({ id: c.id })
 		} catch {
 			patchThread(id, prev => {
 				const items = [...(prev?.items ?? [])]

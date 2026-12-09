@@ -6,8 +6,8 @@ import { z } from "zod"
 import { Button, Callout, Panel, Table } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
 import { formatUsd } from "@/lib/money"
+import { rpc, rpcResult } from "@/lib/rpc/client"
 import { SHOP_TOP_UP_RUN_CAP } from "@/lib/shop-grant-card-topup-limits"
-import { sendJson, sendJsonParsed } from "@/lib/use-action"
 
 const itemSchema = z.object({
 	amountCents: z.number(),
@@ -85,18 +85,23 @@ export function TopUpPanel() {
 	async function run(dryRun: boolean): Promise<void> {
 		setBusy(dryRun ? "preview" : "send")
 		setError(null)
-		const answer = await sendJsonParsed(runSchema, `/api/admin/shop/grant-cards/top-up${dryRun ? "?dryRun=true" : ""}`)
+		const answer = await rpcResult(() => rpc.admin.shop.runGrantCardTopUps({ dryRun }))
 		setBusy(null)
 		if (!answer.ok) {
 			setError(answer.message)
 			return
 		}
+		const parsed = runSchema.safeParse(answer.data)
+		if (!parsed.success) {
+			setError("The server's answer was not in the expected shape")
+			return
+		}
 		if (dryRun) {
-			setPreview(answer.data)
+			setPreview(parsed.data)
 			setResult(null)
 			return
 		}
-		setResult(answer.data)
+		setResult(parsed.data)
 		setPreview(null)
 		router.refresh()
 	}
@@ -114,7 +119,7 @@ export function TopUpPanel() {
 		if (answer === null) return
 		setBusy("send")
 		setError(null)
-		const sent = await sendJson(`/api/admin/shop/grant-cards/top-ups/${attempt.id}/settle`, { body: { landed } })
+		const sent = await rpcResult(() => rpc.admin.shop.settleTopUp({ id: attempt.id, landed }))
 		setBusy(null)
 		if (!sent.ok) {
 			setError(sent.message)

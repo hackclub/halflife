@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, EmptyState, Field, Panel, TextInput } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 export interface ShopVendorRow {
 	archived: boolean
@@ -42,7 +43,7 @@ function NewVendorPanel() {
 	function create() {
 		void run(
 			"create",
-			() => sendJson("/api/admin/shop/vendors", { body: { name, sourceNote }, method: "POST" }),
+			() => rpcResult(() => rpc.admin.shop.createVendor({ name, sourceNote })),
 			() => {
 				setName("")
 				setSourceNote("")
@@ -84,7 +85,7 @@ function VendorPanel({ vendor }: Readonly<{ vendor: ShopVendorRow }>) {
 	function save() {
 		void run(
 			"save",
-			() => sendJson(`/api/admin/shop/vendors/${vendor.id}`, { body: { name, sourceNote }, method: "PATCH" }),
+			() => rpcResult(() => rpc.admin.shop.updateVendor({ id: vendor.id, name, sourceNote })),
 			() => router.refresh(),
 		)
 	}
@@ -99,7 +100,7 @@ function VendorPanel({ vendor }: Readonly<{ vendor: ShopVendorRow }>) {
 		setError(null)
 		void run(
 			"archive",
-			() => sendJson(`/api/admin/shop/vendors/${vendor.id}`, { body: { archived: true }, method: "PATCH" }),
+			() => rpcResult(() => rpc.admin.shop.updateVendor({ archived: true, id: vendor.id })),
 			() => router.refresh(),
 		)
 	}
@@ -108,7 +109,7 @@ function VendorPanel({ vendor }: Readonly<{ vendor: ShopVendorRow }>) {
 		setError(null)
 		void run(
 			"restore",
-			() => sendJson(`/api/admin/shop/vendors/${vendor.id}`, { body: { archived: false }, method: "PATCH" }),
+			() => rpcResult(() => rpc.admin.shop.updateVendor({ archived: false, id: vendor.id })),
 			() => router.refresh(),
 		)
 	}

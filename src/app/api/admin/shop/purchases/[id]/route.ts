@@ -1,13 +1,16 @@
-import { ok, parseBody } from "@/lib/api"
+import { ok } from "@/lib/api"
 import { HttpError } from "@/lib/errors"
-import { type AuthedContext, withPermission, withWritePermission } from "@/lib/guards"
+import { type AuthedContext, withPermission } from "@/lib/guards"
 import { Permission } from "@/lib/permissions"
-import { shopPurchaseUpdateSchema } from "@/lib/schemas/admin"
-import { getShopPurchase, updateShopPurchase } from "@/lib/shop-purchase-admin"
+import { getShopPurchase } from "@/lib/shop-purchase-admin"
 
 interface Params {
 	params: Promise<{ id: string }>
 }
+
+/**
+ * One purchase read stays REST (no browser caller fetches it); editing is the `admin.shop.updatePurchase` RPC procedure.
+ */
 
 /** One purchase, with the orders it covers. */
 export const GET = withPermission(
@@ -21,13 +24,3 @@ export const GET = withPermission(
 )
 
 /** Edit a purchase. Only the fields sent change. */
-export const PATCH = withWritePermission(
-	Permission.FULFILL_ORDERS,
-	async (req: Request, { params, gate }: Params & AuthedContext) => {
-		const { id } = await params
-		const parsed = await parseBody(req, shopPurchaseUpdateSchema)
-		if (parsed.error) return parsed.error
-		const purchase = await updateShopPurchase(id, parsed.data, gate.user)
-		return ok({ purchase })
-	},
-)

@@ -11,6 +11,7 @@ import { dbState, shopState } from "./test-mocks"
 export const projectsState = {
 	airtableSkipped: false,
 	analyticsCalls: [] as string[],
+	autoHide: false,
 	blocked: null as string | null,
 	bomLock: null as string | null,
 	checkResult: {
@@ -201,6 +202,10 @@ export function installProjectsMocks(): void {
 			shopState.calls.push({ deliveryPreference, fn: "changeDeliveryPreference", id, userId })
 			return Promise.resolve(shopState.order)
 		},
+		fulfillOrder: (id: string) => {
+			projectsState.propagateCalls.push(`fulfill:${id}`)
+			return Promise.resolve({ id, status: "FULFILLED", totalCredits: 250 })
+		},
 		getShopItemsFor: () =>
 			Promise.resolve({
 				balances: { banked: 200, spendable: 500, total: 700 },
@@ -209,6 +214,7 @@ export function installProjectsMocks(): void {
 				regionId: "eu",
 				regions: [{ id: "eu", name: "Europe" }],
 			}),
+		getStaffOrder: (_id: string) => Promise.resolve(dbState.staffOrderFull ?? dbState.staffOrder),
 		purchase: (
 			userId: string,
 			shopItemId: string,
@@ -222,7 +228,128 @@ export function installProjectsMocks(): void {
 				? Promise.reject(new HttpError(shopState.failCode, "Purchase refused"))
 				: Promise.resolve(shopState.order)
 		},
+		rejectOrder: (id: string) => {
+			projectsState.propagateCalls.push(`reject:${id}`)
+			return Promise.resolve({ id, status: "REJECTED", totalCredits: 250 })
+		},
 		shopOrderPublicFields: ["id"],
 		toShopOrderPublic: (row: unknown) => row,
+	}))
+
+	void mock.module("@/lib/grant-card-merchant-admin", () => ({
+		createGrantCardMerchant: (input: { [_: string]: unknown }) => {
+			projectsState.propagateCalls.push(`merchant:create:${String(input.name)}`)
+			return Promise.resolve({ id: "merchant-1", ...input })
+		},
+		setGrantCardMerchantArchived: (id: string, archived: boolean) => {
+			projectsState.propagateCalls.push(`merchant:archive:${id}:${String(archived)}`)
+			return Promise.resolve()
+		},
+		setItemMerchants: () => Promise.resolve(),
+		updateGrantCardMerchant: (id: string, fields: { [_: string]: unknown }) => {
+			projectsState.propagateCalls.push(`merchant:update:${id}`)
+			return Promise.resolve({ id, ...fields })
+		},
+	}))
+	void mock.module("@/lib/shop-vendor-admin", () => ({
+		createShopVendor: (input: { [_: string]: unknown }) => {
+			projectsState.propagateCalls.push(`vendor:create:${String(input.name)}`)
+			return Promise.resolve({ id: "vendor-1", ...input })
+		},
+		listShopVendors: () => Promise.resolve(dbState.vendorRows),
+		setShopVendorArchived: (id: string, archived: boolean) => {
+			projectsState.propagateCalls.push(`vendor:archive:${id}:${String(archived)}`)
+			return Promise.resolve()
+		},
+		updateShopVendor: (id: string, fields: { [_: string]: unknown }) => {
+			projectsState.propagateCalls.push(`vendor:update:${id}`)
+			return Promise.resolve({ id, ...fields })
+		},
+	}))
+	void mock.module("@/lib/shop-purchase-admin", () => ({
+		createShopPurchase: (input: { [_: string]: unknown }) => {
+			projectsState.propagateCalls.push("purchase:create")
+			return Promise.resolve({ id: "purchase-1", ...input })
+		},
+		getShopPurchase: () => Promise.resolve(dbState.purchaseRows[0] ?? null),
+		listPurchasesForOrder: () => Promise.resolve(dbState.purchaseRows),
+		updateShopPurchase: (id: string, data: { [_: string]: unknown }) => {
+			projectsState.propagateCalls.push(`purchase:update:${id}`)
+			return Promise.resolve({ id, ...data })
+		},
+	}))
+	void mock.module("@/lib/shop-grant-cards", () => ({
+		cancelShopGrantCard: (id: string) => {
+			projectsState.propagateCalls.push(`shopcard:cancel:${id}`)
+			return Promise.resolve({ id, status: "CANCELED" })
+		},
+		issueShopGrantCard: (id: string) => {
+			projectsState.propagateCalls.push(`shopcard:issue:${id}`)
+			return Promise.resolve({ id: "card-1", shopOrderId: id, status: "ISSUED" })
+		},
+		reconcileShopGrantCard: (id: string) => {
+			projectsState.propagateCalls.push(`shopcard:reconcile:${id}`)
+			return Promise.resolve({ id, status: "ISSUED" })
+		},
+	}))
+	void mock.module("@/lib/shop-grant-card-batch", () => ({
+		sendShopGrantCardBatch: (input: { orderIds: string[] }) =>
+			Promise.resolve(
+				input.orderIds.map((orderId, i) => ({
+					error: null,
+					orderId,
+					orderNumber: i + 1,
+					sent: true,
+				})),
+			),
+	}))
+	void mock.module("@/lib/shop-grant-card-topup", () => ({
+		runShopGrantCardTopUps: (args: { dryRun: boolean }) => {
+			projectsState.propagateCalls.push(`topup:${String(args.dryRun)}`)
+			return Promise.resolve({ dryRun: args.dryRun, outcomes: [] })
+		},
+		settleStuckTopUp: (id: string, landed: boolean) => {
+			projectsState.propagateCalls.push(`topup:settle:${id}:${String(landed)}`)
+			return Promise.resolve()
+		},
+	}))
+	void mock.module("@/lib/report-takedown", () => ({
+		maybeAutoHideReportedContent: () =>
+			Promise.resolve({
+				hidden: projectsState.autoHide,
+				openReportCount: 3,
+				threshold: 3,
+			}),
+	}))
+	void mock.module("@/lib/lapse", () => ({
+		listMyTimelapses: () =>
+			Promise.resolve({
+				nextCursor: null,
+				timelapses: [
+					{
+						createdAt: 1_700_000_000_000,
+						durationSeconds: 60,
+						hackatimeProject: null,
+						id: "lapse-1",
+						playbackUrl: "https://lapse.test/1",
+						thumbnailUrl: null,
+						title: "Soldering",
+						visibility: "PUBLIC",
+					},
+				],
+			}),
+		verifyOwnTimelapses: (userId: string, ids: readonly string[]) =>
+			Promise.resolve(
+				ids.map(id => ({
+					createdAt: 1_700_000_000_000,
+					durationSeconds: 60,
+					hackatimeProject: null,
+					id,
+					playbackUrl: "https://lapse.test/1",
+					thumbnailUrl: null,
+					title: "Soldering",
+					visibility: "PUBLIC",
+				})),
+			),
 	}))
 }

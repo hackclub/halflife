@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { Button, Callout, Field, TextArea } from "@/app/components/ui"
-import { sendJson, useAction } from "@/lib/use-action"
+import { rpc, rpcResult } from "@/lib/rpc/client"
+import { useAction } from "@/lib/use-action"
 
 /**
  * The reason a held order shows the participant, editable while it stays on hold. The text is what they read, so keep it to what's happening and why, without internal detail.
@@ -14,9 +15,7 @@ export function HoldReasonForm({ orderId, holdReason }: Readonly<{ orderId: stri
 
 	function save() {
 		void run("save", () =>
-			sendJson(`/api/admin/shop/orders/${orderId}/decision`, {
-				body: { action: "UPDATE_HOLD", reason: reason.trim() },
-			}),
+			rpcResult(() => rpc.admin.shop.decideOrder({ action: "UPDATE_HOLD", id: orderId, reason: reason.trim() })),
 		)
 	}
 

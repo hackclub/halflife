@@ -1,6 +1,7 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react"
 import type { LapseTimelapse } from "@/lib/lapse-timelapses"
 import { round2 } from "@/lib/money"
+import { rpc } from "@/lib/rpc/client"
 import { isTruthy } from "@/lib/truthy"
 import type { SessionLog } from "@/lib/types"
 import {
@@ -105,10 +106,10 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			let seed: ClipSeed = { picked: [], pinned: [] }
 			let legacy: string[] = []
 			try {
-				const query = new URLSearchParams({ forSession: existing.id, ids: existing.clips.join(",") })
-				const res = await fetch(`/api/lapse/timelapses/resolve?${query}`, { cache: "no-store" })
-				const parsed = LapseResolveBodySchema.safeParse(await res.json().catch(() => null))
-				if (!res.ok || !parsed.success) throw new Error("unresolvable")
+				const parsed = LapseResolveBodySchema.safeParse(
+					await rpc.lapse.resolve({ forSession: existing.id, ids: existing.clips.join(",") }),
+				)
+				if (!parsed.success) throw new Error("unresolvable")
 				const payload = parsed.data
 				seed = { picked: payload.resolved ?? [], pinned: payload.pinned ?? [] }
 				legacy = payload.legacy ?? []

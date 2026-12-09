@@ -2,8 +2,9 @@
 import { useRef, useState } from "react"
 import { Button, Callout, Field, Select, TextArea, TextInput } from "@/app/components/ui"
 import type { ShopItemCategory } from "@/lib/enums"
+import { rpc, rpcResult } from "@/lib/rpc/client"
 import { IMAGE_ACCEPT } from "@/lib/uploads/image-accept"
-import { sendJson, useAction } from "@/lib/use-action"
+import { useAction } from "@/lib/use-action"
 import { uploadFile } from "@/lib/use-handoff"
 
 const CATEGORIES: { value: ShopItemCategory; label: string }[] = [
@@ -113,7 +114,8 @@ export function ShopItemForm({
 		e.preventDefault()
 		setSaved(false)
 		const fields = {
-			category: form.category,
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the select only ever sets a catalogue category (see CATEGORIES)
+			category: form.category as ShopItemCategory,
 			costUsd: form.costUsd === "" ? null : Number(form.costUsd),
 			description: form.description,
 			grantCardMerchants: form.grantCardMerchants,
@@ -125,10 +127,11 @@ export function ShopItemForm({
 		void run(
 			"submit",
 			() =>
-				sendJson(editing ? `/api/admin/shop/items/${item.id}` : "/api/admin/shop/items", {
-					body: editing ? fields : { id: form.id, ...fields },
-					method: editing ? "PATCH" : "POST",
-				}),
+				rpcResult(() =>
+					editing
+						? rpc.admin.shop.updateItem({ ...fields, id: item.id })
+						: rpc.admin.shop.createItem({ id: form.id, ...fields }),
+				),
 			() => {
 				// An edit stays on the page; a create clears for the next one.
 				if (editing) setSaved(true)

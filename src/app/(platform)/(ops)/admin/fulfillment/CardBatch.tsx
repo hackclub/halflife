@@ -3,23 +3,14 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { z } from "zod"
 import { Button, Callout, EmptyState, Panel, Table } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { formatUsd } from "@/lib/money"
+import { rpc, rpcResult } from "@/lib/rpc/client"
 import { SHOP_GRANT_CARD_BATCH_MAX } from "@/lib/schemas/admin"
 import type { BatchBlockedOrder, BatchGroup, BatchSendOutcome } from "@/lib/shop-grant-card-batch"
-import { sendJsonParsed, useAction } from "@/lib/use-action"
-
-const outcomeSchema = z.object({
-	error: z.string().nullable(),
-	orderId: z.string(),
-	orderNumber: z.number(),
-	sent: z.boolean(),
-})
-
-const sendResultSchema = z.object({ outcomes: z.array(outcomeSchema) })
+import { useAction } from "@/lib/use-action"
 
 const cardWord = (n: number) => (n === 1 ? "card" : "cards")
 
@@ -131,13 +122,13 @@ function SendEverythingPanel({ groups }: Readonly<{ groups: BatchGroup[] }>) {
 		)
 		try {
 			for (const { chunk, group } of requests) {
-				const result = await sendJsonParsed(sendResultSchema, "/api/admin/shop/grant-cards/batch", {
-					body: {
+				const result = await rpcResult(() =>
+					rpc.admin.shop.sendGrantCardBatch({
 						grantCardMerchantIds: group.configuredMerchantIds,
 						orderIds: chunk,
 						shopItemId: group.shopItemId,
-					},
-				})
+					}),
+				)
 				if (!result.ok) {
 					setError(result.message)
 					return
@@ -239,13 +230,13 @@ function BatchItemPanel({ group }: Readonly<{ group: BatchGroup }>) {
 		void run(
 			"send",
 			() =>
-				sendJsonParsed(sendResultSchema, "/api/admin/shop/grant-cards/batch", {
-					body: {
+				rpcResult(() =>
+					rpc.admin.shop.sendGrantCardBatch({
 						grantCardMerchantIds: merchantIds,
 						orderIds: chosen.map(order => order.id),
 						shopItemId: group.shopItemId,
-					},
-				}),
+					}),
+				),
 			data => setOutcomes(data.outcomes),
 		)
 	}

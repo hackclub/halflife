@@ -5,7 +5,11 @@ import { type ApiErrorCode, HttpError } from "@/lib/errors"
 import type { Guard } from "@/lib/guards"
 import { Role } from "@/lib/permissions"
 import { installAdminMocks } from "./test-mocks-admin"
+import { feedState, installFeedMocks } from "./test-mocks-feed"
 import { installProfileMocks, profileState } from "./test-mocks-profile"
+
+export { feedState, reelState } from "./test-mocks-feed"
+
 import { installProjectsMocks, projectsState } from "./test-mocks-projects"
 
 export { profileState } from "./test-mocks-profile"
@@ -35,42 +39,7 @@ export const handoffState = {
 
 export const grantState = { calls: [] as { admin: { email: string; id: string }; fingerprint?: string }[] }
 
-export const feedState = {
-	comment: {
-		author: { id: "user-other", image: null, name: "Other" },
-		body: "nice build",
-		createdAt: new Date("2026-01-01T00:00:00.000Z"),
-		id: "comment-1",
-		mine: false,
-	},
-	createdPostInputs: [] as { [_: string]: unknown }[],
-	moderationCalls: [] as { [_: string]: unknown }[],
-	owedError: null as HttpError | null,
-	rateLimited: false,
-}
-
-const feedPost = {
-	author: { id: "user-other", image: null, name: "Other", streak: 3 },
-	caption: "hello",
-	commentCount: 1,
-	durationSeconds: 12,
-	height: null,
-	id: "post-1",
-	kind: "PROGRESS" as const,
-	likeCount: 2,
-	likedByMe: false,
-	pinned: false,
-	project: null,
-	publishedAt: new Date("2026-01-01T00:00:00.000Z"),
-	thumbnailUrl: null,
-	videoUrl: "https://example.test/post-1.mp4",
-	viewCount: 4,
-	width: null,
-}
-
 export const auditState = { entries: [] as { action: string; metadata?: unknown }[] }
-
-export const reelState = { lockReason: null as string | null }
 
 export const dbState = {
 	adminCount: 2,
@@ -98,15 +67,22 @@ export const dbState = {
 	project: null as { [_: string]: unknown } | null,
 	projectFull: null as { [_: string]: unknown } | null,
 	projectSubmissions: [] as { [_: string]: unknown }[],
+	purchaseRows: [] as { [_: string]: unknown }[],
 	reels: [] as { [_: string]: unknown }[],
+	regionPriceRow: null as { [_: string]: unknown } | null,
+	regionRow: null as { [_: string]: unknown } | null,
 	reportRow: null as { [_: string]: unknown } | null,
+	reportTargetRow: null as { [_: string]: unknown } | null,
 	review: null as { [_: string]: unknown } | null,
 	roleRow: null as { [_: string]: unknown } | null,
 	sessionRow: null as { [_: string]: unknown } | null,
 	sessionTimelapseRows: [] as { [_: string]: unknown }[],
 	settingsRow: null as { [_: string]: unknown } | null,
+	shopItemRow: null as { [_: string]: unknown } | null,
 	shopOrders: [] as { [_: string]: unknown }[],
 	shopRegion: null as { [_: string]: unknown } | null,
+	staffOrder: null as { [_: string]: unknown } | null,
+	staffOrderFull: null as { [_: string]: unknown } | null,
 	standingFlag: null as { [_: string]: unknown } | null,
 	submission: null as { [_: string]: unknown } | null,
 	themeProjectRow: null as { [_: string]: unknown } | null,
@@ -115,6 +91,7 @@ export const dbState = {
 	updatedNotes: [] as { [_: string]: unknown }[],
 	updatedSession: null as { [_: string]: unknown } | null,
 	userUpdates: [] as { [_: string]: unknown }[],
+	vendorRows: [] as { [_: string]: unknown }[],
 	weekExtension: null as { [_: string]: unknown } | null,
 }
 
@@ -127,6 +104,7 @@ interface FakeChain {
 	deleteAndCount(): Promise<unknown>
 	distinct(): FakeChain
 	first(): Promise<unknown>
+	firstOrThrow(): Promise<unknown>
 	include(): FakeChain
 	limit(): FakeChain
 	orderBy(): FakeChain
@@ -146,6 +124,7 @@ export function fakeChain(first: () => unknown, all: () => unknown = () => []): 
 		deleteAndCount: () => Promise.resolve(dbState.updateCount),
 		distinct: () => chain,
 		first: () => Promise.resolve(first()),
+		firstOrThrow: () => Promise.resolve(first()),
 		include: () => chain,
 		limit: () => chain,
 		orderBy: () => chain,
@@ -225,6 +204,7 @@ export const shopState = {
 }
 
 function installCoreMocks(): void {
+	installApiAuditMocks()
 	void mock.module("@/lib/guards", () => ({
 		isForeignWrite: (req: { method: string; headers: Headers }) => {
 			if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return false
@@ -269,110 +249,6 @@ function installCoreMocks(): void {
 				remaining: 0,
 			}),
 	}))
-	void mock.module("@/lib/api", () => ({
-		rateLimitedInMemory: () => feedState.rateLimited,
-	}))
-	void mock.module("@/lib/feed", () => ({
-		addComment: () => Promise.resolve(feedState.comment),
-		createPost: (input: { [_: string]: unknown }) => {
-			feedState.createdPostInputs.push(input)
-			return Promise.resolve(feedPost)
-		},
-		deleteOwnPost: () => Promise.resolve(),
-		getComments: () => Promise.resolve({ items: [feedState.comment], nextCursor: null }),
-		getFeed: () => Promise.resolve({ items: [feedPost], leading: [], nextCursor: null }),
-		hideComment: (id: string, byId: string, reason: string) => {
-			feedState.moderationCalls.push({ byId, fn: "hideComment", id, reason })
-			return Promise.resolve()
-		},
-		hidePost: (id: string, byId: string, reason: string) => {
-			feedState.moderationCalls.push({ byId, fn: "hidePost", id, reason })
-			return Promise.resolve()
-		},
-		recordView: () => Promise.resolve(3),
-		restoreComment: (id: string) => {
-			feedState.moderationCalls.push({ fn: "restoreComment", id })
-			return Promise.resolve()
-		},
-		restorePost: (id: string) => {
-			feedState.moderationCalls.push({ fn: "restorePost", id })
-			return Promise.resolve()
-		},
-		setLike: () => Promise.resolve({ likeCount: 7, likedByMe: true }),
-	}))
-	void mock.module("@/lib/audit", () => ({
-		AuditAction: {
-			ADMIN_ADJUST_CREDIT: "ADMIN_ADJUST_CREDIT",
-			ADMIN_CHANGE_EMAIL: "ADMIN_CHANGE_EMAIL",
-			ADMIN_CREATE_PROGRAM_EVENT: "ADMIN_CREATE_PROGRAM_EVENT",
-			ADMIN_DELETE_PROGRAM_EVENT: "ADMIN_DELETE_PROGRAM_EVENT",
-			ADMIN_DISMISS_REPORT: "ADMIN_DISMISS_REPORT",
-			ADMIN_FLAG_FRAUD: "ADMIN_FLAG_FRAUD",
-			ADMIN_FORCE_SUBMIT_PHASE: "ADMIN_FORCE_SUBMIT_PHASE",
-			ADMIN_GRANT_EXTENSION: "ADMIN_GRANT_EXTENSION",
-			ADMIN_GRANT_ROLE: "ADMIN_GRANT_ROLE",
-			ADMIN_HIDE_COMMENT: "ADMIN_HIDE_COMMENT",
-			ADMIN_HIDE_POST: "ADMIN_HIDE_POST",
-			ADMIN_RESET_ONBOARDING: "ADMIN_RESET_ONBOARDING",
-			ADMIN_RESOLVE_REPORT: "ADMIN_RESOLVE_REPORT",
-			ADMIN_RESTORE_COMMENT: "ADMIN_RESTORE_COMMENT",
-			ADMIN_RESTORE_POST: "ADMIN_RESTORE_POST",
-			ADMIN_REVOKE_ROLE: "ADMIN_REVOKE_ROLE",
-			ADMIN_SYNC_BOM: "ADMIN_SYNC_BOM",
-			ADMIN_UNDO_BOM_SYNC: "ADMIN_UNDO_BOM_SYNC",
-			ADMIN_UNFLAG_FRAUD: "ADMIN_UNFLAG_FRAUD",
-			ADMIN_UNSUBMIT_PHASE: "ADMIN_UNSUBMIT_PHASE",
-			ADMIN_UPDATE_PROGRAM_EVENT: "ADMIN_UPDATE_PROGRAM_EVENT",
-			ADMIN_UPDATE_PROGRAM_SETTINGS: "ADMIN_UPDATE_PROGRAM_SETTINGS",
-			REVIEW_APPROVE_HOURS: "REVIEW_APPROVE_HOURS",
-			REVIEW_CLAIM: "REVIEW_CLAIM",
-			REVIEW_RELEASE: "REVIEW_RELEASE",
-			USER_ADVANCE_ONBOARDING: "USER_ADVANCE_ONBOARDING",
-			USER_CANCEL_ORDER: "USER_CANCEL_ORDER",
-			USER_COMMENT_POST: "USER_COMMENT_POST",
-			USER_COMPLETE_ONBOARDING: "USER_COMPLETE_ONBOARDING",
-			USER_CREATE_POST: "USER_CREATE_POST",
-			USER_CREATE_POST_FAILED: "USER_CREATE_POST_FAILED",
-			USER_CREATE_SESSION: "USER_CREATE_SESSION",
-			USER_DELETE_POST: "USER_DELETE_POST",
-			USER_DELETE_PROJECT: "USER_DELETE_PROJECT",
-			USER_DELETE_SESSION: "USER_DELETE_SESSION",
-			USER_DISPUTE_REVIEW: "USER_DISPUTE_REVIEW",
-			USER_LINK_HACKATIME: "USER_LINK_HACKATIME",
-			USER_PLACE_ORDER: "USER_PLACE_ORDER",
-			USER_SET_PARTICIPANT_GOAL: "USER_SET_PARTICIPANT_GOAL",
-			USER_SET_PRINTER_GOAL: "USER_SET_PRINTER_GOAL",
-			USER_SUBMIT_PHASE: "USER_SUBMIT_PHASE",
-			USER_UNLINK_HACKATIME: "USER_UNLINK_HACKATIME",
-			USER_UNSUBMIT_PHASE: "USER_UNSUBMIT_PHASE",
-			USER_UPDATE_PROJECT: "USER_UPDATE_PROJECT",
-			USER_UPDATE_REPO_SYNC: "USER_UPDATE_REPO_SYNC",
-			USER_UPDATE_SESSION: "USER_UPDATE_SESSION",
-		},
-		logAudit: (entry: { action: string; metadata?: unknown }) => {
-			auditState.entries.push(entry)
-			return Promise.resolve()
-		},
-		logAuditTx: (_tx: unknown, entry: { action: string; metadata?: unknown }) => {
-			auditState.entries.push(entry)
-			return Promise.resolve()
-		},
-		requestInfo: () => Promise.resolve({ ip: null, userAgent: null }),
-	}))
-	void mock.module("@/lib/reel-gate", () => ({
-		assertNoOwedReel: () => (feedState.owedError ? Promise.reject(feedState.owedError) : Promise.resolve()),
-		reelLockReason: () => Promise.resolve(reelState.lockReason),
-	}))
-	void mock.module("@/lib/public-reels", () => ({
-		PLATFORM_INFO: {
-			INSTAGRAM: { label: "Instagram" },
-			TIKTOK: { label: "TikTok" },
-			X: { label: "X" },
-			YOUTUBE: { label: "YouTube" },
-		},
-		readPublicReelLink: (platform: string, url: string) =>
-			url.includes("bad") ? { error: `That ${platform} link is not valid` } : { url },
-	}))
 	void mock.module("@/lib/prisma8", () => {
 		const models = {
 			BomItem: {
@@ -393,7 +269,11 @@ function installCoreMocks(): void {
 				}),
 			},
 			ContentReport: {
-				where: () => fakeChain(() => null),
+				create: (row: { [_: string]: unknown }) => {
+					dbState.createdSessions.push({ report: row })
+					return Promise.resolve({ id: "report-1" })
+				},
+				where: () => fakeChain(() => dbState.reportRow),
 				whereUnique: () => fakeChain(() => dbState.reportRow),
 			},
 			HackatimeLink: {
@@ -431,6 +311,10 @@ function installCoreMocks(): void {
 					}),
 					select: () => ({ first: () => Promise.resolve(dbState.post) }),
 				}),
+				whereUnique: () => fakeChain(() => dbState.reportTargetRow),
+			},
+			PostComment: {
+				whereUnique: () => fakeChain(() => dbState.reportTargetRow),
 			},
 			ProgramEvent: {
 				create: (row: { [_: string]: unknown }) => Promise.resolve({ id: "event-1", ...row }),
@@ -454,7 +338,10 @@ function installCoreMocks(): void {
 					dbState.createdLinks.push(...rows)
 					return Promise.resolve()
 				},
-				where: () => ({ select: () => ({ all: () => Promise.resolve([]) }) }),
+				where: () => ({
+					deleteAndCount: () => Promise.resolve(dbState.updateCount),
+					select: () => ({ all: () => Promise.resolve([]) }),
+				}),
 			},
 			ReviewDispute: {
 				create: (row: { [_: string]: unknown }) => {
@@ -497,15 +384,46 @@ function installCoreMocks(): void {
 						() => dbState.sessionTimelapseRows,
 					),
 			},
+			ShopItem: {
+				create: (row: { [_: string]: unknown }) => {
+					dbState.shopItemRow = { grantCardMerchantIds: [], ...row, id: typeof row.id === "string" ? row.id : "item-1" }
+					return Promise.resolve(dbState.shopItemRow)
+				},
+				where: () => {
+					const chain = fakeChain(() => dbState.shopItemRow)
+					return { ...chain, update: () => Promise.resolve(dbState.shopItemRow) }
+				},
+				whereUnique: () => fakeChain(() => dbState.shopItemRow),
+			},
+			ShopItemRegionPrice: {
+				create: (row: { [_: string]: unknown }) => Promise.resolve(row),
+				where: () => fakeChain(() => dbState.regionPriceRow),
+			},
 			ShopOrder: {
 				where: () =>
 					fakeChain(
 						() => null,
 						() => dbState.shopOrders,
 					),
+				whereUnique: () => fakeChain(() => dbState.staffOrder),
 			},
 			ShopRegion: {
-				whereUnique: () => fakeChain(() => dbState.shopRegion),
+				create: (row: { [_: string]: unknown }) => {
+					dbState.regionRow = { active: true, ...row }
+					return Promise.resolve(dbState.regionRow)
+				},
+				where: () => {
+					const chain = fakeChain(() => dbState.regionRow ?? dbState.shopRegion)
+					return { ...chain, update: () => Promise.resolve(dbState.regionRow ?? dbState.shopRegion) }
+				},
+				whereUnique: () => fakeChain(() => dbState.regionRow ?? dbState.shopRegion),
+			},
+			ShopVendor: {
+				where: () =>
+					fakeChain(
+						() => null,
+						() => dbState.vendorRows,
+					),
 			},
 			SubmissionReview: {
 				where: () => fakeChain(() => dbState.review),
@@ -598,6 +516,84 @@ function installCoreMocks(): void {
 				typeof err === "object" && err !== null && "code" in err && err.code === "23505",
 		}
 	})
+}
+
+function installApiAuditMocks(): void {
+	void mock.module("@/lib/api", () => ({
+		rateLimitedInMemory: () => feedState.rateLimited,
+	}))
+	void mock.module("@/lib/audit", () => ({
+		AuditAction: {
+			ADMIN_ADJUST_CREDIT: "ADMIN_ADJUST_CREDIT",
+			ADMIN_CHANGE_EMAIL: "ADMIN_CHANGE_EMAIL",
+			ADMIN_CREATE_PROGRAM_EVENT: "ADMIN_CREATE_PROGRAM_EVENT",
+			ADMIN_CREATE_SHOP_ITEM: "ADMIN_CREATE_SHOP_ITEM",
+			ADMIN_CREATE_SHOP_REGION: "ADMIN_CREATE_SHOP_REGION",
+			ADMIN_DELETE_PROGRAM_EVENT: "ADMIN_DELETE_PROGRAM_EVENT",
+			ADMIN_DISMISS_REPORT: "ADMIN_DISMISS_REPORT",
+			ADMIN_FLAG_FRAUD: "ADMIN_FLAG_FRAUD",
+			ADMIN_FORCE_SUBMIT_PHASE: "ADMIN_FORCE_SUBMIT_PHASE",
+			ADMIN_FULFILL_ORDER: "ADMIN_FULFILL_ORDER",
+			ADMIN_GRANT_EXTENSION: "ADMIN_GRANT_EXTENSION",
+			ADMIN_GRANT_ROLE: "ADMIN_GRANT_ROLE",
+			ADMIN_HIDE_COMMENT: "ADMIN_HIDE_COMMENT",
+			ADMIN_HIDE_POST: "ADMIN_HIDE_POST",
+			ADMIN_REJECT_ORDER: "ADMIN_REJECT_ORDER",
+			ADMIN_RESET_ONBOARDING: "ADMIN_RESET_ONBOARDING",
+			ADMIN_RESOLVE_REPORT: "ADMIN_RESOLVE_REPORT",
+			ADMIN_RESTORE_COMMENT: "ADMIN_RESTORE_COMMENT",
+			ADMIN_RESTORE_POST: "ADMIN_RESTORE_POST",
+			ADMIN_RETIRE_SHOP_ITEM: "ADMIN_RETIRE_SHOP_ITEM",
+			ADMIN_REVOKE_ROLE: "ADMIN_REVOKE_ROLE",
+			ADMIN_SET_REGION_PRICE: "ADMIN_SET_REGION_PRICE",
+			ADMIN_SYNC_BOM: "ADMIN_SYNC_BOM",
+			ADMIN_UNDO_BOM_SYNC: "ADMIN_UNDO_BOM_SYNC",
+			ADMIN_UNFLAG_FRAUD: "ADMIN_UNFLAG_FRAUD",
+			ADMIN_UNSUBMIT_PHASE: "ADMIN_UNSUBMIT_PHASE",
+			ADMIN_UPDATE_ORDER_FULFILLMENT: "ADMIN_UPDATE_ORDER_FULFILLMENT",
+			ADMIN_UPDATE_PROGRAM_EVENT: "ADMIN_UPDATE_PROGRAM_EVENT",
+			ADMIN_UPDATE_PROGRAM_SETTINGS: "ADMIN_UPDATE_PROGRAM_SETTINGS",
+			ADMIN_UPDATE_SHOP_ITEM: "ADMIN_UPDATE_SHOP_ITEM",
+			ADMIN_UPDATE_SHOP_REGION: "ADMIN_UPDATE_SHOP_REGION",
+			REVIEW_APPROVE_HOURS: "REVIEW_APPROVE_HOURS",
+			REVIEW_CLAIM: "REVIEW_CLAIM",
+			REVIEW_RELEASE: "REVIEW_RELEASE",
+			SYSTEM_AUTO_HIDE_COMMENT: "SYSTEM_AUTO_HIDE_COMMENT",
+			SYSTEM_AUTO_HIDE_POST: "SYSTEM_AUTO_HIDE_POST",
+			USER_ADVANCE_ONBOARDING: "USER_ADVANCE_ONBOARDING",
+			USER_CANCEL_ORDER: "USER_CANCEL_ORDER",
+			USER_COMMENT_POST: "USER_COMMENT_POST",
+			USER_COMPLETE_ONBOARDING: "USER_COMPLETE_ONBOARDING",
+			USER_CREATE_POST: "USER_CREATE_POST",
+			USER_CREATE_POST_FAILED: "USER_CREATE_POST_FAILED",
+			USER_CREATE_REPORT: "USER_CREATE_REPORT",
+			USER_CREATE_SESSION: "USER_CREATE_SESSION",
+			USER_DELETE_COMMENT: "USER_DELETE_COMMENT",
+			USER_DELETE_POST: "USER_DELETE_POST",
+			USER_DELETE_PROJECT: "USER_DELETE_PROJECT",
+			USER_DELETE_SESSION: "USER_DELETE_SESSION",
+			USER_DISPUTE_REVIEW: "USER_DISPUTE_REVIEW",
+			USER_LINK_HACKATIME: "USER_LINK_HACKATIME",
+			USER_PLACE_ORDER: "USER_PLACE_ORDER",
+			USER_SET_PARTICIPANT_GOAL: "USER_SET_PARTICIPANT_GOAL",
+			USER_SET_PRINTER_GOAL: "USER_SET_PRINTER_GOAL",
+			USER_SUBMIT_PHASE: "USER_SUBMIT_PHASE",
+			USER_UNLINK_HACKATIME: "USER_UNLINK_HACKATIME",
+			USER_UNSUBMIT_PHASE: "USER_UNSUBMIT_PHASE",
+			USER_UPDATE_PROJECT: "USER_UPDATE_PROJECT",
+			USER_UPDATE_REPO_SYNC: "USER_UPDATE_REPO_SYNC",
+			USER_UPDATE_SESSION: "USER_UPDATE_SESSION",
+		},
+		logAudit: (entry: { action: string; metadata?: unknown }) => {
+			auditState.entries.push(entry)
+			return Promise.resolve()
+		},
+		logAuditTx: (_tx: unknown, entry: { action: string; metadata?: unknown }) => {
+			auditState.entries.push(entry)
+			return Promise.resolve()
+		},
+		requestInfo: () => Promise.resolve({ ip: null, userAgent: null }),
+	}))
 }
 
 function installReviewMocks(): void {
@@ -748,6 +744,7 @@ function installReviewMocks(): void {
 export function installRpcMocks(): void {
 	installCoreMocks()
 	installReviewMocks()
+	installFeedMocks()
 	installProfileMocks()
 	installProjectsMocks()
 	installAdminMocks()
