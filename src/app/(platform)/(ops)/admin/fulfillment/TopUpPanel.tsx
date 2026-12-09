@@ -232,12 +232,12 @@ export function TopUpPanel() {
 					) : null}
 
 					{plan.lockUpdates.length > 0 ? (
-						<Table head={["Order", "Lock now", "Lock to set"]}>
+						<Table head={["Order", "Merchants before", "Merchants after"]}>
 							{plan.lockUpdates.map(update => (
 								<tr key={update.cardId}>
 									<td>{update.orderId}</td>
-									<td>{update.fromLock.length > 0 ? update.fromLock.join(", ") : "none"}</td>
-									<td>{update.toLock.join(", ")}</td>
+									<td className="oc-num">{update.fromLock.length}</td>
+									<td className="oc-num">{update.toLock.length}</td>
 								</tr>
 							))}
 						</Table>
