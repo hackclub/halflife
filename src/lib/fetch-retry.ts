@@ -46,13 +46,40 @@ function unreachable(err: unknown): boolean {
 	return err.name === "TimeoutError" || err.name === "AbortError" || err.name === "FetchError"
 }
 
-/** Read the body into memory, refusing one larger than the cap. */
+/**
+ * Read the body into memory, refusing one larger than the cap.
+ *
+ * Streamed, counting bytes as they arrive and cancelling the moment the cap is passed: reading the whole body
+ * first and measuring it after would spend exactly the memory the cap exists to bound, on a chunked or
+ * lying-length response from a misbehaving endpoint.
+ */
 async function boundedBody(res: Response): Promise<ArrayBuffer | null> {
 	const declared = Number(res.headers.get("content-length") ?? "")
-	if (Number.isFinite(declared) && declared > MAX_BODY_CHARS) return null
-	const text = await res.text()
-	if (text.length > MAX_BODY_CHARS) return null
-	return new TextEncoder().encode(text).buffer
+	if (Number.isFinite(declared) && declared > MAX_BODY_CHARS) {
+		await res.body?.cancel().catch(() => undefined)
+		return null
+	}
+	if (!res.body) return new ArrayBuffer(0)
+
+	const reader = res.body.getReader()
+	const chunks: Uint8Array[] = []
+	let total = 0
+	try {
+		while (true) {
+			const { done, value } = await reader.read()
+			if (done) break
+			total += value.byteLength
+			if (total > MAX_BODY_CHARS) {
+				await reader.cancel().catch(() => undefined)
+				return null
+			}
+			chunks.push(value)
+		}
+	} catch {
+		await reader.cancel().catch(() => undefined)
+		throw new Error("response body could not be read")
+	}
+	return new Uint8Array(Buffer.concat(chunks)).buffer
 }
 
 /**
@@ -69,9 +96,11 @@ export async function fetchWithRetry(url: string | URL, options: FetchRetryOptio
 		if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1] ?? 1000)
 		try {
 			const res = await fetch(url, init)
-			// A 5xx is worth another go; a 4xx is a real answer.
+			// A 5xx is worth another go; a 4xx is a real answer. The discarded body is cancelled rather than
+			// left dangling on its connection.
 			if (res.status >= 500 && attempt < retries) {
 				lastError = new Error(`HTTP ${res.status}`)
+				await res.body?.cancel().catch(() => undefined)
 				continue
 			}
 			const body = await boundedBody(res)
