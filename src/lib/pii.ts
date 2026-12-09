@@ -29,7 +29,8 @@ export function encryptPII(plaintext: string): string {
 
 export function decryptPII(payload: string): string {
 	const [ivB64, tagB64, dataB64] = payload.split(":")
-	if (!ivB64 || !tagB64 || !dataB64) throw new Error("Malformed PII payload")
+	// An empty ciphertext segment is a legitimate encryption of "", so only a missing segment is malformed.
+	if (!ivB64 || !tagB64 || dataB64 === undefined) throw new Error("Malformed PII payload")
 	const decipher = createDecipheriv("aes-256-gcm", deriveKey(), Buffer.from(ivB64, "base64"))
 	decipher.setAuthTag(Buffer.from(tagB64, "base64"))
 	return Buffer.concat([decipher.update(Buffer.from(dataB64, "base64")), decipher.final()]).toString("utf8")
