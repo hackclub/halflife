@@ -120,8 +120,7 @@ export const projectSessionsRouter = {
 			if (lapseIds.length > 0) {
 				for (const lapseId of [...lapseIds].toSorted()) await lockKey(tx, `lapse:${lapseId}`)
 
-				const taken = await tx.orm.public.SessionTimelapse.where({ provider: "lapse" })
-					.where(timelapse => timelapse.externalId.in(lapseIds))
+				const taken = await tx.orm.public.SessionTimelapse.where(timelapse => timelapse.externalId.in(lapseIds))
 					.where(timelapse =>
 						timelapse.workSession.some(entry =>
 							and(
@@ -212,7 +211,6 @@ export const projectSessionsRouter = {
 						externalId: t.id,
 						hackatimeProject: t.hackatimeProject,
 						playbackUrl: t.playbackUrl,
-						provider: "lapse",
 						recordedAt: formatDbTimestamp(new Date(t.createdAt)),
 						thumbnailUrl: t.thumbnailUrl,
 						workSessionId: created.id,
@@ -275,14 +273,10 @@ export const projectSessionsRouter = {
 				throw new HttpError("PHASE_LOCKED", "This entry has been reviewed and can no longer be edited")
 
 			const rows = await db.orm.public.SessionTimelapse.where({ workSessionId: sessionId })
-				.select("externalId", "id", "objectKey", "provider")
+				.select("externalId", "id")
 				.all()
-			const r2Keys = new Set(rows.flatMap(r => (r.objectKey ? [r.objectKey] : [])))
-			const have = new Set(rows.flatMap(r => (r.provider === "lapse" && r.externalId ? [r.externalId] : [])))
-			const want =
-				data.timelapses === undefined
-					? null
-					: [...new Set(data.timelapses.map(t => t.lapseId).filter(lapseId => !r2Keys.has(lapseId)))]
+			const have = new Set(rows.flatMap(r => (r.externalId ? [r.externalId] : [])))
+			const want = data.timelapses === undefined ? null : [...new Set(data.timelapses.map(t => t.lapseId))]
 			const addIds = want ? want.filter(lapseId => !have.has(lapseId)) : []
 			const fresh = (await verifyOwnTimelapses(context.gate.user.id, addIds)).map(t => ({
 				durationSeconds: t.durationSeconds,

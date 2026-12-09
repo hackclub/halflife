@@ -1,0 +1,197 @@
+[
+  {
+    "id": "dropColumn.session_timelapse.objectKey",
+    "label": "Drop column \"objectKey\" from \"session_timelapse\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "objectKey",
+        "table": "session_timelapse"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"objectKey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_timelapse",
+          "objectKey"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"objectKey\" on \"session_timelapse\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"objectKey\"",
+        "sql": "ALTER TABLE \"public\".\"session_timelapse\" DROP COLUMN \"objectKey\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"objectKey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_timelapse",
+          "objectKey"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"objectKey\" on \"session_timelapse\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.session_timelapse.session_timelapse_provider_externalId_idx",
+    "label": "Drop index \"session_timelapse_provider_externalId_idx\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "session_timelapse_provider_externalId_idx",
+        "table": "session_timelapse"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"session_timelapse_provider_externalId_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"session_timelapse_provider_externalId_idx\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"session_timelapse_provider_externalId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"session_timelapse_provider_externalId_idx\"",
+        "sql": "DROP INDEX \"public\".\"session_timelapse_provider_externalId_idx\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"session_timelapse_provider_externalId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"session_timelapse_provider_externalId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"session_timelapse_provider_externalId_idx\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.session_timelapse.provider",
+    "label": "Drop column \"provider\" from \"session_timelapse\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "provider",
+        "table": "session_timelapse"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"provider\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_timelapse",
+          "provider"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"provider\" on \"session_timelapse\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"provider\"",
+        "sql": "ALTER TABLE \"public\".\"session_timelapse\" DROP COLUMN \"provider\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"provider\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "session_timelapse",
+          "provider"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"provider\" on \"session_timelapse\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.session_timelapse.session_timelapse_externalId_idx",
+    "label": "Create index \"session_timelapse_externalId_idx\" on \"session_timelapse\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "session_timelapse_externalId_idx",
+        "table": "session_timelapse"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"session_timelapse_externalId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"session_timelapse_externalId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"session_timelapse_externalId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"session_timelapse_externalId_idx\"",
+        "sql": "CREATE INDEX \"session_timelapse_externalId_idx\" ON \"public\".\"session_timelapse\" (\"externalId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"session_timelapse_externalId_idx\" exists on \"session_timelapse\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"session_timelapse_externalId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"session_timelapse\"",
+          "btree",
+          "[\"externalId\"]"
+        ]
+      }
+    ]
+  }
+]

@@ -138,7 +138,7 @@ async function main() {
 				.where({ deletedAt: null })
 				.orderBy(session => session.createdAt.asc())
 				.select("content", "createdAt", "effectiveDate", "hoursClaimed", "hoursSource", "phase", "title")
-				.include("timelapses", timelapses => timelapses.select("externalId", "objectKey", "playbackUrl", "provider")),
+				.include("timelapses", timelapses => timelapses.select("externalId", "playbackUrl")),
 		)
 		.all()
 	if (projects.length === 0) {

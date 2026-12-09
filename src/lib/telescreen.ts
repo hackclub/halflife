@@ -216,9 +216,8 @@ async function robertPayload(themeProjectId: string): Promise<object> {
 	const seen = new Map<string, number>()
 	const journal = sessions.map(session => {
 		const timelapses = session.timelapses.flatMap(t => {
-			if (t.provider === "lapse" && t.externalId) return [lapseTimelapseUrl(t.externalId)]
-			const url = t.playbackUrl ?? publicUrlFor(t.objectKey)
-			return url ? [url] : []
+			if (t.externalId) return [lapseTimelapseUrl(t.externalId)]
+			return t.playbackUrl ? [t.playbackUrl] : []
 		})
 		const loggedAt = session.effectiveDate
 			? new Date(`${session.effectiveDate}T00:00:00Z`).toISOString()

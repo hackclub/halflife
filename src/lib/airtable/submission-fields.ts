@@ -43,7 +43,7 @@ export async function yswsFieldsFor(
 				.where({ deletedAt: null, phase })
 				.orderBy(session => session.createdAt.asc())
 				.select("content", "createdAt", "effectiveDate", "hoursClaimed", "hoursSource", "title")
-				.include("timelapses", timelapse => timelapse.select("externalId", "objectKey", "playbackUrl", "provider")),
+				.include("timelapses", timelapse => timelapse.select("externalId", "playbackUrl")),
 		)
 		.first()
 	if (!project) return null

@@ -29,8 +29,9 @@ export const GET = withSession(async (req: NextRequest, { gate }) => {
 		if (own) excludeSession = own.id
 	}
 
-	const used = await db.orm.public.SessionTimelapse.where({ provider: "lapse" })
-		.where(timelapse => timelapse.externalId.in(page.timelapses.map(t => t.id)))
+	const used = await db.orm.public.SessionTimelapse.where(timelapse =>
+		timelapse.externalId.in(page.timelapses.map(t => t.id)),
+	)
 		.where(timelapse =>
 			timelapse.workSession.some(session =>
 				and(

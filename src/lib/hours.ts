@@ -258,15 +258,13 @@ async function mergeAccountRecordings(client: DbOrTx, userId: string, held: Make
 /**
  * The recordings of many makers at once, keyed by owner: `makerRecordings` for a batch.
  *
- * `userIds` scopes the read. Null reads every maker, for the admin reports that cover the whole programme. Entries are not filtered by state, for the reason in `makerRecordings`. Only Lapse rows count: an older R2 upload row carries no recording start to window against, and none remain in the database.
+ * `userIds` scopes the read. Null reads every maker, for the admin reports that cover the whole programme. Entries are not filtered by state, for the reason in `makerRecordings`.
  */
 export async function recordingsByOwner(
 	client: DbOrTx,
 	userIds: readonly string[] | null,
 ): Promise<Map<string, MakerRecordings>> {
-	const withRecording = client.orm.public.WorkSession.where(session =>
-		session.timelapses.some(timelapse => timelapse.provider.eq("lapse")),
-	)
+	const withRecording = client.orm.public.WorkSession.where(session => session.timelapses.some())
 	const sessions = await (userIds
 		? withRecording.where(session => session.themeProject.some(project => project.userId.in(userIds)))
 		: withRecording
@@ -274,7 +272,7 @@ export async function recordingsByOwner(
 		.select("id")
 		.include("themeProject", project => project.select("userId"))
 		.include("timelapses", timelapse =>
-			timelapse.select("coveredSeconds", "externalId", "hackatimeProject", "provider", "recordedAt"),
+			timelapse.select("coveredSeconds", "externalId", "hackatimeProject", "recordedAt"),
 		)
 		.all()
 
@@ -283,7 +281,6 @@ export async function recordingsByOwner(
 		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
 		const held = byOwner.get(s.themeProject.userId) ?? emptyRecordings()
 		for (const t of s.timelapses) {
-			if (t.provider !== "lapse") continue
 			if (t.externalId) held.attachedIds.push(t.externalId)
 			const window = timelapseWindow(parseNullableTimestamp(t.recordedAt), t.coveredSeconds)
 			if (window) held.windows.push({ hackatimeProject: t.hackatimeProject ?? null, window })

@@ -35,7 +35,7 @@ export const GET = withSession(async (req: NextRequest, { gate }) => {
 			.select("id")
 			.first()
 		if (!session) return fail("NOT_FOUND", "Session not found")
-		const rows = await db.orm.public.SessionTimelapse.where({ provider: "lapse", workSessionId: forSession })
+		const rows = await db.orm.public.SessionTimelapse.where({ workSessionId: forSession })
 			.where(timelapse => timelapse.externalId.in(ids))
 			.select("externalId")
 			.all()

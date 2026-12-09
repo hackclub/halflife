@@ -432,16 +432,14 @@ export async function checkJustification(): Promise<void> {
 			bare.specificTechnicalFeatures,
 		)
 
-		// A Lapse recording is watched on Lapse by its own id; an older upload is watched where it was put.
+		// A recording is watched on Lapse by its own id; a row with no Lapse id is watched at its playback URL.
 		check(
 			"justification · a Lapse timelapse is watched on Lapse",
-			timelapseLinks([{ externalId: "abc", objectKey: null, playbackUrl: null, provider: "lapse" }])[0]
-				=== "https://lapse.hackclub.com/timelapse/abc",
+			timelapseLinks([{ externalId: "abc", playbackUrl: null }])[0] === "https://lapse.hackclub.com/timelapse/abc",
 		)
 		check(
-			"justification · an older timelapse is watched where it was put",
-			timelapseLinks([{ externalId: null, objectKey: null, playbackUrl: "https://cdn.test/a.mp4", provider: "r2" }])[0]
-				=== "https://cdn.test/a.mp4",
+			"justification · a timelapse with no Lapse id is watched where it was put",
+			timelapseLinks([{ externalId: null, playbackUrl: "https://cdn.test/a.mp4" }])[0] === "https://cdn.test/a.mp4",
 		)
 	}
 }

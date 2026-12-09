@@ -1,5 +1,4 @@
 import "../src/lib/auth"
-import { and } from "@prisma/orm-postgres/orm-client"
 import { inspectTimelapses } from "../src/lib/lapse"
 import db from "../src/lib/prisma8"
 
@@ -17,9 +16,7 @@ const commit = process.argv.includes("--commit")
 const limitAt = process.argv.indexOf("--limit")
 const limit = limitAt === -1 ? null : Number(process.argv[limitAt + 1])
 
-const rows = await db.orm.public.SessionTimelapse.where(timelapse =>
-	and(timelapse.provider.eq("lapse"), timelapse.hackatimeProject.isNull()),
-)
+const rows = await db.orm.public.SessionTimelapse.where(timelapse => timelapse.hackatimeProject.isNull())
 	.where(timelapse => timelapse.workSession.some(session => session.deletedAt.isNull()))
 	.select("externalId", "id")
 	.include("workSession", session =>
