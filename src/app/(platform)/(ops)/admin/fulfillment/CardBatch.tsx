@@ -160,7 +160,14 @@ function SendEverythingPanel({ groups }: Readonly<{ groups: BatchGroup[] }>) {
 			</p>
 			{unlocked.length > 0 ? (
 				<Callout tone="warning">
-					Left out, because no merchants are linked to them yet: {unlocked.map(group => group.itemName).join(", ")}.
+					Left out, because no merchants are linked to them yet:{" "}
+					{unlocked.map((group, index) => (
+						<span key={group.shopItemId}>
+							{index > 0 ? ", " : ""}
+							<Link href={`/admin/shop/${group.shopItemId}`}>{group.itemName}</Link>
+						</span>
+					))}
+					.
 				</Callout>
 			) : null}
 			{error ? <Callout tone="danger">{error}</Callout> : null}
