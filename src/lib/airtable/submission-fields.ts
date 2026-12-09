@@ -17,6 +17,7 @@ import { getHoursBreakdown } from "@/lib/hours"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { buildDemoObjectKey } from "@/lib/reel-gate"
 import { findRepoFile } from "@/lib/repo-checks"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { parseDbTimestamp } from "@/lib/time"
@@ -57,19 +58,10 @@ export async function yswsFieldsFor(
 
 	const breakdown = await getHoursBreakdown(themeProjectId, phase)
 
-	// A design is judged from its repo; a build from the video of it working – the closing reel the submit sheet asks for, posted under this week's key.
+	// A design is judged from its repo; a build from the video of it working – the closing reel the submit sheet posts under this week's key. A build gets no repo fallback: the repo is already in its own column, and a Playable URL quietly pointing at it would send a build with no video to Unified looking complete.
 	let playableUrl = project.githubRepo ?? ""
-	if (phase === Phase.BUILD) {
-		const demo = await db.orm.public.Post.where({
-			checkpointKey: `w${week}-reel-submission`,
-			deletedAt: null,
-			userId: project.userId,
-		})
-			.orderBy(post => post.createdAt.desc())
-			.select("objectKey")
-			.first()
-		playableUrl = publicUrlFor(demo?.objectKey ?? null) ?? playableUrl
-	}
+	if (phase === Phase.BUILD)
+		playableUrl = publicUrlFor(await buildDemoObjectKey(db, project.userId, themeProjectId, project.theme)) ?? ""
 
 	const lapseLinks = timelapseLinks(project.workSessions.flatMap(s => s.timelapses))
 
