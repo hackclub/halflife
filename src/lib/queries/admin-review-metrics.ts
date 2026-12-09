@@ -1,10 +1,50 @@
 import "server-only"
+import { REVIEW_GOAL, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
 import { ANONYMOUS_ARI, SYSTEM_ARI } from "@/lib/site/review-store"
-import { calendarDay, DAY_MS, eachDayBetween, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
+import { getSlackUserNames } from "@/lib/site/slack"
+import { calendarDay, DAY_MS, eachDayBetween, formatDbTimestamp, parseDbTimestamp, zonedWallTime } from "@/lib/time"
+
+interface Reviewer {
+	displayName: string | null
+	email: string
+	id: string
+	name: string | null
+	slackName: string | null
+}
+
+/** Reviewers by id, each with their Slack display name looked up from Slack (cached per instance). */
+async function loadReviewers(ids: string[]): Promise<Map<string, Reviewer>> {
+	if (ids.length === 0) return new Map()
+	const users = await db.orm.public.User.where(user => user.id.in(ids))
+		.select("displayName", "email", "id", "name", "slackId")
+		.all()
+	const slackNames = await getSlackUserNames(users.flatMap(user => (user.slackId ? [user.slackId] : [])))
+	return new Map(
+		users.map(user => {
+			const slackName = user.slackId ? slackNames.get(user.slackId) : undefined
+			// A failed lookup comes back as a `<@id>` mention, which only renders in Slack.
+			return [
+				user.id,
+				{
+					displayName: user.displayName,
+					email: user.email,
+					id: user.id,
+					name: user.name,
+					slackName: slackName && !slackName.startsWith("<@") ? slackName : null,
+				},
+			]
+		}),
+	)
+}
+
+/** A reviewer is shown by their Slack name, falling back to their site name when Slack has none for them. */
+function reviewerName(user: Reviewer | undefined): string | null {
+	return user?.slackName || displayName(user)
+}
 
 /** The middle value, or null for none. */
 function median(values: number[]): number | null {
@@ -44,11 +84,20 @@ export interface ThroughputDay {
 	submitted: number
 }
 
+/** Open hand-ins at the end of one program-timezone day, or now for today. */
+export interface QueueDay {
+	build: number
+	day: string
+	design: number
+}
+
 export interface ReviewQueueMetrics {
 	daily: ThroughputDay[]
 	openDisputes: number
 	openFlags: number
 	phases: QueuePhaseMetrics[]
+	/** The queue's size over the same 28 days as `daily`. */
+	queue: QueueDay[]
 	windows: ThroughputWindow[]
 }
 
@@ -68,7 +117,7 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 			.include("claim", claim => claim.select("expiresAt"))
 			.all(),
 		db.orm.public.PhaseSubmission.where(submission => submission.resolvedAt.gte(since30))
-			.select("createdAt", "resolvedAt", "resolvedResult")
+			.select("createdAt", "phase", "resolvedAt", "resolvedResult")
 			.all(),
 		db.orm.public.PhaseSubmission.where(submission => submission.createdAt.gte(since30))
 			.select("createdAt")
@@ -94,7 +143,14 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 
 	const resolvedRows = resolved.flatMap(row =>
 		row.resolvedAt
-			? [{ at: parseDbTimestamp(row.resolvedAt), from: parseDbTimestamp(row.createdAt), result: row.resolvedResult }]
+			? [
+					{
+						at: parseDbTimestamp(row.resolvedAt),
+						from: parseDbTimestamp(row.createdAt),
+						phase: row.phase,
+						result: row.resolvedResult,
+					},
+				]
 			: [],
 	)
 	const submittedAt = submitted.map(row => parseDbTimestamp(row.createdAt))
@@ -134,6 +190,19 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 	const returnedByDay = resultByDay(ReviewResult.RETURNED)
 	const rejectedByDay = resultByDay(ReviewResult.REJECTED)
 
+	// The queue at a moment is every hand-in in before it and not yet resolved by it: today's open set, plus those resolved since. A hand-in resolved after the 30-day fetch's start is in `resolvedRows`, so every day here is whole.
+	const openRows = open.map(row => ({ from: parseDbTimestamp(row.createdAt), phase: row.phase }))
+	const queueAt = (atMs: number, phase: Phase) =>
+		openRows.filter(row => row.phase === phase && row.from.getTime() <= atMs).length
+		+ resolvedRows.filter(row => row.phase === phase && row.from.getTime() <= atMs && row.at.getTime() > atMs).length
+	const endOfDay = (day: string) => {
+		const [year, month, date] = day.split("-").map(Number)
+		return Math.min(
+			nowMs,
+			zonedWallTime(Date.UTC(year ?? 0, (month ?? 1) - 1, (date ?? 1) + 1), programTimezone).getTime(),
+		)
+	}
+
 	return {
 		daily: dayKeys.map(day => ({
 			approved: approvedByDay.get(day) ?? 0,
@@ -146,6 +215,10 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 		openDisputes: disputes.count,
 		openFlags: flags.count,
 		phases,
+		queue: dayKeys.map(day => {
+			const at = endOfDay(day)
+			return { build: queueAt(at, Phase.BUILD), day, design: queueAt(at, Phase.DESIGN) }
+		}),
 		windows,
 	}
 }
@@ -228,14 +301,7 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 	const reviewerIds = [
 		...new Set([...reviews.flatMap(r => (r.reviewerId ? [r.reviewerId] : [])), ...claims.map(c => c.reviewerId)]),
 	]
-	const users = new Map(
-		(reviewerIds.length === 0
-			? []
-			: await db.orm.public.User.where(user => user.id.in(reviewerIds))
-					.select("displayName", "email", "id", "name")
-					.all()
-		).map(user => [user.id, user]),
-	)
+	const users = await loadReviewers(reviewerIds)
 
 	const today = startOfDay(now, programTimezone).getTime()
 	const dayIndex = new Map(
@@ -272,7 +338,7 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 
 	for (const review of reviews) {
 		const user = review.reviewerId ? users.get(review.reviewerId) : undefined
-		const row = rowFor(keyOf(user?.email ?? review.reviewerEmail), displayName(user) ?? review.reviewerName)
+		const row = rowFor(keyOf(user?.email ?? review.reviewerEmail), reviewerName(user) ?? review.reviewerName)
 		if (review.invalidated) {
 			row.reverted.push({
 				at: review.invalidatedAt ? parseDbTimestamp(review.invalidatedAt) : null,
@@ -308,7 +374,7 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 
 	for (const claim of claims) {
 		const user = users.get(claim.reviewerId)
-		rowFor(keyOf(user?.email), displayName(user)).claims += 1
+		rowFor(keyOf(user?.email), reviewerName(user)).claims += 1
 	}
 
 	return [...rows.values()]
@@ -318,4 +384,61 @@ export async function getReviewerMetrics(now: Date = new Date()): Promise<Review
 			reverted: row.reverted.toSorted((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0)),
 		}))
 		.toSorted((a, b) => b.last7 - a.last7 || b.total - a.total || a.name.localeCompare(b.name))
+}
+
+export interface GoalReviewer {
+	key: string
+	name: string
+	total: number
+}
+
+export interface ReviewGoalMetrics {
+	endsAt: Date
+	perReviewer: number
+	/** Busiest first. */
+	reviewers: GoalReviewer[]
+	target: number
+	total: number
+}
+
+/**
+ * The review team's progress on `REVIEW_GOAL`: live final-pass decisions since the announcement, per reviewer, staff left out.
+ *
+ * A decision taken back and redone counts once, because the taken-back one is invalidated; so does one overturned on a dispute or reopened by an admin. Reviewers are keyed by email as on the leaderboard.
+ */
+export async function getReviewGoalMetrics(): Promise<ReviewGoalMetrics | null> {
+	if (!REVIEW_GOAL) return null
+	const { lastDay, perReviewer, start, target } = REVIEW_GOAL
+	const { programTimezone } = await getProgramSettings()
+	const [year, month, date] = lastDay.split("-").map(Number)
+	const endsAt = zonedWallTime(Date.UTC(year ?? 0, (month ?? 1) - 1, (date ?? 1) + 1), programTimezone)
+
+	const reviews = await db.orm.public.SubmissionReview.where({ invalidated: false, pass: ReviewPass.FINAL })
+		.where(review => review.createdAt.gte(formatDbTimestamp(start)))
+		.where(review => review.createdAt.lt(formatDbTimestamp(endsAt)))
+		.select("createdAt", "reviewerEmail", "reviewerId", "reviewerName")
+		.all()
+	const reviewerIds = [...new Set(reviews.flatMap(r => (r.reviewerId ? [r.reviewerId] : [])))]
+	const users = await loadReviewers(reviewerIds)
+	const byReviewer = new Map<string, { name: string; total: number }>()
+	for (const review of reviews) {
+		const user = review.reviewerId ? users.get(review.reviewerId) : undefined
+		const key = keyOf(user?.email ?? review.reviewerEmail)
+		if (key === ANONYMOUS_ARI || key.endsWith(STAFF_EMAIL_DOMAIN)) continue
+		const row = byReviewer.get(key) ?? { name: reviewerName(user) ?? review.reviewerName ?? key, total: 0 }
+		row.total += 1
+		byReviewer.set(key, row)
+	}
+
+	const reviewers = [...byReviewer.entries()]
+		.map(([key, row]) => ({ key, ...row }))
+		.toSorted((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+
+	return {
+		endsAt,
+		perReviewer,
+		reviewers,
+		target,
+		total: reviewers.reduce((n, r) => n + r.total, 0),
+	}
 }

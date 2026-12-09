@@ -411,6 +411,11 @@ async function readFcstd({ bytes }: Record<string, unknown>, progress: (message:
   for (const block of xmlElements(doc, '<Object name="', '</Object>')) {
     const object = fcObject(block, types)
     objects.set(object.name, object)
+    // Files saved without the GUI (FreeCADCmd scripts) have no GuiDocument.xml: take visibility from the object itself.
+    if (!gui) {
+      const visibility = xmlProperty(block, 'Visibility')
+      if (!visibility || /<Bool value="true"/.test(visibility)) visible.add(object.name)
+    }
   }
   const parent = new Map<string, string>()
   for (const object of objects.values())
