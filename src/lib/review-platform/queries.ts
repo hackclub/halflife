@@ -543,50 +543,66 @@ export async function getReviewDetail(
 	// Your own work is not reviewable by you, so it is not visible here either – the same null the console returns, which does not confirm that the submission exists.
 	if (project.userId === viewer.id) return null
 
-	const [breakdown, sessions, history, makerSubmissions, bom, next, links, settings, notes, lastDecision, telescreen] =
-		await Promise.all([
-			getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
-			db.orm.public.WorkSession.where({ deletedAt: null, phase: row.phase, themeProjectId: row.themeProjectId })
-				.include("media", media => media.orderBy(m => m.sortOrder.asc()))
-				.include("timelapses")
-				.orderBy(session => session.createdAt.asc())
-				.all(),
-			db.orm.public.PhaseSubmission.where({ themeProjectId: row.themeProjectId })
-				.where(submission => submission.id.neq(row.id))
-				.include("reviews", reviews =>
-					reviews
-						.where({ invalidated: false })
-						.include("reviewer", reviewer => reviewer.select("displayName", "name"))
-						.orderBy(review => review.createdAt.desc()),
-				)
-				.orderBy(submission => submission.createdAt.desc())
-				.all(),
-			submissionRows()
-				.where(submission =>
-					submission.themeProject.some(other => and(other.userId.eq(maker.id), other.deletedAt.isNull())),
-				)
-				.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult", "themeProjectId")
-				.orderBy(submission => submission.createdAt.desc())
-				.limit(30)
-				.all(),
-			listBom(row.themeProjectId),
-			row.resolvedAt ? Promise.resolve(null) : nextPending(viewer, row, filters),
-			db.orm.public.HackatimeLink.where({ phase: row.phase, themeProjectId: row.themeProjectId })
-				.select("hackatimeProject")
-				.all(),
-			getProgramSettings(),
-			// Every note is about the project, whichever ship it was written from. A cleared flag is only a record.
-			db.orm.public.ReviewNote.where({ clearedAt: null, themeProjectId: project.id })
-				.include("author", author => author.select("displayName", "name"))
-				.orderBy(note => note.createdAt.asc())
-				.all(),
-			// The viewer's own most recent decision, for the header's way back to it.
-			db.orm.public.SubmissionReview.where({ invalidated: false, reviewerId: viewer.id })
-				.orderBy(review => review.createdAt.desc())
-				.select("submissionId")
-				.first(),
-			telescreenForReview(row.themeProjectId),
-		])
+	const [
+		breakdown,
+		sessions,
+		history,
+		makerSubmissions,
+		bom,
+		next,
+		links,
+		settings,
+		notes,
+		lastDecision,
+		telescreen,
+		resolver,
+	] = await Promise.all([
+		getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
+		db.orm.public.WorkSession.where({ deletedAt: null, phase: row.phase, themeProjectId: row.themeProjectId })
+			.include("media", media => media.orderBy(m => m.sortOrder.asc()))
+			.include("timelapses")
+			.orderBy(session => session.createdAt.asc())
+			.all(),
+		db.orm.public.PhaseSubmission.where({ themeProjectId: row.themeProjectId })
+			.where(submission => submission.id.neq(row.id))
+			.include("reviews", reviews =>
+				reviews
+					.where({ invalidated: false })
+					.include("reviewer", reviewer => reviewer.select("displayName", "name"))
+					.orderBy(review => review.createdAt.desc()),
+			)
+			.orderBy(submission => submission.createdAt.desc())
+			.all(),
+		submissionRows()
+			.where(submission =>
+				submission.themeProject.some(other => and(other.userId.eq(maker.id), other.deletedAt.isNull())),
+			)
+			.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult", "themeProjectId")
+			.orderBy(submission => submission.createdAt.desc())
+			.limit(30)
+			.all(),
+		listBom(row.themeProjectId),
+		row.resolvedAt ? Promise.resolve(null) : nextPending(viewer, row, filters),
+		db.orm.public.HackatimeLink.where({ phase: row.phase, themeProjectId: row.themeProjectId })
+			.select("hackatimeProject")
+			.all(),
+		getProgramSettings(),
+		// Every note is about the project, whichever ship it was written from. A cleared flag is only a record.
+		db.orm.public.ReviewNote.where({ clearedAt: null, themeProjectId: project.id })
+			.include("author", author => author.select("displayName", "name"))
+			.orderBy(note => note.createdAt.asc())
+			.all(),
+		// The viewer's own most recent decision, for the header's way back to it.
+		db.orm.public.SubmissionReview.where({ invalidated: false, reviewerId: viewer.id })
+			.orderBy(review => review.createdAt.desc())
+			.select("submissionId")
+			.first(),
+		telescreenForReview(row.themeProjectId),
+		// Who closed the dispute, fetched by the id on its row (the model has no resolver relation), so the closed line can name them.
+		row.dispute?.resolvedById
+			? db.orm.public.User.whereUnique({ id: row.dispute.resolvedById }).select("displayName", "id", "name").first()
+			: Promise.resolve(null),
+	])
 
 	const now = new Date()
 	const submittedAt = parseDbTimestamp(row.createdAt)
@@ -671,6 +687,7 @@ export async function getReviewDetail(
 				messages: row.dispute.messages.map(message => ({
 					at: parseDbTimestamp(message.createdAt).toISOString(),
 					author: displayName(message.author, message.fromReviewer ? "A reviewer" : "The maker"),
+					authorId: message.authorId,
 					body: message.body,
 					fromReviewer: message.fromReviewer,
 					id: message.id,
@@ -678,6 +695,8 @@ export async function getReviewDetail(
 				note: row.dispute.note,
 				outcome: row.dispute.outcome,
 				resolvedAt: row.dispute.resolvedAt ? parseDbTimestamp(row.dispute.resolvedAt).toISOString() : null,
+				resolvedById: row.dispute.resolvedById,
+				resolvedByName: resolver ? displayName(resolver, "A reviewer") : null,
 			}
 		: null
 
@@ -761,6 +780,8 @@ export async function getReviewDetail(
 						projectHours: standing.projectHours,
 						reason: viewer.seesRiskFlags ? standing.reason : null,
 						reviewedAt: shortDate(parseDbTimestamp(standing.createdAt)),
+						reviewedAtMs: parseDbTimestamp(standing.createdAt).getTime(),
+						reviewerId: standing.reviewerId,
 						reviewerName: deciderName(standing, viewer),
 						technicalFeatures: standing.technicalFeatures,
 						tier: standing.tierOverride ?? standing.frozenTier,
