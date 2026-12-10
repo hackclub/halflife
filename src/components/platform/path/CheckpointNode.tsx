@@ -32,6 +32,128 @@ function nodeTone(kind: Checkpoint["kind"], done: boolean, unlocked: boolean, pa
 	return ""
 }
 
+/**
+ * The bubble a node speaks in: hung above the puck like the "Start here" callout, with the little arrow
+ * back down into it. All three tips share the shell; only the dressing and the words differ.
+ */
+function TipBubble({
+	arrowClassName,
+	callout = false,
+	children,
+	innerClassName,
+	outerClassName,
+	sketchColor,
+}: {
+	arrowClassName: string
+	/** The current node's callout, which the scroll-into-view effect looks up by this attribute. */
+	callout?: boolean
+	children: React.ReactNode
+	innerClassName: string
+	outerClassName: string
+	sketchColor: string
+}) {
+	return (
+		<div
+			className={cx("pointer-events-none absolute bottom-[calc(100%_+_10px)] z-20 w-max", outerClassName)}
+			data-callout={callout ? "" : undefined}
+		>
+			<div
+				className={cx("sketch rounded-2xl", innerClassName)}
+				style={{
+					"--sk-color": sketchColor,
+					"--sk-radius": "14px",
+				}}
+			>
+				{children}
+				<span
+					aria-hidden="true"
+					className={cx(
+						"absolute top-full left-1/2 -ml-2 size-0 border-x-8 border-t-[9px] border-x-transparent",
+						arrowClassName,
+					)}
+				/>
+			</div>
+		</div>
+	)
+}
+
+/** The "Start here" (or "Redo") callout over the current checkpoint. */
+function CurrentCallout({
+	clickable,
+	done,
+	gold,
+	title,
+}: {
+	clickable: boolean
+	done: boolean
+	gold: boolean
+	title: string
+}) {
+	return (
+		<TipBubble
+			arrowClassName={gold ? "border-t-gold" : "border-t-navy"}
+			callout
+			innerClassName={cx(
+				"relative px-3.5 py-2 text-center",
+				// Only while the node is actually pressable: a callout that bobs on a button that does nothing is the trail telling a lie.
+				clickable && "motion-safe:animate-[hl-bob_2.4s_ease-in-out_infinite]",
+				gold ? "bg-gold text-navy" : "bg-navy text-white",
+			)}
+			outerClassName="max-w-[min(11rem,38vw)]"
+			sketchColor={gold ? "var(--color-gold-deep)" : "var(--color-navy)"}
+		>
+			<p className="label whitespace-nowrap">{done ? "Redo" : "Start here"}</p>
+			<p className="mt-0.5 text-[0.74rem] leading-tight font-semibold opacity-85">{title}</p>
+		</TipBubble>
+	)
+}
+
+/**
+ * Why this one is shut. It hangs where the "Start here" callout hangs, in sand rather than navy – the trail
+ * already uses that shape to speak about a node, and a locked node is the other half of the same sentence.
+ * The two never appear together: a locked checkpoint is never the current one.
+ */
+function LockedTip({ blurb, locked, passed }: { blurb: string; locked: string; passed: boolean }) {
+	return (
+		<TipBubble
+			arrowClassName="border-t-sand"
+			innerClassName="bg-sand px-3.5 py-2.5 text-left"
+			outerClassName="max-w-[min(13rem,42vw)] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+			sketchColor="var(--color-sand-deep)"
+		>
+			{passed ? (
+				<p className="text-[0.78rem] leading-snug font-semibold whitespace-nowrap text-navy">{locked}</p>
+			) : (
+				<>
+					<p className="text-[0.74rem] leading-snug font-semibold text-navy">{blurb}</p>
+					<p className="hand mt-1.5 flex items-start gap-1.5 text-[0.72rem] leading-snug text-navy-soft">
+						<IconLock className="mt-px shrink-0 text-[0.8rem]" />
+						{locked}
+					</p>
+				</>
+			)}
+		</TipBubble>
+	)
+}
+
+/** The same bubble in the done colours: mint and teal, a check where the lock would be. A finished entry adds what clicking it does now. */
+function DoneTip({ doneNote }: { doneNote: string | null }) {
+	return (
+		<TipBubble
+			arrowClassName="border-t-mint"
+			innerClassName="bg-mint px-3.5 py-2.5 text-left"
+			outerClassName="max-w-[min(13rem,42vw)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+			sketchColor="var(--color-teal-deep)"
+		>
+			<p className="flex items-start gap-1.5 text-[0.74rem] leading-snug font-semibold text-navy">
+				<IconCheck className="mt-px shrink-0 text-[0.8rem] text-teal-ink" strokeWidth={3} />
+				You&apos;ve already completed this checkpoint!
+			</p>
+			{doneNote && <p className="hand mt-1 pl-5 text-[0.72rem] leading-snug text-navy-soft">{doneNote}</p>}
+		</TipBubble>
+	)
+}
+
 export function CheckpointNode({
 	checkpoint,
 	top,
@@ -102,86 +224,12 @@ export function CheckpointNode({
 			style={{ left, top, transform: "translateX(-50%)" }}
 		>
 			{isCurrent && !choice && phase !== "aim" && (
-				<div
-					className="pointer-events-none absolute bottom-[calc(100%_+_10px)] z-20 w-max max-w-[min(11rem,38vw)]"
-					data-callout=""
-				>
-					<div
-						className={cx(
-							"sketch relative rounded-2xl px-3.5 py-2 text-center",
-							// Only while the node is actually pressable: a callout that bobs on a button that does nothing is the trail telling a lie.
-							clickable && "motion-safe:animate-[hl-bob_2.4s_ease-in-out_infinite]",
-							gold ? "bg-gold text-navy" : "bg-navy text-white",
-						)}
-						style={{
-							"--sk-color": gold ? "var(--color-gold-deep)" : "var(--color-navy)",
-							"--sk-radius": "14px",
-						}}
-					>
-						<p className="label whitespace-nowrap">{st.done ? "Redo" : "Start here"}</p>
-						<p className="mt-0.5 text-[0.74rem] leading-tight font-semibold opacity-85">{checkpoint.title}</p>
-						<span
-							aria-hidden="true"
-							className={cx(
-								"absolute top-full left-1/2 -ml-2 size-0 border-x-8 border-t-[9px] border-x-transparent",
-								gold ? "border-t-gold" : "border-t-navy",
-							)}
-						/>
-					</div>
-				</div>
+				<CurrentCallout clickable={clickable} done={st.done} gold={gold} title={checkpoint.title} />
 			)}
 
-			{/* Why this one is shut. It hangs where the "Start here" callout hangs, in sand rather than navy – the trail already uses that shape to speak about a node, and a locked node is the other half of the same sentence. The two never appear together: a locked checkpoint is never the current one. */}
-			{locked && (
-				<div className="pointer-events-none absolute bottom-[calc(100%_+_10px)] z-20 w-max max-w-[min(13rem,42vw)] opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-					<div
-						className="sketch rounded-2xl bg-sand px-3.5 py-2.5 text-left"
-						style={{
-							"--sk-color": "var(--color-sand-deep)",
-							"--sk-radius": "14px",
-						}}
-					>
-						{passed ? (
-							<p className="text-[0.78rem] leading-snug font-semibold whitespace-nowrap text-navy">{locked}</p>
-						) : (
-							<>
-								<p className="text-[0.74rem] leading-snug font-semibold text-navy">{checkpoint.blurb}</p>
-								<p className="hand mt-1.5 flex items-start gap-1.5 text-[0.72rem] leading-snug text-navy-soft">
-									<IconLock className="mt-px shrink-0 text-[0.8rem]" />
-									{locked}
-								</p>
-							</>
-						)}
-						<span
-							aria-hidden="true"
-							className="absolute top-full left-1/2 -ml-2 size-0 border-x-8 border-t-[9px] border-x-transparent border-t-sand"
-						/>
-					</div>
-				</div>
-			)}
+			{locked && <LockedTip blurb={checkpoint.blurb} locked={locked} passed={passed} />}
 
-			{/* The same bubble in the done colours: mint and teal, a check where the lock would be. A finished entry adds what clicking it does now. */}
-			{doneTip && (
-				<div className="pointer-events-none absolute bottom-[calc(100%_+_10px)] z-20 w-max max-w-[min(13rem,42vw)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-					<div
-						className="sketch rounded-2xl bg-mint px-3.5 py-2.5 text-left"
-						style={{
-							"--sk-color": "var(--color-teal-deep)",
-							"--sk-radius": "14px",
-						}}
-					>
-						<p className="flex items-start gap-1.5 text-[0.74rem] leading-snug font-semibold text-navy">
-							<IconCheck className="mt-px shrink-0 text-[0.8rem] text-teal-ink" strokeWidth={3} />
-							You&apos;ve already completed this checkpoint!
-						</p>
-						{doneNote && <p className="hand mt-1 pl-5 text-[0.72rem] leading-snug text-navy-soft">{doneNote}</p>}
-						<span
-							aria-hidden="true"
-							className="absolute top-full left-1/2 -ml-2 size-0 border-x-8 border-t-[9px] border-x-transparent border-t-mint"
-						/>
-					</div>
-				</div>
-			)}
+			{doneTip && <DoneTip doneNote={doneNote} />}
 
 			<button
 				aria-label={
