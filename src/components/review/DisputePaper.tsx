@@ -4,10 +4,20 @@ import { type ReactNode, useRef, useState } from "react"
 import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
 import { textWithImages } from "@/components/platform/Markdown"
+import { DisputePaperComments } from "@/components/review/DisputePaperComments"
+import { formatDateTime } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import type { TimelineCommentTargetKind } from "@/lib/enums"
 import type { ReviewDetail, ReviewStatus, ReviewTimelineComment } from "@/lib/review-platform/types"
+
+/** One entry of the paper's timeline before sorting: when it happened and its rendered node. */
+interface PaperEntry {
+	at: number | null
+	id: string
+	node: ReactNode
+}
 
 const DECISION_STATUS_TEXT: { [_ in ReviewStatus]: string } = {
 	approved: "approved",
@@ -15,8 +25,6 @@ const DECISION_STATUS_TEXT: { [_ in ReviewStatus]: string } = {
 	rejected: "rejected",
 	returned: "returned for changes",
 }
-
-const when = (iso: string): string => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
 
 export function DisputePaper({
 	canSendBack,
@@ -144,173 +152,39 @@ export function DisputePaper({
 		commentsByKey.set(key, list)
 	}
 
-	// The bubble at the left of an entry's meta row: a speech bubble with the comment count, expanding the comments below when clicked.
-	function commentButton(
-		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
-		targetId: string,
-	): ReactNode {
-		if (!detail.timelineComments) return null
+	// One entry's staff-only comments, with this paper's shared state and posting machinery behind it.
+	const paperComments = (kind: TimelineCommentTargetKind, targetId: string): ReactNode => {
 		const key = `${kind}:${targetId}`
-		const expanded = commentOpen.has(key)
-		const count = commentsByKey.get(key)?.length ?? 0
 		return (
-			<button
-				aria-expanded={expanded}
-				aria-label={`Internal comments (${count})`}
-				onClick={() => {
-					toggleComment(key)
-					// Opening a section with no comments yet goes straight to the form; with comments, the form waits behind its Add link below them.
-					if (!expanded && count === 0) setCommentFormOpen(key)
-				}}
-				style={{
-					alignItems: "center",
-					background: "transparent",
-					border: "1.5px solid currentColor",
-					borderRadius: 999,
-					color: "var(--color-ink-muted)",
-					cursor: "pointer",
-					display: "inline-flex",
-					fontSize: "0.72rem",
-					fontWeight: 700,
-					gap: "0.3rem",
-					lineHeight: 1.4,
-					marginInlineEnd: "0.5rem",
-					padding: "0.05rem 0.5rem",
-				}}
-				title="Internal comments"
-				type="button"
-			>
-				<svg
-					aria-hidden="true"
-					fill="none"
-					height="12"
-					stroke="currentColor"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-					strokeWidth="2"
-					viewBox="0 0 24 24"
-					width="12"
-				>
-					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-				</svg>
-				<span>{count}</span>
-			</button>
-		)
-	}
-
-	function renderComments(
-		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
-		targetId: string,
-	): ReactNode {
-		if (!detail.timelineComments) return null
-		const key = `${kind}:${targetId}`
-		const comments = commentsByKey.get(key) ?? []
-		if (!commentOpen.has(key)) return null
-		return (
-			<div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginLeft: "1.25rem" }}>
-				{comments.map(comment => (
-					<div key={comment.id}>
-						<p
-							className="entry__date"
-							style={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: "0.25rem" }}
-						>
-							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} · {when(comment.createdAt)}
-							{comment.authorId === viewerId || isAdmin ? (
-								<>
-									{" · "}
-									<button
-										onClick={() => void run(() => runtime.removeTimelineComment(comment.id))}
-										style={{
-											background: "none",
-											border: "none",
-											color: "inherit",
-											cursor: "pointer",
-											font: "inherit",
-											padding: 0,
-											textDecoration: "underline",
-										}}
-										type="button"
-									>
-										remove
-									</button>
-								</>
-							) : null}
-						</p>
-						<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
-							{comment.body}
-						</p>
-					</div>
-				))}
-				{commentFormOpen === key ? (
-					<div className="form mt-[var(--space-1)]" style={{ gap: "0.35rem", marginTop: "-0.4rem" }}>
-						<textarea
-							aria-label="Internal comment"
-							className="field__textarea"
-							maxLength={2000}
-							onChange={e => setCommentDraft(e.target.value)}
-							placeholder="Internal comment — reviewers only"
-							rows={2}
-							style={{ maxWidth: "28rem" }}
-							value={commentDraft}
-						/>
-						<div className="form__actions" style={{ gap: "0.35rem" }}>
-							<button
-								className="btn btn--ink btn--sm"
-								disabled={busy || !commentDraft.trim()}
-								onClick={() =>
-									void run(
-										() => runtime.addTimelineComment(kind, targetId, commentDraft.trim()),
-										() => {
-											setCommentDraft("")
-											setCommentFormOpen(null)
-										},
-									)
-								}
-								type="button"
-							>
-								Post comment
-							</button>
-							<button
-								className="btn btn--ghost btn--sm"
-								disabled={busy}
-								onClick={() => {
-									setCommentFormOpen(null)
-									if (!comments.length) toggleComment(key)
-								}}
-								type="button"
-							>
-								Cancel
-							</button>
-						</div>
-					</div>
-				) : (
-					<button
-						className="entry__date"
-						onClick={() => {
-							setCommentFormOpen(key)
+			<DisputePaperComments
+				busy={busy}
+				comments={commentsByKey.get(key) ?? []}
+				draft={commentDraft}
+				enabled={detail.timelineComments !== undefined}
+				expanded={commentOpen.has(key)}
+				formOpen={commentFormOpen === key}
+				isAdmin={isAdmin}
+				onCancel={() => setCommentFormOpen(null)}
+				onDraftChange={setCommentDraft}
+				onOpenForm={() => setCommentFormOpen(key)}
+				onPost={() =>
+					void run(
+						() => runtime.addTimelineComment(kind, targetId, commentDraft.trim()),
+						() => {
 							setCommentDraft("")
-						}}
-						style={{
-							alignSelf: "flex-start",
-							background: "none",
-							border: "none",
-							cursor: "pointer",
-							font: "inherit",
-							padding: 0,
-							textAlign: "left",
-							textDecoration: "underline",
-						}}
-						type="button"
-					>
-						Add internal comment
-					</button>
-				)}
-			</div>
+							setCommentFormOpen(null)
+						},
+					)
+				}
+				onRemove={commentId => void run(() => runtime.removeTimelineComment(commentId))}
+				onToggle={() => toggleComment(key)}
+				personLabel={personLabel}
+				viewerId={viewerId}
+			/>
 		)
 	}
 
 	// The paper's timeline in true chronological order: hand-in, decision, opening note, replies — a decision made after the dispute closed (a fresh review) sorts after the messages it followed, not before the note.
-	type PaperEntry = { at: number | null; id: string; node: ReactNode }
 	const timelineEntries: PaperEntry[] = [
 		{
 			at: submittedAtMs,
@@ -324,10 +198,7 @@ export function DisputePaper({
 						</span>
 						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{detail.ship.submittedAt}</span>
 					</p>
-					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-						{commentButton("RESUBMISSION", detail.ship.id)}
-					</div>
-					{renderComments("RESUBMISSION", detail.ship.id)}
+					{paperComments("RESUBMISSION", detail.ship.id)}
 				</li>
 			),
 		},
@@ -352,7 +223,9 @@ export function DisputePaper({
 										<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
 									</span>
 									<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
-										{decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt}
+										{decision.reviewedAtMs
+											? formatDateTime(new Date(decision.reviewedAtMs).toISOString())
+											: decision.reviewedAt}
 									</span>
 								</p>
 								{decision.feedback.trim() ? (
@@ -362,14 +235,7 @@ export function DisputePaper({
 								) : (
 									<p className="entry__date">No written feedback was recorded for this review.</p>
 								)}
-								{decision.reviewId ? (
-									<>
-										<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-											{commentButton("DECISION", decision.reviewId)}
-										</div>
-										{renderComments("DECISION", decision.reviewId)}
-									</>
-								) : null}
+								{decision.reviewId ? paperComments("DECISION", decision.reviewId) : null}
 							</li>
 						),
 					},
@@ -382,15 +248,12 @@ export function DisputePaper({
 				<li key="note">
 					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 						<span>{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)}</span>
-						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(dispute.createdAt)}</span>
+						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{formatDateTime(dispute.createdAt)}</span>
 					</p>
 					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 						{dispute.note}
 					</p>
-					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-						{commentButton("DISPUTE_NOTE", dispute.id)}
-					</div>
-					{renderComments("DISPUTE_NOTE", dispute.id)}
+					{paperComments("DISPUTE_NOTE", dispute.id)}
 				</li>
 			),
 		},
@@ -404,15 +267,12 @@ export function DisputePaper({
 							{message.fromReviewer ? "Staff · " : ""}
 							{personLabel(message.authorId, message.author, message.authorImage)}
 						</span>
-						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(message.at)}</span>
+						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{formatDateTime(message.at)}</span>
 					</p>
 					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 						{message.body}
 					</p>
-					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-						{commentButton("DISPUTE_MESSAGE", message.id)}
-					</div>
-					{renderComments("DISPUTE_MESSAGE", message.id)}
+					{paperComments("DISPUTE_MESSAGE", message.id)}
 				</li>
 			),
 		})),
