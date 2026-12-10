@@ -6,7 +6,7 @@ import { Markdown, textWithImages } from "@/components/platform/Markdown"
 import { ReportButton } from "@/components/platform/report/ReportButton"
 import { Chip } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
-import { fmtDate, fmtHours } from "@/lib/projects"
+import { fmtDate, fmtHoursMinutes } from "@/lib/projects"
 import type { TimelineItem, TimelineLapse } from "@/lib/queries/project-page"
 
 const phaseOf = (item: TimelineItem) => (item.kind === "reel" ? null : item.phase)
@@ -108,9 +108,9 @@ function Body({ item, allowReport }: { item: TimelineItem; allowReport: boolean 
 				<header className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
 					<h3 className="text-[0.95rem] font-extrabold text-navy">Journal entry</h3>
 					<span className="hand text-[0.84rem] text-teal-ink tabular-nums">
-						{fmtHours(item.hours)} logged
+						{fmtHoursMinutes(item.hours)} logged
 						{item.approvedHours !== null && (
-							<span className="text-navy-soft"> · {fmtHours(item.approvedHours)} approved</span>
+							<span className="text-navy-soft"> · {fmtHoursMinutes(item.approvedHours)} approved</span>
 						)}
 					</span>
 					{allowReport && (
@@ -256,8 +256,7 @@ function EntryBody({ source }: { source: string }) {
 
 function footage(seconds: number | null) {
 	if (!seconds) return null
-	const m = Math.round(seconds / 60)
-	return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
+	return fmtHoursMinutes(seconds / 3600)
 }
 
 /**
