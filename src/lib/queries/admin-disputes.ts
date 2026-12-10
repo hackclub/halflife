@@ -1,4 +1,5 @@
 import "server-only"
+import { and } from "@prisma/orm-postgres/orm-client"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName, isEmailLike } from "@/lib/display-name"
 import { Phase, type PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
@@ -159,7 +160,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 			pass: ReviewPass.FINAL,
 			result: ReviewResult.APPROVED,
 		})
-			.where(review => review.reviewerId.isNotNull() && review.unifiedApprovedAt.isNull())
+			.where(review => and(review.reviewerId.isNotNull(), review.unifiedApprovedAt.isNull()))
 			.select("invalidated", "pass", "result", "reviewerId", "unifiedApprovedAt")
 			.include("submission", submission =>
 				submission.select("phase", "themeProjectId").include("themeProject", project => project.select("deletedAt")),
