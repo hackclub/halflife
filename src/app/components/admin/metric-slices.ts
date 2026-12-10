@@ -11,7 +11,7 @@ export interface MetricSlice {
 }
 
 /**
- * The slices one metric pie draws, largest first by the picked field. Past six named slices the rest fold into one Other slice, except Unknown: a rank past sixth would fold it there and rename it Other, so it takes the last named slot instead and the slice it displaces joins the tail. Empty when nothing has a value.
+ * The slices one metric pie draws, largest first by the picked field. Colour follows the label, not the rank: the assignment is worked out from both fields of the rows as handed in (the same rows feed the users and hours pies of a panel), so Americas is its colour in both continent pies and each country is its colour in both country pies, whatever either cut ranks it. Past six named slices the rest fold into one Other slice, except Unknown: a rank past sixth would fold it there and rename it Other, so it takes the last named slot instead and the slice it displaces joins the tail. Empty when nothing has a value.
  */
 export function metricPieSlices(
 	rows: { label: string; users: number; hours: number }[],
@@ -44,15 +44,43 @@ export function metricPieSlices(
 		"var(--color-flame)",
 		"var(--color-magenta)",
 		"var(--color-ink-strong)",
-		"var(--color-field-edge)",
+		"var(--color-series-6)",
+		"var(--color-teal-soft)",
 	]
-	return slices.map((s, i) => {
+
+	// One colour per label, from the label's combined standing in the two fields the panel cuts by: summed users and hours ranks, name breaking ties. Only labels in the top six of either field can be drawn, so only they take a slot – a label far down both lists must not push a drawn label onto another colour in one pie but not the other. The rows are the same for both pies, so the map is too.
+	const restRows = rows.filter(r => r.label !== "Unknown")
+	const rankBy = (field: "hours" | "users") =>
+		new Map(
+			[...restRows]
+				.toSorted((a, b) => b[field] - a[field] || a.label.localeCompare(b.label))
+				.map((r, i) => [r.label, i]),
+		)
+	const usersRank = rankBy("users")
+	const hoursRank = rankBy("hours")
+	const colorByLabel = new Map(
+		restRows
+			.filter(
+				r =>
+					(usersRank.get(r.label) ?? Number.POSITIVE_INFINITY) < MAX_SLICES
+					|| (hoursRank.get(r.label) ?? Number.POSITIVE_INFINITY) < MAX_SLICES,
+			)
+			.toSorted(
+				(a, b) =>
+					(usersRank.get(a.label) ?? 0)
+						+ (hoursRank.get(a.label) ?? 0)
+						- ((usersRank.get(b.label) ?? 0) + (hoursRank.get(b.label) ?? 0)) || a.label.localeCompare(b.label),
+			)
+			.map((r, i) => [r.label, COLORS[i % COLORS.length] ?? "var(--color-accent)"]),
+	)
+
+	return slices.map(s => {
 		if (s.label === "Unknown") return { ...s, color: UNKNOWN_COLOR, pct: (s.value / total) * 100 }
 		// Other is always the grey tail, whatever landed in the last palette slot.
 		if (s.label.startsWith("Other (")) return { ...s, color: "var(--color-field-edge)", pct: (s.value / total) * 100 }
 		return {
 			...s,
-			color: COLORS[i % COLORS.length] ?? "var(--color-accent)",
+			color: colorByLabel.get(s.label) ?? "var(--color-accent)",
 			pct: (s.value / total) * 100,
 		}
 	})

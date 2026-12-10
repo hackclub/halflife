@@ -2,15 +2,16 @@ import { describe, expect, test } from "bun:test"
 import { metricPieSlices } from "@/app/components/admin/metric-slices"
 
 const byUsers = (row: { label: string; users: number; hours: number }) => row.users
-const entry = (label: string, users: number) => ({ hours: 0, label, users })
+const byHours = (row: { label: string; users: number; hours: number }) => row.hours
+const entry = (label: string, users: number, hours = 0) => ({ hours, label, users })
 
 describe("metricPieSlices", () => {
 	test("Unknown keeps the muted colour at any rank, and the other slices keep their palette colours", () => {
 		// Largest here, fourth in the hours cut of the real panels: the colour must not follow the rank.
 		expect(metricPieSlices([entry("Americas", 10), entry("Unknown", 30), entry("Europe", 5)], byUsers)).toEqual([
 			{ color: "var(--color-ink-muted)", label: "Unknown", pct: (30 / 45) * 100, value: 30 },
-			{ color: "var(--color-teal)", label: "Americas", pct: (10 / 45) * 100, value: 10 },
-			{ color: "var(--color-coin)", label: "Europe", pct: (5 / 45) * 100, value: 5 },
+			{ color: "var(--color-accent)", label: "Americas", pct: (10 / 45) * 100, value: 10 },
+			{ color: "var(--color-teal)", label: "Europe", pct: (5 / 45) * 100, value: 5 },
 		])
 		expect(
 			metricPieSlices([entry("Americas", 30), entry("Asia", 20), entry("Europe", 10), entry("Unknown", 5)], byUsers).at(
@@ -66,6 +67,22 @@ describe("metricPieSlices", () => {
 		const slices = metricPieSlices(rows, byUsers)
 		expect(slices.map(s => s.label)).toEqual(["A", "B", "C", "D", "E", "Unknown", "Other (3)"])
 		expect(slices.at(-1)?.value).toBe(60)
+	})
+
+	test("a label keeps its colour between the users and hours cuts, whichever ranks it first", () => {
+		const rows = [entry("Alpha", 30, 10), entry("Beta", 10, 30), entry("Gamma", 20, 20)]
+		const byUsersPie = metricPieSlices(rows, byUsers)
+		const byHoursPie = metricPieSlices(rows, byHours)
+		expect(byUsersPie.map(s => [s.label, s.color])).toEqual([
+			["Alpha", "var(--color-accent)"],
+			["Gamma", "var(--color-coin)"],
+			["Beta", "var(--color-teal)"],
+		])
+		expect(byHoursPie.map(s => [s.label, s.color])).toEqual([
+			["Beta", "var(--color-teal)"],
+			["Gamma", "var(--color-coin)"],
+			["Alpha", "var(--color-accent)"],
+		])
 	})
 
 	test("with no Unknown, the largest slice takes the accent as before", () => {
