@@ -102,11 +102,21 @@ export async function listHelpTickets(
 	}
 }
 
-/** How many tickets are open and how many are closed, for the page's filter chips and the overview counter. */
-export async function countHelpTickets(): Promise<{ closed: number; open: number }> {
+/**
+ * How many tickets are open and how many are closed, for the tickets page's filter chips and the overview counter.
+ * `since`, when given, counts only tickets opened at or after it, in both states: the overview passes seven days ago, so its open figure is the recent backlog rather than every ticket ever left open, while the tickets page passes nothing and its chips keep matching the lists they head.
+ */
+export async function countHelpTickets(since?: Date): Promise<{ closed: number; open: number }> {
+	const sinceText = since ? formatDbTimestamp(since) : null
+	let openTickets = db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNull())
+	let closedTickets = db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNotNull())
+	if (sinceText) {
+		openTickets = openTickets.where(ticket => ticket.createdAt.gte(sinceText))
+		closedTickets = closedTickets.where(ticket => ticket.createdAt.gte(sinceText))
+	}
 	const [open, closed] = await Promise.all([
-		db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNull()).aggregate(a => ({ count: a.count() })),
-		db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNotNull()).aggregate(a => ({ count: a.count() })),
+		openTickets.aggregate(a => ({ count: a.count() })),
+		closedTickets.aggregate(a => ({ count: a.count() })),
 	])
 	return { closed: closed.count, open: open.count }
 }
