@@ -1,11 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { IconCart, IconCheck, IconWarning } from "@/components/platform/icons"
-import { cx } from "@/lib/cx"
+import { IconCart, IconWarning } from "@/components/platform/icons"
 import { ImageUploads } from "./ImageUploads"
 import { ModalTitle } from "./Modal"
-import { BomTable, TierPicker } from "./submit-parts"
+import { BomTable, SketchCheckbox, TierPicker } from "./submit-parts"
 import type { SubmitSheet } from "./submit-sheet"
 
 /** A design week's parts step: the list, the decline, the cart proof, and the tier it is all priced against. */
@@ -68,38 +67,19 @@ export function PartsStep({ sheet }: { sheet: SubmitSheet }) {
 			)}
 			{/* Already stocked, or building from scrap: declining funding hands the week in with no grant and no order. An empty BOM needs it; a stocked one takes it as a choice. */}
 			{bom !== null && (
-				<label
-					className={cx(
-						"sketch mt-4 flex w-full cursor-pointer items-start gap-3 rounded-2xl px-4 py-3.5 text-left transition-colors has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-violet has-[input:focus-visible]:ring-offset-2",
-						declinedFunding ? "bg-violet-pale" : "bg-white hover:bg-black/[.03]",
-					)}
-					style={{
-						"--sk-color": declinedFunding ? "var(--color-violet)" : "var(--color-line)",
-						"--sk-radius": "16px",
-					}}
-				>
-					<input checked={declinedFunding} className="sr-only" onChange={toggleDeclinedFunding} type="checkbox" />
-					<span
-						aria-hidden="true"
-						className={cx(
-							"mt-[3px] grid size-[18px] shrink-0 place-items-center rounded-[6px] border-2 transition-colors",
-							declinedFunding ? "border-transparent bg-violet" : "border-line-strong",
-						)}
-					>
-						{declinedFunding && <IconCheck className="text-sm text-white" />}
-					</span>
-					<span className="min-w-0">
-						<span className="block text-[0.95rem] font-extrabold text-navy">
-							I don&apos;t want parts funding for this project
-						</span>
-						<span className="hand mt-0.5 block text-[0.84rem] leading-snug text-navy-soft">
+				<SketchCheckbox
+					checked={declinedFunding}
+					description={
+						<>
 							{bomEmpty
 								? "Submit with an empty parts list. No carts, no order. We'll double-check before you submit."
 								: "Your parts list stays for the reviewer to see, but approving it orders no grant, so fund the build yourself. We'll double-check before you submit."}{" "}
 							Your hours still earn 5 coins each, including the ones the grant would have paid for.
-						</span>
-					</span>
-				</label>
+						</>
+					}
+					onChange={toggleDeclinedFunding}
+					title="I don't want parts funding for this project"
+				/>
 			)}
 
 			{/* No order, nothing to screenshot: the carts go away with the BOM. */}
