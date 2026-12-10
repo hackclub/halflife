@@ -44,6 +44,19 @@ function ClosingNotice({ weekId }: { weekId: number }) {
 	)
 }
 
+/** A link to the project page that also closes the sheet, as every banner's jump to the project does. */
+function ProjectLink({ label, onClick, projectId }: { label: string; onClick(): void; projectId: string }) {
+	return (
+		<Link
+			className="text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
+			href={`/projects/${projectId}`}
+			onClick={onClick}
+		>
+			{label}
+		</Link>
+	)
+}
+
 /**
  * The banners above the steps: why this hand-in is different, and what still blocks it.
  *
@@ -86,13 +99,7 @@ export function SubmitNotices({ sheet }: { sheet: SubmitSheet }) {
 							? "This is your last one. If it comes back needing changes again, you cannot submit it. "
 							: `${submissionsLeft - 1} left after this one. `}
 					{project && (
-						<Link
-							className="text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
-							href={`/projects/${project.id}`}
-							onClick={() => sheet.closeSheet()}
-						>
-							Go to project page
-						</Link>
+						<ProjectLink label="Go to project page" onClick={() => sheet.closeSheet()} projectId={project.id} />
 					)}
 				</SubmitNotice>
 			)}
@@ -106,13 +113,7 @@ export function SubmitNotices({ sheet }: { sheet: SubmitSheet }) {
 					Upload a photo or screenshot of the project on that project&apos;s page before you can submit. Covers are per
 					project, so a cover uploaded elsewhere does not count.{" "}
 					{project && (
-						<Link
-							className="text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
-							href={`/projects/${project.id}`}
-							onClick={() => sheet.closeSheet()}
-						>
-							Go to project page
-						</Link>
+						<ProjectLink label="Go to project page" onClick={() => sheet.closeSheet()} projectId={project.id} />
 					)}
 				</SubmitNotice>
 			)}
@@ -125,13 +126,7 @@ export function SubmitNotices({ sheet }: { sheet: SubmitSheet }) {
 					A reviewer decides from the description, so it needs at least {MIN_PROJECT_DESCRIPTION_CHARS} characters. You
 					have {descriptionLength}.{" "}
 					{project && (
-						<Link
-							className="text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
-							href={`/projects/${project.id}`}
-							onClick={() => sheet.closeSheet()}
-						>
-							Edit the description
-						</Link>
+						<ProjectLink label="Edit the description" onClick={() => sheet.closeSheet()} projectId={project.id} />
 					)}
 				</SubmitNotice>
 			)}
@@ -147,13 +142,7 @@ export function SubmitNotices({ sheet }: { sheet: SubmitSheet }) {
 				>
 					Write your own description. Say what you changed, why you made it, and what makes it yours.{" "}
 					{project && (
-						<Link
-							className="text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
-							href={`/projects/${project.id}`}
-							onClick={() => sheet.closeSheet()}
-						>
-							Edit the description
-						</Link>
+						<ProjectLink label="Edit the description" onClick={() => sheet.closeSheet()} projectId={project.id} />
 					)}
 				</SubmitNotice>
 			)}

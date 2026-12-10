@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { IconCamera, IconCheck, IconFilm, IconPencil, IconWarning } from "@/components/platform/icons"
 import { ReelCapture } from "@/components/platform/reels/ReelCapture"
 import { Chip, Field, inputClass, OptionRow } from "@/components/platform/ui"
@@ -9,6 +10,50 @@ import { ModalTitle } from "./Modal"
 import { SubmissionReelPicker } from "./SubmissionReelPicker"
 import { SubmissionAcknowledgements, SubmitNotice } from "./submit-parts"
 import type { SubmitSheet } from "./submit-sheet"
+
+/** One required failure write-up box: the field, and the character count that turns teal once it is long enough. */
+function FailureField({
+	hint,
+	id,
+	label,
+	onChange,
+	placeholder,
+	ready,
+	value,
+}: {
+	hint: string
+	id: string
+	label: string
+	onChange(value: string): void
+	placeholder: string
+	ready: boolean
+	value: string
+}): ReactNode {
+	return (
+		<div>
+			<Field hint={hint} id={id} label={label}>
+				<textarea
+					aria-required
+					className={cx(inputClass, "resize-none")}
+					id={id}
+					maxLength={4000}
+					onChange={e => onChange(e.target.value)}
+					placeholder={placeholder}
+					rows={6}
+					value={value}
+				/>
+			</Field>
+			<p
+				className={cx(
+					"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
+					ready ? "text-teal-ink" : "text-coral-deep",
+				)}
+			>
+				Required · {value.trim().length} / {BUILD_WRITEUP_SECTION_MIN_CHARS} characters
+			</p>
+		</div>
+	)
+}
 
 /** The closing step: the reel that says what was made, and the acknowledgements that go with handing it in. */
 export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
@@ -114,58 +159,24 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 							evidence: say what broke, what you tried, and exactly how you would fix it.
 						</SubmitNotice>
 					)}
-					<div>
-						<Field
-							hint={`Required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters. Say what happens, what you expected instead, and what you tried before concluding it is broken.`}
-							id="failure-what-broke"
-							label="What broke (required)"
-						>
-							<textarea
-								aria-required
-								className={cx(inputClass, "resize-none")}
-								id="failure-what-broke"
-								maxLength={4000}
-								onChange={e => setFailureWhatBroke(e.target.value)}
-								placeholder="The display initialises but stays blank every time, even on the demo sketch. A second board does the same, so it is not a dead panel. I checked continuity from the reset line to the RP2040 and found it floating, and the logic analyser shows the reset never leaves the low state."
-								rows={6}
-								value={failureWhatBroke}
-							/>
-						</Field>
-						<p
-							className={cx(
-								"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
-								whatBrokeReady ? "text-teal-ink" : "text-coral-deep",
-							)}
-						>
-							Required · {failureWhatBroke.trim().length} / {BUILD_WRITEUP_SECTION_MIN_CHARS} characters
-						</p>
-					</div>
-					<div>
-						<Field
-							hint={`Required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters. Say the change you would make, why it addresses the cause, and how you would check that it worked.`}
-							id="failure-how-to-fix"
-							label="How I would fix it (required)"
-						>
-							<textarea
-								aria-required
-								className={cx(inputClass, "resize-none")}
-								id="failure-how-to-fix"
-								maxLength={4000}
-								onChange={e => setFailureHowToFix(e.target.value)}
-								placeholder="Tie the reset pin through a 10k pull-up to 3V3 so it cannot float, and bodge the same fix onto the current board with a jumper wire to prove it before the next revision. Then rerun the demo sketch, confirm the display clears and shows the test pattern, and note the change in the README."
-								rows={6}
-								value={failureHowToFix}
-							/>
-						</Field>
-						<p
-							className={cx(
-								"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
-								howToFixReady ? "text-teal-ink" : "text-coral-deep",
-							)}
-						>
-							Required · {failureHowToFix.trim().length} / {BUILD_WRITEUP_SECTION_MIN_CHARS} characters
-						</p>
-					</div>
+					<FailureField
+						hint={`Required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters. Say what happens, what you expected instead, and what you tried before concluding it is broken.`}
+						id="failure-what-broke"
+						label="What broke (required)"
+						onChange={setFailureWhatBroke}
+						placeholder="The display initialises but stays blank every time, even on the demo sketch. A second board does the same, so it is not a dead panel. I checked continuity from the reset line to the RP2040 and found it floating, and the logic analyser shows the reset never leaves the low state."
+						ready={whatBrokeReady}
+						value={failureWhatBroke}
+					/>
+					<FailureField
+						hint={`Required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters. Say the change you would make, why it addresses the cause, and how you would check that it worked.`}
+						id="failure-how-to-fix"
+						label="How I would fix it (required)"
+						onChange={setFailureHowToFix}
+						placeholder="Tie the reset pin through a 10k pull-up to 3V3 so it cannot float, and bodge the same fix onto the current board with a jumper wire to prove it before the next revision. Then rerun the demo sketch, confirm the display clears and shows the test pattern, and note the change in the README."
+						ready={howToFixReady}
+						value={failureHowToFix}
+					/>
 				</div>
 			)}
 
