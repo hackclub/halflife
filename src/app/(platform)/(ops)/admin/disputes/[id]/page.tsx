@@ -14,10 +14,11 @@ import { listDisputes } from "@/lib/queries/admin-disputes"
 import { getSubmissionDetail } from "@/lib/queries/review"
 import {
 	approvalStage,
-	DISPUTE_PHASE_STATUS_TONE,
+	disputePhaseStatusBadgeTone,
 	disputePhaseStatusText,
 	disputeResubmissions,
 	isProvisionalApproval,
+	latestFinalResult,
 } from "@/lib/review-state"
 
 export const metadata: Metadata = {
@@ -77,6 +78,7 @@ export default async function AdminDisputePage({ params }: Props) {
 	].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
 	// A T1 approval held for T2 leaves the phase `in_review`, so naming it keeps the status below from reading as a hand-in still awaiting its first review.
 	const provisionalApproval = isProvisionalApproval(phaseStatus, reviewList)
+	const latestResult = latestFinalResult(reviewList)
 	// The phase's other hand-ins, marked where the maker handed each in, so a resubmission reads as the event it was between the reviews around it. From the submissions list, not the prior reviews: a resubmission still awaiting its first review has no review to derive it from, and hiding it made the disputed return look like the latest word while the phase sat in review on the new hand-in.
 	const resubmissions = disputeResubmissions(detail.submissions, submission.phase, submission)
 
@@ -166,7 +168,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Phase status</td>
 						<td>
-							<Badge tone={DISPUTE_PHASE_STATUS_TONE[phaseStatus]}>
+							<Badge tone={disputePhaseStatusBadgeTone(phaseStatus, provisionalApproval, latestResult)}>
 								{disputePhaseStatusText(phaseStatus, provisionalApproval)}
 							</Badge>
 						</td>

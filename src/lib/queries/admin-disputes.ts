@@ -1,10 +1,14 @@
 import "server-only"
-import { and } from "@prisma/orm-postgres/orm-client"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName, isEmailLike } from "@/lib/display-name"
 import { Phase, type PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
-import { isProvisionalApproval, type ProvisionalApprovalReview } from "@/lib/review-state"
+import {
+	isProvisionalApproval,
+	type LatestFinalReview,
+	latestFinalResult,
+	type ProvisionalApprovalReview,
+} from "@/lib/review-state"
 import { DAY_MS, parseDbTimestamp } from "@/lib/time"
 
 /** Open disputes are the ones with no resolution; closed ones have one. */
@@ -73,6 +77,8 @@ export interface DisputeRow {
 	handlers: DisputeHandler[]
 	id: string
 	lastActivityAt: Date
+	/** The result of the phase's newest standing final website review, which colours an in-review badge by its T1 outcome; null when it has had none. */
+	latestFinalResult: ReviewResult | null
 	messageCount: number
 	outcome: string | null
 	participant: string
@@ -149,19 +155,18 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		).map(user => [user.id, displayName(user, "A reviewer")]),
 	)
 
-	// Provisional (T1) approvals by project and phase: the standing final website approvals no admin has applied at T2 yet, read the way the T2 queue reads them (`waitingApprovals`), so a phase the queue holds reads provisional in the disputes queue too.
+	// Standing final website reviews by project and phase: the T1 decisions the queue reads two ways – held approvals the way the T2 queue reads them (`waitingApprovals`), so a phase the queue holds still reads as a T1 approval in the disputes queue too, and the newest standing result, which colours an in-review badge by how the phase came to be in review.
 	const projectIds = new Set(
 		found.flatMap(dispute => (dispute.submission?.themeProject ? [dispute.submission.themeProject.id] : [])),
 	)
-	const provisionalByPhase = new Map<string, ProvisionalApprovalReview[]>()
+	const finalReviewsByPhase = new Map<string, (LatestFinalReview & ProvisionalApprovalReview)[]>()
 	if (projectIds.size > 0) {
 		const heldReviews = await db.orm.public.SubmissionReview.where({
 			invalidated: false,
 			pass: ReviewPass.FINAL,
-			result: ReviewResult.APPROVED,
 		})
-			.where(review => and(review.reviewerId.isNotNull(), review.unifiedApprovedAt.isNull()))
-			.select("invalidated", "pass", "result", "reviewerId", "unifiedApprovedAt")
+			.where(review => review.reviewerId.isNotNull())
+			.select("createdAt", "invalidated", "pass", "result", "reviewerId", "unifiedApprovedAt")
 			.include("submission", submission =>
 				submission.select("phase", "themeProjectId").include("themeProject", project => project.select("deletedAt")),
 			)
@@ -171,9 +176,9 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 			if (!heldSubmission || heldSubmission.themeProject?.deletedAt || !projectIds.has(heldSubmission.themeProjectId))
 				continue
 			const key = `${heldSubmission.themeProjectId}:${heldSubmission.phase}`
-			const held = provisionalByPhase.get(key) ?? []
-			held.push(review)
-			provisionalByPhase.set(key, held)
+			const held = finalReviewsByPhase.get(key) ?? []
+			held.push({ ...review, createdAt: parseDbTimestamp(review.createdAt) })
+			finalReviewsByPhase.set(key, held)
 		}
 	}
 
@@ -219,6 +224,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 					.toSorted((a, b) => a.name.localeCompare(b.name)),
 				id: dispute.id,
 				lastActivityAt: last?.at ?? createdAt,
+				latestFinalResult: latestFinalResult(finalReviewsByPhase.get(`${project.id}:${submission.phase}`) ?? []),
 				messageCount: messages.length,
 				outcome: dispute.outcome,
 				participant: displayName(user) ?? "-",
@@ -231,7 +237,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 				projectTitle: projectDisplayTitle(project),
 				provisionalApproval: isProvisionalApproval(
 					phaseStatus,
-					provisionalByPhase.get(`${project.id}:${submission.phase}`) ?? [],
+					finalReviewsByPhase.get(`${project.id}:${submission.phase}`) ?? [],
 				),
 				resolvedAt,
 				submissionId: submission.id,
