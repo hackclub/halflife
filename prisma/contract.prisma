@@ -401,9 +401,9 @@ namespace public {
     spansFetchedAt   TimestampString(3)?
     spansFetchError  String?
     createdAt        TimestampString(3)  @default(now())
-    themeProject     ThemeProject        @relation(fields: [themeProjectId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "hackatime_link_themeProjectId_hackatimeProject_key")
+    themeProject     ThemeProject        @relation(fields: [themeProjectId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "hackatime_link_themeProjectId_hackatimeProject_phase_key")
 
-    @@index([themeProjectId, hackatimeProject], map: "hackatime_link_themeProjectId_hackatimeProject_key", unique: true)
+    @@index([themeProjectId, hackatimeProject, phase], map: "hackatime_link_themeProjectId_hackatimeProject_phase_key", unique: true)
     @@index([themeProjectId, phase], map: "hackatime_link_themeProjectId_phase_idx")
     @@index([cachedAt], map: "hackatime_link_cachedAt_idx", where: sql`("hoursApproved" IS NULL)`)
     @@map("hackatime_link")
