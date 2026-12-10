@@ -93,7 +93,7 @@ export function UnifiedNotes({ notes, reviewId }: { notes: UnifiedNote[]; review
 			</h2>
 			{open.length > 0 ? <ul className="unified-notes__list">{open.map(item)}</ul> : null}
 			{/* Not a <form>: the panel sits inside T2's record form, and forms can't nest. Enter in the text adds the note. */}
-			<div className="unified-notes__add" role="group">
+			<fieldset className="unified-notes__add">
 				<select
 					aria-label="Kind of note"
 					className="field__input unified-notes__kind"
@@ -125,7 +125,7 @@ export function UnifiedNotes({ notes, reviewId }: { notes: UnifiedNote[]; review
 				<button className="btn btn--outline btn--sm" disabled={busy || !body.trim()} onClick={add} type="button">
 					Add note
 				</button>
-			</div>
+			</fieldset>
 			<FormErrors errors={errors} />
 			{done.length > 0 ? (
 				<details className="unified-notes__done">
