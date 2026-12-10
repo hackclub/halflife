@@ -105,7 +105,7 @@ interface DisputeSubmissionRow {
 /** The names of whoever closed the given disputes, fetched by the ids on their rows (the model has no resolver relation), so a thread can name its closer. */
 export async function disputeResolverNames(submissions: DisputeSubmissionRow[]): Promise<Map<string, string>> {
 	const ids = [...new Set(submissions.flatMap(({ dispute }) => (dispute?.resolvedById ? [dispute.resolvedById] : [])))]
-	if (!ids.length) return new Map()
+	if (ids.length === 0) return new Map()
 	const users = await db.orm.public.User.where(user => user.id.in(ids))
 		.select("displayName", "id", "name")
 		.all()
@@ -115,7 +115,7 @@ export async function disputeResolverNames(submissions: DisputeSubmissionRow[]):
 /** A project's disputes, one per hand-in that has one, with the database's timestamp text parsed. */
 export const projectDisputesOf = (
 	submissions: DisputeSubmissionRow[],
-	resolverNames: Map<string, string> = new Map(),
+	resolverNames = new Map<string, string>(),
 ): ProjectDirectoryDispute[] =>
 	submissions.flatMap(({ dispute, id, phase }) => {
 		if (!dispute) return []
