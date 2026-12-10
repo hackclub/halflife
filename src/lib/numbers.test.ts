@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { fmtHours, fmtInt, pctOf, round1 } from "@/lib/numbers"
+import { fmtHours, fmtHoursMinutes, fmtInt, pctOf, round1 } from "@/lib/numbers"
 
 describe("round1", () => {
 	test("rounds to one decimal place", () => {
@@ -35,5 +35,23 @@ describe("fmtHours", () => {
 		expect(fmtHours(9)).toBe("9h")
 		expect(fmtHours(9.55)).toBe("9.55h")
 		expect(fmtHours(9.555)).toBe("9.56h")
+	})
+})
+
+describe("fmtHoursMinutes", () => {
+	test("formats as hours and minutes", () => {
+		expect(fmtHoursMinutes(2.5)).toBe("2h 30m")
+		expect(fmtHoursMinutes(2.03)).toBe("2h 2m")
+		expect(fmtHoursMinutes(9.55)).toBe("9h 33m")
+	})
+
+	test("drops a part that is zero", () => {
+		expect(fmtHoursMinutes(2)).toBe("2h")
+		expect(fmtHoursMinutes(0.75)).toBe("45m")
+		expect(fmtHoursMinutes(0)).toBe("0m")
+	})
+
+	test("carries a rounded-up minute into the hour", () => {
+		expect(fmtHoursMinutes(2.999)).toBe("3h")
 	})
 })
