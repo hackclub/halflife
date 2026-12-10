@@ -1913,6 +1913,15 @@
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
+	/* On narrow screens the meta row wraps instead of crushing the name, pill and date into columns: the date drops to its own line, still right-aligned. */
+	@media (max-width: 40rem) {
+		[data-dispute-message] .hl-hint.flex {
+			flex-wrap: wrap;
+		}
+		[data-dispute-message] .hl-hint.flex > span:last-child {
+			margin-inline-start: auto;
+		}
+	}
 	/* The tiny beside-the-name jump to the same person's admin page, for admins only. */
 	.hl-admin-link {
 		margin-inline-start: 0.35rem;

@@ -543,7 +543,9 @@ export async function getReviewDetail(
 		telescreenForReview(row.themeProjectId),
 		// Who closed the dispute, fetched by the id on its row (the model has no resolver relation), so the closed line can name them.
 		row.dispute?.resolvedById
-			? db.orm.public.User.whereUnique({ id: row.dispute.resolvedById }).select("displayName", "id", "name").first()
+			? db.orm.public.User.whereUnique({ id: row.dispute.resolvedById })
+					.select("displayName", "id", "image", "name", "slackId")
+					.first()
 			: Promise.resolve(null),
 		timelineCommentsFor(row.themeProjectId, commentTargets),
 	])
@@ -641,6 +643,7 @@ export async function getReviewDetail(
 				outcome: row.dispute.outcome,
 				resolvedAt: row.dispute.resolvedAt ? parseDbTimestamp(row.dispute.resolvedAt).toISOString() : null,
 				resolvedById: row.dispute.resolvedById,
+				resolvedByImage: resolver ? avatarUrl(resolver) : null,
 				resolvedByName: resolver ? displayName(resolver, "A reviewer") : null,
 			}
 		: null
