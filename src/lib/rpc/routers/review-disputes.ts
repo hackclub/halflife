@@ -56,20 +56,18 @@ export const reviewDisputesRouter = {
 		return { resolved: true }
 	}),
 
-	/**
-	 * A reviewer's reply in a dispute thread.
-	 *
-	 * The maker is told a reply exists, not the whole thread: the project page is the record. Replying does not close the dispute; a reviewer closes it or sends it back when they are done. Replies are also accepted after the dispute is closed, for late clarification in the thread; they do not reopen it or change its outcome.
-	 */
-	/**
-	 * Remove an internal timeline comment: its author, or an admin.
-	 */
+	/** Remove an internal timeline comment: its author, or an admin. */
 	removeTimelineComment: reviewWrite
 		.input(idInput)
 		.handler(({ context, input }) =>
 			removeTimelineComment(input.id, context.gate.user.id, hasRole(context.gate.roles, Role.ADMIN)),
 		),
 
+	/**
+	 * A reviewer's reply in a dispute thread.
+	 *
+	 * The maker is told a reply exists, not the whole thread: the project page is the record. Replying does not close the dispute; a reviewer closes it or sends it back when they are done. Replies are also accepted after the dispute is closed, for late clarification in the thread; they do not reopen it or change its outcome.
+	 */
 	replyToDispute: reviewWrite.input(disputeMessageSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		// The maker's side of this thread is rate-limited because every reply pings someone; the staff side pings the maker, so it carries the same limit.
 		if (rateLimitedInMemory(`dispute-message:${context.gate.user.id}`))
