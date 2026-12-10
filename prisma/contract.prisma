@@ -835,6 +835,10 @@ namespace public {
     extraNotes             String?
     /// What the maker says they changed since the review that returned this phase. Asked of every resubmission, and null on a first hand-in.
     changesSinceLast       String?
+    /// What broke, on a build handed in with a failure write-up instead of a demo video: the write-up's first half, at least 300 characters. Null on a design, on a working build, and on hand-ins from before the write-up was split, which carry it in `notes` instead.
+    failureWhatBroke       String?
+    /// How the maker would fix it, the failure write-up's second half, also at least 300 characters. Null everywhere `failureWhatBroke` is.
+    failureHowToFix        String?
     attachmentKeys         String?[]?             @default([])
     /// The build's demo video, handed in with the submission instead of as a feed reel. Null on a design, and on a build handed in with a write-up of why it does not work yet.
     demoVideoKey           String?
