@@ -1820,6 +1820,10 @@
 	[data-dispute-message] .hl-hint {
 		color: var(--color-ink);
 	}
+	/* The status pill sits between the reviewer and the date/markers, and needs air on both sides or the words crowd its rim. */
+	[data-dispute-message] .hl-badge {
+		margin-inline: 0.45rem;
+	}
 	/* The decision being disputed carries an outline, so it can be found at a glance among the replies about it. */
 	[data-dispute-message][data-disputed] {
 		outline: 2px solid var(--color-accent);
