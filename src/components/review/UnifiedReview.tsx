@@ -622,11 +622,7 @@ function UnifiedReviewInner({
 								) : null}{" "}
 								{detail.makerName} · {detail.claimedHours}h claimed
 							</p>
-							<p
-								aria-label={`Approved by ${detail.reviewerName} on ${detail.reviewedAt}`}
-								className="unified__approver"
-								title={`Approved by ${detail.reviewerName} on ${detail.reviewedAt}`}
-							>
+							<p className="unified__approver" title={`Approved by ${detail.reviewerName} on ${detail.reviewedAt}`}>
 								{detail.reviewerName}
 							</p>
 						</header>
