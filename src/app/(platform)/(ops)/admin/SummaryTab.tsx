@@ -6,8 +6,10 @@ import type { ReviewResult } from "@/lib/enums"
 import { CURRENT_NPS_ROUND, npsRoundLabel } from "@/lib/nps"
 import { fmtInt } from "@/lib/numbers"
 import { getAdminCounters, getDailyActiveUsers } from "@/lib/queries/admin-analytics"
+import { countOpenDisputes } from "@/lib/queries/admin-disputes"
 import { countContentReports } from "@/lib/queries/admin-moderation"
 import { getProjectReviewStatuses, getReviewerStats } from "@/lib/queries/admin-reviews"
+import { countHelpTickets } from "@/lib/queries/admin-tickets"
 
 /** An NPS keeps its sign, so a positive score reads as positive rather than as an unsigned count. */
 const fmtNps = (score: number | null) => (score === null ? "-" : score > 0 ? `+${score}` : String(score))
@@ -21,7 +23,17 @@ const RESULT_LABEL: { [_ in ReviewResult]: string } = {
 
 /** Summary: what needs attention, the headline figures, NPS and reviewer activity. Only its own queries run when this tab is open. */
 export async function SummaryTab() {
-	const [counters, nps, round1, activeUsers, projectReviewStatuses, reviewer, reportCounts] = await Promise.all([
+	const [
+		counters,
+		nps,
+		round1,
+		activeUsers,
+		projectReviewStatuses,
+		reviewer,
+		reportCounts,
+		openDisputes,
+		ticketCounts,
+	] = await Promise.all([
 		getAdminCounters(),
 		getProgrammeNps(CURRENT_NPS_ROUND),
 		getProgrammeNps(1),
@@ -29,6 +41,8 @@ export async function SummaryTab() {
 		getProjectReviewStatuses(),
 		getReviewerStats(),
 		countContentReports(),
+		countOpenDisputes(),
+		countHelpTickets(),
 	])
 
 	return (
@@ -48,6 +62,14 @@ export async function SummaryTab() {
 						<Link data-zero={reportCounts.OPEN === 0 ? "true" : undefined} href="/admin/reports">
 							<strong>{fmtInt(reportCounts.OPEN)}</strong>
 							<span>open reports</span>
+						</Link>
+						<Link data-zero={openDisputes === 0 ? "true" : undefined} href="/admin/disputes">
+							<strong>{fmtInt(openDisputes)}</strong>
+							<span>open disputes</span>
+						</Link>
+						<Link data-zero={ticketCounts.open === 0 ? "true" : undefined} href="/admin/tickets">
+							<strong>{fmtInt(ticketCounts.open)}</strong>
+							<span>open help tickets</span>
 						</Link>
 					</nav>
 				</Panel>

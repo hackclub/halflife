@@ -34,7 +34,7 @@ export const isAdminNavActive = (pathname: string, href: string): boolean => {
 /**
  * The key each console page answers to while Alt is held.
  *
- * Most are the page's own initial. Where two pages want the same letter the one people reach more often keeps it: Reports takes R and Referrals E from rEferrals; the rest of the clashes take the next free letter of their name (progrAm, eVents, audIt, fulfillMent, reViews). Uploads has every letter taken, so it takes the first free letter left. The chips put the key on show while Alt is held, so the odd one out is discoverable rather than memorised.
+ * Most are the page's own initial. Where two pages want the same letter the one people reach more often keeps it: Reports takes R and Referrals E from rEferrals; the rest of the clashes take the next free letter of their name (progrAm, eVents, audIt, fulfillMent, reViews, ticKets). Uploads has every letter taken, so it takes the first free letter left. The chips put the key on show while Alt is held, so the odd one out is discoverable rather than memorised.
  */
 export const ADMIN_HOTKEYS: { [_: string]: string } = {
 	"/admin": "o",
@@ -52,6 +52,7 @@ export const ADMIN_HOTKEYS: { [_: string]: string } = {
 	"/admin/reports": "r",
 	"/admin/shop": "s",
 	"/admin/shop/merchants": "n",
+	"/admin/tickets": "k",
 	"/admin/uploads": "h",
 	"/admin/users": "u",
 	"/reviews": "w",
