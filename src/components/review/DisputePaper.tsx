@@ -15,6 +15,8 @@ const DECISION_STATUS_TEXT: { [_ in ReviewStatus]: string } = {
 	returned: "returned for changes",
 }
 
+const when = (iso: string): string => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+
 export function DisputePaper({
 	canSendBack,
 	detail,
@@ -83,8 +85,6 @@ export function DisputePaper({
 	}
 
 	const { decision } = detail.ship
-	const when = (iso: string): string =>
-		new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
 
 	return (
 		<Paper
