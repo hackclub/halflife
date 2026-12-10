@@ -1,11 +1,11 @@
 import { mock } from "bun:test"
 import { HttpError } from "@/lib/errors"
-import { dbState, shopState } from "./test-mocks"
+import { dbState, shopState } from "./test-mocks-state"
 
 /**
  * The projects-slice mocks: provisioning, submissions and their propagations, repo sync/checks, and the program gates the project handlers read.
  *
- * Split from `test-mocks` to keep both files reviewable. The state objects it records into (`projectsState` below, plus `dbState`/`programState` from the core module) are read by the factories at call time, never at module-evaluation time, so the circular import with the core module is safe.
+ * Split from `test-mocks` to keep both files reviewable. The state objects it records into (`projectsState` below, plus `dbState`/`shopState` from `test-mocks-state`) are read by the factories at call time, never at module-evaluation time.
  */
 
 export const projectsState = {
