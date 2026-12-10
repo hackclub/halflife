@@ -1,0 +1,203 @@
+[
+  {
+    "id": "table.unified_note",
+    "label": "Create table \"unified_note\"",
+    "summary": "Creates table \"unified_note\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "unified_note"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"unified_note\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"unified_note\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"unified_note\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"unified_note\"",
+        "sql": "CREATE TABLE \"public\".\"unified_note\" (\n  \"authorId\" text NOT NULL,\n  \"body\" text NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"kind\" text DEFAULT 'note' NOT NULL,\n  \"resolvedAt\" timestamp(3),\n  \"resolvedById\" text,\n  \"reviewId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"unified_note\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"unified_note\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"unified_note\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.unified_note.unified_note_reviewId_idx",
+    "label": "Create index \"unified_note_reviewId_idx\" on \"unified_note\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "unified_note_reviewId_idx",
+        "table": "unified_note"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"unified_note_reviewId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"unified_note_reviewId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"unified_note_reviewId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"unified_note_reviewId_idx\"",
+        "sql": "CREATE INDEX \"unified_note_reviewId_idx\" ON \"public\".\"unified_note\" (\"reviewId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"unified_note_reviewId_idx\" exists on \"unified_note\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"unified_note_reviewId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"unified_note\"",
+          "btree",
+          "[\"reviewId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.unified_note.unified_note_reviewId_fkey",
+    "label": "Add foreign key \"unified_note_reviewId_fkey\" on \"unified_note\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "unified_note_reviewId_fkey",
+        "table": "unified_note"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"unified_note_reviewId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "unified_note_reviewId_fkey",
+          "public",
+          "\"public\".\"unified_note\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"unified_note_reviewId_fkey\" on \"unified_note\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"unified_note_reviewId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"unified_note\"\nADD CONSTRAINT \"unified_note_reviewId_fkey\"\nFOREIGN KEY (\"reviewId\")\nREFERENCES \"public\".\"submission_review\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"unified_note_reviewId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "unified_note_reviewId_fkey",
+          "public",
+          "\"public\".\"unified_note\"",
+          "f",
+          "[\"reviewId\"]",
+          "\"public\".\"submission_review\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.unified_note.unified_note_authorId_fkey",
+    "label": "Add foreign key \"unified_note_authorId_fkey\" on \"unified_note\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "unified_note_authorId_fkey",
+        "table": "unified_note"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"unified_note_authorId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "unified_note_authorId_fkey",
+          "public",
+          "\"public\".\"unified_note\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"unified_note_authorId_fkey\" on \"unified_note\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"unified_note_authorId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"unified_note\"\nADD CONSTRAINT \"unified_note_authorId_fkey\"\nFOREIGN KEY (\"authorId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE RESTRICT\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"unified_note_authorId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "unified_note_authorId_fkey",
+          "public",
+          "\"public\".\"unified_note\"",
+          "f",
+          "[\"authorId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "r",
+          "c"
+        ]
+      }
+    ]
+  }
+]

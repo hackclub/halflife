@@ -3,8 +3,9 @@
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useOptimistic, useTransition } from "react"
+import { Fragment, useOptimistic, useTransition } from "react"
 import { ageTone } from "@/components/review/format"
+import { UnifiedNoteTag } from "@/components/review/UnifiedNotes"
 import { PageHead, Paper, StatusTag, TierTag } from "@/components/review/ui"
 import type { ReviewOption, UnifiedFilters, UnifiedList, UnifiedRow, UnifiedStatus } from "@/lib/review-platform/types"
 
@@ -215,6 +216,12 @@ function UnifiedTable({ filters, rows, sent }: { filters: UnifiedFilters; rows: 
 							<td>
 								<Link href={href(row.id)}>
 									<StatusTag status={row.kind} /> {row.projectName}
+									{row.noteKinds.map(kind => (
+										<Fragment key={kind}>
+											{" "}
+											<UnifiedNoteTag kind={kind} />
+										</Fragment>
+									))}
 								</Link>
 							</td>
 							<td>

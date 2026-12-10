@@ -3,6 +3,7 @@ import { and } from "@prisma/orm-postgres/orm-client"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { isTierId } from "@/lib/config/tiers"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
+import { displayName } from "@/lib/display-name"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown } from "@/lib/hours"
@@ -31,6 +32,21 @@ export async function carriedProjectDeflation(
 	return { hours: last.projectHours, note: last.deflationReason ?? "" }
 }
 
+/**
+ * Whose name and email an adjusted approval's account and row carry: the actor's when they approved it, else the approving reviewer's, so a T2 admin re-deflating it does not become its T1 reviewer.
+ */
+export async function approvalSigner(
+	review: { reviewerEmail: string | null; reviewerId: string | null; reviewerName: string | null } | null | undefined,
+	actor: { email: string | null; id: string },
+	actorName: string,
+): Promise<{ email: string | null; name: string }> {
+	if (!review || review.reviewerId === actor.id) return { email: actor.email, name: actorName }
+	const approver = review.reviewerId
+		? await db.orm.public.User.whereUnique({ id: review.reviewerId }).select("displayName", "name").first()
+		: null
+	return { email: review.reviewerEmail, name: displayName(approver, review.reviewerName ?? "Reviewer") }
+}
+
 export interface HoursAdjustment {
 	comments: string | null
 	hoursApproved: number
@@ -46,13 +62,13 @@ export interface ProjectAdjustment {
 /**
  * Change what journal entries count as on an approval that already stands, or the time a whole-project deflation counts it as, and re-pay it at the new total.
  *
- * The decision stays and the maker is not messaged; only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Open to the approval's own reviewer until T2 sends it on. An approval deflated as a whole project takes a new project time, not entry changes, since its override replaces the entries' total; any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
+ * The decision stays and the maker is not messaged; only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Open to the approval's own reviewer, and to a T2 admin (`asT2`) checking it, until T2 sends it on. An approval deflated as a whole project takes a new project time, not entry changes, since its override replaces the entries' total; any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
  */
 export async function adjustApprovedHours(
 	submissionId: string,
 	reviewer: { email: string | null; id: string },
 	adjustments: readonly HoursAdjustment[],
-	options: { canExceedClaim: boolean; project?: ProjectAdjustment | null },
+	options: { asT2?: boolean; canExceedClaim: boolean; project?: ProjectAdjustment | null },
 ): Promise<{ approvedHours: number; held: boolean; phase: Phase; themeProjectId: string; unrecovered: number }> {
 	const project = options.project ?? null
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
@@ -66,7 +82,7 @@ export async function adjustApprovedHours(
 	const [standing] = submission.reviews
 	if (submission.resolvedResult !== ReviewResult.APPROVED || standing?.result !== ReviewResult.APPROVED)
 		throw new HttpError("CONFLICT", "Only an approval's hours can be adjusted")
-	if (standing.reviewerId !== reviewer.id)
+	if (standing.reviewerId !== reviewer.id && !options.asT2)
 		throw new HttpError("FORBIDDEN", "Only the reviewer who approved can adjust its hours")
 	if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
 	const wholeProject = standing.projectHours !== null
