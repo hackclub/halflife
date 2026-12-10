@@ -1745,6 +1745,11 @@
 	.hl-tabs .hl-chip:focus-visible {
 		outline-offset: -3px;
 	}
+	/* A segment being navigated to, lit before the route lands: between the hover tint and the selected segment's solid fill, so the click answers at once while the fill still means "here". */
+	.hl-tabs a.hl-chip.hl-pending {
+		color: var(--color-ink);
+		background: color-mix(in srgb, var(--color-accent) 40%, var(--color-surface-raised));
+	}
 	/* The selected segment's ring, on the overlay above its divider tick. The fill is the same accent, so the ring shows only where it crosses the tick. */
 	.hl-tabs .hl-chip[aria-current="true"]::after,
 	.hl-tabs .hl-chip[aria-pressed="true"]::after {
