@@ -11,7 +11,7 @@ import { type SendResult, useAction } from "@/lib/use-action"
 /**
  * A dispute and its thread: the maker's opening note, then every reply.
  *
- * The same component on the project page (the maker's view) and the review console (a reviewer's), because the thread is one conversation read from two sides – only the label on each message and the controls change. A reviewer gets the endings the phase still allows: closing with the decision left standing or sending the hand-in back for a fresh review while it still carries that decision, returning a rejection for changes when the work is fixable, and closing as superseded once it has moved on past it; a maker gets the reply box, and both only while the dispute is open.
+ * The same component on the project page (the maker's view) and the review console (a reviewer's), because the thread is one conversation read from two sides – only the label on each message and the controls change. A reviewer gets the endings the phase still allows: closing with the decision left standing or sending the hand-in back for a fresh review while it still carries that decision, returning a rejection for changes when the work is fixable, and closing as superseded once it has moved on past it; a maker gets the reply box. Replies land even after the dispute is closed, but the endings only while it is open.
  *
  * It is shared rather than owned by one world, so each caller names the kit it is drawn in. The text, order and controls stay identical; only the surface's own classes change, which keeps the thread native to the project page's sketched panels and to the console's straight-edged ones instead of dropping platform cards and violet buttons into the console.
  */
@@ -106,15 +106,26 @@ export function DisputeThread({
 	function reply() {
 		if (!canReply) return
 		if (!body.trim()) return refuse("Write a reply first.")
+		void flushReply()
+	}
+
+	// Post whatever is drafted, if anything, and say whether it landed. The ending buttons flush through here first, so a reply typed beside them is posted rather than silently discarded with the closing form; a refused post keeps the draft in the box (the clear runs only on success) and stops the ending.
+	async function flushReply(): Promise<boolean> {
 		const trimmed = body.trim()
-		void run(
+		if (!trimmed) return true
+		let posted = false
+		await run(
 			"reply",
 			() =>
 				reviewerActions
 					? rpcResult(() => rpc.review.replyToDispute({ body: trimmed, id: dispute.id }))
 					: rpcResult(() => rpc.projects.replyToDispute({ body: trimmed, disputeId: dispute.id, id: projectId ?? "" })),
-			() => setBody(""),
+			() => {
+				posted = true
+				setBody("")
+			},
 		)
+		return posted
 	}
 
 	// The thread is shared by both worlds, so both confirers are held: hooks cannot be called conditionally, and only the caller's surface's dialog is shown. The console's own is used there so a confirmation looks like every other admin dialog rather than a platform card.
@@ -124,6 +135,7 @@ export function DisputeThread({
 
 	async function act(key: string, call: () => Promise<SendResult<unknown>>, question: string) {
 		if ((await confirm({ message: question, title: "Are you sure?", tone: "danger" })) === null) return
+		if (!(await flushReply())) return
 		void run(key, call)
 	}
 
@@ -138,6 +150,7 @@ export function DisputeThread({
 			tone: "danger",
 		})
 		if (reason === null) return
+		if (!(await flushReply())) return
 		void run("return", () => rpcResult(() => rpc.review.returnDisputeForChanges({ id: dispute.id, reason })))
 	}
 
@@ -161,7 +174,18 @@ export function DisputeThread({
 				))}
 			</ol>
 
-			{open && canReply ? (
+			{open ? null : (
+				<p className={skin.outcome}>
+					{dispute.outcome === "upheld"
+						? `a reviewer sent this back for a fresh review on ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`
+						: dispute.outcome === "returned"
+							? `a reviewer returned this phase for changes on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, so the rejection no longer stands.`
+							: dispute.outcome === "superseded"
+								? `a reviewer closed this as superseded on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has since moved on.`
+								: `a reviewer looked again and the decision stands, closed ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`}
+				</p>
+			)}
+			{canReply ? (
 				<div className={skin.form}>
 					<label className={skin.label} htmlFor={`dispute-reply-${dispute.id}`}>
 						{viewer === "reviewer" ? "Reply to the maker" : "Add to this dispute"}
@@ -186,7 +210,7 @@ export function DisputeThread({
 						<button className={skin.primary} disabled={busy !== null} onClick={reply} type="button">
 							{busy === "reply" ? "Sending…" : "Reply"}
 						</button>
-						{reviewerActions && movedOn ? (
+						{open && reviewerActions && movedOn ? (
 							<button
 								className={skin.secondary}
 								disabled={busy !== null}
@@ -201,7 +225,7 @@ export function DisputeThread({
 							>
 								{busy === "superseded" ? "Closing…" : "Close as superseded"}
 							</button>
-						) : reviewerActions ? (
+						) : open && reviewerActions ? (
 							<button
 								className={skin.secondary}
 								disabled={busy !== null}
@@ -217,7 +241,7 @@ export function DisputeThread({
 								{busy === "close" ? "Closing…" : "Decision stands"}
 							</button>
 						) : null}
-						{reviewerActions && canSendBack && phaseStatus === "rejected" ? (
+						{open && reviewerActions && canSendBack && phaseStatus === "rejected" ? (
 							<button
 								className={skin.primary}
 								disabled={busy !== null}
@@ -227,7 +251,7 @@ export function DisputeThread({
 								{busy === "return" ? "Returning…" : "Return for changes"}
 							</button>
 						) : null}
-						{reviewerActions && canSendBack && !movedOn ? (
+						{open && reviewerActions && canSendBack && !movedOn ? (
 							<button
 								className={skin.primary}
 								disabled={busy !== null}
@@ -247,17 +271,6 @@ export function DisputeThread({
 				</div>
 			) : null}
 			{open && !canReply ? <p className={skin.outcome}>Still open, waiting on a reviewer.</p> : null}
-			{open ? null : (
-				<p className={skin.outcome}>
-					{dispute.outcome === "upheld"
-						? `a reviewer sent this back for a fresh review on ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`
-						: dispute.outcome === "returned"
-							? `a reviewer returned this phase for changes on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, so the rejection no longer stands.`
-							: dispute.outcome === "superseded"
-								? `a reviewer closed this as superseded on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has since moved on.`
-								: `a reviewer looked again and the decision stands, closed ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`}
-				</p>
-			)}
 		</div>
 	)
 }

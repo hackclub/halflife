@@ -25,6 +25,7 @@ export function DisputePaper({
 	const open = dispute.resolvedAt === null
 	// The phase can outlive the disputed decision (resubmitted and in review again, or approved on a later hand-in): then neither standing nor sending back applies, and the only ending is closing as superseded.
 	const movedOn = detail.project.phaseStatus !== "update_requested" && detail.project.phaseStatus !== "rejected"
+	const disputeId = dispute.id
 
 	/** Asks first, then runs the task: the dispute's decisive buttons go through here, and a return-for-changes asks for its reason in the same dialog and hands it to the task. */
 	async function confirmThen(
@@ -39,7 +40,23 @@ export function DisputePaper({
 			...(reasonPrompt ? { confirmLabel: "Return for changes", input: reasonPrompt } : {}),
 		})
 		if (reason === null) return
+		if (!(await flushReply())) return
 		void run(() => task(reason))
+	}
+
+	// Post whatever is drafted, if anything, and say whether it landed. The ending buttons flush through here first, so a reply typed beside them is posted rather than silently discarded with the closing form; a refused post keeps the draft and stops the ending.
+	async function flushReply(): Promise<boolean> {
+		const trimmed = reply.trim()
+		if (!trimmed) return true
+		let posted = false
+		await run(
+			() => runtime.replyToDispute(disputeId, trimmed),
+			() => {
+				posted = true
+				setReply("")
+			},
+		)
+		return posted
 	}
 
 	async function run(task: () => Promise<unknown>, done?: () => void): Promise<void> {
@@ -82,94 +99,87 @@ export function DisputePaper({
 					))}
 				</ul>
 			) : null}
-			{open ? (
-				<div className="form mt-[var(--space-1)]">
-					<textarea
-						aria-label="Reply to the maker"
-						className="field__textarea"
-						onChange={e => setReply(e.target.value)}
-						placeholder="Reply to the maker"
-						ref={replyField}
-						style={{ minHeight: "4rem" }}
-						value={reply}
-					/>
-					<div className="form__actions">
+			<div className="form mt-[var(--space-1)]">
+				<textarea
+					aria-label="Reply to the maker"
+					className="field__textarea"
+					onChange={e => setReply(e.target.value)}
+					placeholder="Reply to the maker"
+					ref={replyField}
+					style={{ minHeight: "4rem" }}
+					value={reply}
+				/>
+				<div className="form__actions">
+					<button
+						className="btn btn--ink btn--sm"
+						disabled={busy || !reply.trim()}
+						onClick={() => void flushReply()}
+						type="button"
+					>
+						Reply
+					</button>
+					{open && movedOn ? (
 						<button
-							className="btn btn--ink btn--sm"
-							disabled={busy || !reply.trim()}
+							className="btn btn--ghost btn--sm"
+							disabled={busy}
 							onClick={() =>
-								void run(
-									() => runtime.replyToDispute(dispute.id, reply.trim()),
-									() => setReply(""),
+								void confirmThen(
+									detail.project.phaseStatus === "approved"
+										? "Close this dispute as superseded? The phase has since been approved."
+										: "Close this dispute as superseded? The phase has moved on since the disputed decision.",
+									() => runtime.closeDispute(dispute.id, "superseded"),
 								)
 							}
 							type="button"
 						>
-							Reply
+							Close as superseded
 						</button>
-						{movedOn ? (
-							<button
-								className="btn btn--ghost btn--sm"
-								disabled={busy}
-								onClick={() =>
-									void confirmThen(
-										detail.project.phaseStatus === "approved"
-											? "Close this dispute as superseded? The phase has since been approved."
-											: "Close this dispute as superseded? The phase has moved on since the disputed decision.",
-										() => runtime.closeDispute(dispute.id, "superseded"),
-									)
-								}
-								type="button"
-							>
-								Close as superseded
-							</button>
-						) : (
-							<button
-								className="btn btn--ghost btn--sm"
-								disabled={busy}
-								onClick={() =>
-									void confirmThen("Close this dispute and let the decision stand?", () =>
-										runtime.closeDispute(dispute.id),
-									)
-								}
-								type="button"
-							>
-								Close, decision stands
-							</button>
-						)}
-						{canSendBack && detail.project.phaseStatus === "rejected" ? (
-							<button
-								className="btn btn--ghost btn--sm"
-								disabled={busy}
-								onClick={() =>
-									void confirmThen(
-										"Return this phase for changes? The rejection is replaced by a return, and the maker gets a week to fix it.",
-										reason => runtime.returnDisputeForChanges(dispute.id, reason),
-										{ label: "What should the maker change?", placeholder: "Say what to fix, in a sentence or two" },
-									)
-								}
-								type="button"
-							>
-								Return for changes
-							</button>
-						) : null}
-						{canSendBack && !movedOn ? (
-							<button
-								className="btn btn--ghost btn--sm"
-								disabled={busy}
-								onClick={() =>
-									void confirmThen("Uphold the dispute and send this phase back to the queue?", () =>
-										runtime.sendDisputeBack(dispute.id),
-									)
-								}
-								type="button"
-							>
-								Uphold, send back
-							</button>
-						) : null}
-					</div>
+					) : open ? (
+						<button
+							className="btn btn--ghost btn--sm"
+							disabled={busy}
+							onClick={() =>
+								void confirmThen("Close this dispute and let the decision stand?", () =>
+									runtime.closeDispute(dispute.id),
+								)
+							}
+							type="button"
+						>
+							Close, decision stands
+						</button>
+					) : null}
+					{open && canSendBack && detail.project.phaseStatus === "rejected" ? (
+						<button
+							className="btn btn--ghost btn--sm"
+							disabled={busy}
+							onClick={() =>
+								void confirmThen(
+									"Return this phase for changes? The rejection is replaced by a return, and the maker gets a week to fix it.",
+									reason => runtime.returnDisputeForChanges(dispute.id, reason),
+									{ label: "What should the maker change?", placeholder: "Say what to fix, in a sentence or two" },
+								)
+							}
+							type="button"
+						>
+							Return for changes
+						</button>
+					) : null}
+					{open && canSendBack && !movedOn ? (
+						<button
+							className="btn btn--ghost btn--sm"
+							disabled={busy}
+							onClick={() =>
+								void confirmThen("Uphold the dispute and send this phase back to the queue?", () =>
+									runtime.sendDisputeBack(dispute.id),
+								)
+							}
+							type="button"
+						>
+							Uphold, send back
+						</button>
+					) : null}
 				</div>
-			) : null}
+			</div>
 			{dialog}
 		</Paper>
 	)
