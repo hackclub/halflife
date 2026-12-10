@@ -1596,6 +1596,13 @@
 		.hl-feed-compose {
 			position: static;
 		}
+		/* On a narrow page the composer's side column dissolves into the form grid, and its aside is ordered after everything else – below the submit button – rather than sitting mid-form where the right column used to start. */
+		.hl-feed-grid .hl-compose-side {
+			display: contents;
+		}
+		.hl-feed-grid .hl-compose-aside {
+			order: 99;
+		}
 	}
 
 	/* ── Filter chips ──────────────────────────────────────────────────────── */

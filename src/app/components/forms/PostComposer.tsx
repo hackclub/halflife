@@ -4,6 +4,7 @@ import { type ReactNode, useRef, useState } from "react"
 import { PhoneHandoff } from "@/app/components/forms/PhoneHandoff"
 import { Button, Callout, Field, Panel, Select, TextArea, TextInput } from "@/app/components/ui"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
+import { isTruthy } from "@/lib/truthy"
 import { isVideoFile, VIDEO_ACCEPT, VIDEO_TYPE_MESSAGE } from "@/lib/uploads/video-accept"
 import { uploadFile } from "@/lib/use-handoff"
 
@@ -27,7 +28,7 @@ const KIND_OPTIONS = [
  *
  * The key is not trusted on the way back through: the server checks it belongs to the poster before it will attach it to anything.
  *
- * The form is one grid in two columns – sourcing the video and its caption on the left, the classification fields on the right – with the caller's `aside` slot above them, so a page can balance its two columns without splitting the form. On a narrow page the columns stack in that same reading order.
+ * The form is one grid in two columns – sourcing the video and its caption on the left, the classification fields on the right – with the caller's `aside` slot above them, so a page can balance its two columns without splitting the form. On a narrow page the columns stack in reading order with the aside dropped to the very bottom, below the submit button (see `hl-compose-aside` in ops.css).
  */
 export function PostComposer({
 	aside,
@@ -135,8 +136,8 @@ export function PostComposer({
 				</Field>
 			</div>
 
-			<div className="hl-stack hl-stack--tight">
-				{aside}
+			<div className="hl-stack hl-stack--tight hl-compose-side">
+				{isTruthy(aside) ? <div className="hl-compose-aside">{aside}</div> : null}
 
 				<Field label="What kind of reel is this?">
 					<Select
