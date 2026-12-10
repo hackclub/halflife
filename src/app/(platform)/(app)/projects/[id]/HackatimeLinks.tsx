@@ -134,8 +134,8 @@ export function HackatimeLinks({
 			await rpc.projects.unlinkHackatimeProject({ id: projectId, linkId: id })
 		})
 
-	// A Hackatime project can back only one phase, so names linked to either are taken; the list shows the phase on the tab.
-	const linkedNames = new Set(links?.map(l => l.hackatimeProject))
+	// Names linked to this phase are taken on this tab. The other phase may carry the same project, counting its own week, so its tab still offers the name – priced for that week by the picker fetch above.
+	const linkedNames = new Set((links ?? []).filter(l => l.phase === apiPhase).map(l => l.hackatimeProject))
 	const available = account.state === "linked" ? account.projects.filter(p => !linkedNames.has(p.name)) : []
 	const shownLinks = (links ?? []).filter(l => l.phase === apiPhase)
 
