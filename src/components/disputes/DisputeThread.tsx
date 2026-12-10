@@ -119,7 +119,13 @@ interface ThreadResubmissionPart extends DisputeResubmissionEntry {
 	kind: "resubmitted"
 }
 
-type ThreadPart = ThreadMessagePart | ThreadReviewPart | ThreadResubmissionPart
+interface ThreadOutcomePart {
+	at: number
+	id: "outcome"
+	kind: "outcome"
+}
+
+type ThreadPart = ThreadMessagePart | ThreadReviewPart | ThreadResubmissionPart | ThreadOutcomePart
 
 export function DisputeThread({
 	dispute,
@@ -223,6 +229,21 @@ export function DisputeThread({
 	}
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
+		if (part.kind === "outcome")
+			return (
+				<>
+					{resolverLabel}
+					<span style={{ marginInlineStart: "0.35rem" }}>
+						{dispute.outcome === "upheld"
+							? "sent this back for a fresh review"
+							: dispute.outcome === "returned"
+								? "returned this phase for changes, so the rejection no longer stands"
+								: dispute.outcome === "superseded"
+									? "closed this as superseded, as the phase has since moved on"
+									: "looked again and the decision stands"}
+					</span>
+				</>
+			)
 		if (part.kind === "resubmitted") {
 			const name = viewer === "reviewer" ? (dispute.makerName ?? "The maker") : "You"
 			return (
@@ -468,12 +489,8 @@ export function DisputeThread({
 		...dispute.messages.map(message => ({ ...message, kind: "message" as const })),
 		...(reviews ?? []).map(review => ({ ...review, kind: "review" as const })),
 		...(resubmissions ?? []).map(entry => ({ ...entry, kind: "resubmitted" as const })),
+		...(open ? [] : [{ at: dispute.resolvedAt ?? dispute.at, id: "outcome" as const, kind: "outcome" as const }]),
 	].toSorted((a, b) => a.at - b.at)
-	// The same week-plus silence rule, applied between the last entry and the closing line below it.
-	const outcomeAt = dispute.resolvedAt ?? dispute.at
-	const lastPartAt = parts.at(-1)?.at
-	const outcomeGapDays =
-		lastPartAt !== undefined && outcomeAt - lastPartAt >= WEEK_MS ? Math.floor((outcomeAt - lastPartAt) / DAY_MS) : null
 
 	return (
 		<div className={skin.root}>
@@ -481,21 +498,25 @@ export function DisputeThread({
 			<ol className={skin.list}>
 				{parts.flatMap((part, index) => {
 					const kind =
-						part.kind === "review"
-							? `decision-${part.result.toLowerCase()}`
-							: part.kind === "resubmitted"
-								? "resubmitted"
-								: part.fromReviewer
-									? "reviewer"
-									: "maker"
+						part.kind === "outcome"
+							? "outcome"
+							: part.kind === "review"
+								? `decision-${part.result.toLowerCase()}`
+								: part.kind === "resubmitted"
+									? "resubmitted"
+									: part.fromReviewer
+										? "reviewer"
+										: "maker"
 					const target =
-						part.kind === "review"
-							? { id: part.id, kind: "DECISION" as const }
-							: part.kind === "resubmitted"
-								? { id: part.id, kind: "RESUBMISSION" as const }
-								: part.id === "note"
-									? { id: dispute.id, kind: "DISPUTE_NOTE" as const }
-									: { id: part.id, kind: "DISPUTE_MESSAGE" as const }
+						part.kind === "outcome"
+							? { id: dispute.id, kind: "DISPUTE_OUTCOME" as const }
+							: part.kind === "review"
+								? { id: part.id, kind: "DECISION" as const }
+								: part.kind === "resubmitted"
+									? { id: part.id, kind: "RESUBMISSION" as const }
+									: part.id === "note"
+										? { id: dispute.id, kind: "DISPUTE_NOTE" as const }
+										: { id: part.id, kind: "DISPUTE_MESSAGE" as const }
 					const item = (
 						<li
 							className={skin.item}
@@ -507,12 +528,14 @@ export function DisputeThread({
 							<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 								<span className="flex flex-wrap items-center">
 									{actorLabel(part)}
-									{part.kind === "review" && part.disputed ? " (the disputed review)" : null}
-									{part.kind === "review" && part.invalidated ? " (invalidated)" : null}
+									{part.kind === "review" && (part.disputed || part.invalidated)
+										? ` (${[part.disputed ? "the disputed review" : null, part.invalidated ? "invalidated" : null].filter(Boolean).join(", ")})`
+										: null}
 								</span>
 								<span className="shrink-0 whitespace-nowrap">{fmtDateTime(part.at)}</span>
 							</span>
-							{part.kind === "resubmitted" ? null : part.kind === "review" && !part.body.trim() ? (
+							{part.kind === "resubmitted" || part.kind === "outcome" ? null : part.kind === "review"
+								&& !part.body.trim() ? (
 								<p className={skin.meta}>No written feedback was recorded for this review.</p>
 							) : part.kind === "review" ? (
 								<p className={skin.body}>{textWithImages(part.body, part.id)}</p>
@@ -538,52 +561,6 @@ export function DisputeThread({
 				})}
 			</ol>
 
-			{/* The closing line is styled as a resubmission marker is – quiet tint, words left, time floated right – so the end of the dispute reads as one more event in the same list. */}
-			{open ? null : (
-				<>
-					{outcomeGapDays !== null ? (
-						<div aria-hidden="true" className="flex items-center gap-3">
-							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
-							<span className={skin.meta}>{outcomeGapDays} days later</span>
-							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
-						</div>
-					) : null}
-					<div className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
-						<span className={`${skin.meta} flex items-center justify-between gap-4`}>
-							<span className="flex flex-wrap items-center">
-								{dispute.outcome === "upheld" ? (
-									<>
-										{resolverLabel}
-										<span style={{ marginInlineStart: "0.35rem" }}>sent this back for a fresh review</span>
-									</>
-								) : dispute.outcome === "returned" ? (
-									<>
-										{resolverLabel}
-										<span style={{ marginInlineStart: "0.35rem" }}>
-											returned this phase for changes, so the rejection no longer stands
-										</span>
-									</>
-								) : dispute.outcome === "superseded" ? (
-									<>
-										{resolverLabel}
-										<span style={{ marginInlineStart: "0.35rem" }}>
-											closed this as superseded, as the phase has since moved on
-										</span>
-									</>
-								) : (
-									<>
-										{resolverLabel}
-										<span style={{ marginInlineStart: "0.35rem" }}>looked again and the decision stands</span>
-									</>
-								)}
-							</span>
-							<span className="shrink-0 whitespace-nowrap">{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
-						</span>
-						<div className="flex justify-end">{commentButton({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}</div>
-						{renderComments({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}
-					</div>
-				</>
-			)}
 			{canReply ? (
 				<div className={skin.form}>
 					<label className={skin.label} htmlFor={`dispute-reply-${dispute.id}`}>

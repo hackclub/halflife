@@ -340,6 +340,115 @@ export function DisputePaper({
 		)
 	}
 
+	// The paper's timeline in true chronological order: hand-in, decision, opening note, replies — a decision made after the dispute closed (a fresh review) sorts after the messages it followed, not before the note.
+	type PaperEntry = { at: number | null; id: string; node: ReactNode }
+	const timelineEntries: PaperEntry[] = [
+		{
+			at: submittedAtMs,
+			id: "handin",
+			node: (
+				<li key="handin">
+					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+						<span>
+							{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)} ·{" "}
+							{detail.ship.resubmission ? "resubmitted" : "handed in"}
+						</span>
+						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{detail.ship.submittedAt}</span>
+					</p>
+					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+						{commentButton("RESUBMISSION", detail.ship.id)}
+					</div>
+					{renderComments("RESUBMISSION", detail.ship.id)}
+				</li>
+			),
+		},
+		...(decision
+			? [
+					{
+						at: decisionAtMs,
+						id: "decision",
+						node: (
+							<li
+								key="decision"
+								style={{
+									borderRadius: 8,
+									outline: "2px solid var(--color-violet-deep)",
+									outlineOffset: 2,
+									padding: "0.5rem 0.625rem",
+								}}
+							>
+								<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+									<span>
+										Staff ·{personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
+										<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
+									</span>
+									<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+										{decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt}
+									</span>
+								</p>
+								{decision.feedback.trim() ? (
+									<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+										{textWithImages(decision.feedback, "decision")}
+									</p>
+								) : (
+									<p className="entry__date">No written feedback was recorded for this review.</p>
+								)}
+								{decision.reviewId ? (
+									<>
+										<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+											{commentButton("DECISION", decision.reviewId)}
+										</div>
+										{renderComments("DECISION", decision.reviewId)}
+									</>
+								) : null}
+							</li>
+						),
+					},
+				]
+			: []),
+		{
+			at: noteAtMs,
+			id: "note",
+			node: (
+				<li key="note">
+					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+						<span>{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)}</span>
+						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(dispute.createdAt)}</span>
+					</p>
+					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+						{dispute.note}
+					</p>
+					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+						{commentButton("DISPUTE_NOTE", dispute.id)}
+					</div>
+					{renderComments("DISPUTE_NOTE", dispute.id)}
+				</li>
+			),
+		},
+		...dispute.messages.map(message => ({
+			at: Date.parse(message.at),
+			id: message.id,
+			node: (
+				<li key={message.id}>
+					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+						<span>
+							{message.fromReviewer ? "Staff · " : ""}
+							{personLabel(message.authorId, message.author, message.authorImage)}
+						</span>
+						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(message.at)}</span>
+					</p>
+					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+						{message.body}
+					</p>
+					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+						{commentButton("DISPUTE_MESSAGE", message.id)}
+					</div>
+					{renderComments("DISPUTE_MESSAGE", message.id)}
+				</li>
+			),
+		})),
+	].toSorted((a, b) => (a.at ?? Number.NEGATIVE_INFINITY) - (b.at ?? Number.NEGATIVE_INFINITY))
+
 	return (
 		<Paper
 			meta={
@@ -362,91 +471,10 @@ export function DisputePaper({
 		>
 			{/* One timeline in one style: the decision being disputed, the maker's opening note, then every reply, each stamped with its date and time. */}
 			<ul className="paper-stack" style={{ gap: "0.5rem", marginTop: "var(--space-1)" }}>
-				<li>
-					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
-						<span>
-							{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)} ·{" "}
-							{detail.ship.resubmission ? "resubmitted" : "handed in"}
-						</span>
-						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{detail.ship.submittedAt}</span>
-					</p>
-					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-						{commentButton("RESUBMISSION", detail.ship.id)}
-					</div>
-					{renderComments("RESUBMISSION", detail.ship.id)}
-				</li>
-				{gapDivider(submittedAtMs, decisionAtMs, "gap-decision")}
-				{decision ? (
-					<li
-						style={{
-							borderRadius: 8,
-							outline: "2px solid var(--color-violet-deep)",
-							outlineOffset: 2,
-							padding: "0.5rem 0.625rem",
-						}}
-					>
-						<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
-							<span>
-								Staff ·{personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
-								<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
-							</span>
-							<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
-								{decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt}
-							</span>
-						</p>
-						{decision.feedback.trim() ? (
-							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
-								{textWithImages(decision.feedback, "decision")}
-							</p>
-						) : (
-							<p className="entry__date">No written feedback was recorded for this review.</p>
-						)}
-						{decision.reviewId ? (
-							<>
-								<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-									{commentButton("DECISION", decision.reviewId)}
-								</div>
-								{renderComments("DECISION", decision.reviewId)}
-							</>
-						) : null}
-					</li>
-				) : null}
-				{gapDivider(decisionAtMs, noteAtMs, "gap-note")}
-				<li>
-					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
-						<span>{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)}</span>
-						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(dispute.createdAt)}</span>
-					</p>
-					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
-						{dispute.note}
-					</p>
-					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-						{commentButton("DISPUTE_NOTE", dispute.id)}
-					</div>
-					{renderComments("DISPUTE_NOTE", dispute.id)}
-				</li>
-				{dispute.messages.flatMap((message, index) => {
-					const prevMessage = dispute.messages[index - 1]
-					const prevAt = prevMessage ? Date.parse(prevMessage.at) : noteAtMs
-					return [
-						gapDivider(prevAt, Date.parse(message.at), `gap-${message.id}`),
-						<li key={message.id}>
-							<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
-								<span>
-									{message.fromReviewer ? "Staff · " : ""}
-									{personLabel(message.authorId, message.author, message.authorImage)}
-								</span>
-								<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(message.at)}</span>
-							</p>
-							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
-								{message.body}
-							</p>
-							<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-								{commentButton("DISPUTE_MESSAGE", message.id)}
-							</div>
-							{renderComments("DISPUTE_MESSAGE", message.id)}
-						</li>,
-					]
+				{timelineEntries.flatMap((entry, index) => {
+					const prev = timelineEntries[index - 1]
+					const divider = gapDivider(prev?.at ?? null, entry.at, `gap-${entry.id}`)
+					return divider ? [divider, entry.node] : [entry.node]
 				})}
 			</ul>
 			<div className="form mt-[var(--space-1)]">
