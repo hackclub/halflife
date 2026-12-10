@@ -4,6 +4,7 @@ import {
 	bareGrantId,
 	bufferTopUpKey,
 	fundsReturn,
+	grantedCentsFromDisbursements,
 	grantReturn,
 	grantReturnedAt,
 	HCB_SYSTEM_USER_ID,
@@ -288,6 +289,52 @@ describe("issuedGrantCents", () => {
 	test("no Grant disbursement means nothing is guessed", () => {
 		expect(issuedGrantCents([disbursement({ amountCents: -5, memo: "Grant to Chronos" })])).toBeNull()
 		expect(issuedGrantCents([])).toBeNull()
+	})
+})
+
+describe("grantedCentsFromDisbursements", () => {
+	test("a $10 grant topped up to its $28.53 planned total was granted $28.53, spent $27.63", () => {
+		// The row for this card carries the planned $28.53, so the row amount plus the top-up read $46.16 spent.
+		// Measured from the disbursements, the top-up is counted once: $28.53 granted less $0.90 returned.
+		const rows = [
+			disbursement({ amountCents: -90, memo: "Returning canceled grant to Srideetya" }),
+			disbursement({ amountCents: -2763, memo: "Amazon" }),
+			disbursement({ amountCents: 1853, memo: "Topup of grant to Srideetya" }),
+			disbursement({ amountCents: 1000, memo: "Grant to Srideetya" }),
+		]
+		expect(grantedCentsFromDisbursements(rows)).toBe(2853)
+		expect(spentFromReturn(grantedCentsFromDisbursements(rows) ?? 0, moneyBackCents(rows))).toBe(2763)
+	})
+
+	test("every top-up that landed counts once, buffer and site alike, and purchases and withdrawals never do", () => {
+		const rows = [
+			disbursement({ amountCents: 9724, memo: "Grant to Chronos" }),
+			disbursement({ amountCents: 576, memo: "Topup of grant to Chronos" }),
+			disbursement({ amountCents: 200, memo: "Topup of grant to Chronos" }),
+			disbursement({ amountCents: -8280, memo: "Purchase at Adafruit" }),
+			disbursement({ amountCents: -1972, memo: "Withdrawal from grant to Chronos" }),
+		]
+		expect(grantedCentsFromDisbursements(rows)).toBe(10_500)
+	})
+
+	test("a grant with no top-up was granted what it was first given", () => {
+		const rows = [disbursement({ amountCents: 6432, memo: "Grant to Ellie" })]
+		expect(grantedCentsFromDisbursements(rows)).toBe(6432)
+	})
+
+	test("a negative top-up row is not granted money", () => {
+		const rows = [
+			disbursement({ amountCents: 3200, memo: "Grant to Ellie" }),
+			disbursement({ amountCents: -10, memo: "Topup of grant to Ellie" }),
+		]
+		expect(grantedCentsFromDisbursements(rows)).toBe(3200)
+	})
+
+	test("no Grant disbursement means nothing is guessed", () => {
+		expect(
+			grantedCentsFromDisbursements([disbursement({ amountCents: 576, memo: "Topup of grant to Ellie" })]),
+		).toBeNull()
+		expect(grantedCentsFromDisbursements([])).toBeNull()
 	})
 })
 
