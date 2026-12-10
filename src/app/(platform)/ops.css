@@ -1649,13 +1649,33 @@
 	.hl-chip[aria-current="true"] .hl-count {
 		color: inherit;
 	}
-	/* A page tab's number, drawn in the markup so the server can render it and revealed while Alt is held. */
+	/*
+	 * A page tab's number, drawn in the markup so the server can render it and revealed while Alt is held. It collapses to nothing rather than leaving the layout, and grows back over the same span, so holding Alt widens each segment smoothly instead of jumping. The width is a fixed step the digit fits inside, not the key's natural width, because a transition needs a value on both sides to run between.
+	 */
 	.hl-tab-key {
-		display: none;
-		margin-left: 0.4rem;
+		width: 0;
+		padding: 0;
+		margin-left: 0;
+		overflow: hidden;
+		border-width: 0;
+		opacity: 0;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.hl-tab-key {
+			transition:
+				width 0.18s ease,
+				margin-left 0.18s ease,
+				padding 0.18s ease,
+				border-width 0.18s ease,
+				opacity 0.18s ease;
+		}
 	}
 	html[data-alt-held="true"] .hl-admin .hl-tab-key {
-		display: inline-flex;
+		width: 1.35rem;
+		padding: 0.05rem 0.35rem;
+		margin-left: 0.4rem;
+		border-width: 1px;
+		opacity: 1;
 	}
 	/* The selected chip is a solid fill, so its number takes the chip's own ink rather than a ground of its own. */
 	html[data-alt-held="true"] .hl-chip[aria-current="true"] .hl-tab-key {
