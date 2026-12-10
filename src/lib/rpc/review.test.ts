@@ -196,6 +196,15 @@ describe("review procedures", () => {
 		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: false, outcome: "stood" }])
 	})
 
+	test("returnDisputeForChanges delegates with the reason", async () => {
+		expect(await client.review.returnDisputeForChanges({ id: "dispute-1", reason: "Fix the BOM photo" })).toEqual({
+			returned: true,
+		})
+		expect(disputesState.calls).toEqual([
+			{ action: "return", id: "dispute-1", isAdmin: true, reason: "Fix the BOM photo" },
+		])
+	})
+
 	test("closeDispute passes a superseded outcome through", async () => {
 		expect(await client.review.closeDispute({ id: "dispute-1", outcome: "superseded" })).toEqual({ resolved: true })
 		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: true, outcome: "superseded" }])

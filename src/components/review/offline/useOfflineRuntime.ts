@@ -59,6 +59,7 @@ export const useOfflineRuntime = ({
 			releaseQuietly: () => Promise.resolve(),
 			replace: go,
 			replyToDispute: needsConnection,
+			returnDisputeForChanges: needsConnection,
 			async saveSessionHours(entry) {
 				const id = openId
 				const detail = id ? await readDetail(id) : null

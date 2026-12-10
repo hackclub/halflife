@@ -1,7 +1,7 @@
 import { after } from "next/server"
 import { z } from "zod"
 import { rateLimitedInMemory } from "@/lib/api"
-import { closeDispute, sendDisputedPhaseBack } from "@/lib/disputes"
+import { closeDispute, returnDisputedPhaseForChanges, sendDisputedPhaseBack } from "@/lib/disputes"
 import { ReviewDisputeOutcome } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { notifyDisputeReply } from "@/lib/notifications"
@@ -10,7 +10,7 @@ import db from "@/lib/prisma8"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
-import { cuid } from "@/lib/schemas/common"
+import { boundedText, cuid } from "@/lib/schemas/common"
 
 /**
  * The review screen's dispute procedures: replying, closing (standing or superseded), sending back for a fresh review, and returning a rejection for changes.
@@ -74,6 +74,27 @@ export const reviewDisputesRouter = {
 
 		return { id: message.id }
 	}),
+
+	/**
+	 * Agree a rejection was fixable and return the phase for changes, instead of sending the same work back for a fresh review.
+	 *
+	 * This undoes the rejection (softening it to a return, with the maker's week to act), so it needs `OVERRIDE_DECISIONS` like `sendDisputeBack`, and the reason is required because it becomes the phase's review comment and the maker's notice. An admin may return a phase they rejected; nobody may return their own filed dispute (see `assertUninvolved`).
+	 */
+	returnDisputeForChanges: overrideWrite
+		.input(idInput.extend({ reason: boundedText(2000, 1) }))
+		.handler(async ({ context, input }) => {
+			const { user } = context.gate
+			const reason = sanitize(input.reason).trim()
+			if (!reason) throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're returning this for changes")
+			await returnDisputedPhaseForChanges(
+				input.id,
+				user.id,
+				user.email,
+				reason,
+				hasRole(context.gate.roles, Role.ADMIN),
+			)
+			return { returned: true }
+		}),
 
 	/**
 	 * Agree with a dispute and send the hand-in back for a fresh review.

@@ -11,7 +11,7 @@ import { type SendResult, useAction } from "@/lib/use-action"
 /**
  * A dispute and its thread: the maker's opening note, then every reply.
  *
- * The same component on the project page (the maker's view) and the review console (a reviewer's), because the thread is one conversation read from two sides – only the label on each message and the controls change. A reviewer gets the endings the phase still allows: closing with the decision left standing or sending the hand-in back for a fresh review while it still carries that decision, and closing as superseded once it has moved on past it; a maker gets the reply box, and both only while the dispute is open.
+ * The same component on the project page (the maker's view) and the review console (a reviewer's), because the thread is one conversation read from two sides – only the label on each message and the controls change. A reviewer gets the endings the phase still allows: closing with the decision left standing or sending the hand-in back for a fresh review while it still carries that decision, returning a rejection for changes when the work is fixable, and closing as superseded once it has moved on past it; a maker gets the reply box, and both only while the dispute is open.
  *
  * It is shared rather than owned by one world, so each caller names the kit it is drawn in. The text, order and controls stay identical; only the surface's own classes change, which keeps the thread native to the project page's sketched panels and to the console's straight-edged ones instead of dropping platform cards and violet buttons into the console.
  */
@@ -127,6 +127,20 @@ export function DisputeThread({
 		void run(key, call)
 	}
 
+	// Returning a rejection needs the reason in the same breath: it becomes the phase's review comment and the maker's notice, so the confirm asks for it and stays disabled until there is one.
+	async function returnForChanges() {
+		const reason = await confirm({
+			confirmLabel: "Return for changes",
+			input: { label: "What should the maker change?", placeholder: "Say what to fix, in a sentence or two" },
+			message:
+				"Return this phase for changes? The rejection is replaced by a return: the maker is told why and gets a week to fix the work and hand it in again.",
+			title: "Return for changes?",
+			tone: "danger",
+		})
+		if (reason === null) return
+		void run("return", () => rpcResult(() => rpc.review.returnDisputeForChanges({ id: dispute.id, reason })))
+	}
+
 	const parts = [{ at: dispute.at, body: dispute.note, fromReviewer: false, id: "note" }, ...dispute.messages]
 
 	return (
@@ -203,6 +217,16 @@ export function DisputeThread({
 								{busy === "close" ? "Closing…" : "Decision stands"}
 							</button>
 						) : null}
+						{reviewerActions && canSendBack && phaseStatus === "rejected" ? (
+							<button
+								className={skin.primary}
+								disabled={busy !== null}
+								onClick={() => void returnForChanges()}
+								type="button"
+							>
+								{busy === "return" ? "Returning…" : "Return for changes"}
+							</button>
+						) : null}
 						{reviewerActions && canSendBack && !movedOn ? (
 							<button
 								className={skin.primary}
@@ -227,9 +251,11 @@ export function DisputeThread({
 				<p className={skin.outcome}>
 					{dispute.outcome === "upheld"
 						? `a reviewer sent this back for a fresh review on ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`
-						: dispute.outcome === "superseded"
-							? `a reviewer closed this as superseded on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has since moved on.`
-							: `a reviewer looked again and the decision stands, closed ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`}
+						: dispute.outcome === "returned"
+							? `a reviewer returned this phase for changes on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, so the rejection no longer stands.`
+							: dispute.outcome === "superseded"
+								? `a reviewer closed this as superseded on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has since moved on.`
+								: `a reviewer looked again and the decision stands, closed ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`}
 				</p>
 			)}
 		</div>

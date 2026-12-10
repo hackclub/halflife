@@ -26,11 +26,20 @@ export function DisputePaper({
 	// The phase can outlive the disputed decision (resubmitted and in review again, or approved on a later hand-in): then neither standing nor sending back applies, and the only ending is closing as superseded.
 	const movedOn = detail.project.phaseStatus !== "update_requested" && detail.project.phaseStatus !== "rejected"
 
-	/** Asks first, then runs the task: the dispute's two decisive buttons both go through here. */
-	async function confirmThen(question: string, task: () => Promise<unknown>): Promise<void> {
-		if ((await confirm({ message: "This is recorded in the audit log.", title: question, tone: "danger" })) === null)
-			return
-		void run(task)
+	/** Asks first, then runs the task: the dispute's decisive buttons go through here, and a return-for-changes asks for its reason in the same dialog and hands it to the task. */
+	async function confirmThen(
+		question: string,
+		task: (reason: string) => Promise<unknown>,
+		reasonPrompt?: { label: string; placeholder: string },
+	): Promise<void> {
+		const reason = await confirm({
+			message: "This is recorded in the audit log.",
+			title: question,
+			tone: "danger",
+			...(reasonPrompt ? { confirmLabel: "Return for changes", input: reasonPrompt } : {}),
+		})
+		if (reason === null) return
+		void run(() => task(reason))
 	}
 
 	async function run(task: () => Promise<unknown>, done?: () => void): Promise<void> {
@@ -128,6 +137,22 @@ export function DisputePaper({
 								Close, decision stands
 							</button>
 						)}
+						{canSendBack && detail.project.phaseStatus === "rejected" ? (
+							<button
+								className="btn btn--ghost btn--sm"
+								disabled={busy}
+								onClick={() =>
+									void confirmThen(
+										"Return this phase for changes? The rejection is replaced by a return, and the maker gets a week to fix it.",
+										reason => runtime.returnDisputeForChanges(dispute.id, reason),
+										{ label: "What should the maker change?", placeholder: "Say what to fix, in a sentence or two" },
+									)
+								}
+								type="button"
+							>
+								Return for changes
+							</button>
+						) : null}
 						{canSendBack && !movedOn ? (
 							<button
 								className="btn btn--ghost btn--sm"
