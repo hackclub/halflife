@@ -1,29 +1,13 @@
 "use client"
 
-import Link from "next/link"
 import { type ReactNode, useRef, useState } from "react"
-import { Avatar } from "@/components/platform/Avatar"
+import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
+import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewStatus, ReviewTimelineComment } from "@/lib/review-platform/types"
-
-const DAY_MS = 86_400_000
-const WEEK_MS = 7 * DAY_MS
-
-// A silence of over a week gets a rule through the list saying how long it was, so the next entry reads as after a gap, not as the next breath.
-function gapDivider(from: number | null, to: number | null, key: string): ReactNode {
-	if (from === null || to === null || to - from < WEEK_MS) return null
-	const days = Math.floor((to - from) / DAY_MS)
-	return (
-		<li aria-hidden="true" className="flex items-center gap-3" key={key}>
-			<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
-			<span className="entry__date">{days} days later</span>
-			<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
-		</li>
-	)
-}
 
 const DECISION_STATUS_TEXT: { [_ in ReviewStatus]: string } = {
 	approved: "approved",
@@ -138,32 +122,17 @@ export function DisputePaper({
 			?? (Number.isNaN(Date.parse(decision.reviewedAt)) ? null : Date.parse(decision.reviewedAt)))
 		: null
 	const noteAtMs = Date.parse(dispute.createdAt)
-	// The tiny beside-the-name jump to the same person's admin page, for admins only. The quiet-link class is the console's; the inline sizing keeps it tiny here too.
-	const adminLink = (id: string | null | undefined): ReactNode =>
-		isAdmin && id ? (
-			<Link
-				className="hl-quiet-link"
-				href={`/admin/users/${id}`}
-				style={{ fontSize: "0.72rem", marginInlineStart: "0.35rem" }}
-			>
-				admin
-			</Link>
-		) : null
-
-	// A person's picture, linked name, and (for admins) tiny admin link, in that order.
+	// A person's picture, linked name, and (for admins) tiny admin link, in that order. The admin link's inline sizing keeps it tiny here.
 	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => (
-		<>
-			{id ? (
-				<Avatar
-					className="mr-1.5 h-5 w-5 align-middle text-[0.65rem]"
-					image={image ?? null}
-					name={name}
-					shape="square"
-				/>
-			) : null}
-			{id ? <Link href={`/u/${id}`}>{name}</Link> : name}
-			{adminLink(id)}
-		</>
+		<DisputePersonLabel
+			adminLinkClassName="hl-quiet-link"
+			adminLinkStyle={{ fontSize: "0.72rem", marginInlineStart: "0.35rem" }}
+			avatarClassName="mr-1.5 h-5 w-5 align-middle text-[0.65rem]"
+			id={id}
+			image={image}
+			isAdmin={isAdmin}
+			name={name}
+		/>
 	)
 
 	// Staff-only comments grouped by the entry they pin to. Absent on packs saved before they existed, in which case no comment UI renders at all.
@@ -473,8 +442,10 @@ export function DisputePaper({
 			<ul className="paper-stack" style={{ gap: "0.5rem", marginTop: "var(--space-1)" }}>
 				{timelineEntries.flatMap((entry, index) => {
 					const prev = timelineEntries[index - 1]
-					const divider = gapDivider(prev?.at ?? null, entry.at, `gap-${entry.id}`)
-					return divider ? [divider, entry.node] : [entry.node]
+					const days = gapDays(prev?.at ?? null, entry.at)
+					return days === null
+						? [entry.node]
+						: [<DisputeGapDivider days={days} key={`gap-${entry.id}`} labelClassName="entry__date" />, entry.node]
 				})}
 			</ul>
 			<div className="form mt-[var(--space-1)]">

@@ -1,9 +1,9 @@
 "use client"
-import Link from "next/link"
 import { type ReactNode, useState } from "react"
 import { Badge, type BadgeTone } from "@/app/components/ui"
 import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
-import { Avatar } from "@/components/platform/Avatar"
+import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
+import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
@@ -82,9 +82,6 @@ export interface DisputeReviewEntry {
 	reviewerImage?: string | null
 	reviewerName?: string | null
 }
-
-const DAY_MS = 86_400_000
-const WEEK_MS = 7 * DAY_MS
 
 const REVIEW_RESULT_TEXT: { [_ in ReviewResult]: string } = {
 	APPROVED: "approved",
@@ -204,32 +201,18 @@ export function DisputeThread({
 	const open = dispute.resolvedAt === null
 
 	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that person's profile (with a tiny admin-panel link beside it for admins), and faces show beside names – the maker's own face on their page, reviewers' only ever on reviewer surfaces.
-	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => {
-		const avatar =
-			id && (viewer === "reviewer" || id === dispute.makerId) ? (
-				<Avatar className="mr-1.5 h-5 w-5 text-[0.65rem]" image={image ?? null} name={name} shape="square" />
-			) : null
-		if (viewer !== "reviewer" || !id)
-			return (
-				<>
-					{avatar}
-					{name}
-				</>
-			)
-		return (
-			<>
-				{avatar}
-				<Link className="hl-quiet-link" href={`/u/${id}`}>
-					{name}
-				</Link>
-				{isAdmin ? (
-					<Link className="hl-admin-link hl-quiet-link" href={`/admin/users/${id}`}>
-						admin
-					</Link>
-				) : null}
-			</>
-		)
-	}
+	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => (
+		<DisputePersonLabel
+			adminLinkClassName="hl-admin-link hl-quiet-link"
+			id={id}
+			image={image}
+			isAdmin={isAdmin}
+			linkName={viewer === "reviewer"}
+			name={name}
+			nameClassName="hl-quiet-link"
+			showAvatar={viewer === "reviewer" || id === dispute.makerId}
+		/>
+	)
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
 		if (part.kind === "outcome")
@@ -552,16 +535,9 @@ export function DisputeThread({
 					)
 					// A silence of over a week gets a rule through the list saying how long it was, so the resubmission after it reads as after a gap, not as the next breath.
 					const prev = parts[index - 1]
-					if (!prev || part.at - prev.at < WEEK_MS) return [item]
-					const days = Math.floor((part.at - prev.at) / DAY_MS)
-					return [
-						<li aria-hidden="true" className="flex items-center gap-3" key={`gap-${part.id}`}>
-							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
-							<span className={skin.meta}>{days} days later</span>
-							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
-						</li>,
-						item,
-					]
+					const days = prev ? gapDays(prev.at, part.at) : null
+					if (days === null) return [item]
+					return [<DisputeGapDivider days={days} key={`gap-${part.id}`} labelClassName={skin.meta} />, item]
 				})}
 			</ol>
 
