@@ -1700,13 +1700,13 @@
 	}
 
 	/*
-	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A short centred divider at the head of every segment but the first keeps each tab readable as its own target without ruling the pill into columns, and only the first and last segments keep the pill's corners. The container scrolls sideways rather than wrapping, so the pill never breaks across lines on a narrow page. A focus ring drawn outside a segment would be clipped by that scroll, so it draws inside instead.
+	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A short centred divider at the head of every segment but the first keeps each tab readable as its own target without ruling the pill into columns, and only the first and last segments keep the pill's corners. The container wraps onto another line rather than scrolling sideways or running past its page, so every tab stays reachable on a narrow page. A wrapped segment keeps square corners and the container clips them to the pill's curve, so a selected fill follows the outside wherever a line breaks. A focus ring drawn outside a segment would be clipped by that same curve, so it draws inside instead.
 	 */
 	.hl-tabs {
 		display: inline-flex;
-		flex-wrap: nowrap;
+		flex-wrap: wrap;
 		max-width: 100%;
-		overflow-x: auto;
+		overflow: hidden;
 		background: var(--color-surface-raised);
 		border: 2px solid var(--color-border);
 		border-radius: 999px;
