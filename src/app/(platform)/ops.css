@@ -1664,6 +1664,37 @@
 		border-color: color-mix(in srgb, currentColor 45%, transparent);
 	}
 
+	/*
+	 * Page tabs as one segmented pill: the container carries the border and the surface, and the chips inside sit flush against each other with no gap and no borders of their own, so a tab row takes only the room its labels need. Only the first and last segments keep the pill's corners. The container scrolls sideways rather than wrapping, so the pill never breaks across lines on a narrow page. A focus ring drawn outside a segment would be clipped by that scroll, so it draws inside instead.
+	 */
+	.hl-tabs {
+		display: inline-flex;
+		flex-wrap: nowrap;
+		max-width: 100%;
+		overflow-x: auto;
+		background: var(--color-surface-raised);
+		border: 2px solid var(--color-border);
+		border-radius: 999px;
+	}
+	.hl-tabs .hl-chip {
+		white-space: nowrap;
+		background: transparent;
+		border: 0;
+		border-radius: 0;
+	}
+	.hl-tabs .hl-chip:first-child {
+		border-radius: 999px 0 0 999px;
+	}
+	.hl-tabs .hl-chip:last-child {
+		border-radius: 0 999px 999px 0;
+	}
+	.hl-tabs .hl-chip:only-child {
+		border-radius: 999px;
+	}
+	.hl-tabs .hl-chip:focus-visible {
+		outline-offset: -3px;
+	}
+
 	/* ── Dispute thread ────────────────────────────────────────────────────── */
 	/*
 	 * Keep the author and body together on the same tint, with a wider gap between messages.
