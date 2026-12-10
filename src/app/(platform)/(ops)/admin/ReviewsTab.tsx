@@ -35,6 +35,12 @@ export async function ReviewsTab() {
 	const claimed = queues.phases.reduce((sum, p) => sum + p.claimed, 0)
 	const week = queues.windows.find(w => w.days === 7)
 	const month = queues.windows.find(w => w.days === 30)
+	const submitted30 = month?.submitted ?? 0
+	const resubShare = submitted30 > 0 ? `${Math.round(((month?.resubmitted ?? 0) / submitted30) * 100)}%` : "-"
+	const outcomeRows = [
+		{ label: "First hand-ins", ...queues.resubmissions.first },
+		{ label: "Resubmissions", ...queues.resubmissions.resubmitted },
+	]
 
 	return (
 		<>
@@ -97,6 +103,34 @@ export async function ReviewsTab() {
 				<Stat label="Open flags" value={fmtInt(queues.openFlags)} />
 			</div>
 
+			<Panel title="Resubmissions">
+				<div className="hl-row">
+					<Stat label="Resubmitted, 30 days" value={fmtInt(month?.resubmitted ?? 0)} />
+					<Stat label="Share of submissions, 30 days" value={resubShare} />
+					<Stat label="Open resubmissions" value={fmtInt(queues.resubmissions.open)} />
+					<Stat label="Median to resubmit, 30 days" value={fmtDuration(queues.resubmissions.medianResubmitGapMs)} />
+				</div>
+				<Table head={["Hand-ins resolved, 30 days", "Approved", "Changes requested", "Rejected", "Median turnaround"]}>
+					{outcomeRows.map(row => (
+						<tr key={row.label}>
+							<td>{row.label}</td>
+							<td className="hl-mono">{fmtInt(row.approved)}</td>
+							<td className="hl-mono">{fmtInt(row.returned)}</td>
+							<td className="hl-mono">{fmtInt(row.rejected)}</td>
+							<td className="hl-mono">{fmtDuration(row.medianTurnaroundMs)}</td>
+						</tr>
+					))}
+				</Table>
+				<p className="hl-hint hl-note">
+					A resubmission is any hand-in following an earlier one for the same project and phase, the same test as the
+					queue&apos;s Resub tag. It is not the submission-budget count (three per phase, with older hand-ins
+					grandfathered), so a maker can appear here as resubmitting while still having submissions left. Time to
+					resubmit runs from a changes-requested decision to the maker&apos;s next hand-in, median over the
+					resubmissions handed in during the last 30 days. The table is hand-ins resolved in the last 30 days, split by
+					round.
+				</p>
+			</Panel>
+
 			<Panel title="Leaderboard">
 				<ReviewLeaderboard
 					rows={reviewers.map(({ lastReviewAt, medianTurnaroundMs, reverted, ...r }) => ({
@@ -121,12 +155,24 @@ export async function ReviewsTab() {
 			<Panel title="Last 28 days">
 				<ReviewFlowChart days={queues.daily} />
 				<Table
-					head={["Window", "Submitted", "Resolved", "Approved", "Changes requested", "Rejected", "Median turnaround"]}
+					head={[
+						"Window",
+						"Submitted",
+						"First hand-ins",
+						"Resubmissions",
+						"Resolved",
+						"Approved",
+						"Changes requested",
+						"Rejected",
+						"Median turnaround",
+					]}
 				>
 					{queues.windows.map(w => (
 						<tr key={w.days}>
 							<td>{windowLabel(w.days)}</td>
 							<td className="hl-mono">{fmtInt(w.submitted)}</td>
+							<td className="hl-mono">{fmtInt(w.firstSubmitted)}</td>
+							<td className="hl-mono">{fmtInt(w.resubmitted)}</td>
 							<td className="hl-mono">{fmtInt(w.resolved)}</td>
 							<td className="hl-mono">{fmtInt(w.approved)}</td>
 							<td className="hl-mono">{fmtInt(w.returned)}</td>
@@ -136,8 +182,10 @@ export async function ReviewsTab() {
 					))}
 				</Table>
 				<p className="hl-hint hl-note">
-					Bars are hand-ins resolved that day by outcome; the dark tick is hand-ins submitted, resubmissions included. A
-					tick above its bar is a day the queue grew. Days are the program timezone&apos;s; hover a day for its counts.
+					Bars are hand-ins resolved that day by outcome; the dark tick is hand-ins submitted that day. Submitted is
+					first hand-ins plus resubmissions, split in the table: a resubmission follows an earlier hand-in for the same
+					project and phase (see Resubmissions, above). A tick above its bar is a day the queue grew. Days are the
+					program timezone&apos;s; hover a day for its counts.
 				</p>
 			</Panel>
 
@@ -150,8 +198,9 @@ export async function ReviewsTab() {
 								<div className="flex items-baseline justify-between gap-3">
 									<span className="font-extrabold">{PHASE_LABEL[p.phase]}</span>
 									<span className="text-[0.78rem] text-(--color-ink-muted) tabular-nums">
-										<b className="text-(--color-ink-strong)">{fmtInt(p.open)}</b> open · {fmtInt(p.claimed)} claimed ·
-										median {fmtDuration(p.medianWaitMs)} · oldest {fmtDuration(p.oldestWaitMs)}
+										<b className="text-(--color-ink-strong)">{fmtInt(p.open)}</b> open · {fmtInt(p.resubmissions)}{" "}
+										resubmissions · {fmtInt(p.claimed)} claimed · median {fmtDuration(p.medianWaitMs)} · oldest{" "}
+										{fmtDuration(p.oldestWaitMs)}
 									</span>
 								</div>
 								<AgeBar ages={p.ages} />
@@ -159,7 +208,8 @@ export async function ReviewsTab() {
 						))}
 						<p className="hl-hint hl-note">
 							Open is every hand-in the /reviews queue lists: unresolved, on a project that still exists. Waits run from
-							the hand-in to now; claimed counts live claims only. Hover a segment for its count.
+							the hand-in to now; claimed counts live claims only. Resubmissions are the open hand-ins that follow an
+							earlier hand-in for the same project and phase. Hover a segment for its count.
 						</p>
 					</Panel>
 
