@@ -24,6 +24,7 @@ export const projectsState = {
 	disputeDuplicate: false,
 	ensureCalls: [] as { [_: string]: unknown }[],
 	hackatimeNotFound: false,
+	hackatimeWindowsOverlap: false,
 	notifyCalls: [] as string[],
 	propagateCalls: [] as string[],
 	repoBom: { lines: [], path: "bom.csv", skipped: [] } as { [_: string]: unknown },
@@ -173,7 +174,16 @@ export function installProjectsMocks(): void {
 					: { error: null, notFound: false, seconds: 3600, stale: false },
 			),
 		listUserProjects: () => Promise.resolve([{ name: "proj-a", totalSeconds: 3600 }]),
-		phaseWeekWindow: () => Promise.resolve(null),
+		phaseWeekWindow: (_theme: string, phase: string) =>
+			Promise.resolve(
+				projectsState.hackatimeWindowsOverlap || phase !== "BUILD"
+					? { fromSeconds: 0, toSeconds: 100 }
+					: { fromSeconds: 200, toSeconds: 300 },
+			),
+		windowsOverlap: (
+			a: { fromSeconds: number; toSeconds: number },
+			b: { fromSeconds: number; toSeconds: number },
+		): boolean => a.fromSeconds <= b.toSeconds && b.fromSeconds <= a.toSeconds,
 	}))
 	void mock.module("@/lib/forge", () => ({
 		forgeById: (id: string) => ({ id, label: id === "github" ? "GitHub" : "GitLab" }),

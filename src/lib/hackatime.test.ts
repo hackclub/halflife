@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { THEMES } from "@/lib/config/program"
 import { Phase, Theme } from "@/lib/enums"
-import { phaseWeekWindowSeconds, projectSecondsFrom, projectsByName } from "@/lib/hackatime"
+import { phaseWeekWindowSeconds, projectSecondsFrom, projectsByName, windowsOverlap } from "@/lib/hackatime"
 
 describe("projectSecondsFrom", () => {
 	test("adds every entry Hackatime lists under one name", () => {
@@ -57,6 +58,26 @@ describe("projectsByName", () => {
 	})
 })
 
+describe("windowsOverlap", () => {
+	const design = { fromSeconds: 0, toSeconds: 100 }
+
+	test("separate weeks do not overlap, in either order", () => {
+		const build = { fromSeconds: 200, toSeconds: 300 }
+		expect(windowsOverlap(design, build)).toBe(false)
+		expect(windowsOverlap(build, design)).toBe(false)
+	})
+
+	test("neighbouring weeks stay apart across the minute to midnight", () => {
+		expect(windowsOverlap(design, { fromSeconds: 160, toSeconds: 260 })).toBe(false)
+	})
+
+	test("a shared instant overlaps, including touching at a second and containment", () => {
+		expect(windowsOverlap(design, { fromSeconds: 100, toSeconds: 200 })).toBe(true)
+		expect(windowsOverlap(design, { fromSeconds: 50, toSeconds: 60 })).toBe(true)
+		expect(windowsOverlap(design, design)).toBe(true)
+	})
+})
+
 describe("phaseWeekWindowSeconds", () => {
 	const monday = new Date("2026-09-14T00:00:00Z")
 	const settings = {
@@ -71,6 +92,15 @@ describe("phaseWeekWindowSeconds", () => {
 			fromSeconds: 1_789_344_000,
 			toSeconds: 1_789_948_740,
 		})
+	})
+
+	test("a theme's design and build windows never overlap on the scheduled calendar", () => {
+		for (const theme of THEMES) {
+			const design = phaseWeekWindowSeconds(settings, theme.id, Phase.DESIGN, {})
+			const build = phaseWeekWindowSeconds(settings, theme.id, Phase.BUILD, {})
+			if (!design || !build) throw new Error(`no window for ${theme.id}`)
+			expect(windowsOverlap(design, build)).toBe(false)
+		}
 	})
 
 	test("a phase with no week in the calendar has no window", () => {
