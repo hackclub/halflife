@@ -125,6 +125,7 @@ export function DisputePaper({
 
 	const { decision } = detail.ship
 	const submittedAtMs = Number.isNaN(Date.parse(detail.ship.submittedAt)) ? null : Date.parse(detail.ship.submittedAt)
+	const shipSubmittedAtMs = detail.ship.submittedAtMs ?? submittedAtMs
 	const decisionAtMs = decision
 		? (decision.reviewedAtMs
 			?? (Number.isNaN(Date.parse(decision.reviewedAt)) ? null : Date.parse(decision.reviewedAt)))
@@ -184,10 +185,10 @@ export function DisputePaper({
 		)
 	}
 
-	// The paper's timeline in true chronological order: hand-in, decision, opening note, replies — a decision made after the dispute closed (a fresh review) sorts after the messages it followed, not before the note.
+	// The paper's timeline in true chronological order: this hand-in, the project's other same-phase hand-ins, decision, opening note, replies — a decision made after the dispute closed (a fresh review) sorts after the messages it followed, not before the note. The other hand-ins come from the history the detail already loads, so a resubmission still awaiting its first review shows here instead of only in the earlier-ships list below.
 	const timelineEntries: PaperEntry[] = [
 		{
-			at: submittedAtMs,
+			at: shipSubmittedAtMs,
 			id: "handin",
 			node: (
 				<li key="handin">
@@ -202,6 +203,28 @@ export function DisputePaper({
 				</li>
 			),
 		},
+		...detail.history
+			.filter(item => item.kind === detail.ship.kind)
+			.map(item => {
+				const at =
+					item.submittedAtMs ?? (Number.isNaN(Date.parse(item.submittedAt)) ? null : Date.parse(item.submittedAt))
+				return {
+					at,
+					id: `handin-${item.id}`,
+					node: (
+						<li key={`handin-${item.id}`}>
+							<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+								<span>
+									{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)} ·{" "}
+									{shipSubmittedAtMs !== null && at !== null && at > shipSubmittedAtMs ? "resubmitted" : "handed in"}
+								</span>
+								<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{item.submittedAt}</span>
+							</p>
+							{paperComments("RESUBMISSION", item.id)}
+						</li>
+					),
+				}
+			}),
 		...(decision
 			? [
 					{
