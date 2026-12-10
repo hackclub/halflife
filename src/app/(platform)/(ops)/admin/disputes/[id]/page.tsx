@@ -74,7 +74,7 @@ export default async function AdminDisputePage({ params }: Props) {
 			.filter(prior => prior.submission.phase === submission.phase && !ownReviewIds.has(prior.id))
 			.map(prior => ({ ...prior, disputed: false })),
 	].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-	// A provisional (T1) approval leaves the phase `in_review`, so naming it keeps the status below from reading as a hand-in still awaiting its first review.
+	// A T1 approval held for T2 leaves the phase `in_review`, so naming it keeps the status below from reading as a hand-in still awaiting its first review.
 	const provisionalApproval = isProvisionalApproval(phaseStatus, reviewList)
 	// The phase's other hand-ins, marked where the maker handed each in, so a resubmission reads as the event it was between the reviews around it. From the submissions list, not the prior reviews: a resubmission still awaiting its first review has no review to derive it from, and hiding it made the disputed return look like the latest word while the phase sat in review on the new hand-in.
 	const resubmissions = disputeResubmissions(detail.submissions, submission.phase, submission)
@@ -190,7 +190,7 @@ export default async function AdminDisputePage({ params }: Props) {
 				{!resolved && !canStillBeSentBack ? (
 					<p className="hl-hint">
 						{provisionalApproval
-							? "The phase has a provisional (T1) approval waiting on T2, so it can no longer be sent back or left standing. Close it as superseded instead; the phase's current state is unaffected."
+							? "The phase has a T1 approval waiting on T2, so it can no longer be sent back or left standing. Close it as superseded instead; the phase's current state is unaffected."
 							: "The phase has moved on since the decision this dispute questions, so it can no longer be sent back or left standing. Close it as superseded instead; the phase's current state is unaffected."}
 					</p>
 				) : null}
