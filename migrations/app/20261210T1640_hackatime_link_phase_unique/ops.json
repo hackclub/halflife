@@ -1,0 +1,97 @@
+[
+  {
+    "id": "dropIndex.hackatime_link.hackatime_link_themeProjectId_hackatimeProject_key",
+    "label": "Drop index \"hackatime_link_themeProjectId_hackatimeProject_key\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "hackatime_link_themeProjectId_hackatimeProject_key",
+        "table": "hackatime_link"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"hackatime_link_themeProjectId_hackatimeProject_key\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"hackatime_link_themeProjectId_hackatimeProject_key\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"hackatime_link_themeProjectId_hackatimeProject_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"hackatime_link_themeProjectId_hackatimeProject_key\"",
+        "sql": "DROP INDEX \"public\".\"hackatime_link_themeProjectId_hackatimeProject_key\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"hackatime_link_themeProjectId_hackatimeProject_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"hackatime_link_themeProjectId_hackatimeProject_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"hackatime_link_themeProjectId_hackatimeProject_key\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.hackatime_link.hackatime_link_themeProjectId_hackatimeProject_phase_key",
+    "label": "Create index \"hackatime_link_themeProjectId_hackatimeProject_phase_key\" on \"hackatime_link\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "hackatime_link_themeProjectId_hackatimeProject_phase_key",
+        "table": "hackatime_link"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"hackatime_link_themeProjectId_hackatimeProject_phase_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"hackatime_link_themeProjectId_hackatimeProject_phase_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"hackatime_link_themeProjectId_hackatimeProject_phase_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"hackatime_link_themeProjectId_hackatimeProject_phase_key\"",
+        "sql": "CREATE UNIQUE INDEX \"hackatime_link_themeProjectId_hackatimeProject_phase_key\" ON \"public\".\"hackatime_link\" (\"themeProjectId\", \"hackatimeProject\", \"phase\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"hackatime_link_themeProjectId_hackatimeProject_phase_key\" exists on \"hackatime_link\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"hackatime_link_themeProjectId_hackatimeProject_phase_key\"",
+          "i",
+          "I",
+          "\"public\".\"hackatime_link\"",
+          "btree",
+          "[\"themeProjectId\",\"hackatimeProject\",\"phase\"]"
+        ]
+      }
+    ]
+  }
+]

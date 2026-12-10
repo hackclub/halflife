@@ -161,7 +161,7 @@ export const adjustState = { calls: [] as { [_: string]: unknown }[] }
 
 export const unifiedState = { calls: [] as { [_: string]: unknown }[] }
 
-export const disputesState = { calls: [] as { action: string; id: string; isAdmin: boolean }[] }
+export const disputesState = { calls: [] as { action: string; id: string; isAdmin: boolean; outcome?: string }[] }
 
 export const telescreenState = { calls: [] as string[], configured: true }
 
@@ -286,11 +286,15 @@ function installCoreMocks(): void {
 					dbState.createdSessions.push({ hackatimeLink: row })
 					return Promise.resolve({ id: "link-1", ...row })
 				},
-				where: () => {
-					const chain = fakeChain(
-						() => dbState.hackatimeLinkRow ?? dbState.hackatimeOther ?? dbState.hackatimeFirst,
-						() => [],
-					)
+				where: (arg?: { [_: string]: unknown }) => {
+					// The link handlers query by id (unlink), by project and phase (the same-phase duplicate and the other-phase link), or by project name alone (another of the maker's projects). Answer the row that query would see, so a phase filter filters here too.
+					const row = (): unknown => {
+						if (arg?.id) return dbState.hackatimeLinkRow
+						if (arg?.phase) return dbState.hackatimeFirst?.phase === arg.phase ? dbState.hackatimeFirst : null
+						if (arg?.themeProjectId) return dbState.hackatimeFirst
+						return dbState.hackatimeOther ?? dbState.hackatimeClash
+					}
+					const chain = fakeChain(row, () => [])
 					return { ...chain, include: () => chain }
 				},
 			},
@@ -734,8 +738,8 @@ function installReviewMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/disputes", () => ({
-		closeDispute: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean) => {
-			disputesState.calls.push({ action: "close", id, isAdmin: isAdmin ?? false })
+		closeDispute: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean, outcome?: string) => {
+			disputesState.calls.push({ action: "close", id, isAdmin: isAdmin ?? false, outcome: outcome ?? "stood" })
 			return Promise.resolve()
 		},
 		sendDisputedPhaseBack: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean) => {

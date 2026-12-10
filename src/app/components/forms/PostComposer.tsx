@@ -1,9 +1,10 @@
 "use client"
 import { useRouter } from "next/navigation"
-import { useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { PhoneHandoff } from "@/app/components/forms/PhoneHandoff"
 import { Button, Callout, Field, Panel, Select, TextArea, TextInput } from "@/app/components/ui"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
+import { isTruthy } from "@/lib/truthy"
 import { isVideoFile, VIDEO_ACCEPT, VIDEO_TYPE_MESSAGE } from "@/lib/uploads/video-accept"
 import { uploadFile } from "@/lib/use-handoff"
 
@@ -17,6 +18,7 @@ const KIND_OPTIONS = [
 	{ label: "Idea reel", value: "IDEA" },
 	{ label: "Progress reel", value: "PROGRESS" },
 	{ label: "Submission reel", value: "SUBMISSION" },
+	{ label: "Announcement from HQ", value: "ANNOUNCEMENT" },
 ] as const
 
 /**
@@ -25,11 +27,14 @@ const KIND_OPTIONS = [
  * Two requests, deliberately: the file goes straight to the bucket with a presigned URL and comes back as an object key, then the `feed.createPost` procedure records the reel. Keeping them apart means a failed post does not have to re-send the video, and the upload path stays the one place that talks to R2.
  *
  * The key is not trusted on the way back through: the server checks it belongs to the poster before it will attach it to anything.
+ *
+ * The form is one grid in two columns – sourcing the video and its caption on the left, the classification fields on the right – with the caller's `aside` slot above them, so a page can balance its two columns without splitting the form. On a narrow page the columns stack in reading order with the aside dropped to the very bottom, below the submit button (see `hl-compose-aside` in ops.css).
  */
 export function PostComposer({
+	aside,
 	projects,
 	canAnnounce,
-}: Readonly<{ projects: readonly ComposerProject[]; canAnnounce: boolean }>) {
+}: Readonly<{ aside?: ReactNode; projects: readonly ComposerProject[]; canAnnounce: boolean }>) {
 	const router = useRouter()
 	const fileRef = useRef<HTMLInputElement>(null)
 	const [caption, setCaption] = useState("")
@@ -44,6 +49,7 @@ export function PostComposer({
 	const [handoffKey, setHandoffKey] = useState<string | null>(null)
 
 	const busy = stage !== "idle"
+	const kindOptions = KIND_OPTIONS.filter(option => canAnnounce || option.value !== "ANNOUNCEMENT")
 
 	async function submit(e: React.SubmitEvent) {
 		e.preventDefault()
@@ -100,75 +106,88 @@ export function PostComposer({
 	}
 
 	return (
-		<form className="hl-stack hl-stack--tight" onSubmit={e => void submit(e)}>
-			{error ? <Callout tone="danger">{error}</Callout> : null}
-
-			<Panel title="Record on your phone">
-				<PhoneHandoff onReady={setHandoffKey} />
-			</Panel>
-
-			{handoffKey ? (
-				<Callout>
-					Using the video from your phone.{" "}
-					<Button onClick={() => setHandoffKey(null)} type="button">
-						Use a file instead
-					</Button>
-				</Callout>
-			) : (
-				<Field hint="mp4, webm or mov. Or record on your phone above." label="Video">
-					<TextInput accept={VIDEO_ACCEPT} disabled={busy} ref={fileRef} type="file" />
-				</Field>
-			)}
-
-			<Field label="Caption">
-				<TextArea disabled={busy} maxLength={2000} onChange={e => setCaption(e.target.value)} value={caption} />
-			</Field>
-
-			<Field label="What kind of reel is this?">
-				<Select
-					disabled={busy}
-					onChange={e => {
-						const found = KIND_OPTIONS.find(option => option.value === e.target.value)
-						if (found) setKind(found.value)
-					}}
-					value={kind}
-				>
-					{KIND_OPTIONS.map(option => (
-						<option key={option.value} value={option.value}>
-							{option.label}
-						</option>
-					))}
-					{canAnnounce ? <option value="ANNOUNCEMENT">Announcement from HQ</option> : null}
-				</Select>
-			</Field>
-
-			<Field hint="Optional. Idea and progress reels usually are." label="About a project?">
-				<Select disabled={busy} onChange={e => setProjectId(e.target.value)} value={projectId}>
-					<option value="">Not about a project</option>
-					{projects.map(project => (
-						<option key={project.id} value={project.id}>
-							{project.label}
-						</option>
-					))}
-				</Select>
-			</Field>
-
-			{stage === "uploading" ? (
-				<div>
-					<progress
-						aria-label="Uploading the video"
-						className="h-[0.6rem] w-full"
-						max={1}
-						value={progress < 1 ? progress : undefined}
-					/>
-					<p className="hl-hint">{progress < 1 ? `Uploading… ${Math.round(progress * 100)}%` : "Sent. Storing it…"}</p>
+		<form className="hl-feed-grid" onSubmit={e => void submit(e)}>
+			{error ? (
+				<div className="hl-form-wide">
+					<Callout tone="danger">{error}</Callout>
 				</div>
 			) : null}
 
-			<div>
-				<Button disabled={busy} type="submit" variant="primary">
-					{stage === "uploading" ? "Uploading…" : stage === "posting" ? "Posting…" : "Post reel"}
-				</Button>
+			<div className="hl-stack hl-stack--tight">
+				<Panel title="Record on your phone">
+					<PhoneHandoff onReady={setHandoffKey} />
+				</Panel>
+
+				{handoffKey ? (
+					<Callout>
+						Using the video from your phone.{" "}
+						<Button onClick={() => setHandoffKey(null)} type="button">
+							Use a file instead
+						</Button>
+					</Callout>
+				) : (
+					<Field hint="mp4, webm or mov. Or record on your phone above." label="Video">
+						<TextInput accept={VIDEO_ACCEPT} disabled={busy} ref={fileRef} type="file" />
+					</Field>
+				)}
+
+				<Field label="Caption">
+					<TextArea disabled={busy} maxLength={2000} onChange={e => setCaption(e.target.value)} value={caption} />
+				</Field>
+			</div>
+
+			<div className="hl-stack hl-stack--tight hl-compose-side">
+				{isTruthy(aside) ? <div className="hl-compose-aside">{aside}</div> : null}
+
+				<Field label="What kind of reel is this?">
+					<Select
+						disabled={busy}
+						onChange={e => {
+							const found = kindOptions.find(option => option.value === e.target.value)
+							if (found) setKind(found.value)
+						}}
+						value={kind}
+					>
+						{kindOptions.map(option => (
+							<option key={option.value} value={option.value}>
+								{option.label}
+							</option>
+						))}
+					</Select>
+				</Field>
+
+				<Field hint="Optional. Idea and progress reels usually are." label="About a project?">
+					<Select disabled={busy} onChange={e => setProjectId(e.target.value)} value={projectId}>
+						<option value="">Not about a project</option>
+						{projects.map(project => (
+							<option key={project.id} value={project.id}>
+								{project.label}
+							</option>
+						))}
+					</Select>
+				</Field>
+			</div>
+
+			<div className="hl-form-wide hl-stack hl-stack--tight">
+				{stage === "uploading" ? (
+					<div>
+						<progress
+							aria-label="Uploading the video"
+							className="h-[0.6rem] w-full"
+							max={1}
+							value={progress < 1 ? progress : undefined}
+						/>
+						<p className="hl-hint">
+							{progress < 1 ? `Uploading… ${Math.round(progress * 100)}%` : "Sent. Storing it…"}
+						</p>
+					</div>
+				) : null}
+
+				<div>
+					<Button disabled={busy} type="submit" variant="primary">
+						{stage === "uploading" ? "Uploading…" : stage === "posting" ? "Posting…" : "Post reel"}
+					</Button>
+				</div>
 			</div>
 		</form>
 	)

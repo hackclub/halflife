@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
+import type { PhaseStatus } from "@/lib/enums"
 import { fmtDate } from "@/lib/projects"
 import type { PhaseDispute } from "@/lib/queries/project-page"
 import { rpc, rpcResult } from "@/lib/rpc/client"
@@ -10,7 +11,7 @@ import { type SendResult, useAction } from "@/lib/use-action"
 /**
  * A dispute and its thread: the maker's opening note, then every reply.
  *
- * The same component on the project page (the maker's view) and the review console (a reviewer's), because the thread is one conversation read from two sides – only the label on each message and the controls change. A reviewer gets the two endings, closing with the decision left standing or sending the hand-in back for a fresh review; a maker gets the reply box, and both only while the dispute is open.
+ * The same component on the project page (the maker's view) and the review console (a reviewer's), because the thread is one conversation read from two sides – only the label on each message and the controls change. A reviewer gets the endings the phase still allows: closing with the decision left standing or sending the hand-in back for a fresh review while it still carries that decision, and closing as superseded once it has moved on past it; a maker gets the reply box, and both only while the dispute is open.
  *
  * It is shared rather than owned by one world, so each caller names the kit it is drawn in. The text, order and controls stay identical; only the surface's own classes change, which keeps the thread native to the project page's sketched panels and to the console's straight-edged ones instead of dropping platform cards and violet buttons into the console.
  */
@@ -58,6 +59,7 @@ export function DisputeThread({
 	surface = "platform",
 	reviewerActions = false,
 	canSendBack = false,
+	phaseStatus,
 }: Readonly<{
 	dispute: PhaseDispute
 	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
@@ -73,6 +75,10 @@ export function DisputeThread({
 	reviewerActions?: boolean
 	/** Reviewers holding `OVERRIDE_DECISIONS` can send the hand-in back. Only meaningful with `reviewerActions`. */
 	canSendBack?: boolean
+	/**
+	 * Where the phase stands now, which an open dispute can outlive. Anything other than `update_requested`/`rejected` means it has moved on past the disputed decision, so neither leaving it standing nor sending it back still applies and a reviewer is offered closing as superseded instead; the server rechecks either way.
+	 */
+	phaseStatus?: PhaseStatus
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
@@ -89,6 +95,13 @@ export function DisputeThread({
 	}
 
 	const canReply = reviewerActions || projectId !== undefined
+	const movedOn = phaseStatus !== undefined && phaseStatus !== "update_requested" && phaseStatus !== "rejected"
+	const supersededQuestion =
+		phaseStatus === "approved"
+			? "Close this dispute as superseded? The phase has since been approved, so there is no decision left to send back."
+			: phaseStatus === "in_review"
+				? "Close this dispute as superseded? The phase is in review again, so the fresh review will decide it."
+				: "Close this dispute as superseded? The phase has moved on since the disputed decision, so there is nothing to send back."
 
 	function reply() {
 		if (!canReply) return
@@ -159,7 +172,22 @@ export function DisputeThread({
 						<button className={skin.primary} disabled={busy !== null} onClick={reply} type="button">
 							{busy === "reply" ? "Sending…" : "Reply"}
 						</button>
-						{reviewerActions ? (
+						{reviewerActions && movedOn ? (
+							<button
+								className={skin.secondary}
+								disabled={busy !== null}
+								onClick={() =>
+									void act(
+										"superseded",
+										() => rpcResult(() => rpc.review.closeDispute({ id: dispute.id, outcome: "superseded" })),
+										supersededQuestion,
+									)
+								}
+								type="button"
+							>
+								{busy === "superseded" ? "Closing…" : "Close as superseded"}
+							</button>
+						) : reviewerActions ? (
 							<button
 								className={skin.secondary}
 								disabled={busy !== null}
@@ -175,7 +203,7 @@ export function DisputeThread({
 								{busy === "close" ? "Closing…" : "Decision stands"}
 							</button>
 						) : null}
-						{reviewerActions && canSendBack ? (
+						{reviewerActions && canSendBack && !movedOn ? (
 							<button
 								className={skin.primary}
 								disabled={busy !== null}
@@ -199,7 +227,9 @@ export function DisputeThread({
 				<p className={skin.outcome}>
 					{dispute.outcome === "upheld"
 						? `a reviewer sent this back for a fresh review on ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`
-						: `a reviewer looked again and the decision stands, closed ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`}
+						: dispute.outcome === "superseded"
+							? `a reviewer closed this as superseded on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has since moved on.`
+							: `a reviewer looked again and the decision stands, closed ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`}
 				</p>
 			)}
 		</div>

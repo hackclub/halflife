@@ -174,6 +174,16 @@ export function phaseWeekWindowSeconds(
 }
 
 /**
+ * Whether two week windows share an instant.
+ *
+ * One tracked project may back both phases of a single project only while their windows stay apart: each link counts its own window, so disjoint weeks never count a second twice, and a shared instant would. Windows are inclusive at both ends, so touching at a second is an overlap – the minute to midnight belongs to no week, which is what keeps neighbouring weeks apart.
+ */
+export const windowsOverlap = (
+	a: { fromSeconds: number; toSeconds: number },
+	b: { fromSeconds: number; toSeconds: number },
+): boolean => a.fromSeconds <= b.toSeconds && b.fromSeconds <= a.toSeconds
+
+/**
  * The seconds window a phase's Hackatime link counts, extensions included when they apply.
  *
  * The picker's prices and a replayed link both come from here, so a maker whose extension runs past the scheduled

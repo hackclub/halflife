@@ -34,20 +34,24 @@ export default async function AdminFeedComposePage() {
 				subtitle="Announcements are pinned above every other reel and are only visible to accounts that can manage the feed. Everything else lands in the Doomscroller in the ordinary order."
 				title="Post a reel"
 			/>
-			{/* The form on the left, and what each choice does on the right, so the page is not one narrow column on a wide screen. */}
-			<div className="hl-feed-grid">
-				<div>
-					<PostComposer canAnnounce={hasPermission(roles, Permission.MANAGE_FEED)} projects={options} />
-				</div>
-				<Panel title="Before you post">
-					<ul className="hl-hint flex-col" style={{ display: "flex", gap: "0.5rem", margin: 0, paddingLeft: "1.1rem" }}>
-						<li>A video is the reel itself. Use mp4, webm or mov.</li>
-						<li>Announcements are pinned above every other reel and are only visible to feed managers.</li>
-						<li>A project link is optional. Idea and progress reels usually have one.</li>
-						<li>Everything else lands in the Doomscroller in the ordinary order.</li>
-					</ul>
-				</Panel>
-			</div>
+			{/* The composer spans both columns: sourcing and caption on the left, these notes and the classification fields on the right, so neither side runs long alone. */}
+			<PostComposer
+				aside={
+					<Panel title="Before you post">
+						<ul
+							className="hl-hint flex-col"
+							style={{ display: "flex", gap: "0.5rem", margin: 0, paddingLeft: "1.1rem" }}
+						>
+							<li>A video is the reel itself. Use mp4, webm or mov.</li>
+							<li>Announcements are pinned above every other reel and are only visible to feed managers.</li>
+							<li>A project link is optional. Idea and progress reels usually have one.</li>
+							<li>Everything else lands in the Doomscroller in the ordinary order.</li>
+						</ul>
+					</Panel>
+				}
+				canAnnounce={hasPermission(roles, Permission.MANAGE_FEED)}
+				projects={options}
+			/>
 		</section>
 	)
 }

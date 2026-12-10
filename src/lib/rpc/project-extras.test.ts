@@ -13,6 +13,7 @@ beforeEach(() => {
 	projectsState.bomLock = null
 	projectsState.disputeDuplicate = false
 	projectsState.hackatimeNotFound = false
+	projectsState.hackatimeWindowsOverlap = false
 	projectsState.notifyCalls = []
 	projectsState.repoBom = {
 		lines: [{ link: "https://x.test", name: "Widget", purpose: "p", quantity: 2, unitCostUsd: 10.5, vendor: "v" }],
@@ -48,6 +49,7 @@ beforeEach(() => {
 		},
 	]
 	dbState.createdSessions = []
+	dbState.hackatimeClash = null
 	dbState.hackatimeFirst = null
 	dbState.hackatimeLinkRow = null
 	dbState.hackatimeOther = null
@@ -229,6 +231,77 @@ describe("hackatime links", () => {
 		})
 		expect(result.link.id).toBe("link-1")
 		expect(auditState.entries.map(e => e.action)).toEqual(["USER_LINK_HACKATIME"])
+	})
+
+	test("linkHackatimeProject allows the same project on the other phase", async () => {
+		dbState.themeProjectRow = {
+			buildStatus: "draft",
+			designStatus: "draft",
+			theme: "PCB",
+			user: { hackatimeUserId: "hca-u" },
+			userId: "user-admin",
+		}
+		dbState.hackatimeFirst = { hackatimeProject: "proj-a", phase: "DESIGN" }
+		const result = await client.projects.linkHackatimeProject({
+			hackatimeProject: "proj-a",
+			id: "project-1",
+			phase: "BUILD",
+		})
+		expect(result.link.id).toBe("link-1")
+		expect(result.link.phase).toBe("BUILD")
+		expect(auditState.entries.map(e => e.action)).toEqual(["USER_LINK_HACKATIME"])
+	})
+
+	test("linkHackatimeProject refuses the same project twice on one phase", async () => {
+		dbState.themeProjectRow = {
+			buildStatus: "draft",
+			designStatus: "draft",
+			theme: "PCB",
+			user: { hackatimeUserId: "hca-u" },
+			userId: "user-admin",
+		}
+		dbState.hackatimeFirst = { hackatimeProject: "proj-a", phase: "DESIGN" }
+		const err = await capture(() =>
+			client.projects.linkHackatimeProject({ hackatimeProject: "proj-a", id: "project-1", phase: "DESIGN" }),
+		)
+		expect(orpcCode(err)).toBe("CONFLICT")
+		expect(err instanceof Error ? err.message : "").toContain("already linked to this phase")
+	})
+
+	test("linkHackatimeProject refuses the other phase when the weeks overlap", async () => {
+		dbState.themeProjectRow = {
+			buildStatus: "draft",
+			designStatus: "draft",
+			theme: "PCB",
+			user: { hackatimeUserId: "hca-u" },
+			userId: "user-admin",
+		}
+		dbState.hackatimeFirst = { hackatimeProject: "proj-a", phase: "DESIGN" }
+		projectsState.hackatimeWindowsOverlap = true
+		const err = await capture(() =>
+			client.projects.linkHackatimeProject({ hackatimeProject: "proj-a", id: "project-1", phase: "BUILD" }),
+		)
+		expect(orpcCode(err)).toBe("CONFLICT")
+		expect(err instanceof Error ? err.message : "").toContain("already linked to the other phase")
+	})
+
+	test("linkHackatimeProject still refuses a project linked to another of the maker's projects", async () => {
+		dbState.themeProjectRow = {
+			buildStatus: "draft",
+			designStatus: "draft",
+			theme: "PCB",
+			user: { hackatimeUserId: "hca-u" },
+			userId: "user-admin",
+		}
+		dbState.hackatimeOther = {
+			hackatimeProject: "proj-a",
+			themeProject: { theme: "PCB", title: "Other" },
+		}
+		const err = await capture(() =>
+			client.projects.linkHackatimeProject({ hackatimeProject: "proj-a", id: "project-1", phase: "DESIGN" }),
+		)
+		expect(orpcCode(err)).toBe("CONFLICT")
+		expect(err instanceof Error ? err.message : "").toContain('already linked to "Other"')
 	})
 
 	test("linkHackatimeProject refuses a name Hackatime does not list", async () => {

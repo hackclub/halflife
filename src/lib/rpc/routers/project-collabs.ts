@@ -9,7 +9,7 @@ import { Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { type Forge, forgeById } from "@/lib/forge"
 import { forgeCredentials, listWritableRepos, type WritableRepo } from "@/lib/forge-write"
-import { fetchProjectSeconds, listUserProjects, phaseWeekWindow } from "@/lib/hackatime"
+import { fetchProjectSeconds, listUserProjects, phaseWeekWindow, windowsOverlap } from "@/lib/hackatime"
 import { warmLinkOverlap } from "@/lib/hours"
 import { lockKey } from "@/lib/locks"
 import { notifyStaffDispute } from "@/lib/notifications"
@@ -136,7 +136,7 @@ export const projectCollabsRouter = {
 	/**
 	 * Link a Hackatime project to a phase, so its tracked hours fold into the week.
 	 *
-	 * Scoped to the phase's week as extended by any extension the maker was granted, and one tracked project backs only one phase of one project – the two rules between a quick link and an accidental double-count.
+	 * Scoped to the phase's week as extended by any extension the maker was granted. That scoping is what lets one tracked project back both phases of the same project: each link counts only its own week's seconds, so disjoint weeks count nothing twice. The link is still refused on a second of the maker's projects – build weeks share one window, so the same tracked time would count again there – and on the other phase of this project when their windows overlap, which an extension reaching across the design deadline could otherwise cause.
 	 */
 	linkHackatimeProject: writeProcedure
 		.input(hackatimeLinkSchema.extend({ id: cuid }))
@@ -167,21 +167,32 @@ export const projectCollabsRouter = {
 			if (!project.user.hackatimeUserId)
 				throw new HttpError("HACKATIME_NOT_LINKED", "Link your Hackatime account before linking a project to it")
 
-			const existing = await db.orm.public.HackatimeLink.where({
+			const samePhase = await db.orm.public.HackatimeLink.where({
 				hackatimeProject: input.hackatimeProject,
+				phase: input.phase,
 				themeProjectId: input.id,
 			}).first()
-			if (existing) {
-				const where =
-					existing.phase === input.phase
-						? "this phase"
-						: existing.phase === "DESIGN"
-							? "the design phase"
-							: "the build phase"
+			if (samePhase)
 				throw new HttpError(
 					"CONFLICT",
-					`That Hackatime project is already linked to ${where} of this project. One tracked project can back only one phase, because its hours are the project's whole total. Unlink it there first, or link a different Hackatime project.`,
+					"That Hackatime project is already linked to this phase of this project. Unlink it there first, or link a different Hackatime project.",
 				)
+
+			// The other phase may carry the same tracked project, but only when the two links count separate weeks: each caches its own window's seconds, and overlapping windows would pay the shared seconds in both phases. A phase with no window cannot be scoped apart at all, which is the same refusal.
+			const otherPhase = input.phase === Phase.DESIGN ? Phase.BUILD : Phase.DESIGN
+			const otherPhaseLink = await db.orm.public.HackatimeLink.where({
+				hackatimeProject: input.hackatimeProject,
+				phase: otherPhase,
+				themeProjectId: input.id,
+			}).first()
+			const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.id)
+			if (otherPhaseLink) {
+				const otherWindow = await phaseWeekWindow(project.theme, otherPhase, context.gate.user.id, input.id)
+				if (!window || !otherWindow || windowsOverlap(window, otherWindow))
+					throw new HttpError(
+						"CONFLICT",
+						"That Hackatime project is already linked to the other phase of this project, and the two phases' hours cannot be scoped to separate weeks, so the same tracked time would count twice. Unlink it there first, or link a different Hackatime project.",
+					)
 			}
 
 			const other = await db.orm.public.HackatimeLink.where({ hackatimeProject: input.hackatimeProject })
@@ -198,7 +209,6 @@ export const projectCollabsRouter = {
 					`That Hackatime project is already linked to "${participantProjectTitle(other.themeProject)}". One tracked project can back only one project, because its hours would otherwise count twice. Unlink it there first, or link a different Hackatime project.`,
 				)
 
-			const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.id)
 			const fetched = await fetchProjectSeconds(
 				project.user.hackatimeUserId,
 				input.hackatimeProject,
@@ -223,6 +233,17 @@ export const projectCollabsRouter = {
 					throw new HttpError(
 						"PHASE_LOCKED",
 						"This phase has been submitted and decided, so no more hours can be linked",
+					)
+
+				const duplicate = await tx.orm.public.HackatimeLink.where({
+					hackatimeProject: input.hackatimeProject,
+					phase: input.phase,
+					themeProjectId: input.id,
+				}).first()
+				if (duplicate)
+					throw new HttpError(
+						"CONFLICT",
+						"That Hackatime project was just linked to this phase of this project. Unlink it there first, or link a different Hackatime project.",
 					)
 
 				const clash = await tx.orm.public.HackatimeLink.where({ hackatimeProject: input.hackatimeProject })

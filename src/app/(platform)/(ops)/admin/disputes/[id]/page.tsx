@@ -145,8 +145,8 @@ export default async function AdminDisputePage({ params }: Props) {
 				</Table>
 				{!resolved && !canStillBeSentBack ? (
 					<p className="hl-hint">
-						The phase has moved on since the decision this dispute questions, so the decision no longer stands and
-						upholding the dispute would have nothing to send back. The only ending left is for it to stand.
+						The phase has moved on since the decision this dispute questions, so it can no longer be sent back or left
+						standing. Close it as superseded instead; the phase&apos;s current state is unaffected.
 					</p>
 				) : null}
 			</Panel>
@@ -178,6 +178,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					outcome: dispute.outcome,
 					resolvedAt: dispute.resolvedAt?.getTime() ?? null,
 				}}
+				phaseStatus={phaseStatus}
 				reviewerActions
 				surface="console"
 				viewer="reviewer"
