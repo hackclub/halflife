@@ -1867,6 +1867,10 @@
 	.hl-comment-bubble:hover {
 		color: var(--color-accent);
 	}
+	/* Expanded internal comments sit indented from the entry they belong to. */
+	.hl-dispute-comments {
+		margin-inline-start: 1.25rem;
+	}
 	/* On wide screens the maker's cards step in from the left and reviewers' from the right, chat-bubble fashion, so who is who reads from the shape alone. */
 	@media (min-width: 48rem) {
 		[data-dispute-message="maker"],

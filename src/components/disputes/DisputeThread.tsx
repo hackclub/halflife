@@ -170,8 +170,24 @@ export function DisputeThread({
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
 	const [body, setBody] = useState("")
-	const [commentOpen, setCommentOpen] = useState<string | null>(null)
+	// Expanded comment sections: every entry that already has comments starts open, and posting keeps its section open (only the form closes).
+	const [commentOpen, setCommentOpen] = useState<ReadonlySet<string>>(
+		() =>
+			new Set(
+				Object.entries(internalComments ?? {})
+					.filter(([, list]) => list.length > 0)
+					.map(([key]) => key),
+			),
+	)
+	const [commentFormOpen, setCommentFormOpen] = useState<string | null>(null)
 	const [commentDraft, setCommentDraft] = useState("")
+	const toggleComment = (key: string): void =>
+		setCommentOpen(prev => {
+			const next = new Set(prev)
+			if (next.has(key)) next.delete(key)
+			else next.add(key)
+			return next
+		})
 	const open = dispute.resolvedAt === null
 
 	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that person's profile (with a tiny admin-panel link beside it for admins), and faces show beside names – the maker's own face on their page, reviewers' only ever on reviewer surfaces.
@@ -248,17 +264,14 @@ export function DisputeThread({
 	function commentButton(target: CommentTarget): ReactNode {
 		if (internalComments === undefined) return null
 		const key = `${target.kind}:${target.id}`
-		const expanded = commentOpen === key
+		const expanded = commentOpen.has(key)
 		const count = internalComments[key]?.length ?? 0
 		return (
 			<button
 				aria-expanded={expanded}
 				aria-label={`Internal comments (${count})`}
 				className="hl-comment-bubble"
-				onClick={() => {
-					setCommentOpen(expanded ? null : key)
-					setCommentDraft("")
-				}}
+				onClick={() => toggleComment(key)}
 				title="Internal comments"
 				type="button"
 			>
@@ -284,10 +297,10 @@ export function DisputeThread({
 	function renderComments(target: CommentTarget): ReactNode {
 		if (internalComments === undefined) return null
 		const key = `${target.kind}:${target.id}`
-		if (commentOpen !== key) return null
+		if (!commentOpen.has(key)) return null
 		const comments = internalComments[key] ?? []
 		return (
-			<>
+			<div className="hl-dispute-comments">
 				{comments.map(comment => (
 					<div key={comment.id}>
 						<span className={`${skin.meta} flex flex-wrap items-center gap-2`}>
@@ -314,7 +327,7 @@ export function DisputeThread({
 						<p className={skin.body}>{comment.body}</p>
 					</div>
 				))}
-				{
+				{commentFormOpen === key ? (
 					<div className={skin.form}>
 						<textarea
 							aria-label="Internal comment"
@@ -342,7 +355,7 @@ export function DisputeThread({
 											),
 										() => {
 											setCommentDraft("")
-											setCommentOpen(null)
+											setCommentFormOpen(null)
 										},
 									)
 								}
@@ -353,15 +366,26 @@ export function DisputeThread({
 							<button
 								className={skin.secondary}
 								disabled={busy !== null}
-								onClick={() => setCommentOpen(null)}
+								onClick={() => setCommentFormOpen(null)}
 								type="button"
 							>
 								Cancel
 							</button>
 						</div>
 					</div>
-				}
-			</>
+				) : (
+					<button
+						className={`${skin.meta} underline`}
+						onClick={() => {
+							setCommentFormOpen(key)
+							setCommentDraft("")
+						}}
+						type="button"
+					>
+						Add internal comment
+					</button>
+				)}
+			</div>
 		)
 	}
 
@@ -469,7 +493,6 @@ export function DisputeThread({
 						>
 							<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 								<span className="flex flex-wrap items-center">
-									{commentButton(target)}
 									{actorLabel(part)}
 									{part.kind === "review" && part.disputed ? " (the disputed review)" : null}
 									{part.kind === "review" && part.invalidated ? " (invalidated)" : null}
@@ -483,6 +506,7 @@ export function DisputeThread({
 							) : (
 								<p className={skin.body}>{part.body}</p>
 							)}
+							<div className="flex justify-end">{commentButton(target)}</div>
 							{renderComments(target)}
 						</li>
 					)
@@ -514,7 +538,6 @@ export function DisputeThread({
 					<div className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
 						<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 							<span className="flex flex-wrap items-center">
-								{commentButton({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}
 								{dispute.outcome === "upheld" ? (
 									<>{resolverLabel} sent this back for a fresh review</>
 								) : dispute.outcome === "returned" ? (
@@ -527,6 +550,7 @@ export function DisputeThread({
 							</span>
 							<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
 						</span>
+						<div className="flex justify-end">{commentButton({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}</div>
 						{renderComments({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}
 					</div>
 				</>
