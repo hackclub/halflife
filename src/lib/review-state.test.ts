@@ -149,9 +149,9 @@ describe("disputePhaseStatusBadgeTone", () => {
 		expect(disputePhaseStatusBadgeTone("in_review", true, "APPROVED")).toBe("success")
 	})
 
-	test("a standing T1 rejection is reddish-blue and a resubmission after a return keeps the sky", () => {
+	test("a standing T1 rejection is reddish-blue and a resubmission after a return is light yellow", () => {
 		expect(disputePhaseStatusBadgeTone("in_review", false, "REJECTED")).toBe("violet")
-		expect(disputePhaseStatusBadgeTone("in_review", false, "RETURNED")).toBe("info")
+		expect(disputePhaseStatusBadgeTone("in_review", false, "RETURNED")).toBe("gold")
 	})
 
 	test("in review with no standing T1 decision keeps the sky tone", () => {

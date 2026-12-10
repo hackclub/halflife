@@ -185,16 +185,17 @@ export const DISPUTE_PHASE_STATUS_TONE: { [_ in PhaseStatus]: "danger" | "info" 
 /**
  * The badge tone for a phase status on the disputes screens, coloured by the T1 outcome its text names.
  *
- * A held T1 approval takes the success tone (the palette's teal ink, greenish-blue) and a standing T1 rejection the reddish-blue violet, so the two awaiting-T2 states read apart at a glance. A resubmission after a T1 return keeps the sky `info` tone of a phase awaiting a fresh decision – its qualified text, not its colour, is what sets it apart from a first hand-in.
+ * A held T1 approval takes the success tone (the palette's teal ink, greenish-blue) and a standing T1 rejection the reddish-blue violet, so the two awaiting-T2 states read apart at a glance. A resubmission after a T1 return takes the light-yellow gold tone, distinct from both and from the sky of a first hand-in still awaiting its first decision.
  */
 export function disputePhaseStatusBadgeTone(
 	phaseStatus: PhaseStatus,
 	provisionalApproval: boolean,
 	latestResult: ReviewResult | null,
-): "danger" | "info" | "muted" | "success" | "violet" | "warning" {
+): "danger" | "gold" | "info" | "muted" | "success" | "violet" | "warning" {
 	if (phaseStatus !== "in_review") return DISPUTE_PHASE_STATUS_TONE[phaseStatus]
 	if (provisionalApproval) return "success"
 	if (latestResult === "REJECTED") return "violet"
+	if (latestResult === "RETURNED") return "gold"
 	return "info"
 }
 
