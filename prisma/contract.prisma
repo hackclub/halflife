@@ -1732,6 +1732,7 @@ namespace public {
   native_enum ReviewDisputeOutcome {
     upheld = "upheld"
     stood = "stood"
+    superseded = "superseded"
   }
 
   native_enum HcbGrantCardStatus {

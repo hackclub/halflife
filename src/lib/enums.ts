@@ -309,6 +309,7 @@ export type ReportTarget = (typeof ReportTarget)[keyof typeof ReportTarget]
 
 export const ReviewDisputeOutcome = {
 	stood: "stood",
+	superseded: "superseded",
 	upheld: "upheld",
 } as const satisfies { [K in Members<"ReviewDisputeOutcome">]: K }
 
