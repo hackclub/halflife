@@ -144,10 +144,17 @@ const loadPriorReviews = (themeProjectId: string) =>
 		.limit(20)
 		.all()
 
+const loadProjectSubmissions = (themeProjectId: string) =>
+	db.orm.public.PhaseSubmission.where({ themeProjectId })
+		.orderBy(submission => submission.createdAt.asc())
+		.select("createdAt", "id", "phase")
+		.all()
+
 type SubmissionRow = NonNullable<Awaited<ReturnType<typeof loadSubmissionDetail>>>
 type SessionRow = Awaited<ReturnType<typeof loadSessions>>[number]
 type LinkRow = Awaited<ReturnType<typeof loadLinks>>[number]
 type PriorReviewRow = Awaited<ReturnType<typeof loadPriorReviews>>[number]
+type ProjectSubmissionRow = Awaited<ReturnType<typeof loadProjectSubmissions>>[number]
 
 const parseSessionRow = (row: SessionRow) => {
 	const parsed = parseTimestampFields(row, ["createdAt", "deletedAt", "reviewedAt", "updatedAt"])
@@ -172,6 +179,8 @@ const parsePriorReviewRow = (row: PriorReviewRow) => {
 		submission: { ...submission, createdAt: parseDbTimestamp(submission.createdAt) },
 	}
 }
+
+const parseProjectSubmissionRow = (row: ProjectSubmissionRow) => parseTimestampFields(row, ["createdAt"])
 
 const parseSubmissionRow = (row: SubmissionRow) =>
 	parseTimestampFields(
@@ -229,6 +238,9 @@ export type ReviewSession = ReturnType<typeof parseSessionRow>
 /** A prior decision on any of the project's submissions: who wrote it and which phase it decided. */
 export type PriorReview = ReturnType<typeof parsePriorReviewRow>
 
+/** Every hand-in on the project, reviewed or still pending: when it landed and which phase it was for. */
+export type ProjectSubmission = ReturnType<typeof parseProjectSubmissionRow>
+
 /** A Hackatime link on the submission's project, with its cache timestamps parsed. */
 export type ReviewLink = ReturnType<typeof parseLinkRow>
 
@@ -259,6 +271,10 @@ export interface SubmissionDetailView {
 	priorReviews: PriorReview[]
 	sessions: ReviewSession[]
 	submission: SubmissionDetail
+	/**
+	 * Every hand-in on the project, including one still awaiting its first review. `priorReviews` cannot name those, so a timeline built from reviews alone drops a pending resubmission and reads as if the last decision still stands.
+	 */
+	submissions: ProjectSubmission[]
 	themeLabel: string
 	/** Staff-only comments on this dispute's timeline entries (decisions, hand-ins, messages, note, closing line). */
 	timelineComments: TimelineCommentRow[]
@@ -290,11 +306,12 @@ export async function getSubmissionDetail(
 		maker.fraudFlagged = false
 	}
 
-	const [breakdown, sessions, links, priorReviews, bom] = await Promise.all([
+	const [breakdown, sessions, links, priorReviews, projectSubmissions, bom] = await Promise.all([
 		getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
 		loadSessions(row.phase, row.themeProjectId),
 		loadLinks(row.phase, row.themeProjectId),
 		loadPriorReviews(row.themeProjectId),
+		loadProjectSubmissions(row.themeProjectId),
 		listBom(row.themeProjectId),
 	])
 	const parsed = parseSubmissionRow(row)
@@ -322,6 +339,7 @@ export async function getSubmissionDetail(
 		priorReviews: priorReviews.map(parsePriorReviewRow),
 		sessions: sessions.map(parseSessionRow),
 		submission,
+		submissions: projectSubmissions.map(parseProjectSubmissionRow),
 		themeLabel: themeLabel(project.theme),
 	}
 
@@ -343,15 +361,14 @@ export async function getSubmissionDetail(
 		}
 	}
 
-	// Staff-only comments on every entry this page's timeline can show: this hand-in's and later same-phase hand-ins' decisions, those hand-ins themselves, and the dispute's note, messages, and closing line.
+	// Staff-only comments on every entry this page's timeline can show: this hand-in's and later same-phase hand-ins' decisions, those hand-ins themselves (from the submissions list, so a hand-in still awaiting its first review can carry one too), and the dispute's note, messages, and closing line.
 	const priorPhase = view.priorReviews.filter(prior => prior.submission.phase === submission.phase)
 	const commentTargets = [
 		...view.submission.reviews.map(review => ({ id: review.id, kind: TimelineCommentTargetKind.DECISION })),
 		...priorPhase.map(prior => ({ id: prior.id, kind: TimelineCommentTargetKind.DECISION })),
-		...[...new Set([submission.id, ...priorPhase.map(prior => prior.submission.id)])].map(id => ({
-			id,
-			kind: TimelineCommentTargetKind.RESUBMISSION,
-		})),
+		...view.submissions
+			.filter(handIn => handIn.phase === submission.phase)
+			.map(handIn => ({ id: handIn.id, kind: TimelineCommentTargetKind.RESUBMISSION })),
 		...(parsed.dispute
 			? [
 					{ id: parsed.dispute.id, kind: TimelineCommentTargetKind.DISPUTE_NOTE },

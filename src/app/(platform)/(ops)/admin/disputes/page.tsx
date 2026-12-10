@@ -188,7 +188,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 							Open shows every dispute still waiting on a decision. Phase status is where the phase stands now, which a
 							dispute can outlive: its decision may since have been resubmitted, sent back or approved. Not approved
 							keeps the ones that have not been settled by an approval. A phase with an approval held for T2 still reads
-							in review, and is named provisional (T1).
+							in review · T1 approval.
 						</span>
 					}
 					leading={

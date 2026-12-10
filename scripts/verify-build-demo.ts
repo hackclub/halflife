@@ -34,7 +34,7 @@ const DESCRIPTION =
 	"A macropad with three keys and a rotary encoder, built on a custom PCB and driven by a small firmware the maker wrote from scratch."
 
 // What `submitPhase` said, or "OK" when the hand-in went through.
-async function attempt(run: () => Promise<unknown>): Promise<string> {
+async function attempt<T>(run: () => Promise<T>): Promise<string> {
 	try {
 		await run()
 		return "OK"

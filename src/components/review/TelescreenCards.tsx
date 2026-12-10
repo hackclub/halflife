@@ -45,7 +45,7 @@ function stateTag(robert: ReviewRobert) {
 interface CardAction {
 	busy: boolean
 	errors: string[]
-	post(call: () => Promise<unknown>): Promise<void>
+	post<T>(call: () => Promise<T>): Promise<void>
 }
 
 /** POSTs a card's action and reloads the screen's data, keeping the error to show on the card. */
@@ -53,7 +53,7 @@ function useCardAction(): CardAction {
 	const runtime = useReviewRuntime()
 	const [busy, setBusy] = useState(false)
 	const [errors, setErrors] = useState<string[]>([])
-	async function post(call: () => Promise<unknown>): Promise<void> {
+	async function post<T>(call: () => Promise<T>): Promise<void> {
 		setBusy(true)
 		setErrors([])
 		try {

@@ -108,7 +108,7 @@ export function RepoSyncSettings({
 		void load()
 	}, [load])
 
-	async function send(call: () => Promise<unknown>) {
+	async function send<T>(call: () => Promise<T>) {
 		setBusy(true)
 		setError(null)
 		try {

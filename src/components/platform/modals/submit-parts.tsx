@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ChangeEvent, ReactNode } from "react"
 import { IconCheck } from "@/components/platform/icons"
 import { Panel } from "@/components/platform/ui"
 import { BOM_MARGIN_USD } from "@/lib/bom-policy"
@@ -46,6 +46,52 @@ export function SubmitNotice({
 				<div className="mt-1 text-[0.85rem] leading-snug text-navy-soft">{children}</div>
 			</div>
 		</div>
+	)
+}
+
+/**
+ * A confirmation tick-box in the sheet's sketch style: the box, what is being confirmed, and what it means.
+ *
+ * Three hand-ins ask for one – no microcontroller, no parts funding, agreeing to partial funding – and each
+ * is the same label, square box and title-plus-explanation, so the shape lives here once.
+ */
+export function SketchCheckbox({
+	checked,
+	description,
+	onChange,
+	title,
+}: {
+	checked: boolean
+	description: ReactNode
+	onChange(e: ChangeEvent<HTMLInputElement>): void
+	title: ReactNode
+}) {
+	return (
+		<label
+			className={cx(
+				"sketch mt-4 flex w-full cursor-pointer items-start gap-3 rounded-2xl px-4 py-3.5 text-left transition-colors has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-violet has-[input:focus-visible]:ring-offset-2",
+				checked ? "bg-violet-pale" : "bg-white hover:bg-black/[.03]",
+			)}
+			style={{
+				"--sk-color": checked ? "var(--color-violet)" : "var(--color-line)",
+				"--sk-radius": "16px",
+			}}
+		>
+			<input checked={checked} className="sr-only" onChange={onChange} type="checkbox" />
+			<span
+				aria-hidden="true"
+				className={cx(
+					"mt-[3px] grid size-[18px] shrink-0 place-items-center rounded-[6px] border-2 transition-colors",
+					checked ? "border-transparent bg-violet" : "border-line-strong",
+				)}
+			>
+				{checked && <IconCheck className="text-sm text-white" />}
+			</span>
+			<span className="min-w-0">
+				<span className="block text-[0.95rem] font-extrabold text-navy">{title}</span>
+				<span className="hand mt-0.5 block text-[0.84rem] leading-snug text-navy-soft">{description}</span>
+			</span>
+		</label>
 	)
 }
 
@@ -289,45 +335,21 @@ export function TierPicker({
 
 			{/* A cart past the tier's funding still hands in, as a grant that covers part of it – so the box saying so is a requirement rather than a note, and the shortfall is named in dollars rather than left to be found later. It sits under the tier picker because it is that choice it is about, and it disappears the moment a tier that covers the cart is picked. Declining makes the whole cart theirs, so there is no shortfall to agree to. */}
 			{bomOverCap && !fundingDeclined && (
-				<label
-					className={cx(
-						"sketch mt-4 flex w-full cursor-pointer items-start gap-3 rounded-2xl px-4 py-3.5 text-left transition-colors has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-violet has-[input:focus-visible]:ring-offset-2",
-						partialFunding ? "bg-violet-pale" : "bg-white hover:bg-black/[.03]",
-					)}
-					style={{
-						"--sk-color": partialFunding ? "var(--color-violet)" : "var(--color-line)",
-						"--sk-radius": "16px",
-					}}
-				>
-					<input
-						checked={partialFunding}
-						className="sr-only"
-						onChange={e => {
-							setAcceptsPartialFunding(e.target.checked)
-							if (e.target.checked) setDeclinedFunding(false)
-						}}
-						type="checkbox"
-					/>
-					<span
-						aria-hidden="true"
-						className={cx(
-							"mt-[3px] grid size-[18px] shrink-0 place-items-center rounded-[6px] border-2 transition-colors",
-							partialFunding ? "border-transparent bg-violet" : "border-line-strong",
-						)}
-					>
-						{partialFunding && <IconCheck className="text-sm text-white" />}
-					</span>
-					<span className="min-w-0">
-						<span className="block text-[0.95rem] font-extrabold text-navy">
-							I understand this project gets partial funding
-						</span>
-						<span className="hand mt-0.5 block text-[0.84rem] leading-snug text-navy-soft">
+				<SketchCheckbox
+					checked={partialFunding}
+					description={
+						<>
 							Your parts list is ${funding.totalUsd.toFixed(2)} and {selectedTier.name} funds ${selectedTier.grantUsd},
 							so ${funding.shortfallUsd.toFixed(2)} of it is yours to pay. Tick this to hand the week in anyway. A
 							reviewer can still move you up a tier, but that shortfall is yours unless they do.
-						</span>
-					</span>
-				</label>
+						</>
+					}
+					onChange={e => {
+						setAcceptsPartialFunding(e.target.checked)
+						if (e.target.checked) setDeclinedFunding(false)
+					}}
+					title="I understand this project gets partial funding"
+				/>
 			)}
 		</div>
 	)

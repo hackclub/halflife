@@ -1588,7 +1588,7 @@ a.needs__cell:hover .needs__label { color: var(--color-paper); }
 .unified-notes__item.is-done { opacity: 0.6; }
 .unified-notes__body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .unified-notes__meta { color: var(--color-grey-3); font-size: var(--text-small); }
-.unified-notes__add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.unified-notes__add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; border: 0; margin: 0; padding: 0; min-width: 0; }
 .unified-notes__kind { flex: 0 0 auto; width: auto; }
 .unified-notes__text { flex: 1 1 16rem; }
 .unified-notes__done summary { cursor: pointer; font-size: var(--text-small); color: var(--color-grey-3); }

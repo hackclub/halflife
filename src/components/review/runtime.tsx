@@ -29,15 +29,16 @@ export interface ReviewRuntime {
 		targetKind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
 		targetId: string,
 		body: string,
-	): Promise<unknown>
+	): ReturnType<typeof addTimelineComment>
 	adjustHours(
 		submissionId: string,
 		entries: { comments: string; hoursApproved: number; id: string }[],
 		project?: { hours: number; note: string },
 	): Promise<{ approvedHours: number; unrecovered: number }>
 	claim(submissionId: string): Promise<{ expiresAt: string }>
-	closeDispute(disputeId: string, outcome?: "stood" | "superseded"): Promise<unknown>
-	decide(submissionId: string, body: DecisionBody): Promise<unknown>
+	closeDispute(disputeId: string, outcome?: "stood" | "superseded"): ReturnType<typeof closeDispute>
+	/** Online, the decision's outcome or a deferred marker; offline, the decision is queued and nothing comes back. */
+	decide(submissionId: string, body: DecisionBody): ReturnType<typeof decide> | Promise<void>
 	/** The address a picture or video is played from: itself online, the downloaded copy offline. */
 	mediaSrc(url: string): string
 	/** Whether this runtime is the offline one, for the few places that word things differently. */
@@ -45,19 +46,20 @@ export interface ReviewRuntime {
 	overrideDecision(
 		projectId: string,
 		body: { action: "unapprove" | "reopen"; phase: "DESIGN" | "BUILD"; reason: string },
-	): Promise<unknown>
+	): ReturnType<typeof overrideDecision>
 	push(href: string): void
 	refresh(): void
 	releaseQuietly(submissionId: string, keepalive?: boolean): Promise<void>
-	removeTimelineComment(id: string): Promise<unknown>
+	removeTimelineComment(id: string): ReturnType<typeof removeTimelineComment>
 	replace(href: string): void
-	replyToDispute(disputeId: string, body: string): Promise<unknown>
-	returnDisputeForChanges(disputeId: string, reason: string): Promise<unknown>
+	replyToDispute(disputeId: string, body: string): ReturnType<typeof replyToDispute>
+	returnDisputeForChanges(disputeId: string, reason: string): ReturnType<typeof returnDisputeForChanges>
+	/** Online, the applied decisions; offline, the entry is queued locally and nothing comes back. */
 	saveSessionHours(
 		entry: { comments: string; hoursApproved: number; id: string },
 		keepalive?: boolean,
-	): Promise<unknown>
-	sendDisputeBack(disputeId: string): Promise<unknown>
+	): ReturnType<typeof saveSessionHours> | Promise<void>
+	sendDisputeBack(disputeId: string): ReturnType<typeof sendDisputeBack>
 }
 
 const ReviewRuntimeContext = createContext<ReviewRuntime | null>(null)
