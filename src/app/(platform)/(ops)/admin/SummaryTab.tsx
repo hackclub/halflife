@@ -43,6 +43,7 @@ export async function SummaryTab() {
 		getReviewerStats(),
 		countContentReports(),
 		countOpenDisputes(),
+		// oxlint-disable-next-line react/purity -- a server component renders once per request, so the seven-days-ago cutoff is meant to be read now
 		countHelpTickets(new Date(Date.now() - 7 * DAY_MS)),
 	])
 
