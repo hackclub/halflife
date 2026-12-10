@@ -165,6 +165,14 @@ export const sendDisputeBack = (disputeId: string): Promise<unknown> =>
 export const returnDisputeForChanges = (disputeId: string, reason: string): Promise<unknown> =>
 	rpcCall(rpc.review.returnDisputeForChanges({ id: disputeId, reason }))
 
+export const addTimelineComment = (
+	targetKind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
+	targetId: string,
+	body: string,
+): Promise<unknown> => rpcCall(rpc.review.addTimelineComment({ body, targetId, targetKind }))
+
+export const removeTimelineComment = (id: string): Promise<unknown> => rpcCall(rpc.review.removeTimelineComment({ id }))
+
 /** T2: save an approval's unified fields to its Airtable row, or approve it, which also sends it to the unified database. */
 export const saveUnified = (
 	reviewId: string,

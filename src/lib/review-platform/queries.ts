@@ -733,6 +733,7 @@ export async function getReviewDetail(
 						reviewerId: standing.reviewerId,
 						reviewerImage: avatarUrl(standing.reviewer),
 						reviewerName: deciderName(standing, viewer),
+						reviewId: standing.id,
 						technicalFeatures: standing.technicalFeatures,
 						tier: standing.tierOverride ?? standing.frozenTier,
 						unified:

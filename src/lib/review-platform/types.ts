@@ -119,6 +119,7 @@ export interface ReviewDispute {
 	resolvedAt: string | null
 	/** Who closed the dispute, named in the closed line. Missing from offline packs saved before it was sent. */
 	resolvedById?: string | null
+	resolvedByImage?: string | null
 	resolvedByName?: string | null
 }
 
@@ -161,6 +162,8 @@ export interface ReviewDecision {
 	reviewerId?: string | null
 	reviewerImage?: string | null
 	reviewerName: string
+	/** The review row's own id, so internal comments can pin to this decision. Missing from offline packs saved before it was sent. */
+	reviewId?: string
 	technicalFeatures: string | null
 	tier: number | null
 	/** A website approval's T2 state: when it reached the unified database, or null while it waits. Null for Ari's decisions, which T2 does not see. */

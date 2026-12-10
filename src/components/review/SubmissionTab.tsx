@@ -174,7 +174,13 @@ export function SubmissionTab({
 			<TelescreenCards isAdmin={viewer.isAdmin} shipId={ship.id} telescreen={detail.telescreen} />
 
 			{detail.dispute ? (
-				<DisputePaper canSendBack={viewer.canOverride} detail={detail} isAdmin={viewer.isAdmin} onError={onErrors} />
+				<DisputePaper
+					canSendBack={viewer.canOverride}
+					detail={detail}
+					isAdmin={viewer.isAdmin}
+					onError={onErrors}
+					viewerId={viewer.id}
+				/>
 			) : null}
 
 			<EarlierShips detail={detail} queueQuery={queueQuery} />

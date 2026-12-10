@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { createContext, type ReactNode, useContext, useMemo } from "react"
 import {
+	addTimelineComment,
 	adjustHours,
 	claim,
 	closeDispute,
@@ -10,6 +11,7 @@ import {
 	decide,
 	overrideDecision,
 	releaseQuietly,
+	removeTimelineComment,
 	replyToDispute,
 	returnDisputeForChanges,
 	saveSessionHours,
@@ -23,6 +25,11 @@ import { uncheckedRoute } from "@/lib/routes"
  * Online, this is the API in `api.ts` and the Next router, unchanged. The offline page (`/reviews/offline`) provides its own, which keeps writes in the outbox and moves between downloaded submissions without asking the server for anything, so the same screen works with no connection.
  */
 export interface ReviewRuntime {
+	addTimelineComment(
+		targetKind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
+		targetId: string,
+		body: string,
+	): Promise<unknown>
 	adjustHours(
 		submissionId: string,
 		entries: { comments: string; hoursApproved: number; id: string }[],
@@ -42,6 +49,7 @@ export interface ReviewRuntime {
 	push(href: string): void
 	refresh(): void
 	releaseQuietly(submissionId: string, keepalive?: boolean): Promise<void>
+	removeTimelineComment(id: string): Promise<unknown>
 	replace(href: string): void
 	replyToDispute(disputeId: string, body: string): Promise<unknown>
 	returnDisputeForChanges(disputeId: string, reason: string): Promise<unknown>
@@ -67,6 +75,7 @@ export function useReviewRuntime(): ReviewRuntime {
 	const fallback = useMemo<ReviewRuntime>(
 		() =>
 			Object.freeze({
+				addTimelineComment,
 				adjustHours,
 				claim,
 				closeDispute,
@@ -77,6 +86,7 @@ export function useReviewRuntime(): ReviewRuntime {
 				push: (href: string) => router.push(uncheckedRoute(href)),
 				refresh: () => router.refresh(),
 				releaseQuietly,
+				removeTimelineComment,
 				replace: (href: string) => router.replace(uncheckedRoute(href)),
 				replyToDispute,
 				returnDisputeForChanges,
