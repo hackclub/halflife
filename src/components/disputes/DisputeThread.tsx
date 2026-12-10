@@ -428,6 +428,7 @@ export function DisputeThread({
 							className={skin.item}
 							data-dispute-message={surface === "console" ? kind : undefined}
 							data-disputed={surface === "console" && part.kind === "review" && part.disputed ? true : undefined}
+							data-invalidated={surface === "console" && part.kind === "review" && part.invalidated ? true : undefined}
 							key={part.id}
 						>
 							<span className={`${skin.meta} flex items-center justify-between gap-4`}>

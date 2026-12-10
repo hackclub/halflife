@@ -1825,10 +1825,28 @@
 	[data-dispute-message] .hl-badge {
 		margin-inline: 0.45rem;
 	}
-	/* The decision being disputed carries an outline, so it can be found at a glance among the replies about it. */
-	[data-dispute-message][data-disputed] {
-		outline: 2px solid var(--color-accent);
+	/* The decision being disputed carries an outline in its own result's hue, so it can be found at a glance among the replies about it without a foreign colour. */
+	[data-dispute-message="decision-returned"][data-disputed] {
+		outline: 2px solid var(--color-coin);
 		outline-offset: 2px;
+	}
+	[data-dispute-message="decision-rejected"][data-disputed] {
+		outline: 2px solid var(--color-danger);
+		outline-offset: 2px;
+	}
+	[data-dispute-message="decision-approved"][data-disputed] {
+		outline: 2px solid var(--color-mint);
+		outline-offset: 2px;
+	}
+	/* An invalidated decision no longer stands, so its card is hatched over its result tint rather than sitting solid like the decisions that do. */
+	[data-dispute-message][data-invalidated] {
+		background-image: repeating-linear-gradient(
+			-45deg,
+			transparent 0,
+			transparent 10px,
+			color-mix(in srgb, var(--color-ink) 16%, transparent) 10px,
+			color-mix(in srgb, var(--color-ink) 16%, transparent) 20px
+		);
 	}
 	/* On wide screens the maker's cards step in from the left and reviewers' from the right, chat-bubble fashion, so who is who reads from the shape alone. */
 	@media (min-width: 48rem) {
