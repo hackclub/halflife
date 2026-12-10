@@ -5,7 +5,7 @@ import type { DocArticle } from "./types"
 /**
  * Reference content, written rather than recorded.
  *
- * What is left in this file is the 5 docs pages, and they belong here: they are editorial copy with no database behind them, and putting them in Postgres would mean a migration to fix a typo. Everything else that used to live here – the reels, the journal feed, the shop shelves, the leaderboard, the signed- in user – was scaffolding for a front end with no server, and now comes from one.
+ * What is left in this file is the 6 docs pages, and they belong here: they are editorial copy with no database behind them, and putting them in Postgres would mean a migration to fix a typo. Everything else that used to live here – the reels, the journal feed, the shop shelves, the leaderboard, the signed- in user – was scaffolding for a front end with no server, and now comes from one.
  */
 
 export const DOCS: DocArticle[] = [
@@ -240,7 +240,7 @@ export const DOCS: DocArticle[] = [
 				heading: "Submitting a build week",
 				paragraphs: [
 					"One demo video: point the camera at the thing, turn it on, and talk over it. Then say whether it works. If it does not, that is still a valid submission: skip the video and write up what broke and how you would fix it, at least 300 characters on each. Reviewers pass honest failures and fail silent ones.",
-					"Anything you changed while building (the firmware, the model, a fix to the board) goes in your journal and in the repo too.",
+					"Anything you changed while building (the firmware, the model, a fix to the board) goes in your journal and in the repo too. Shipping a build week has the full details, including what counts as build work.",
 				],
 			},
 			{
@@ -271,9 +271,68 @@ export const DOCS: DocArticle[] = [
 	{
 		body: [
 			{
+				heading: "What you need to submit",
+				list: [
+					"Journal entries or Lapse timelapses to track the time you spent building.",
+					"A 30 second demo video of your project working, OR a detailed writeup of 1) why your project doesn't work and 2) what you would do to fix it.",
+				],
+				paragraphs: ["Congrats on making it to the build weeks! To submit your build, you need 2 things:"],
+			},
+			{
+				heading: "What counts as building my project?",
+				list: [
+					"Sanding and finishing your printed or cut parts.",
+					"Assembling your 3D-printed parts into the model you designed.",
+					"Soldering components onto your PCB.",
+					"Testing your PCB: checking for shorts, measuring voltages, and debugging what's not working.",
+					"Writing and testing firmware for your project.",
+					"Wiring your project.",
+				],
+				paragraphs: ["Any technical work that's involved with getting your project working. For example:"],
+			},
+			{
+				heading: "Painting and art",
+				paragraphs: [
+					"Painting your project or doing art for it counts too, but only up to 30% of your total build time. If you spend 10 hours building, at most 3 of them can be painting or art. Time past that won't count",
+				],
+			},
+			{
+				heading: "Logging your build",
+				paragraphs: [
+					"Build sessions are logged the same way as design sessions were: a written entry, a Lapse timelapse, or both. For Lapses, point your camera at what you're working on, not at your face.",
+					"When journaling, add tons of pictures! Your journal entries should have at least 2 pictures per hour logged. For example: show the board before and after soldering, the parts before and after sanding, and the error on the serial monitor before you fixed it.",
+				],
+			},
+			{
+				heading: "The demo video",
+				paragraphs: [
+					"Film about 30 seconds of your project working. Point the camera at it, turn it on, and show it doing what you built it to do. You should also explain your project with a voiceover.",
+				],
+			},
+			{
+				heading: "What if it doesn't work?",
+				list: [
+					"What you expected to happen, and what actually happened.",
+					"What you tested to narrow it down, and what you found.",
+					"What you think is causing it.",
+					"What you would change to fix it.",
+				],
+				paragraphs: [
+					"That's totally okay! What's important is that you know what's wrong, and you figured out what to change. Instead of a demo video, write a detailed writeup answering two questions: why your project doesn't work and how you would fix it, each with at least 300 characters. A good writeup covers:",
+				],
+			},
+		],
+		section: "Shipping",
+		slug: "submitting-builds",
+		summary: "What counts as build work, how to log it, and what your demo video needs to show.",
+		title: "Submitting your build",
+	},
+	{
+		body: [
+			{
 				heading: "The format",
 				paragraphs: [
-					"Vertical, thirty to sixty seconds, filmed on whatever you have. Say what it is in the first five seconds. Show the thing, not your face. One idea per reel.",
+					"Hori, thirty to sixty seconds, filmed on whatever you have. Say what it is in the first five seconds. Show the thing, not your face. One idea per reel.",
 				],
 			},
 			{
