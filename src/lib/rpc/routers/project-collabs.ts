@@ -344,7 +344,7 @@ export const projectCollabsRouter = {
 	/**
 	 * A maker's reply in the thread on their own dispute.
 	 *
-	 * Scoped through the project so one maker's dispute id cannot be written to from another's session, and rate-limited as the route was: every reply pings staff on Slack.
+	 * Scoped through the project so one maker's dispute id cannot be written to from another's session, and rate-limited as the route was: every reply pings staff on Slack. Replies after a reviewer has closed the dispute are accepted too, for late clarification in the thread; they do not reopen it or change its outcome.
 	 */
 	replyToDispute: writeProcedure
 		.input(disputeMessageSchema.extend({ disputeId: cuid, id: cuid }))
@@ -366,7 +366,6 @@ export const projectCollabsRouter = {
 				)
 				.first()
 			if (!dispute?.submission?.themeProject) throw new HttpError("NOT_FOUND", "Dispute not found")
-			if (dispute.resolvedAt) throw new HttpError("CONFLICT", "That dispute is already resolved")
 			const submission = { ...dispute.submission, themeProject: dispute.submission.themeProject }
 
 			const message = await db.orm.public.ReviewDisputeMessage.create({

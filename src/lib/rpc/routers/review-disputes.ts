@@ -37,7 +37,7 @@ export const reviewDisputesRouter = {
 	/**
 	 * A reviewer's reply in a dispute thread.
 	 *
-	 * The maker is told a reply exists, not the whole thread: the project page is the record. Replying does not close the dispute; a reviewer closes it or sends it back when they are done.
+	 * The maker is told a reply exists, not the whole thread: the project page is the record. Replying does not close the dispute; a reviewer closes it or sends it back when they are done. Replies are also accepted after the dispute is closed, for late clarification in the thread; they do not reopen it or change its outcome.
 	 */
 	replyToDispute: reviewWrite.input(disputeMessageSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		// The maker's side of this thread is rate-limited because every reply pings someone; the staff side pings the maker, so it carries the same limit.
@@ -49,7 +49,6 @@ export const reviewDisputesRouter = {
 			.include("submission", sub => sub.select("phase", "themeProjectId"))
 			.first()
 		if (!dispute?.submission) throw new HttpError("NOT_FOUND", "Dispute not found")
-		if (dispute.resolvedAt) throw new HttpError("CONFLICT", "That dispute is already resolved")
 		// A "reviewer" reply on a dispute the caller filed about their own project would be ruling in their own favour
 		// with a staff voice, which close/send-back already refuse (`assertUninvolved`). The decider replying is the
 		// legitimate case this leaves alone: they are not the filer.

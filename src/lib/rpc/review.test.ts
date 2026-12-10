@@ -168,15 +168,11 @@ describe("review procedures", () => {
 		expect(orpcCode(misuse)).toBe("VALIDATION_FAILED")
 	})
 
-	test("replyToDispute refuses a resolved dispute and records a reply", async () => {
+	test("replyToDispute records a reply on a closed dispute", async () => {
 		dbState.dispute = {
 			resolvedAt: "2026-01-01",
 			submission: { phase: "DESIGN", themeProjectId: "project-1" },
 		}
-		const refused = await capture(() => client.review.replyToDispute({ body: "hi", id: "dispute-1" }))
-		expect(orpcCode(refused)).toBe("CONFLICT")
-
-		dbState.dispute = { resolvedAt: null, submission: { phase: "DESIGN", themeProjectId: "project-1" } }
 		expect(await client.review.replyToDispute({ body: "hi", id: "dispute-1" })).toEqual({ id: "message-1" })
 		expect(dbState.createdMessages).toHaveLength(1)
 	})

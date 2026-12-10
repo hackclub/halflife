@@ -167,7 +167,7 @@ describe("maker dispute", () => {
 		expect(err instanceof Error ? err.message : "").toContain("already asked for a second look")
 	})
 
-	test("replyToDispute records the reply; a resolved dispute and the rate limit refuse", async () => {
+	test("replyToDispute records the reply, including after close; the rate limit refuses", async () => {
 		dbState.dispute = {
 			resolvedAt: null,
 			submission: { id: "sub-1", phase: "DESIGN", themeProject: { theme: "PCB", title: "Proj" } },
@@ -180,11 +180,10 @@ describe("maker dispute", () => {
 			resolvedAt: "2026-01-01",
 			submission: { id: "sub-1", phase: "DESIGN", themeProject: { theme: "PCB", title: "Proj" } },
 		}
-		expect(
-			orpcCode(
-				await capture(() => client.projects.replyToDispute({ body: "hi", disputeId: "dispute-1", id: "project-1" })),
-			),
-		).toBe("CONFLICT")
+		expect(await client.projects.replyToDispute({ body: "hi", disputeId: "dispute-1", id: "project-1" })).toEqual({
+			id: "message-1",
+		})
+		expect(dbState.createdMessages).toHaveLength(2)
 
 		feedState.rateLimited = true
 		expect(
