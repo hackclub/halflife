@@ -643,7 +643,7 @@ function installReviewMocks(): void {
 			profileState.weekBlocked
 				? Promise.reject(new HttpError("WEEK_NOT_STARTED", "Week 1 has not started"))
 				: Promise.resolve(),
-		changedProjectKeys: (project: { [_: string]: unknown }, data: { [_: string]: unknown }) =>
+		changedProjectKeys: (_project: { [_: string]: unknown }, data: { [_: string]: unknown }) =>
 			Object.entries(data)
 				.filter(([, v]) => v !== undefined)
 				.map(([k]) => k),

@@ -353,7 +353,7 @@ export function installProjectsMocks(): void {
 					},
 				],
 			}),
-		verifyOwnTimelapses: (userId: string, ids: readonly string[]) =>
+		verifyOwnTimelapses: (_userId: string, ids: readonly string[]) =>
 			Promise.resolve(
 				ids.map(id => ({
 					createdAt: 1_700_000_000_000,
