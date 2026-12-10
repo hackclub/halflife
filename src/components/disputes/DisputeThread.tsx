@@ -70,6 +70,9 @@ export interface DisputeReviewEntry {
 	reviewerName?: string | null
 }
 
+const DAY_MS = 86_400_000
+const WEEK_MS = 7 * DAY_MS
+
 const REVIEW_RESULT_TEXT: { [_ in ReviewResult]: string } = {
 	APPROVED: "approved",
 	REJECTED: "rejected",
@@ -256,7 +259,7 @@ export function DisputeThread({
 		<div className={skin.root}>
 			{dialog}
 			<ol className={skin.list}>
-				{parts.map(part => {
+				{parts.flatMap((part, index) => {
 					const kind =
 						part.kind === "review"
 							? `decision-${part.result.toLowerCase()}`
@@ -265,7 +268,7 @@ export function DisputeThread({
 								: part.fromReviewer
 									? "reviewer"
 									: "maker"
-					return (
+					const item = (
 						<li
 							className={skin.item}
 							data-dispute-message={surface === "console" ? kind : undefined}
@@ -289,6 +292,18 @@ export function DisputeThread({
 							)}
 						</li>
 					)
+					// A silence of over a week gets a rule through the list saying how long it was, so the resubmission after it reads as after a gap, not as the next breath.
+					const prev = parts[index - 1]
+					if (!prev || part.at - prev.at < WEEK_MS) return [item]
+					const days = Math.floor((part.at - prev.at) / DAY_MS)
+					return [
+						<li aria-hidden="true" className="flex items-center gap-3" key={`gap-${part.id}`}>
+							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+							<span className={skin.meta}>{days} days later</span>
+							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+						</li>,
+						item,
+					]
 				})}
 			</ol>
 
