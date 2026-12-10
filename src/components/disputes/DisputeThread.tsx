@@ -328,7 +328,7 @@ export function DisputeThread({
 					</div>
 				))}
 				{commentFormOpen === key ? (
-					<div className={skin.form}>
+					<div className={skin.form} style={{ gap: "0.35rem" }}>
 						<textarea
 							aria-label="Internal comment"
 							className={skin.input}
@@ -336,6 +336,7 @@ export function DisputeThread({
 							onChange={e => setCommentDraft(e.target.value)}
 							placeholder="Internal comment — reviewers only"
 							rows={2}
+							style={{ maxWidth: "28rem" }}
 							value={commentDraft}
 						/>
 						<div className={skin.actions}>

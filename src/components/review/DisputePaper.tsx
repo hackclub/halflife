@@ -253,7 +253,7 @@ export function DisputePaper({
 					</div>
 				))}
 				{commentFormOpen === key ? (
-					<div className="form mt-[var(--space-1)]">
+					<div className="form mt-[var(--space-1)]" style={{ gap: "0.35rem" }}>
 						<textarea
 							aria-label="Internal comment"
 							className="field__textarea"
@@ -261,6 +261,7 @@ export function DisputePaper({
 							onChange={e => setCommentDraft(e.target.value)}
 							placeholder="Internal comment — reviewers only"
 							rows={2}
+							style={{ maxWidth: "28rem" }}
 							value={commentDraft}
 						/>
 						<div className="form__actions">
