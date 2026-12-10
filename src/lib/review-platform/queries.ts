@@ -497,7 +497,6 @@ export async function getReviewDetail(
 		lastDecision,
 		telescreen,
 		resolver,
-		timelineCommentRows,
 	] = await Promise.all([
 		getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
 		db.orm.public.WorkSession.where({ deletedAt: null, phase: row.phase, themeProjectId: row.themeProjectId })
@@ -546,7 +545,14 @@ export async function getReviewDetail(
 					.select("displayName", "id", "image", "name", "slackId")
 					.first()
 			: Promise.resolve(null),
-		timelineCommentsFor(row.themeProjectId, commentTargets),
+	])
+
+	// Loaded after the history query, whose same-phase hand-ins are dispute timeline entries on this ship's paper and can carry comments before any of them has a review.
+	const timelineCommentRows = await timelineCommentsFor(row.themeProjectId, [
+		...commentTargets,
+		...history
+			.filter(other => other.phase === row.phase)
+			.map(other => ({ id: other.id, kind: TimelineCommentTargetKind.RESUBMISSION })),
 	])
 
 	const now = new Date()
@@ -624,6 +630,7 @@ export async function getReviewDetail(
 			reviewerName: review ? deciderName(review, viewer) : null,
 			status: statusOf(submission.resolvedResult),
 			submittedAt: shortDate(parseDbTimestamp(submission.createdAt)),
+			submittedAtMs: parseDbTimestamp(submission.createdAt).getTime(),
 			tier: review?.tierOverride ?? review?.frozenTier ?? null,
 		}
 	})
@@ -764,6 +771,7 @@ export async function getReviewDetail(
 			reviewable: status === "pending" && phaseStatus === PhaseStatus.in_review,
 			status,
 			submittedAt: shortDate(submittedAt),
+			submittedAtMs: submittedAt.getTime(),
 			submittedInWeek: row.submittedInWeek,
 		},
 		telescreen,

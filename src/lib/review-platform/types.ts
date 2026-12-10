@@ -96,6 +96,8 @@ export interface ReviewHistoryItem {
 	reviewerName: string | null
 	status: ReviewStatus
 	submittedAt: string
+	/** The hand-in time as an instant, for placing this ship in a dispute timeline. Missing from offline packs saved before it was sent. */
+	submittedAtMs?: number
 	tier: number | null
 }
 
@@ -204,6 +206,8 @@ export interface ReviewShip {
 	reviewable: boolean
 	status: ReviewStatus
 	submittedAt: string
+	/** The hand-in time as an instant, for placing this ship and the project's other hand-ins in a dispute timeline. Missing from offline packs saved before it was sent. */
+	submittedAtMs?: number
 	submittedInWeek: number | null
 }
 
