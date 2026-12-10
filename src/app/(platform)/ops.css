@@ -1665,7 +1665,7 @@
 	}
 
 	/*
-	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A divider border on every segment but the first keeps each tab readable as its own target, and only the first and last segments keep the pill's corners. The container scrolls sideways rather than wrapping, so the pill never breaks across lines on a narrow page. A focus ring drawn outside a segment would be clipped by that scroll, so it draws inside instead.
+	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A short centred divider at the head of every segment but the first keeps each tab readable as its own target without ruling the pill into columns, and only the first and last segments keep the pill's corners. The container scrolls sideways rather than wrapping, so the pill never breaks across lines on a narrow page. A focus ring drawn outside a segment would be clipped by that scroll, so it draws inside instead.
 	 */
 	.hl-tabs {
 		display: inline-flex;
@@ -1677,11 +1677,22 @@
 		border-radius: 999px;
 	}
 	.hl-tabs .hl-chip {
+		position: relative;
 		white-space: nowrap;
 		background: transparent;
 		border: 0;
-		border-left: 2px solid var(--color-border);
 		border-radius: 0;
+	}
+	/* The divider between segments, shorter than the segment so the join reads as a tick between labels rather than a column rule. */
+	.hl-tabs .hl-chip:not(:first-child)::before {
+		position: absolute;
+		top: 50%;
+		left: 0;
+		width: 2px;
+		height: 60%;
+		content: "";
+		background: var(--color-border);
+		transform: translateY(-50%);
 	}
 	/* The transparent segment above would otherwise win over the selected chip's fill on order alone, leaving its dark ink on the container's surface. */
 	.hl-tabs .hl-chip[aria-current="true"],
@@ -1690,14 +1701,12 @@
 		background: var(--color-accent);
 	}
 	.hl-tabs .hl-chip:first-child {
-		border-left: 0;
 		border-radius: 999px 0 0 999px;
 	}
 	.hl-tabs .hl-chip:last-child {
 		border-radius: 0 999px 999px 0;
 	}
 	.hl-tabs .hl-chip:only-child {
-		border-left: 0;
 		border-radius: 999px;
 	}
 	.hl-tabs .hl-chip:focus-visible {
