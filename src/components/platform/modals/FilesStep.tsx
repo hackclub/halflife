@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { ModalTitle } from "./Modal"
 import { RepoChecks } from "./RepoChecks"
 import { SketchCheckbox } from "./submit-parts"
@@ -12,9 +13,20 @@ export function FilesStep({ sheet }: { sheet: SubmitSheet }) {
 		<div>
 			<ModalTitle
 				sub={
-					isBuild
-						? "Reviewers watch the demo first and read everything else second. Get the video right."
-						: "Source files, not exports. A PDF of a schematic is not a schematic."
+					isBuild ? (
+						<>
+							Reviewers watch the demo first and read everything else second. Get the video right.{" "}
+							<Link
+								className="underline decoration-dashed underline-offset-4 hover:text-navy"
+								href="/docs/submitting#submitting-a-build-week"
+								onClick={() => sheet.closeSheet()}
+							>
+								Read how to submit a build
+							</Link>
+						</>
+					) : (
+						"Source files, not exports. A PDF of a schematic is not a schematic."
+					)
 				}
 			>
 				Check all files are included
