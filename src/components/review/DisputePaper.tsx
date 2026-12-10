@@ -368,7 +368,7 @@ export function DisputePaper({
 							{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)} ·{" "}
 							{detail.ship.resubmission ? "resubmitted" : "handed in"}
 						</span>
-						<span>{detail.ship.submittedAt}</span>
+						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{detail.ship.submittedAt}</span>
 					</p>
 					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
 						{commentButton("RESUBMISSION", detail.ship.id)}
@@ -390,7 +390,7 @@ export function DisputePaper({
 								Staff ·{personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
 								<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
 							</span>
-							<span>
+							<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
 								{decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt}
 							</span>
 						</p>
@@ -415,7 +415,7 @@ export function DisputePaper({
 				<li>
 					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 						<span>{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)}</span>
-						<span>{when(dispute.createdAt)}</span>
+						<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(dispute.createdAt)}</span>
 					</p>
 					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 						{dispute.note}
@@ -436,7 +436,7 @@ export function DisputePaper({
 									{message.fromReviewer ? "Staff · " : ""}
 									{personLabel(message.authorId, message.author, message.authorImage)}
 								</span>
-								<span>{when(message.at)}</span>
+								<span style={{ flexShrink: 0, whiteSpace: "nowrap" }}>{when(message.at)}</span>
 							</p>
 							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 								{message.body}

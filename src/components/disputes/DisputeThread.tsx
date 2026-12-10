@@ -510,7 +510,7 @@ export function DisputeThread({
 									{part.kind === "review" && part.disputed ? " (the disputed review)" : null}
 									{part.kind === "review" && part.invalidated ? " (invalidated)" : null}
 								</span>
-								<span>{fmtDateTime(part.at)}</span>
+								<span className="shrink-0 whitespace-nowrap">{fmtDateTime(part.at)}</span>
 							</span>
 							{part.kind === "resubmitted" ? null : part.kind === "review" && !part.body.trim() ? (
 								<p className={skin.meta}>No written feedback was recorded for this review.</p>
@@ -561,7 +561,7 @@ export function DisputeThread({
 									<>{resolverLabel} looked again and the decision stands</>
 								)}
 							</span>
-							<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
+							<span className="shrink-0 whitespace-nowrap">{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
 						</span>
 						<div className="flex justify-end">{commentButton({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}</div>
 						{renderComments({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}
