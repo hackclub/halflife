@@ -264,6 +264,11 @@ export function DisputeThread({
 		...(reviews ?? []).map(review => ({ ...review, kind: "review" as const })),
 		...(resubmissions ?? []).map(entry => ({ ...entry, kind: "resubmitted" as const })),
 	].toSorted((a, b) => a.at - b.at)
+	// The same week-plus silence rule, applied between the last entry and the closing line below it.
+	const outcomeAt = dispute.resolvedAt ?? dispute.at
+	const lastPartAt = parts.at(-1)?.at
+	const outcomeGapDays =
+		lastPartAt !== undefined && outcomeAt - lastPartAt >= WEEK_MS ? Math.floor((outcomeAt - lastPartAt) / DAY_MS) : null
 
 	return (
 		<div className={skin.root}>
@@ -319,22 +324,31 @@ export function DisputeThread({
 
 			{/* The closing line is styled as a resubmission marker is – quiet tint, words left, time floated right – so the end of the dispute reads as one more event in the same list. */}
 			{open ? null : (
-				<p className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
-					<span className={`${skin.meta} flex items-center justify-between gap-4`}>
-						<span>
-							{dispute.outcome === "upheld" ? (
-								<>{resolverLabel} sent this back for a fresh review</>
-							) : dispute.outcome === "returned" ? (
-								<>{resolverLabel} returned this phase for changes, so the rejection no longer stands</>
-							) : dispute.outcome === "superseded" ? (
-								<>{resolverLabel} closed this as superseded, as the phase has since moved on</>
-							) : (
-								<>{resolverLabel} looked again and the decision stands</>
-							)}
+				<>
+					{outcomeGapDays !== null ? (
+						<div aria-hidden="true" className="flex items-center gap-3">
+							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+							<span className={skin.meta}>{outcomeGapDays} days later</span>
+							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+						</div>
+					) : null}
+					<p className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
+						<span className={`${skin.meta} flex items-center justify-between gap-4`}>
+							<span>
+								{dispute.outcome === "upheld" ? (
+									<>{resolverLabel} sent this back for a fresh review</>
+								) : dispute.outcome === "returned" ? (
+									<>{resolverLabel} returned this phase for changes, so the rejection no longer stands</>
+								) : dispute.outcome === "superseded" ? (
+									<>{resolverLabel} closed this as superseded, as the phase has since moved on</>
+								) : (
+									<>{resolverLabel} looked again and the decision stands</>
+								)}
+							</span>
+							<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
 						</span>
-						<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
-					</span>
-				</p>
+					</p>
+				</>
 			)}
 			{canReply ? (
 				<div className={skin.form}>
