@@ -291,3 +291,11 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		summary,
 	}
 }
+
+/** How many disputes are still open, for the overview counter. Open is the same test the queue's own summary applies: no resolution yet. */
+export async function countOpenDisputes(): Promise<number> {
+	const { count } = await db.orm.public.ReviewDispute.where(dispute => dispute.resolvedAt.isNull()).aggregate(a => ({
+		count: a.count(),
+	}))
+	return count
+}
