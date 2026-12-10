@@ -52,8 +52,19 @@ export function DisputePaper({
 	const runtime = useReviewRuntime()
 	const { dispute } = detail
 	const [reply, setReply] = useState("")
-	const [commentOpen, setCommentOpen] = useState<string | null>(null)
+	// Expanded comment sections: every entry that already has comments starts open, and posting keeps its section open (only the form closes).
+	const [commentOpen, setCommentOpen] = useState<ReadonlySet<string>>(
+		() => new Set((detail.timelineComments ?? []).map(comment => `${comment.targetKind}:${comment.targetId}`)),
+	)
+	const [commentFormOpen, setCommentFormOpen] = useState<string | null>(null)
 	const [commentDraft, setCommentDraft] = useState("")
+	const toggleComment = (key: string): void =>
+		setCommentOpen(prev => {
+			const next = new Set(prev)
+			if (next.has(key)) next.delete(key)
+			else next.add(key)
+			return next
+		})
 	const [busy, setBusy] = useState(false)
 	const replyField = useRef<HTMLTextAreaElement>(null)
 	const { confirm, dialog } = useReviewConfirm()
@@ -155,16 +166,13 @@ export function DisputePaper({
 	): ReactNode {
 		if (!detail.timelineComments) return null
 		const key = `${kind}:${targetId}`
-		const expanded = commentOpen === key
+		const expanded = commentOpen.has(key)
 		const count = commentsByKey.get(key)?.length ?? 0
 		return (
 			<button
 				aria-expanded={expanded}
 				aria-label={`Internal comments (${count})`}
-				onClick={() => {
-					setCommentOpen(expanded ? null : key)
-					setCommentDraft("")
-				}}
+				onClick={() => toggleComment(key)}
 				style={{
 					alignItems: "center",
 					background: "transparent",
@@ -208,9 +216,9 @@ export function DisputePaper({
 		if (!detail.timelineComments) return null
 		const key = `${kind}:${targetId}`
 		const comments = commentsByKey.get(key) ?? []
-		if (commentOpen !== key) return null
+		if (!commentOpen.has(key)) return null
 		return (
-			<>
+			<div style={{ marginLeft: "1.25rem" }}>
 				{comments.map(comment => (
 					<div key={comment.id}>
 						<p
@@ -244,8 +252,8 @@ export function DisputePaper({
 						</p>
 					</div>
 				))}
-				{
-					<div className="form mt-[var(--space-1)]">
+				{commentFormOpen === key ? (
+					<div className="form mt-[var(--space-1)]" style={{ gap: "0.35rem" }}>
 						<textarea
 							aria-label="Internal comment"
 							className="field__textarea"
@@ -253,6 +261,7 @@ export function DisputePaper({
 							onChange={e => setCommentDraft(e.target.value)}
 							placeholder="Internal comment — reviewers only"
 							rows={2}
+							style={{ maxWidth: "28rem" }}
 							value={commentDraft}
 						/>
 						<div className="form__actions">
@@ -264,7 +273,7 @@ export function DisputePaper({
 										() => runtime.addTimelineComment(kind, targetId, commentDraft.trim()),
 										() => {
 											setCommentDraft("")
-											setCommentOpen(null)
+											setCommentFormOpen(null)
 										},
 									)
 								}
@@ -275,15 +284,34 @@ export function DisputePaper({
 							<button
 								className="btn btn--ghost btn--sm"
 								disabled={busy}
-								onClick={() => setCommentOpen(null)}
+								onClick={() => setCommentFormOpen(null)}
 								type="button"
 							>
 								Cancel
 							</button>
 						</div>
 					</div>
-				}
-			</>
+				) : (
+					<button
+						className="entry__date"
+						onClick={() => {
+							setCommentFormOpen(key)
+							setCommentDraft("")
+						}}
+						style={{
+							background: "none",
+							border: "none",
+							cursor: "pointer",
+							font: "inherit",
+							padding: 0,
+							textDecoration: "underline",
+						}}
+						type="button"
+					>
+						Add internal comment
+					</button>
+				)}
+			</div>
 		)
 	}
 
@@ -312,13 +340,14 @@ export function DisputePaper({
 				<li>
 					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 						<span>
-							{commentButton("RESUBMISSION", detail.ship.id)}
-							{commentButton("DISPUTE_NOTE", dispute.id)}
 							{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)} ·{" "}
 							{detail.ship.resubmission ? "resubmitted" : "handed in"}
 						</span>
 						<span>{detail.ship.submittedAt}</span>
 					</p>
+					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+						{commentButton("RESUBMISSION", detail.ship.id)}
+					</div>
 					{renderComments("RESUBMISSION", detail.ship.id)}
 				</li>
 				{gapDivider(submittedAtMs, decisionAtMs, "gap-decision")}
@@ -333,8 +362,7 @@ export function DisputePaper({
 					>
 						<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 							<span>
-								Staff · {decision.reviewId ? commentButton("DECISION", decision.reviewId) : null}
-								{personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
+								Staff ·{personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
 								<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
 							</span>
 							<span>
@@ -348,7 +376,14 @@ export function DisputePaper({
 						) : (
 							<p className="entry__date">No written feedback was recorded for this review.</p>
 						)}
-						{decision.reviewId ? renderComments("DECISION", decision.reviewId) : null}
+						{decision.reviewId ? (
+							<>
+								<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+									{commentButton("DECISION", decision.reviewId)}
+								</div>
+								{renderComments("DECISION", decision.reviewId)}
+							</>
+						) : null}
 					</li>
 				) : null}
 				{gapDivider(decisionAtMs, noteAtMs, "gap-note")}
@@ -360,6 +395,9 @@ export function DisputePaper({
 					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 						{dispute.note}
 					</p>
+					<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+						{commentButton("DISPUTE_NOTE", dispute.id)}
+					</div>
 					{renderComments("DISPUTE_NOTE", dispute.id)}
 				</li>
 				{dispute.messages.flatMap((message, index) => {
@@ -370,7 +408,6 @@ export function DisputePaper({
 						<li key={message.id}>
 							<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 								<span>
-									{commentButton("DISPUTE_MESSAGE", message.id)}
 									{message.fromReviewer ? "Staff · " : ""}
 									{personLabel(message.authorId, message.author, message.authorImage)}
 								</span>
@@ -379,6 +416,9 @@ export function DisputePaper({
 							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 								{message.body}
 							</p>
+							<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
+								{commentButton("DISPUTE_MESSAGE", message.id)}
+							</div>
 							{renderComments("DISPUTE_MESSAGE", message.id)}
 						</li>,
 					]
