@@ -1,5 +1,6 @@
 import type { Route } from "next"
 import Link from "next/link"
+import { metricPieSlices } from "@/app/components/admin/metric-slices"
 import { EmptyState } from "@/app/components/ui"
 import { fmtInt } from "@/lib/numbers"
 
@@ -17,39 +18,9 @@ export function MetricPie({
 	pick(row: { label: string; users: number; hours: number }): number
 	format(n: number): string
 }) {
-	const ranked = rows
-		.map(r => ({ label: r.label, value: pick(r) }))
-		.filter(s => s.value > 0)
-		.toSorted((a, b) => b.value - a.value)
-	const total = ranked.reduce((n, s) => n + s.value, 0)
+	const colored = metricPieSlices(rows, pick)
+	const total = colored.reduce((n, s) => n + s.value, 0)
 	if (total === 0) return <EmptyState>No data yet.</EmptyState>
-
-	// Past six the wedges turn to slivers, so the rest reads as one slice. The legend names the same slices, so the pie and its key never disagree.
-	const MAX_SLICES = 6
-	const head = ranked.slice(0, MAX_SLICES)
-	const tail = ranked.slice(MAX_SLICES)
-	const slices =
-		tail.length > 0
-			? [...head, { label: `Other (${tail.length})`, value: tail.reduce((n, s) => n + s.value, 0) }]
-			: head
-
-	const COLORS = [
-		"var(--color-accent)",
-		"var(--color-teal)",
-		"var(--color-coin)",
-		"var(--color-flame)",
-		"var(--color-magenta)",
-		"var(--color-ink-strong)",
-		"var(--color-field-edge)",
-	]
-	const colored = slices.map((s, i) => ({
-		...s,
-		// Other is always the grey tail, whatever landed in the last slot.
-		color: s.label.startsWith("Other (")
-			? "var(--color-field-edge)"
-			: (COLORS[i % COLORS.length] ?? "var(--color-accent)"),
-		pct: (s.value / total) * 100,
-	}))
 	const only = colored.length === 1 ? colored[0] : undefined
 
 	const R = 88
