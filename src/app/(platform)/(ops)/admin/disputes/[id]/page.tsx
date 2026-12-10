@@ -169,7 +169,7 @@ export default async function AdminDisputePage({ params }: Props) {
 						<td>Phase status</td>
 						<td>
 							<Badge tone={disputePhaseStatusBadgeTone(phaseStatus, provisionalApproval, latestResult)}>
-								{disputePhaseStatusText(phaseStatus, provisionalApproval)}
+								{disputePhaseStatusText(phaseStatus, provisionalApproval, latestResult)}
 							</Badge>
 						</td>
 					</tr>

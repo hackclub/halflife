@@ -149,9 +149,9 @@ describe("disputePhaseStatusBadgeTone", () => {
 		expect(disputePhaseStatusBadgeTone("in_review", true, "APPROVED")).toBe("success")
 	})
 
-	test("in review again after a T1 return or rejection is reddish-blue", () => {
-		expect(disputePhaseStatusBadgeTone("in_review", false, "RETURNED")).toBe("violet")
+	test("a standing T1 rejection is reddish-blue and a resubmission after a return keeps the sky", () => {
 		expect(disputePhaseStatusBadgeTone("in_review", false, "REJECTED")).toBe("violet")
+		expect(disputePhaseStatusBadgeTone("in_review", false, "RETURNED")).toBe("info")
 	})
 
 	test("in review with no standing T1 decision keeps the sky tone", () => {
@@ -167,10 +167,13 @@ describe("disputePhaseStatusBadgeTone", () => {
 })
 
 describe("disputePhaseStatusText", () => {
-	test("names a T1 approval beside the in review it hides behind", () => {
-		expect(disputePhaseStatusText("in_review", true)).toBe("in review · T1 approval")
-		expect(disputePhaseStatusText("in_review", false)).toBe("in review")
-		expect(disputePhaseStatusText("approved", true)).toBe("approved")
+	test("names the T1 outcome beside the in review it hides behind", () => {
+		expect(disputePhaseStatusText("in_review", true, "APPROVED")).toBe("in review · T1 approval")
+		expect(disputePhaseStatusText("in_review", false, "REJECTED")).toBe("in review · T1 rejection")
+		expect(disputePhaseStatusText("in_review", false, "RETURNED")).toBe("in review · resubmitted")
+		expect(disputePhaseStatusText("in_review", false, null)).toBe("in review")
+		expect(disputePhaseStatusText("in_review", false, "APPROVED")).toBe("in review")
+		expect(disputePhaseStatusText("approved", true, "REJECTED")).toBe("approved")
 	})
 })
 
