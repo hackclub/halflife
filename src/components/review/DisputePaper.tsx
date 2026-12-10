@@ -1,9 +1,10 @@
 "use client"
 
-import { type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useState } from "react"
 import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
 import { textWithImages } from "@/components/platform/Markdown"
+import { DisputePaperActions } from "@/components/review/DisputePaperActions"
 import { DisputePaperComments } from "@/components/review/DisputePaperComments"
 import { formatDateTime } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
@@ -69,7 +70,6 @@ export function DisputePaper({
 			return next
 		})
 	const [busy, setBusy] = useState(false)
-	const replyField = useRef<HTMLTextAreaElement>(null)
 	const { confirm, dialog } = useReviewConfirm()
 	if (!dispute) return null
 	const open = dispute.resolvedAt === null
@@ -308,87 +308,39 @@ export function DisputePaper({
 						: [<DisputeGapDivider days={days} key={`gap-${entry.id}`} labelClassName="entry__date" />, entry.node]
 				})}
 			</ul>
-			<div className="form mt-[var(--space-1)]">
-				<textarea
-					aria-label="Reply to the maker"
-					className="field__textarea"
-					onChange={e => setReply(e.target.value)}
-					placeholder="Reply to the maker"
-					ref={replyField}
-					style={{ minHeight: "4rem" }}
-					value={reply}
-				/>
-				<div className="form__actions">
-					<button
-						className="btn btn--ink btn--sm"
-						disabled={busy || !reply.trim()}
-						onClick={() => void flushReply()}
-						type="button"
-					>
-						Reply
-					</button>
-					{open && movedOn ? (
-						<button
-							className="btn btn--ghost btn--sm"
-							disabled={busy}
-							onClick={() =>
-								void confirmThen(
-									detail.project.phaseStatus === "approved"
-										? "Close this dispute as superseded? The phase has since been approved."
-										: "Close this dispute as superseded? The phase has moved on since the disputed decision.",
-									() => runtime.closeDispute(dispute.id, "superseded"),
-								)
-							}
-							type="button"
-						>
-							Close as superseded
-						</button>
-					) : open ? (
-						<button
-							className="btn btn--ghost btn--sm"
-							disabled={busy}
-							onClick={() =>
-								void confirmThen("Close this dispute and let the decision stand?", () =>
-									runtime.closeDispute(dispute.id),
-								)
-							}
-							type="button"
-						>
-							Close, decision stands
-						</button>
-					) : null}
-					{open && canSendBack && detail.project.phaseStatus === "rejected" ? (
-						<button
-							className="btn btn--ghost btn--sm"
-							disabled={busy}
-							onClick={() =>
-								void confirmThen(
-									"Return this phase for changes? The rejection is replaced by a return, and the maker gets a week to fix it.",
-									reason => runtime.returnDisputeForChanges(dispute.id, reason),
-									{ label: "What should the maker change?", placeholder: "Say what to fix, in a sentence or two" },
-								)
-							}
-							type="button"
-						>
-							Return for changes
-						</button>
-					) : null}
-					{open && canSendBack && !movedOn ? (
-						<button
-							className="btn btn--ghost btn--sm"
-							disabled={busy}
-							onClick={() =>
-								void confirmThen("Uphold the dispute and send this phase back to the queue?", () =>
-									runtime.sendDisputeBack(dispute.id),
-								)
-							}
-							type="button"
-						>
-							Uphold, send back
-						</button>
-					) : null}
-				</div>
-			</div>
+			<DisputePaperActions
+				busy={busy}
+				canSendBack={canSendBack}
+				movedOn={movedOn}
+				onCloseStands={() =>
+					void confirmThen("Close this dispute and let the decision stand?", () => runtime.closeDispute(dispute.id))
+				}
+				onCloseSuperseded={() =>
+					void confirmThen(
+						detail.project.phaseStatus === "approved"
+							? "Close this dispute as superseded? The phase has since been approved."
+							: "Close this dispute as superseded? The phase has moved on since the disputed decision.",
+						() => runtime.closeDispute(dispute.id, "superseded"),
+					)
+				}
+				onReply={() => void flushReply()}
+				onReplyChange={setReply}
+				onReturnForChanges={() =>
+					void confirmThen(
+						"Return this phase for changes? The rejection is replaced by a return, and the maker gets a week to fix it.",
+						reason => runtime.returnDisputeForChanges(dispute.id, reason),
+						{ label: "What should the maker change?", placeholder: "Say what to fix, in a sentence or two" },
+					)
+				}
+				onSendBack={() =>
+					void confirmThen("Uphold the dispute and send this phase back to the queue?", () =>
+						runtime.sendDisputeBack(dispute.id),
+					)
+				}
+				open={open}
+				phaseStatus={detail.project.phaseStatus}
+				reply={reply}
+			/>
 			{dialog}
 		</Paper>
 	)
