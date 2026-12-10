@@ -1901,12 +1901,13 @@
 	.hl-entity-links a:hover {
 		text-decoration-style: solid;
 	}
-	/* A link kept light, for names and side links that should read as links without shouting: accent colour at rest, underlined only on hover. Placed after the entity rules above so it wins their ties. */
+	/* A link kept light, for names and side links that should read as links without shouting: a pale accent mix at rest, full accent underlined only on hover. Placed after the entity rules above so it wins their ties. */
 	a.hl-quiet-link {
-		color: var(--color-accent);
+		color: color-mix(in srgb, var(--color-accent) 55%, var(--color-ink));
 		text-decoration: none;
 	}
 	a.hl-quiet-link:hover {
+		color: var(--color-accent);
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}

@@ -272,8 +272,8 @@ export function DisputeThread({
 							data-disputed={surface === "console" && part.kind === "review" && part.disputed ? true : undefined}
 							key={part.id}
 						>
-							<span className={`${skin.meta} flex items-baseline justify-between gap-4`}>
-								<span>
+							<span className={`${skin.meta} flex items-center justify-between gap-4`}>
+								<span className="flex items-center">
 									{actorLabel(part)}
 									{part.kind === "review" && part.disputed ? " (the disputed review)" : null}
 									{part.kind === "review" && part.invalidated ? " (invalidated)" : null}
@@ -295,7 +295,7 @@ export function DisputeThread({
 			{/* The closing line is styled as a resubmission marker is – quiet tint, words left, time floated right – so the end of the dispute reads as one more event in the same list. */}
 			{open ? null : (
 				<p className={skin.item} data-dispute-message={surface === "console" ? "resubmitted" : undefined}>
-					<span className={`${skin.meta} flex items-baseline justify-between gap-4`}>
+					<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 						<span>
 							{dispute.outcome === "upheld" ? (
 								<>{resolverLabel} sent this back for a fresh review</>
