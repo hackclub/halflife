@@ -695,6 +695,10 @@
 	.hl-admin-side a:hover {
 		background: var(--color-surface-sunken);
 	}
+	/* While the link is pressed, its ground deepens past hover, as a chip's does, so the press itself answers before the click's pending ghost takes over on release. */
+	.hl-admin-side a:active {
+		background: color-mix(in srgb, var(--color-ink-strong) 22%, var(--color-surface-sunken));
+	}
 	/* The current page is the brand navy with light text, rather than navy on the pale accent, which reads as too faint on a bright screen. */
 	.hl-admin-side a[aria-current="page"] {
 		color: var(--color-paper);
