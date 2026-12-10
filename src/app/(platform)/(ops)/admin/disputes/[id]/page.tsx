@@ -170,7 +170,7 @@ export default async function AdminDisputePage({ params }: Props) {
 				) : null}
 				<p className="hl-label-text">Review feedback</p>
 				{/* A reviewer's note is plain text, its line breaks worth keeping, but a screenshot pasted into it is a Markdown image and has to draw: these are the notes a dispute is argued against, and reading `![shot](https://…)` instead of the shot is no use to the reviewer deciding it. */}
-				{reviewList.length ? (
+				{reviewList.length > 0 ? (
 					<ol className="hl-dispute-list">
 						{reviewList.map(review => {
 							const text = review.feedback.trim()
