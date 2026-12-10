@@ -17,6 +17,7 @@ const KIND_OPTIONS = [
 	{ label: "Idea reel", value: "IDEA" },
 	{ label: "Progress reel", value: "PROGRESS" },
 	{ label: "Submission reel", value: "SUBMISSION" },
+	{ label: "Announcement from HQ", value: "ANNOUNCEMENT" },
 ] as const
 
 /**
@@ -44,6 +45,7 @@ export function PostComposer({
 	const [handoffKey, setHandoffKey] = useState<string | null>(null)
 
 	const busy = stage !== "idle"
+	const kindOptions = KIND_OPTIONS.filter(option => canAnnounce || option.value !== "ANNOUNCEMENT")
 
 	async function submit(e: React.SubmitEvent) {
 		e.preventDefault()
@@ -128,17 +130,16 @@ export function PostComposer({
 				<Select
 					disabled={busy}
 					onChange={e => {
-						const found = KIND_OPTIONS.find(option => option.value === e.target.value)
+						const found = kindOptions.find(option => option.value === e.target.value)
 						if (found) setKind(found.value)
 					}}
 					value={kind}
 				>
-					{KIND_OPTIONS.map(option => (
+					{kindOptions.map(option => (
 						<option key={option.value} value={option.value}>
 							{option.label}
 						</option>
 					))}
-					{canAnnounce ? <option value="ANNOUNCEMENT">Announcement from HQ</option> : null}
 				</Select>
 			</Field>
 
