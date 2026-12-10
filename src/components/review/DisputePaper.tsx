@@ -36,10 +36,13 @@ const when = (iso: string): string => new Date(iso).toLocaleString("en-US", { da
 export function DisputePaper({
 	canSendBack,
 	detail,
+	isAdmin = false,
 	onError,
 }: {
 	canSendBack: boolean
 	detail: ReviewDetail
+	/** Admins get a tiny admin-panel link beside each reviewer name, next to the public profile link. */
+	isAdmin?: boolean
 	onError(errors: string[]): void
 }) {
 	const runtime = useReviewRuntime()
@@ -107,6 +110,17 @@ export function DisputePaper({
 			?? (Number.isNaN(Date.parse(decision.reviewedAt)) ? null : Date.parse(decision.reviewedAt)))
 		: null
 	const noteAtMs = Date.parse(dispute.createdAt)
+	// The tiny beside-the-name jump to the same person's admin page, for admins only. The quiet-link class is the console's; the inline sizing keeps it tiny here too.
+	const adminLink = (id: string | null | undefined): ReactNode =>
+		isAdmin && id ? (
+			<Link
+				className="hl-quiet-link"
+				href={`/admin/users/${id}`}
+				style={{ fontSize: "0.72rem", marginInlineStart: "0.35rem" }}
+			>
+				admin
+			</Link>
+		) : null
 
 	return (
 		<Paper
@@ -156,7 +170,10 @@ export function DisputePaper({
 							<span>
 								Staff ·{" "}
 								{decision.reviewerId ? (
-									<Link href={`/u/${decision.reviewerId}`}>{decision.reviewerName}</Link>
+									<>
+										<Link href={`/u/${decision.reviewerId}`}>{decision.reviewerName}</Link>
+										{adminLink(decision.reviewerId)}
+									</>
 								) : (
 									decision.reviewerName
 								)}{" "}
@@ -193,7 +210,10 @@ export function DisputePaper({
 							<p className="entry__date">
 								{message.fromReviewer ? "Staff" : "Maker"} ·{" "}
 								{message.fromReviewer && message.authorId ? (
-									<Link href={`/u/${message.authorId}`}>{message.author}</Link>
+									<>
+										<Link href={`/u/${message.authorId}`}>{message.author}</Link>
+										{adminLink(message.authorId)}
+									</>
 								) : (
 									message.author
 								)}{" "}

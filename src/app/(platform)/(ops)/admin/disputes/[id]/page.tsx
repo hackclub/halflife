@@ -205,6 +205,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					resolvedById: dispute.resolvedById,
 					resolvedByName: dispute.resolvedByName,
 				}}
+				isAdmin={isAdmin}
 				phaseStatus={phaseStatus}
 				resubmissions={resubmissions}
 				reviewerActions

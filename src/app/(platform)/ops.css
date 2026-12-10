@@ -1913,6 +1913,11 @@
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
+	/* The tiny beside-the-name jump to the same person's admin page, for admins only. */
+	.hl-admin-link {
+		margin-inline-start: 0.35rem;
+		font-size: 0.72rem;
+	}
 	/* Design and build are named, not just coloured: the icon and word carry the stage when the badge's colour does not. */
 	.hl-review-stages {
 		display: grid;

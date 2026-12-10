@@ -118,6 +118,7 @@ export function DisputeThread({
 	phaseStatus,
 	reviews,
 	resubmissions,
+	isAdmin = false,
 }: Readonly<{
 	dispute: PhaseDispute
 	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
@@ -143,21 +144,30 @@ export function DisputeThread({
 	reviews?: DisputeReviewEntry[]
 	/** The phase's other hand-ins, marked in the timeline at the moment the maker handed each in. */
 	resubmissions?: DisputeResubmissionEntry[]
+	/** Admins get a tiny admin-panel link beside each reviewer name, next to the public profile link. */
+	isAdmin?: boolean
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
 	const [body, setBody] = useState("")
 	const open = dispute.resolvedAt === null
 
-	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile.
-	const reviewerLink = (id: string | null | undefined, name: string): ReactNode =>
-		viewer === "reviewer" && id ? (
-			<Link className="hl-quiet-link" href={`/u/${id}`}>
-				{name}
-			</Link>
-		) : (
-			name
+	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile, with a tiny admin-panel link beside it for admins.
+	const reviewerLink = (id: string | null | undefined, name: string): ReactNode => {
+		if (viewer !== "reviewer" || !id) return name
+		return (
+			<>
+				<Link className="hl-quiet-link" href={`/u/${id}`}>
+					{name}
+				</Link>
+				{isAdmin ? (
+					<Link className="hl-admin-link hl-quiet-link" href={`/admin/users/${id}`}>
+						admin
+					</Link>
+				) : null}
+			</>
 		)
+	}
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
 		if (part.kind === "resubmitted") return part.label
@@ -254,6 +264,11 @@ export function DisputeThread({
 		...(reviews ?? []).map(review => ({ ...review, kind: "review" as const })),
 		...(resubmissions ?? []).map(entry => ({ ...entry, kind: "resubmitted" as const })),
 	].toSorted((a, b) => a.at - b.at)
+	// The same week-plus silence rule, applied between the last entry and the closing line below it.
+	const outcomeAt = dispute.resolvedAt ?? dispute.at
+	const lastPartAt = parts.at(-1)?.at
+	const outcomeGapDays =
+		lastPartAt !== undefined && outcomeAt - lastPartAt >= WEEK_MS ? Math.floor((outcomeAt - lastPartAt) / DAY_MS) : null
 
 	return (
 		<div className={skin.root}>
@@ -309,22 +324,31 @@ export function DisputeThread({
 
 			{/* The closing line is styled as a resubmission marker is – quiet tint, words left, time floated right – so the end of the dispute reads as one more event in the same list. */}
 			{open ? null : (
-				<p className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
-					<span className={`${skin.meta} flex items-center justify-between gap-4`}>
-						<span>
-							{dispute.outcome === "upheld" ? (
-								<>{resolverLabel} sent this back for a fresh review</>
-							) : dispute.outcome === "returned" ? (
-								<>{resolverLabel} returned this phase for changes, so the rejection no longer stands</>
-							) : dispute.outcome === "superseded" ? (
-								<>{resolverLabel} closed this as superseded, as the phase has since moved on</>
-							) : (
-								<>{resolverLabel} looked again and the decision stands</>
-							)}
+				<>
+					{outcomeGapDays !== null ? (
+						<div aria-hidden="true" className="flex items-center gap-3">
+							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+							<span className={skin.meta}>{outcomeGapDays} days later</span>
+							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+						</div>
+					) : null}
+					<p className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
+						<span className={`${skin.meta} flex items-center justify-between gap-4`}>
+							<span>
+								{dispute.outcome === "upheld" ? (
+									<>{resolverLabel} sent this back for a fresh review</>
+								) : dispute.outcome === "returned" ? (
+									<>{resolverLabel} returned this phase for changes, so the rejection no longer stands</>
+								) : dispute.outcome === "superseded" ? (
+									<>{resolverLabel} closed this as superseded, as the phase has since moved on</>
+								) : (
+									<>{resolverLabel} looked again and the decision stands</>
+								)}
+							</span>
+							<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
 						</span>
-						<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
-					</span>
-				</p>
+					</p>
+				</>
 			)}
 			{canReply ? (
 				<div className={skin.form}>
