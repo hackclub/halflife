@@ -40,7 +40,7 @@ export const reviewDisputesRouter = {
 				})
 				.strict(),
 		)
-		.handler(async ({ context, input }) => {
+		.handler(({ context, input }) => {
 			const body = sanitize(input.body).trim()
 			if (!body) throw new HttpError("VALIDATION_FAILED", "Write the comment first")
 			return addTimelineComment(input.targetKind, input.targetId, context.gate.user.id, body)
@@ -66,7 +66,7 @@ export const reviewDisputesRouter = {
 	 */
 	removeTimelineComment: reviewWrite
 		.input(idInput)
-		.handler(async ({ context, input }) =>
+		.handler(({ context, input }) =>
 			removeTimelineComment(input.id, context.gate.user.id, hasRole(context.gate.roles, Role.ADMIN)),
 		),
 
