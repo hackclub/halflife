@@ -16,6 +16,10 @@ export interface SubmitExtras {
 	/** The build's demo video key, attached to the hand-in rather than posted as a reel. */
 	demoVideoKey?: string
 	extraNotes?: string
+	/** How the maker would fix it: the second half of a build's failure write-up, handed in instead of a demo video. */
+	failureHowToFix?: string
+	/** What broke: the first half of a build's failure write-up, handed in instead of a demo video. */
+	failureWhatBroke?: string
 	fundingDeclined?: boolean
 	noMicrocontroller?: boolean
 	notes?: string

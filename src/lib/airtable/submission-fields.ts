@@ -10,7 +10,7 @@ import { fieldKey, toFields, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { projectWeekLabel, reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { overrideCells, parseUnifiedOverrides } from "@/lib/airtable/unified-overrides"
 import { projectUrl } from "@/lib/app-url"
-import { BUILD_WRITEUP_MIN_CHARS, scheduledWeekFor } from "@/lib/config/program"
+import { hasBuildFailureWriteup, scheduledWeekFor } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
 import { HoursSource, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
@@ -63,9 +63,9 @@ export async function yswsFieldsFor(
 	if (phase === Phase.BUILD) {
 		const handIn = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
 			.orderBy(submission => submission.createdAt.desc())
-			.select("demoVideoKey", "notes")
+			.select("demoVideoKey", "failureHowToFix", "failureWhatBroke", "notes")
 			.first()
-		const failureWriteup = (handIn?.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
+		const failureWriteup = hasBuildFailureWriteup(handIn ?? {})
 		const demoKey =
 			handIn?.demoVideoKey
 			?? (failureWriteup ? null : await buildDemoObjectKey(db, project.userId, themeProjectId, project.theme))

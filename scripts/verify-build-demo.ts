@@ -6,10 +6,10 @@ import { formatDbTimestamp } from "../src/lib/time"
 /**
  * End-to-end check of the build hand-in gate in `submitPhase`.
  *
- * A build hands in evidence with the submission: the demo video of it working attached as `demoVideoKey`, or – when the maker says it does not work yet – a write-up of why it does not work in the notes instead. The sheet asks which and refuses to carry on without the matching evidence, and the server holds the same gate, so a hand-in that bypasses the sheet cannot reach review with nothing to judge it by. Neither half is visible to the compiler, so both are asserted here against a scratch database:
+ * A build hands in evidence with the submission: the demo video of it working attached as `demoVideoKey`, or – when the maker says it does not work yet – a failure write-up in two halves instead, what broke and how the maker would fix it, at least 300 characters in each. The sheet asks which and refuses to carry on without the matching evidence, and the server holds the same gate, so a hand-in that bypasses the sheet cannot reach review with nothing to judge it by. Neither half is visible to the compiler, so both are asserted here against a scratch database:
  *
- * 1. A build with neither video nor write-up is refused, as is one whose write-up is a shrug.
- * 2. A build with a real write-up gets past the demo gate (it is then refused by the repo checks in this fixture, which is the point: the refusal moved on).
+ * 1. A build with neither video nor write-up is refused, as is one whose write-up is a shrug, and as is one with only one half of the write-up at length.
+ * 2. A build with a real write-up gets past the demo gate (it is then refused by the repo checks in this fixture, which is the point: the refusal moved on), and one handing in a video and a write-up together is refused.
  * 3. A demo key that was never confirmed, or is somebody else's, is refused as evidence like any other upload.
  * 4. A confirmed demo video is stored on the hand-in, and a design carrying one is refused.
  *
@@ -26,8 +26,10 @@ function check(label: string, actual: unknown, expected: unknown) {
 }
 
 const DEMO_MESSAGE = "Attach a video of the project working before submitting this build"
-const WRITEUP =
-	"The display initialises but stays blank because the reset pin is floating. Next revision ties it through a 10k to 3V3."
+const WHAT_BROKE =
+	"The display initialises but stays blank every time, including on the unmodified demo sketch, and a second board does the same so it is not a dead panel. Continuity from the reset line to the RP2040 shows the line floating, and the logic analyser shows reset never leaves the low state after power-up, which matches the blank screen exactly."
+const HOW_TO_FIX =
+	"Pull the reset pin up through a 10k resistor to 3V3 so it cannot float at power-up, and bodge the same change onto this board with a jumper wire from the pin to 3V3 through the resistor to prove the diagnosis first. Then rerun the demo sketch, watch the display clear to the test pattern, and carry the pull-up into the next board revision."
 const DESCRIPTION =
 	"A macropad with three keys and a rotary encoder, built on a custom PCB and driven by a small firmware the maker wrote from scratch."
 
@@ -91,8 +93,27 @@ async function main() {
 	)
 
 	const honest = await fixture("honest")
-	const honestOutcome = await attempt(() => submitPhase(honest.user.id, honest.project.id, Phase.BUILD, WRITEUP))
+	const honestOutcome = await attempt(() =>
+		submitPhase(honest.user.id, honest.project.id, Phase.BUILD, null, [], null, false, false, false, {
+			failureHowToFix: HOW_TO_FIX,
+			failureWhatBroke: WHAT_BROKE,
+		}),
+	)
 	check("a build with a failure write-up passes the demo gate", honestOutcome.includes(DEMO_MESSAGE), false)
+
+	const half = await fixture("half")
+	check(
+		"a build with only one half of the write-up at length is refused, naming the short half",
+		(
+			await attempt(() =>
+				submitPhase(half.user.id, half.project.id, Phase.BUILD, null, [], null, false, false, false, {
+					failureHowToFix: "tie it to 3V3",
+					failureWhatBroke: WHAT_BROKE,
+				}),
+			)
+		).includes("how you would fix it ("),
+		true,
+	)
 
 	const ghost = await fixture("ghost")
 	check(
@@ -139,6 +160,28 @@ async function main() {
 		{ force: true },
 	)
 	check("a confirmed demo video is stored on the hand-in", handedIn.demoVideoKey, demoKey)
+
+	const both = await fixture("both")
+	const bothKey = `posts/${both.user.id}/demo.mp4`
+	await db.orm.public.UploadedObject.create({
+		byteSize: 12_345,
+		contentType: "video/mp4",
+		folder: "posts",
+		objectKey: bothKey,
+		userId: both.user.id,
+	})
+	check(
+		"a build handing in a demo video and a failure write-up together is refused",
+		(
+			await attempt(() =>
+				submitPhase(both.user.id, both.project.id, Phase.BUILD, null, [], bothKey, false, false, false, {
+					failureHowToFix: HOW_TO_FIX,
+					failureWhatBroke: WHAT_BROKE,
+				}),
+			)
+		).includes("not both"),
+		true,
+	)
 
 	const design = await fixture("design")
 	// The fixture's design stands approved, which refuses the hand-in for status before the demo check is reached.

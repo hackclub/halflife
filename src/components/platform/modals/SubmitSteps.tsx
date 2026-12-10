@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { IconCamera, IconCart, IconCheck, IconFilm, IconPencil, IconWarning } from "@/components/platform/icons"
 import { ReelCapture } from "@/components/platform/reels/ReelCapture"
 import { Chip, Field, inputClass, OptionRow } from "@/components/platform/ui"
-import { BUILD_WRITEUP_MIN_CHARS, MIN_PROJECT_DESCRIPTION_CHARS } from "@/lib/config/program"
+import { BUILD_WRITEUP_SECTION_MIN_CHARS, MIN_PROJECT_DESCRIPTION_CHARS } from "@/lib/config/program"
 import { cx } from "@/lib/cx"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 import { useStore } from "@/lib/store"
@@ -386,6 +386,8 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 		clip,
 		closingPostId,
 		extraNotes,
+		failureHowToFix,
+		failureWhatBroke,
 		isBuild,
 		reelCheckpointId,
 		resubmitting,
@@ -398,13 +400,15 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 		setClipUrl,
 		setClosingPostId,
 		setExtraNotes,
+		setFailureHowToFix,
+		setFailureWhatBroke,
 		setWorks,
-		setWriteup,
 		tier,
 		works,
-		writeup,
 	} = sheet
-	const writeupReady = writeup.trim().length >= BUILD_WRITEUP_MIN_CHARS
+	const whatBrokeReady = failureWhatBroke.trim().length >= BUILD_WRITEUP_SECTION_MIN_CHARS
+	const howToFixReady = failureHowToFix.trim().length >= BUILD_WRITEUP_SECTION_MIN_CHARS
+	const writeupReady = whatBrokeReady && howToFixReady
 	const demoReady = isBuild && works === "no" ? writeupReady : Boolean(clip)
 	return (
 		<div>
@@ -412,7 +416,7 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 				sub={
 					isBuild
 						? works === "no"
-							? "No working video yet? Say why it does not work and what you would change instead."
+							? `No working video yet? Both boxes below are required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters each on what broke and how you would fix it.`
 							: "Thirty to sixty seconds of the project working, with your voice explaining what it does."
 						: "One last reel walking through the finished design. Thirty seconds is plenty."
 				}
@@ -464,29 +468,69 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 			)}
 
 			{isBuild && works === "no" && (
-				<div>
-					<Field
-						hint="Reviewers pass honest failures and fail silent ones. No video needed: say why it does not work yet and what you would change to make it work."
-						id="writeup"
-						label="Why it does not work, and what you would change"
-					>
-						<textarea
-							className={cx(inputClass, "resize-none")}
-							id="writeup"
-							onChange={e => setWriteup(e.target.value)}
-							placeholder="The display initialises but stays blank. I think the reset pin is floating, so next revision ties it through a 10k to 3V3 and I will bodge it in the meantime."
-							rows={5}
-							value={writeup}
-						/>
-					</Field>
-					<p
-						className={cx(
-							"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
-							writeupReady ? "text-teal-ink" : "text-navy-soft",
-						)}
-					>
-						{writeup.trim().length} / {BUILD_WRITEUP_MIN_CHARS} characters
-					</p>
+				<div className="grid gap-5">
+					{/* The write-up stands in for the demo video, so it is stated as required before either box, and each box repeats it: a reviewer can only pass a failure they can judge. */}
+					{!writeupReady && (
+						<SubmitNotice
+							icon={<IconWarning className="mt-0.5 shrink-0 text-xl text-coral-deep" />}
+							title={`Both boxes are required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters each.`}
+						>
+							Reviewers pass honest failures and fail silent ones. With no video to watch, this write-up is the
+							evidence: say what broke, what you tried, and exactly how you would fix it.
+						</SubmitNotice>
+					)}
+					<div>
+						<Field
+							hint={`Required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters. Say what happens, what you expected instead, and what you tried before concluding it is broken.`}
+							id="failure-what-broke"
+							label="What broke (required)"
+						>
+							<textarea
+								aria-required
+								className={cx(inputClass, "resize-none")}
+								id="failure-what-broke"
+								maxLength={4000}
+								onChange={e => setFailureWhatBroke(e.target.value)}
+								placeholder="The display initialises but stays blank every time, even on the demo sketch. A second board does the same, so it is not a dead panel. I checked continuity from the reset line to the RP2040 and found it floating, and the logic analyser shows the reset never leaves the low state."
+								rows={6}
+								value={failureWhatBroke}
+							/>
+						</Field>
+						<p
+							className={cx(
+								"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
+								whatBrokeReady ? "text-teal-ink" : "text-coral-deep",
+							)}
+						>
+							Required · {failureWhatBroke.trim().length} / {BUILD_WRITEUP_SECTION_MIN_CHARS} characters
+						</p>
+					</div>
+					<div>
+						<Field
+							hint={`Required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters. Say the change you would make, why it addresses the cause, and how you would check that it worked.`}
+							id="failure-how-to-fix"
+							label="How I would fix it (required)"
+						>
+							<textarea
+								aria-required
+								className={cx(inputClass, "resize-none")}
+								id="failure-how-to-fix"
+								maxLength={4000}
+								onChange={e => setFailureHowToFix(e.target.value)}
+								placeholder="Tie the reset pin through a 10k pull-up to 3V3 so it cannot float, and bodge the same fix onto the current board with a jumper wire to prove it before the next revision. Then rerun the demo sketch, confirm the display clears and shows the test pattern, and note the change in the README."
+								rows={6}
+								value={failureHowToFix}
+							/>
+						</Field>
+						<p
+							className={cx(
+								"hand mt-1.5 text-right text-[0.76rem] tabular-nums",
+								howToFixReady ? "text-teal-ink" : "text-coral-deep",
+							)}
+						>
+							Required · {failureHowToFix.trim().length} / {BUILD_WRITEUP_SECTION_MIN_CHARS} characters
+						</p>
+					</div>
 				</div>
 			)}
 
@@ -546,7 +590,7 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 					{isBuild && works === "no"
 						? writeupReady
 							? "Write-up ready"
-							: "Write-up missing"
+							: "Write-up incomplete"
 						: clip
 							? "Video attached"
 							: "Video missing"}

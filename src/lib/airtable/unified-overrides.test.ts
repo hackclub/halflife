@@ -14,13 +14,18 @@ describe("playableUrlMissing", () => {
 
 	test("a build handed in with a failure write-up needs no playable URL", () => {
 		expect(
-			playableUrlMissing(
-				Phase.BUILD,
-				"",
-				"The display stays blank because the reset pin floats. Next revision ties it through a 10k.",
-			),
+			playableUrlMissing(Phase.BUILD, "", {
+				notes: "The display stays blank because the reset pin floats. Next revision ties it through a 10k.",
+			}),
 		).toBe(false)
-		expect(playableUrlMissing(Phase.BUILD, "", "too short")).toBe(true)
+		expect(
+			playableUrlMissing(Phase.BUILD, "", {
+				failureHowToFix: "Tie the reset pin through a 10k to 3V3 and bodge it on the current board.",
+				failureWhatBroke: "The display initialises but stays blank because the reset pin is floating.",
+			}),
+		).toBe(false)
+		expect(playableUrlMissing(Phase.BUILD, "", { notes: "too short" })).toBe(true)
+		expect(playableUrlMissing(Phase.BUILD, "", {})).toBe(true)
 		expect(playableUrlMissing(Phase.BUILD, "", null)).toBe(true)
 	})
 

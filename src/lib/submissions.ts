@@ -6,7 +6,7 @@ import { partsFundingFor } from "@/lib/bom"
 import { fundingAgreementMissing } from "@/lib/bom-policy"
 import { usesStarterDefaultDescription } from "@/lib/config/onboarding"
 import { submitFloorFor } from "@/lib/config/printers"
-import { BUILD_WRITEUP_MIN_CHARS, MIN_PROJECT_DESCRIPTION_CHARS, scheduledWeekFor } from "@/lib/config/program"
+import { BUILD_WRITEUP_SECTION_MIN_CHARS, MIN_PROJECT_DESCRIPTION_CHARS, scheduledWeekFor } from "@/lib/config/program"
 import { firmwareWaiverCovers } from "@/lib/config/repo-checks"
 import { getTierOrThrow, projectTierId } from "@/lib/config/tiers"
 import { lockUserCredit } from "@/lib/currency"
@@ -119,12 +119,16 @@ function accessOpenOnClient(
 	return false
 }
 
-/** What the maker wrote for the reviewer on the submit sheet, beyond the build write-up in `notes`. */
+/** What the maker wrote for the reviewer on the submit sheet. */
 export interface SubmissionMakerNotes {
 	/** What changed since the review that returned this phase. Required on a resubmission, and dropped on a first hand-in. */
 	changesSinceLast?: string | null
 	/** Optional notes about the project, on any hand-in. */
 	extraNotes?: string | null
+	/** How the maker would fix it: the second half of a build's failure write-up, handed in instead of a demo video. Dropped on a design. */
+	failureHowToFix?: string | null
+	/** What broke: the first half of a build's failure write-up, handed in instead of a demo video. Dropped on a design. */
+	failureWhatBroke?: string | null
 }
 
 /** Options for a submission made on someone else's behalf. `force` skips the programme's timing gates, the repo checks and the build demo gate, and nothing else: an admin forcing a hand-in has no way to attach the maker's video, so T2 is where a forced build without one is stopped instead. */
@@ -197,20 +201,37 @@ export async function submitPhase(
 			"Upload a photo or screenshot of the project as its cover before submitting this phase",
 		)
 
-	// A build is judged from the video of it working, attached to this hand-in – or, when the maker says it does not work yet, from their write-up in `notes` instead: why it does not work and what they would change. The submit sheet asks which it is and refuses to carry on without the matching evidence; this is that gate held by the server, so a hand-in that bypasses the sheet cannot reach review – or Unified – with nothing to judge it by. The write-up is the maker's own declaration that the build is not working, which is exactly the honest-failure path, so its presence is the evidence. A forced submit is exempt: an admin handing a phase in on a maker's behalf has no way to attach the maker's video.
-	const failureWriteup = (notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
+	// A build is judged from the video of it working, attached to this hand-in – or, when the maker says it does not work yet, from their failure write-up instead: what broke, and how they would fix it, at least BUILD_WRITEUP_SECTION_MIN_CHARS in each half. The write-up stands in for the video, so each half has to carry specifics a reviewer can judge, not a sentence. The submit sheet asks which it is and refuses to carry on without the matching evidence; this is that gate held by the server, so a hand-in that bypasses the sheet cannot reach review – or Unified – with nothing to judge it by. The write-up is the maker's own declaration that the build is not working, which is exactly the honest-failure path, so its presence is the evidence. A forced submit is exempt: an admin handing a phase in on a maker's behalf has no way to attach the maker's video.
+	const whatBroke = (makerNotes.failureWhatBroke ?? "").trim()
+	const howToFix = (makerNotes.failureHowToFix ?? "").trim()
+	const failureWriteup =
+		whatBroke.length >= BUILD_WRITEUP_SECTION_MIN_CHARS && howToFix.length >= BUILD_WRITEUP_SECTION_MIN_CHARS
+	const partialFailureWriteup = !failureWriteup && (whatBroke.length > 0 || howToFix.length > 0)
 	// Both at once is two contradictory stories for one build – a video of it working and a declaration that it
 	// does not work yet – and downstream reads the video first while classifying the hand-in as a no-video
 	// failure. Refuse rather than pick for the maker: the sheet sends one or the other.
-	if (phase === Phase.BUILD && !options.force && demoVideoKey && failureWriteup)
+	if (phase === Phase.BUILD && !options.force && demoVideoKey && (failureWriteup || partialFailureWriteup))
 		throw new HttpError(
 			"VALIDATION_FAILED",
 			"Send the demo video of it working or the write-up of why it does not work yet, not both.",
 		)
+	// A half-written write-up is the maker saying the build does not work yet without giving the reviewer the
+	// evidence to judge it by, so all that is missing gets named rather than the generic no-evidence refusal.
+	if (phase === Phase.BUILD && !options.force && !demoVideoKey && partialFailureWriteup) {
+		const short: string[] = []
+		if (whatBroke.length < BUILD_WRITEUP_SECTION_MIN_CHARS)
+			short.push(`what broke (${whatBroke.length} of ${BUILD_WRITEUP_SECTION_MIN_CHARS})`)
+		if (howToFix.length < BUILD_WRITEUP_SECTION_MIN_CHARS)
+			short.push(`how you would fix it (${howToFix.length} of ${BUILD_WRITEUP_SECTION_MIN_CHARS})`)
+		throw new HttpError(
+			"VALIDATION_FAILED",
+			`Both halves of the failure write-up are required, at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters each. Still short: ${short.join(", ")}.`,
+		)
+	}
 	if (phase === Phase.BUILD && !options.force && !demoVideoKey && !failureWriteup)
 		throw new HttpError(
 			"UNPROCESSABLE",
-			"Attach a video of the project working before submitting this build, or write up why it does not work yet and what you would change.",
+			`Attach a video of the project working before submitting this build, or write up what broke and how you would fix it (at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters on each).`,
 		)
 
 	// Handing a week in is a checkpoint too; a deleted reel still owed holds it. A forced submit answers for it instead.
@@ -367,6 +388,8 @@ export async function submitPhase(
 			changesSinceLast,
 			demoVideoKey: phase === Phase.BUILD ? demoVideoKey : null,
 			extraNotes: makerNotes.extraNotes ?? null,
+			failureHowToFix: phase === Phase.BUILD ? (makerNotes.failureHowToFix ?? null) : null,
+			failureWhatBroke: phase === Phase.BUILD ? (makerNotes.failureWhatBroke ?? null) : null,
 			fundingCapUsd: agreedPartial ? funding.capUsd : null,
 			fundingDeclined: phase === Phase.DESIGN && fundingDeclined,
 			noMicrocontroller: firmwareWaived,

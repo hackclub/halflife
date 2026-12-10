@@ -161,6 +161,10 @@ export interface ReviewShip {
 	decision: ReviewDecision | null
 	/** The maker's optional notes about the project, from the submit sheet. */
 	extraNotes: string | null
+	/** How the maker would fix it: the second half of a build's failure write-up. Only a split write-up made since the field existed has it. Missing from offline packs saved before it was sent. */
+	failureHowToFix?: string | null
+	/** What broke: the first half of a build's failure write-up. Only a split write-up made since the field existed has it. Missing from offline packs saved before it was sent. */
+	failureWhatBroke?: string | null
 	fundingCapUsd: number | null
 	fundingDeclined: boolean
 	id: string

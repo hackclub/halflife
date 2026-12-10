@@ -1,4 +1,4 @@
-import { BUILD_WRITEUP_MIN_CHARS } from "@/lib/config/program"
+import { BUILD_WRITEUP_SECTION_MIN_CHARS } from "@/lib/config/program"
 import { fmtHours } from "@/lib/numbers"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 
@@ -11,6 +11,10 @@ export interface SubmitGates {
 	clip: string | null
 	descriptionBlocker: string
 	descriptionReady: boolean
+	/** How the maker would fix it: the failure write-up's second half. Only asked of a build that does not work yet. */
+	failureHowToFix: string
+	/** What broke: the failure write-up's first half. Only asked of a build that does not work yet. */
+	failureWhatBroke: string
 	fundingDeclined: boolean
 	fundingOk: boolean
 	hasCover: boolean
@@ -26,7 +30,6 @@ export interface SubmitGates {
 	tierShortHours: number
 	total: number
 	works: "yes" | "no" | null
-	writeup: string
 }
 
 /** Whether the foot button can move on from this step. */
@@ -36,6 +39,8 @@ export function canAdvance({
 	changesSinceLast,
 	clip,
 	descriptionReady,
+	failureHowToFix,
+	failureWhatBroke,
 	fundingDeclined,
 	fundingOk,
 	hasCover,
@@ -47,15 +52,18 @@ export function canAdvance({
 	step,
 	tierBlocked,
 	works,
-	writeup,
 }: SubmitGates): boolean {
 	const changesReady = !resubmitting || changesSinceLast.trim().length > 0
 	return Boolean(
 		step === 1
 			? repoReady
 			: isBuild
-				? // A working build hands in its demo video; one that does not work yet hands in the write-up instead.
-					(works === "yes" ? clip !== null : works === "no" && writeup.trim().length >= BUILD_WRITEUP_MIN_CHARS)
+				? // A working build hands in its demo video; one that does not work yet hands in the failure write-up instead, both halves at length.
+					(works === "yes"
+						? clip !== null
+						: works === "no"
+							&& failureWhatBroke.trim().length >= BUILD_WRITEUP_SECTION_MIN_CHARS
+							&& failureHowToFix.trim().length >= BUILD_WRITEUP_SECTION_MIN_CHARS)
 					&& descriptionReady
 					&& starterDescriptionReady
 					&& !outOfSubmissions
@@ -85,6 +93,8 @@ export function nextBlocker(gates: SubmitGates): string | null {
 		clip,
 		descriptionBlocker,
 		descriptionReady,
+		failureHowToFix,
+		failureWhatBroke,
 		fundingDeclined,
 		fundingOk,
 		hasCover,
@@ -98,7 +108,6 @@ export function nextBlocker(gates: SubmitGates): string | null {
 		tierShortHours,
 		total,
 		works,
-		writeup,
 	} = gates
 	if (step === 1) return null
 	if (outOfSubmissions)
@@ -113,8 +122,10 @@ export function nextBlocker(gates: SubmitGates): string | null {
 	if (isBuild) {
 		if (!works) return "Say whether it works yet before submitting."
 		if (works === "yes" && !clip) return "Record your demo video to carry on."
-		if (works === "no" && writeup.trim().length < BUILD_WRITEUP_MIN_CHARS)
-			return "Write up why it does not work yet and what you would change."
+		if (works === "no" && failureWhatBroke.trim().length < BUILD_WRITEUP_SECTION_MIN_CHARS)
+			return `Write at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters on what broke before submitting. You have ${failureWhatBroke.trim().length}.`
+		if (works === "no" && failureHowToFix.trim().length < BUILD_WRITEUP_SECTION_MIN_CHARS)
+			return `Write at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters on how you would fix it before submitting. You have ${failureHowToFix.trim().length}.`
 		if (!descriptionReady) return descriptionBlocker
 		if (!starterDescriptionReady) return starterDescriptionBlocker
 		return null

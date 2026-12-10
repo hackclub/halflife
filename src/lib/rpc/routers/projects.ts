@@ -365,6 +365,8 @@ export const projectsRouter = {
 			{
 				changesSinceLast: sanitizeOptional(input.changesSinceLast),
 				extraNotes: sanitizeOptional(input.extraNotes),
+				failureHowToFix: sanitizeOptional(input.failureHowToFix),
+				failureWhatBroke: sanitizeOptional(input.failureWhatBroke),
 			},
 		)
 

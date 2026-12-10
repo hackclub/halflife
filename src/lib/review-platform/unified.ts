@@ -19,7 +19,7 @@ import {
 	unifiedCell,
 } from "@/lib/airtable/unified-overrides"
 import { readUnifiedSubmitted, updateYswsRecord } from "@/lib/airtable/ysws"
-import { BUILD_WRITEUP_MIN_CHARS, projectDisplayTitle } from "@/lib/config/program"
+import { hasBuildFailureWriteup, projectDisplayTitle } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
 import { Phase, PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
@@ -543,8 +543,7 @@ export async function getUnifiedReview(
 	const others = queue ? queue.filter(id => id !== review.id) : []
 	return {
 		airtableProblem: problem,
-		buildFailureWriteup:
-			submission.phase === Phase.BUILD && (submission.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS,
+		buildFailureWriteup: submission.phase === Phase.BUILD && hasBuildFailureWriteup(submission),
 		claimedHours: generated.claimedHours ?? 0,
 		designSentAt,
 		fields: UNIFIED_EDITABLE.map(key => ({
@@ -627,7 +626,7 @@ export async function saveUnifiedReview(
 		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
 		.include("submission", handIn =>
 			handIn
-				.select("notes", "phase", "themeProjectId")
+				.select("failureHowToFix", "failureWhatBroke", "notes", "phase", "themeProjectId")
 				.include("themeProject", owned => owned.select("buildStatus", "deletedAt", "designStatus", "userId")),
 		)
 		.first()
@@ -680,7 +679,7 @@ export async function saveUnifiedReview(
 	if (input.approve && screenshots.length === 0)
 		throw new HttpError("VALIDATION_FAILED", "Pick at least one screenshot")
 	// A build's Playable URL is its demo video, which Unified requires. A build generated without one (a forced hand-in, an import) can still be sent once an admin adds the link here; a build handed in with a failure write-up instead of a video goes without one.
-	if (input.approve && playableUrlMissing(submission.phase, values.playableUrl, submission.notes))
+	if (input.approve && playableUrlMissing(submission.phase, values.playableUrl, submission))
 		throw new HttpError(
 			"VALIDATION_FAILED",
 			"Build approvals need a playable video URL: add the build's demo video link before sending it to Unified",

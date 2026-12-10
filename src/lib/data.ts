@@ -239,7 +239,7 @@ export const DOCS: DocArticle[] = [
 			{
 				heading: "Submitting a build week",
 				paragraphs: [
-					"One demo video: point the camera at the thing, turn it on, and talk over it. Then say whether it works. If it does not, that is still a valid submission: skip the video and write up why it does not work and what you would change to make it work. Reviewers pass honest failures and fail silent ones.",
+					"One demo video: point the camera at the thing, turn it on, and talk over it. Then say whether it works. If it does not, that is still a valid submission: skip the video and write up what broke and how you would fix it, at least 300 characters on each. Reviewers pass honest failures and fail silent ones.",
 					"Anything you changed while building (the firmware, the model, a fix to the board) goes in your journal and in the repo too.",
 				],
 			},
