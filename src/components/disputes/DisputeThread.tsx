@@ -292,28 +292,23 @@ export function DisputeThread({
 				})}
 			</ol>
 
+			{/* The closing line is styled as a resubmission marker is – quiet tint, words left, time floated right – so the end of the dispute reads as one more event in the same list. */}
 			{open ? null : (
-				<p className={skin.outcome}>
-					{dispute.outcome === "upheld" ? (
-						<>
-							{resolverLabel} sent this back for a fresh review on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}.
-						</>
-					) : dispute.outcome === "returned" ? (
-						<>
-							{resolverLabel} returned this phase for changes on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}, so the
-							rejection no longer stands.
-						</>
-					) : dispute.outcome === "superseded" ? (
-						<>
-							{resolverLabel} closed this as superseded on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}, as the phase
-							has since moved on.
-						</>
-					) : (
-						<>
-							{resolverLabel} looked again and the decision stands, closed{" "}
-							{fmtDateTime(dispute.resolvedAt ?? dispute.at)}.
-						</>
-					)}
+				<p className={skin.item} data-dispute-message={surface === "console" ? "resubmitted" : undefined}>
+					<span className={`${skin.meta} flex items-baseline justify-between gap-4`}>
+						<span>
+							{dispute.outcome === "upheld" ? (
+								<>{resolverLabel} sent this back for a fresh review</>
+							) : dispute.outcome === "returned" ? (
+								<>{resolverLabel} returned this phase for changes, so the rejection no longer stands</>
+							) : dispute.outcome === "superseded" ? (
+								<>{resolverLabel} closed this as superseded, as the phase has since moved on</>
+							) : (
+								<>{resolverLabel} looked again and the decision stands</>
+							)}
+						</span>
+						<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
+					</span>
 				</p>
 			)}
 			{canReply ? (

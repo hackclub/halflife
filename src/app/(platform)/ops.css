@@ -416,7 +416,7 @@
 	/* ── Badges and callouts ───────────────────────────────────────────────── */
 	.hl-badge {
 		display: inline-block;
-		padding: 0.2rem 0.9rem;
+		padding: 0.15rem 0.6rem;
 		font-size: 0.75rem;
 		font-weight: 700;
 		line-height: 1.4;
@@ -1819,6 +1819,10 @@
 	}
 	[data-dispute-message] .hl-hint {
 		color: var(--color-ink);
+	}
+	/* The status pill sits between the reviewer and the date/markers, and needs air on both sides or the words crowd its rim. */
+	[data-dispute-message] .hl-badge {
+		margin-inline: 0.45rem;
 	}
 	/* The decision being disputed carries an outline, so it can be found at a glance among the replies about it. */
 	[data-dispute-message][data-disputed] {
