@@ -294,7 +294,7 @@ export function DisputeThread({
 
 			{/* The closing line is styled as a resubmission marker is – quiet tint, words left, time floated right – so the end of the dispute reads as one more event in the same list. */}
 			{open ? null : (
-				<p className={skin.item} data-dispute-message={surface === "console" ? "resubmitted" : undefined}>
+				<p className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
 					<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 						<span>
 							{dispute.outcome === "upheld" ? (

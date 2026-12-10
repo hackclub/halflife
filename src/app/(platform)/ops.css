@@ -1813,8 +1813,9 @@
 	[data-dispute-message="decision-approved"] {
 		background: color-mix(in srgb, var(--color-mint) 24%, var(--color-surface-raised));
 	}
-	/* A hand-in is an event, not a message, so it sits quieter than either side's words. */
-	[data-dispute-message="resubmitted"] {
+	/* A hand-in is an event, not a message, so it sits quieter than either side's words. The closing line takes the same tint. */
+	[data-dispute-message="resubmitted"],
+	[data-dispute-message="outcome"] {
 		background: color-mix(in srgb, var(--color-ink-muted) 14%, var(--color-surface-raised));
 	}
 	[data-dispute-message] .hl-hint {
@@ -1836,6 +1837,7 @@
 			margin-inline-start: 2.5rem;
 		}
 		[data-dispute-message="reviewer"],
+		[data-dispute-message="outcome"],
 		[data-dispute-message^="decision-"] {
 			margin-inline-end: 2.5rem;
 		}
