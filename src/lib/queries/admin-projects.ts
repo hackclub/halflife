@@ -1,6 +1,7 @@
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
+import { displayName } from "@/lib/display-name"
 import { type Phase, PhaseStatus, type Theme } from "@/lib/enums"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
@@ -64,7 +65,7 @@ export interface ProjectDirectoryDispute {
 	createdAt: Date
 	id: string
 	messages: {
-		author: { displayName: string | null; name: string | null } | null
+		author: { displayName: string | null; id: string; name: string | null } | null
 		body: string
 		createdAt: Date
 		fromReviewer: boolean
@@ -74,6 +75,8 @@ export interface ProjectDirectoryDispute {
 	outcome: "upheld" | "stood" | "superseded" | "returned" | null
 	phase: Phase
 	resolvedAt: Date | null
+	resolvedById: string | null
+	resolvedByName: string | null
 	/** The hand-in the dispute is on, whose id the dispute page is addressed by. */
 	submissionId: string
 }
@@ -84,7 +87,7 @@ interface DisputeSubmissionRow {
 		createdAt: string
 		id: string
 		messages: {
-			author: { displayName: string | null; name: string | null } | null
+			author: { displayName: string | null; id: string; name: string | null } | null
 			body: string
 			createdAt: string
 			fromReviewer: boolean
@@ -93,13 +96,27 @@ interface DisputeSubmissionRow {
 		note: string
 		outcome: ProjectDirectoryDispute["outcome"]
 		resolvedAt: string | null
+		resolvedById: string | null
 	} | null
 	id: string
 	phase: Phase
 }
 
+/** The names of whoever closed the given disputes, fetched by the ids on their rows (the model has no resolver relation), so a thread can name its closer. */
+export async function disputeResolverNames(submissions: DisputeSubmissionRow[]): Promise<Map<string, string>> {
+	const ids = [...new Set(submissions.flatMap(({ dispute }) => (dispute?.resolvedById ? [dispute.resolvedById] : [])))]
+	if (!ids.length) return new Map()
+	const users = await db.orm.public.User.where(user => user.id.in(ids))
+		.select("displayName", "id", "name")
+		.all()
+	return new Map(users.map(user => [user.id, displayName(user, "A reviewer")]))
+}
+
 /** A project's disputes, one per hand-in that has one, with the database's timestamp text parsed. */
-export const projectDisputesOf = (submissions: DisputeSubmissionRow[]): ProjectDirectoryDispute[] =>
+export const projectDisputesOf = (
+	submissions: DisputeSubmissionRow[],
+	resolverNames: Map<string, string> = new Map(),
+): ProjectDirectoryDispute[] =>
 	submissions.flatMap(({ dispute, id, phase }) => {
 		if (!dispute) return []
 		return [
@@ -117,6 +134,8 @@ export const projectDisputesOf = (submissions: DisputeSubmissionRow[]): ProjectD
 				outcome: dispute.outcome,
 				phase,
 				resolvedAt: parseNullableTimestamp(dispute.resolvedAt),
+				resolvedById: dispute.resolvedById,
+				resolvedByName: dispute.resolvedById ? (resolverNames.get(dispute.resolvedById) ?? null) : null,
 				submissionId: id,
 			},
 		]
@@ -215,12 +234,14 @@ export async function listProjects(
 			submissions
 				.select("id", "phase")
 				.include("dispute", dispute =>
-					dispute.select("createdAt", "id", "note", "outcome", "resolvedAt").include("messages", messages =>
-						messages
-							.select("body", "createdAt", "fromReviewer", "id")
-							.include("author", author => author.select("displayName", "name"))
-							.orderBy(message => message.createdAt.asc()),
-					),
+					dispute
+						.select("createdAt", "id", "note", "outcome", "resolvedAt", "resolvedById")
+						.include("messages", messages =>
+							messages
+								.select("body", "createdAt", "fromReviewer", "id")
+								.include("author", author => author.select("displayName", "id", "name"))
+								.orderBy(message => message.createdAt.asc()),
+						),
 				)
 				.orderBy(submission => submission.createdAt.asc()),
 		)
@@ -232,13 +253,14 @@ export async function listProjects(
 				.orderBy([session => session.effectiveDate.asc(), session => session.createdAt.asc()]),
 		)
 		.all()
+	const resolverNames = await disputeResolverNames(rows.flatMap(row => row.submissions))
 	const items = rows.slice(0, opts.limit).map(row => {
 		// The foreign key is required, so a missing owner is a data-integrity error rather than a row to render without one.
 		if (!row.user) throw new Error(`project ${row.id} has no owner`)
 		return {
 			buildStatus: row.buildStatus,
 			designStatus: row.designStatus,
-			disputes: projectDisputesOf(row.submissions),
+			disputes: projectDisputesOf(row.submissions, resolverNames),
 			githubRepo: row.githubRepo,
 			grantSent: row.hcbGrantTopUps.length > 0,
 			grantUsd: row.grantUsd,

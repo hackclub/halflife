@@ -1,10 +1,19 @@
 "use client"
 
+import Link from "next/link"
 import { useRef, useState } from "react"
+import { textWithImages } from "@/components/platform/Markdown"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
-import type { ReviewDetail } from "@/lib/review-platform/types"
+import type { ReviewDetail, ReviewStatus } from "@/lib/review-platform/types"
+
+const DECISION_STATUS_TEXT: { [_ in ReviewStatus]: string } = {
+	approved: "approved",
+	pending: "pending",
+	rejected: "rejected",
+	returned: "returned for changes",
+}
 
 export function DisputePaper({
 	canSendBack,
@@ -73,32 +82,82 @@ export function DisputePaper({
 		}
 	}
 
+	const { decision } = detail.ship
+	const when = (iso: string): string =>
+		new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+
 	return (
 		<Paper
 			meta={
-				open
-					? "Open – the maker is asking for a second look"
-					: `Closed${dispute.outcome ? ` · ${dispute.outcome}` : ""}`
+				open ? (
+					"Open – the maker is asking for a second look"
+				) : (
+					<>
+						{`Closed${dispute.outcome ? ` · ${dispute.outcome}` : ""}`}
+						{dispute.resolvedByName ? (
+							<>
+								{" · by "}
+								{dispute.resolvedById ? (
+									<Link href={`/u/${dispute.resolvedById}`}>{dispute.resolvedByName}</Link>
+								) : (
+									dispute.resolvedByName
+								)}
+							</>
+						) : null}
+					</>
+				)
 			}
 			title="Dispute"
 			variant={open ? "flag" : undefined}
 		>
-			<p style={{ whiteSpace: "pre-wrap" }}>{dispute.note}</p>
-			{dispute.messages.length > 0 ? (
-				<ul className="paper-stack" style={{ gap: "0.5rem", marginTop: "var(--space-1)" }}>
-					{dispute.messages.map(message => (
-						<li key={message.id}>
-							<p className="entry__date">
-								{message.fromReviewer ? "Staff" : "Maker"} · {message.author} ·{" "}
-								{new Date(message.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
-							</p>
+			{/* One timeline in one style: the decision being disputed, the maker's opening note, then every reply, each stamped with its date and time. */}
+			<ul className="paper-stack" style={{ gap: "0.5rem", marginTop: "var(--space-1)" }}>
+				{decision ? (
+					<li>
+						<p className="entry__date">
+							Staff ·{" "}
+							{decision.reviewerId ? (
+								<Link href={`/u/${decision.reviewerId}`}>{decision.reviewerName}</Link>
+							) : (
+								decision.reviewerName
+							)}{" "}
+							· {decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt} ·{" "}
+							{DECISION_STATUS_TEXT[detail.ship.status]}
+						</p>
+						{decision.feedback.trim() ? (
 							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
-								{message.body}
+								{textWithImages(decision.feedback, "decision")}
 							</p>
-						</li>
-					))}
-				</ul>
-			) : null}
+						) : (
+							<p className="entry__date">No written feedback was recorded for this review.</p>
+						)}
+					</li>
+				) : null}
+				<li>
+					<p className="entry__date">
+						Maker · {detail.maker.name} · {when(dispute.createdAt)}
+					</p>
+					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+						{dispute.note}
+					</p>
+				</li>
+				{dispute.messages.map(message => (
+					<li key={message.id}>
+						<p className="entry__date">
+							{message.fromReviewer ? "Staff" : "Maker"} ·{" "}
+							{message.fromReviewer && message.authorId ? (
+								<Link href={`/u/${message.authorId}`}>{message.author}</Link>
+							) : (
+								message.author
+							)}{" "}
+							· {when(message.at)}
+						</p>
+						<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+							{message.body}
+						</p>
+					</li>
+				))}
+			</ul>
 			<div className="form mt-[var(--space-1)]">
 				<textarea
 					aria-label="Reply to the maker"

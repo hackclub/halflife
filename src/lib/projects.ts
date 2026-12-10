@@ -111,6 +111,15 @@ export function fmtDate(at: number): string {
 	return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
 }
 
+/** `fmtDate` with the time of day, for thread entries where the hour matters as much as the day. */
+export function fmtDateTime(at: number): string {
+	if (!at) return "undated"
+	const d = new Date(at)
+	const hh = String(d.getHours()).padStart(2, "0")
+	const mm = String(d.getMinutes()).padStart(2, "0")
+	return `${fmtDate(at)} · ${hh}:${mm}`
+}
+
 /**
  * The same date as `fmtDate`, from a `YYYY-MM-DD` day rather than an instant.
  *

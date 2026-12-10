@@ -102,6 +102,8 @@ export interface ReviewHistoryItem {
 export interface ReviewDisputeMessage {
 	at: string
 	author: string
+	/** The author's user id, so a reviewer's name can link to their profile. Missing from offline packs saved before it was sent. */
+	authorId?: string | null
 	body: string
 	fromReviewer: boolean
 	id: string
@@ -114,6 +116,9 @@ export interface ReviewDispute {
 	note: string
 	outcome: string | null
 	resolvedAt: string | null
+	/** Who closed the dispute, named in the closed line. Missing from offline packs saved before it was sent. */
+	resolvedById?: string | null
+	resolvedByName?: string | null
 }
 
 /** A reviewer's note, or the project's standing flag, from "Flags & notes". Never shown to the maker. */
@@ -138,6 +143,9 @@ export interface ReviewDecision {
 	projectHours?: number | null
 	reason: string | null
 	reviewedAt: string
+	/** The decision time as an instant, for the dispute timeline's date-and-time stamp. Missing from offline packs saved before it was sent. */
+	reviewedAtMs?: number
+	reviewerId?: string | null
 	reviewerName: string
 	technicalFeatures: string | null
 	tier: number | null
