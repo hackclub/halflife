@@ -5,6 +5,7 @@ import { DisputeActorLabel } from "@/components/disputes/DisputeActorLabel"
 import { DisputeEntryComments } from "@/components/disputes/DisputeEntryComments"
 import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
+import { DisputeReplyForm } from "@/components/disputes/DisputeReplyForm"
 import { DisputeTimelineItem } from "@/components/disputes/DisputeTimelineItem"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
@@ -380,89 +381,43 @@ export function DisputeThread({
 			</ol>
 
 			{canReply ? (
-				<div className={skin.form}>
-					<label className={skin.label} htmlFor={`dispute-reply-${dispute.id}`}>
-						{viewer === "reviewer" ? "Reply to the maker" : "Add to this dispute"}
-					</label>
-					<textarea
-						className={skin.input}
-						id={`dispute-reply-${dispute.id}`}
-						maxLength={2000}
-						onChange={e => setBody(e.target.value)}
-						placeholder={
-							viewer === "reviewer" ? "What did the review get wrong, or why does it stand?" : "Answer the reviewer…"
-						}
-						rows={3}
-						value={body}
-					/>
-					{error ? (
-						<p aria-live="polite" className={skin.error} role="alert">
-							{error}
-						</p>
-					) : null}
-					<div className={skin.actions}>
-						<button className={skin.primary} disabled={busy !== null} onClick={reply} type="button">
-							{busy === "reply" ? "Sending…" : "Reply"}
-						</button>
-						{open && reviewerActions && movedOn ? (
-							<button
-								className={skin.secondary}
-								disabled={busy !== null}
-								onClick={() =>
-									void act(
-										"superseded",
-										() => rpcResult(() => rpc.review.closeDispute({ id: dispute.id, outcome: "superseded" })),
-										supersededQuestion,
-									)
-								}
-								type="button"
-							>
-								{busy === "superseded" ? "Closing…" : "Close as superseded"}
-							</button>
-						) : open && reviewerActions ? (
-							<button
-								className={skin.secondary}
-								disabled={busy !== null}
-								onClick={() =>
-									void act(
-										"close",
-										() => rpcResult(() => rpc.review.closeDispute({ id: dispute.id })),
-										"Close this dispute with the decision left standing?",
-									)
-								}
-								type="button"
-							>
-								{busy === "close" ? "Closing…" : "Decision stands"}
-							</button>
-						) : null}
-						{open && reviewerActions && canSendBack && phaseStatus === "rejected" ? (
-							<button
-								className={skin.primary}
-								disabled={busy !== null}
-								onClick={() => void returnForChanges()}
-								type="button"
-							>
-								{busy === "return" ? "Returning…" : "Return for changes"}
-							</button>
-						) : null}
-						{open && reviewerActions && canSendBack && !movedOn ? (
-							<button
-								className={skin.primary}
-								disabled={busy !== null}
-								onClick={() =>
-									void act(
-										"sendBack",
-										() => rpcResult(() => rpc.review.sendDisputeBack({ id: dispute.id })),
-										"Send this submission back for a fresh review? The current decision is undone and the ship returns to review.",
-									)
-								}
-								type="button"
-							>
-								{busy === "sendBack" ? "Sending back…" : "Send back for review"}
-							</button>
-						) : null}
-					</div>
-				</div>
+				<DisputeReplyForm
+					body={body}
+					busy={busy}
+					canSendBack={canSendBack}
+					disputeId={dispute.id}
+					error={error}
+					movedOn={movedOn}
+					onBodyChange={setBody}
+					onCloseStands={() =>
+						void act(
+							"close",
+							() => rpcResult(() => rpc.review.closeDispute({ id: dispute.id })),
+							"Close this dispute with the decision left standing?",
+						)
+					}
+					onCloseSuperseded={() =>
+						void act(
+							"superseded",
+							() => rpcResult(() => rpc.review.closeDispute({ id: dispute.id, outcome: "superseded" })),
+							supersededQuestion,
+						)
+					}
+					onReply={reply}
+					onReturnForChanges={() => void returnForChanges()}
+					onSendBack={() =>
+						void act(
+							"sendBack",
+							() => rpcResult(() => rpc.review.sendDisputeBack({ id: dispute.id })),
+							"Send this submission back for a fresh review? The current decision is undone and the ship returns to review.",
+						)
+					}
+					open={open}
+					phaseStatus={phaseStatus}
+					reviewerActions={reviewerActions}
+					skin={skin}
+					viewer={viewer}
+				/>
 			) : null}
 			{open && !canReply ? <p className={skin.outcome}>Still open, waiting on a reviewer.</p> : null}
 		</div>
