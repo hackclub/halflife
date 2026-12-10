@@ -84,7 +84,9 @@ export function DisputePaper({
 		if (!trimmed) return true
 		let posted = false
 		await run(
-			() => runtime.replyToDispute(disputeId, trimmed),
+			async () => {
+				await runtime.replyToDispute(disputeId, trimmed)
+			},
 			() => {
 				posted = true
 				setReply("")
@@ -154,14 +156,20 @@ export function DisputePaper({
 				onOpenForm={() => setCommentFormOpen(key)}
 				onPost={() =>
 					void run(
-						() => runtime.addTimelineComment(kind, targetId, commentDraft.trim()),
+						async () => {
+							await runtime.addTimelineComment(kind, targetId, commentDraft.trim())
+						},
 						() => {
 							setCommentDraft("")
 							setCommentFormOpen(null)
 						},
 					)
 				}
-				onRemove={commentId => void run(() => runtime.removeTimelineComment(commentId))}
+				onRemove={commentId =>
+					void run(async () => {
+						await runtime.removeTimelineComment(commentId)
+					})
+				}
 				onToggle={() => toggleComment(key)}
 				personLabel={personLabel}
 				viewerId={viewerId}
@@ -320,14 +328,18 @@ export function DisputePaper({
 				canSendBack={canSendBack}
 				movedOn={movedOn}
 				onCloseStands={() =>
-					void confirmThen("Close this dispute and let the decision stand?", () => runtime.closeDispute(dispute.id))
+					void confirmThen("Close this dispute and let the decision stand?", async () => {
+						await runtime.closeDispute(dispute.id)
+					})
 				}
 				onCloseSuperseded={() =>
 					void confirmThen(
 						detail.project.phaseStatus === "approved"
 							? "Close this dispute as superseded? The phase has since been approved."
 							: "Close this dispute as superseded? The phase has moved on since the disputed decision.",
-						() => runtime.closeDispute(dispute.id, "superseded"),
+						async () => {
+							await runtime.closeDispute(dispute.id, "superseded")
+						},
 					)
 				}
 				onReply={() => void flushReply()}
@@ -335,14 +347,16 @@ export function DisputePaper({
 				onReturnForChanges={() =>
 					void confirmThen(
 						"Return this phase for changes? The rejection is replaced by a return, and the maker gets a week to fix it.",
-						reason => runtime.returnDisputeForChanges(dispute.id, reason),
+						async reason => {
+							await runtime.returnDisputeForChanges(dispute.id, reason)
+						},
 						{ label: "What should the maker change?", placeholder: "Say what to fix, in a sentence or two" },
 					)
 				}
 				onSendBack={() =>
-					void confirmThen("Uphold the dispute and send this phase back to the queue?", () =>
-						runtime.sendDisputeBack(dispute.id),
-					)
+					void confirmThen("Uphold the dispute and send this phase back to the queue?", async () => {
+						await runtime.sendDisputeBack(dispute.id)
+					})
 				}
 				open={open}
 				phaseStatus={detail.project.phaseStatus}
