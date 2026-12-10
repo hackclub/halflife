@@ -113,31 +113,31 @@ describe("approvalStage", () => {
 	})
 })
 
-describe("latestFinalResult", () => {
-	const review = (overrides: Partial<LatestFinalReview>): LatestFinalReview => ({
-		createdAt: new Date("2026-11-01T00:00:00.000Z"),
-		invalidated: false,
-		pass: "FINAL",
-		result: "RETURNED",
-		reviewerId: "reviewer-1",
-		...overrides,
-	})
+const finalReview = (overrides: Partial<LatestFinalReview>): LatestFinalReview => ({
+	createdAt: new Date("2026-11-01T00:00:00.000Z"),
+	invalidated: false,
+	pass: "FINAL",
+	result: "RETURNED",
+	reviewerId: "reviewer-1",
+	...overrides,
+})
 
+describe("latestFinalResult", () => {
 	test("the newest standing final website review is the result", () => {
 		const reviews = [
-			review({ result: "APPROVED" }),
-			review({ createdAt: new Date("2026-12-01T00:00:00.000Z"), result: "REJECTED" }),
+			finalReview({ result: "APPROVED" }),
+			finalReview({ createdAt: new Date("2026-12-01T00:00:00.000Z"), result: "REJECTED" }),
 		]
 		expect(latestFinalResult(reviews)).toBe("REJECTED")
-		expect(latestFinalResult([...reviews].reverse())).toBe("REJECTED")
+		expect(latestFinalResult(reviews.toReversed())).toBe("REJECTED")
 	})
 
 	test("overturned, first-pass and reviewer-less reviews do not count", () => {
 		const reviews = [
-			review({ result: "APPROVED" }),
-			review({ createdAt: new Date("2026-12-01T00:00:00.000Z"), invalidated: true, result: "REJECTED" }),
-			review({ createdAt: new Date("2026-12-02T00:00:00.000Z"), pass: "FIRST", result: "REJECTED" }),
-			review({ createdAt: new Date("2026-12-03T00:00:00.000Z"), result: "REJECTED", reviewerId: null }),
+			finalReview({ result: "APPROVED" }),
+			finalReview({ createdAt: new Date("2026-12-01T00:00:00.000Z"), invalidated: true, result: "REJECTED" }),
+			finalReview({ createdAt: new Date("2026-12-02T00:00:00.000Z"), pass: "FIRST", result: "REJECTED" }),
+			finalReview({ createdAt: new Date("2026-12-03T00:00:00.000Z"), result: "REJECTED", reviewerId: null }),
 		]
 		expect(latestFinalResult(reviews)).toBe("APPROVED")
 		expect(latestFinalResult([])).toBeNull()
