@@ -16,12 +16,14 @@ export interface TimelineCommentTarget {
 	kind: TimelineCommentTargetKind
 }
 
+const projectOf = (submission: {
+	themeProject?: { deletedAt: string | null; id: string; userId: string } | null
+}): { deletedAt: string | null; id: string; userId: string } | null => submission.themeProject ?? null
+
 async function targetProject(
 	kind: TimelineCommentTargetKind,
 	targetId: string,
 ): Promise<{ deletedAt: string | null; id: string; userId: string } | null> {
-	const projectOf = (submission: { themeProject?: { deletedAt: string | null; id: string; userId: string } | null }) =>
-		submission.themeProject ?? null
 	if (kind === TimelineCommentTargetKind.DECISION) {
 		const review = await db.orm.public.SubmissionReview.whereUnique({ id: targetId })
 			.include("submission", submission =>
@@ -50,14 +52,14 @@ async function targetProject(
 			.first()
 		return message?.dispute?.submission ? projectOf(message.dispute.submission) : null
 	}
-	const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: targetId })
+	const disputeRow = await db.orm.public.ReviewDispute.whereUnique({ id: targetId })
 		.include("submission", submission =>
 			submission
 				.select("themeProjectId")
 				.include("themeProject", project => project.select("deletedAt", "id", "userId")),
 		)
 		.first()
-	return dispute?.submission ? projectOf(dispute.submission) : null
+	return disputeRow?.submission ? projectOf(disputeRow.submission) : null
 }
 
 /**
@@ -92,8 +94,8 @@ export async function removeTimelineComment(id: string, callerId: string, isAdmi
 }
 
 /** Every comment on the given entries of one project, oldest first, authors included for their names. */
-export async function timelineCommentsFor(themeProjectId: string, targets: TimelineCommentTarget[]) {
-	if (!targets.length) return []
+export function timelineCommentsFor(themeProjectId: string, targets: TimelineCommentTarget[]) {
+	if (targets.length === 0) return []
 	return db.orm.public.TimelineComment.where(row =>
 		and(
 			row.themeProjectId.eq(themeProjectId),

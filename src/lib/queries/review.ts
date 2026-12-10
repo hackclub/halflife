@@ -327,10 +327,10 @@ export async function getSubmissionDetail(
 
 	// Reviews written before reviewer ids were recorded carry only the reviewer's email, so their name cannot link anywhere until the id is found. Resolve those users by email and attach them: the name then links to their profile (and reads as their name, not their email, where they have one).
 	const emailReviews = [...view.submission.reviews, ...view.priorReviews].filter(
-		review => !review.reviewerId && review.reviewerEmail,
+		review => review.reviewerId === null && review.reviewerEmail !== null,
 	)
-	if (emailReviews.length) {
-		const emails = [...new Set(emailReviews.map(review => review.reviewerEmail).filter(Boolean))] as string[]
+	if (emailReviews.length > 0) {
+		const emails = [...new Set(emailReviews.flatMap(review => (review.reviewerEmail ? [review.reviewerEmail] : [])))]
 		const users = await db.orm.public.User.where(user => user.email.in(emails))
 			.select("displayName", "email", "id", "image", "name", "slackId")
 			.all()

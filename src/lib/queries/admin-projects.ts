@@ -135,7 +135,10 @@ export async function disputeResolverNames(
 /** A project's disputes, one per hand-in that has one, with the database's timestamp text parsed. */
 export const projectDisputesOf = (
 	submissions: DisputeSubmissionRow[],
-	resolverNames: Map<string, { image: string | null; name: string }> = new Map(),
+	resolverNames: Map<string, { image: string | null; name: string }> = new Map<
+		string,
+		{ image: string | null; name: string }
+	>(),
 	maker?: { id: string; image: string | null; name: string | null },
 ): ProjectDirectoryDispute[] =>
 	submissions.flatMap(({ dispute, id, phase }) => {

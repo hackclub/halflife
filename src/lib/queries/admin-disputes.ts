@@ -1,8 +1,10 @@
 import "server-only"
+import { and } from "@prisma/orm-postgres/orm-client"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName, isEmailLike } from "@/lib/display-name"
 import { Phase, type PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
+import { isProvisionalApproval, type ProvisionalApprovalReview } from "@/lib/review-state"
 import { DAY_MS, parseDbTimestamp } from "@/lib/time"
 
 /** Open disputes are the ones with no resolution; closed ones have one. */
@@ -85,6 +87,8 @@ export interface DisputeRow {
 	/** Where the phase stands now, which a dispute can outlive: an open one can sit on a phase that has since been resubmitted, sent back or approved. */
 	phaseStatus: PhaseStatus
 	projectTitle: string
+	/** Whether the phase is `in_review` on a provisional (T1) approval awaiting T2, which the queue names beside its status. */
+	provisionalApproval: boolean
 	resolvedAt: Date | null
 	submissionId: string
 	themeLabel: string
@@ -145,6 +149,34 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		).map(user => [user.id, displayName(user, "A reviewer")]),
 	)
 
+	// Provisional (T1) approvals by project and phase: the standing final website approvals no admin has applied at T2 yet, read the way the T2 queue reads them (`waitingApprovals`), so a phase the queue holds reads provisional in the disputes queue too.
+	const projectIds = new Set(
+		found.flatMap(dispute => (dispute.submission?.themeProject ? [dispute.submission.themeProject.id] : [])),
+	)
+	const provisionalByPhase = new Map<string, ProvisionalApprovalReview[]>()
+	if (projectIds.size > 0) {
+		const heldReviews = await db.orm.public.SubmissionReview.where({
+			invalidated: false,
+			pass: ReviewPass.FINAL,
+			result: ReviewResult.APPROVED,
+		})
+			.where(review => and(review.reviewerId.isNotNull(), review.unifiedApprovedAt.isNull()))
+			.select("invalidated", "pass", "result", "reviewerId", "unifiedApprovedAt")
+			.include("submission", submission =>
+				submission.select("phase", "themeProjectId").include("themeProject", project => project.select("deletedAt")),
+			)
+			.all()
+		for (const review of heldReviews) {
+			const heldSubmission = review.submission
+			if (!heldSubmission || heldSubmission.themeProject?.deletedAt || !projectIds.has(heldSubmission.themeProjectId))
+				continue
+			const key = `${heldSubmission.themeProjectId}:${heldSubmission.phase}`
+			const held = provisionalByPhase.get(key) ?? []
+			held.push(review)
+			provisionalByPhase.set(key, held)
+		}
+	}
+
 	const everything: DisputeRow[] = found.flatMap(dispute => {
 		const { submission, user } = dispute
 		const project = submission?.themeProject
@@ -173,6 +205,7 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 		}
 		if (dispute.resolvedById && !handlerNames.has(dispute.resolvedById))
 			handlerNames.set(dispute.resolvedById, closerNames.get(dispute.resolvedById) ?? "A reviewer")
+		const phaseStatus = submission.phase === Phase.DESIGN ? project.designStatus : project.buildStatus
 		return [
 			{
 				awaitingStaff: resolvedAt === null && (last === undefined || !last.fromReviewer),
@@ -194,8 +227,12 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 				participantName: user.name && !isEmailLike(user.name) ? user.name.trim() : "",
 				participantSlackId: user.slackId,
 				phase: submission.phase,
-				phaseStatus: submission.phase === Phase.DESIGN ? project.designStatus : project.buildStatus,
+				phaseStatus,
 				projectTitle: projectDisplayTitle(project),
+				provisionalApproval: isProvisionalApproval(
+					phaseStatus,
+					provisionalByPhase.get(`${project.id}:${submission.phase}`) ?? [],
+				),
 				resolvedAt,
 				submissionId: submission.id,
 				themeLabel: themeLabel(project.theme),

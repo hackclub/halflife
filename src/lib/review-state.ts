@@ -1,4 +1,4 @@
-import type { PhaseStatus } from "@/lib/enums"
+import type { PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 
 /**
  * How a review state is said and shown, in one place.
@@ -65,6 +65,42 @@ export const DISPUTE_PHASE_STATUS_TEXT: { [_ in PhaseStatus]: string } = {
 	in_review: "in review",
 	rejected: "rejected",
 	update_requested: "returned for changes",
+}
+
+/** One review, as far as it can be told apart as a provisional approval: the fields `waitingApprovals` in the T2 queue reads. */
+export interface ProvisionalApprovalReview {
+	invalidated: boolean
+	pass: ReviewPass
+	result: ReviewResult
+	reviewerId: string | null
+	unifiedApprovedAt: string | null
+}
+
+/**
+ * Whether a phase in review is carrying a provisional (T1) approval: a website reviewer's final approval, still standing, that no admin has applied at T2 yet.
+ *
+ * The console records such an approval and resolves its hand-in but leaves the phase `in_review` until T2 (see `holdForT2` in lib/review-finalize), so the phase status alone cannot tell a fresh hand-in awaiting its first review from one already decided at T1. The same test `waitingApprovals` uses for the T2 queue, so a dispute and the queue cannot disagree about which approvals are waiting. A legacy approval applied at T1 is already `approved`, and Ari's carry no reviewer account, so neither reads as provisional here.
+ */
+export function isProvisionalApproval(
+	phaseStatus: PhaseStatus,
+	reviews: readonly ProvisionalApprovalReview[],
+): boolean {
+	if (phaseStatus !== "in_review") return false
+	return reviews.some(
+		review =>
+			!review.invalidated
+			&& review.pass === "FINAL"
+			&& review.result === "APPROVED"
+			&& review.reviewerId !== null
+			&& review.unifiedApprovedAt === null,
+	)
+}
+
+/** A phase status as the disputes screens say it, with a provisional approval named beside the `in_review` it hides behind. */
+export function disputePhaseStatusText(phaseStatus: PhaseStatus, provisionalApproval: boolean): string {
+	if (provisionalApproval && phaseStatus === "in_review")
+		return `${DISPUTE_PHASE_STATUS_TEXT[phaseStatus]} · provisional (T1)`
+	return DISPUTE_PHASE_STATUS_TEXT[phaseStatus]
 }
 
 /** The badge tone for the same five states on the disputes screens. In review takes the sky the platform marks a held phase with, so it no longer reads as one with returned for changes, which keeps the orange that asks the maker to act. */

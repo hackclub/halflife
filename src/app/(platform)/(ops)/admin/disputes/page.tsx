@@ -22,7 +22,7 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { hasRole, Permission, Role } from "@/lib/permissions"
 import { type DisputeReviewer, type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
 import { requestTime } from "@/lib/request-time"
-import { DISPUTE_PHASE_STATUS_TEXT, DISPUTE_PHASE_STATUS_TONE } from "@/lib/review-state"
+import { DISPUTE_PHASE_STATUS_TEXT, DISPUTE_PHASE_STATUS_TONE, disputePhaseStatusText } from "@/lib/review-state"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS } from "@/lib/time"
 
@@ -187,7 +187,8 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 						<span className="hl-hint">
 							Open shows every dispute still waiting on a decision. Phase status is where the phase stands now, which a
 							dispute can outlive: its decision may since have been resubmitted, sent back or approved. Not approved
-							keeps the ones that have not been settled by an approval.
+							keeps the ones that have not been settled by an approval. A phase with an approval held for T2 still reads
+							in review, and is named provisional (T1).
 						</span>
 					}
 					leading={
@@ -305,10 +306,10 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 											<Link
 												aria-current={phaseStatus === row.phaseStatus ? "true" : undefined}
 												href={queueHref({ phaseStatus: row.phaseStatus })}
-												title={`Show only disputes whose phase is ${DISPUTE_PHASE_STATUS_TEXT[row.phaseStatus]}`}
+												title={`Show only disputes whose phase is ${disputePhaseStatusText(row.phaseStatus, row.provisionalApproval)}`}
 											>
 												<Badge tone={DISPUTE_PHASE_STATUS_TONE[row.phaseStatus]}>
-													{DISPUTE_PHASE_STATUS_TEXT[row.phaseStatus]}
+													{disputePhaseStatusText(row.phaseStatus, row.provisionalApproval)}
 												</Badge>
 											</Link>
 										</div>
