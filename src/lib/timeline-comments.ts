@@ -100,7 +100,7 @@ export async function timelineCommentsFor(themeProjectId: string, targets: Timel
 			or(...targets.map(target => and(row.targetKind.eq(target.kind), row.targetId.eq(target.id)))),
 		),
 	)
-		.include("author", author => author.select("displayName", "id", "name"))
+		.include("author", author => author.select("displayName", "id", "image", "name", "slackId"))
 		.orderBy(comment => comment.createdAt.asc())
 		.all()
 }

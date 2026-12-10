@@ -1,13 +1,15 @@
 import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
+import { avatarUrl } from "@/lib/avatar"
 import { type BomLine, listBom } from "@/lib/bom"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { Phase } from "@/lib/enums"
+import { Phase, TimelineCommentTargetKind } from "@/lib/enums"
 import { getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp, parseTimestampFields } from "@/lib/time"
+import { timelineCommentsFor } from "@/lib/timeline-comments"
 import { publicUrlFor } from "@/lib/uploads/r2"
 
 export interface QueueItem {
@@ -106,18 +108,18 @@ const loadSubmissionDetail = (submissionId: string) =>
 		.include("dispute", dispute =>
 			dispute.include("messages", messages =>
 				messages
-					.include("author", author => author.select("displayName", "id", "name"))
+					.include("author", author => author.select("displayName", "id", "image", "name", "slackId"))
 					.orderBy(message => message.createdAt.asc()),
 			),
 		)
 		.include("reviews", reviews =>
 			reviews
-				.include("reviewer", reviewer => reviewer.select("displayName", "id", "name"))
+				.include("reviewer", reviewer => reviewer.select("displayName", "id", "image", "name", "slackId"))
 				.orderBy(review => review.createdAt.desc()),
 		)
 		.include("themeProject", project =>
 			project.include("user", user =>
-				user.select("displayName", "email", "fraudFlagged", "id", "name", "slackId", "verificationStatus"),
+				user.select("displayName", "email", "fraudFlagged", "id", "image", "name", "slackId", "verificationStatus"),
 			),
 		)
 		.first()
@@ -136,7 +138,7 @@ const loadPriorReviews = (themeProjectId: string) =>
 	db.orm.public.SubmissionReview.where(review =>
 		review.submission.some(submission => submission.themeProjectId.eq(themeProjectId)),
 	)
-		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
+		.include("reviewer", reviewer => reviewer.select("displayName", "id", "image", "name", "slackId"))
 		.include("submission", submission => submission.select("createdAt", "id", "phase"))
 		.orderBy(review => review.createdAt.desc())
 		.limit(20)
@@ -181,6 +183,7 @@ const parseSubmissionRow = (row: SubmissionRow) =>
 						{
 							...row.dispute,
 							messages: row.dispute.messages.map(message => parseTimestampFields(message, ["createdAt"])),
+							resolvedByImage: null as string | null,
 							resolvedByName: null as string | null,
 						},
 						["createdAt", "resolvedAt"],
@@ -229,6 +232,18 @@ export type PriorReview = ReturnType<typeof parsePriorReviewRow>
 /** A Hackatime link on the submission's project, with its cache timestamps parsed. */
 export type ReviewLink = ReturnType<typeof parseLinkRow>
 
+/** One staff-only comment pinned to a timeline entry, as the dispute page renders it. */
+export interface TimelineCommentRow {
+	authorId: string
+	authorImage: string | null
+	authorName: string
+	body: string
+	createdAt: Date
+	id: string
+	targetId: string
+	targetKind: TimelineCommentTargetKind
+}
+
 /** Everything the review page renders for one submission. */
 export interface SubmissionDetailView {
 	/**
@@ -245,6 +260,8 @@ export interface SubmissionDetailView {
 	sessions: ReviewSession[]
 	submission: SubmissionDetail
 	themeLabel: string
+	/** Staff-only comments on this dispute's timeline entries (decisions, hand-ins, messages, note, closing line). */
+	timelineComments: TimelineCommentRow[]
 }
 
 export async function getSubmissionDetail(
@@ -285,9 +302,10 @@ export async function getSubmissionDetail(
 	// Who closed the dispute, fetched by the id on the row (the model has no resolver relation), so a reviewer surface can name them in the outcome line.
 	if (parsed.dispute?.resolvedById) {
 		const resolver = await db.orm.public.User.whereUnique({ id: parsed.dispute.resolvedById })
-			.select("displayName", "id", "name")
+			.select("displayName", "id", "image", "name", "slackId")
 			.first()
 		parsed.dispute.resolvedByName = displayName(resolver, "A reviewer")
+		parsed.dispute.resolvedByImage = avatarUrl(resolver)
 	}
 	const submission: SubmissionDetail = {
 		...parsed,
@@ -314,7 +332,7 @@ export async function getSubmissionDetail(
 	if (emailReviews.length) {
 		const emails = [...new Set(emailReviews.map(review => review.reviewerEmail).filter(Boolean))] as string[]
 		const users = await db.orm.public.User.where(user => user.email.in(emails))
-			.select("displayName", "email", "id", "name")
+			.select("displayName", "email", "id", "image", "name", "slackId")
 			.all()
 		const byEmail = new Map(users.map(user => [user.email.toLowerCase(), user]))
 		for (const review of emailReviews) {
@@ -325,7 +343,41 @@ export async function getSubmissionDetail(
 		}
 	}
 
-	return view
+	// Staff-only comments on every entry this page's timeline can show: this hand-in's and later same-phase hand-ins' decisions, those hand-ins themselves, and the dispute's note, messages, and closing line.
+	const priorPhase = view.priorReviews.filter(prior => prior.submission.phase === submission.phase)
+	const commentTargets = [
+		...view.submission.reviews.map(review => ({ id: review.id, kind: TimelineCommentTargetKind.DECISION })),
+		...priorPhase.map(prior => ({ id: prior.id, kind: TimelineCommentTargetKind.DECISION })),
+		...[...new Set([submission.id, ...priorPhase.map(prior => prior.submission.id)])].map(id => ({
+			id,
+			kind: TimelineCommentTargetKind.RESUBMISSION,
+		})),
+		...(parsed.dispute
+			? [
+					{ id: parsed.dispute.id, kind: TimelineCommentTargetKind.DISPUTE_NOTE },
+					{ id: parsed.dispute.id, kind: TimelineCommentTargetKind.DISPUTE_OUTCOME },
+					...parsed.dispute.messages.map(message => ({
+						id: message.id,
+						kind: TimelineCommentTargetKind.DISPUTE_MESSAGE,
+					})),
+				]
+			: []),
+	]
+	const commentRows = await timelineCommentsFor(row.themeProjectId, commentTargets)
+
+	return {
+		...view,
+		timelineComments: commentRows.map(comment => ({
+			authorId: comment.authorId,
+			authorImage: avatarUrl(comment.author),
+			authorName: displayName(comment.author, "A reviewer"),
+			body: comment.body,
+			createdAt: parseDbTimestamp(comment.createdAt),
+			id: comment.id,
+			targetId: comment.targetId,
+			targetKind: comment.targetKind,
+		})),
+	}
 }
 
 export interface OpenDispute {

@@ -4,7 +4,7 @@
  * Plain JSON only – strings, numbers, booleans and ISO dates – because every one of these crosses the server/client boundary, and a field put here is a field any reviewer can read in their browser. Contact and risk fields are filled server-side only for the roles that may see them (`ReviewViewer`).
  */
 import type { BomLine } from "@/lib/bom-schema"
-import type { Theme } from "@/lib/enums"
+import type { Theme, TimelineCommentTargetKind } from "@/lib/enums"
 import type { HoursBreakdown } from "@/lib/hours"
 import type { JustificationContext } from "@/lib/review-platform/justification"
 
@@ -104,6 +104,7 @@ export interface ReviewDisputeMessage {
 	author: string
 	/** The author's user id, so a reviewer's name can link to their profile. Missing from offline packs saved before it was sent. */
 	authorId?: string | null
+	authorImage?: string | null
 	body: string
 	fromReviewer: boolean
 	id: string
@@ -119,6 +120,18 @@ export interface ReviewDispute {
 	/** Who closed the dispute, named in the closed line. Missing from offline packs saved before it was sent. */
 	resolvedById?: string | null
 	resolvedByName?: string | null
+}
+
+/** One staff-only comment pinned to a dispute timeline entry. Missing from offline packs saved before it was sent. */
+export interface ReviewTimelineComment {
+	authorId: string
+	authorImage?: string | null
+	authorName: string
+	body: string
+	createdAt: string
+	id: string
+	targetId: string
+	targetKind: TimelineCommentTargetKind
 }
 
 /** A reviewer's note, or the project's standing flag, from "Flags & notes". Never shown to the maker. */
@@ -146,6 +159,7 @@ export interface ReviewDecision {
 	/** The decision time as an instant, for the dispute timeline's date-and-time stamp. Missing from offline packs saved before it was sent. */
 	reviewedAtMs?: number
 	reviewerId?: string | null
+	reviewerImage?: string | null
 	reviewerName: string
 	technicalFeatures: string | null
 	tier: number | null
@@ -211,6 +225,8 @@ export interface ReviewMaker {
 	/** Whether there is a Telescreen profile to link to, through `/api/reviews/[id]/telescreen`. */
 	hasTelescreen: boolean
 	id: string
+	/** The maker's profile picture, for beside their name in the dispute timeline. Missing from offline packs saved before it was sent. */
+	image?: string | null
 	name: string
 	slackId: string | null
 	verificationStatus: string | null
@@ -243,6 +259,8 @@ export interface ReviewDetail {
 	/** Telescreen's Robert fraud review and Spork copy check on this project (see lib/telescreen). */
 	telescreen: ReviewTelescreen
 	tiers: ReviewTier[]
+	/** Staff-only comments on this ship's dispute timeline entries. Missing from offline packs saved before it was sent. */
+	timelineComments?: ReviewTimelineComment[]
 }
 
 /** Robert's fraud review of the project, as Fabricate's Robert card shows it. */

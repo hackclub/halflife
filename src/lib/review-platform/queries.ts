@@ -1,11 +1,12 @@
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { appBaseUrl, projectUrl } from "@/lib/app-url"
+import { avatarUrl } from "@/lib/avatar"
 import { listBom } from "@/lib/bom"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { displayName } from "@/lib/display-name"
-import { HoursSource, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
+import { HoursSource, Phase, PhaseStatus, ReviewResult, TimelineCommentTargetKind } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { statusFor } from "@/lib/phase"
@@ -30,6 +31,7 @@ import type {
 } from "@/lib/review-platform/types"
 import { telescreenForReview } from "@/lib/telescreen"
 import { DAY_MS, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
+import { timelineCommentsFor } from "@/lib/timeline-comments"
 import { publicUrlFor } from "@/lib/uploads/r2"
 
 /**
@@ -107,7 +109,7 @@ async function deciderNames(submissionIds: string[], viewer: ReviewViewer): Prom
 	const reviews = await db.orm.public.SubmissionReview.where({ invalidated: false })
 		.where(review => review.submissionId.in(submissionIds))
 		.select("submissionId", "reviewerName", "reviewerId", "createdAt")
-		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
+		.include("reviewer", reviewer => reviewer.select("displayName", "image", "name", "slackId"))
 		.orderBy(review => review.createdAt.asc())
 		.all()
 	const names = new Map<string, string>()
@@ -435,13 +437,13 @@ export async function getReviewDetail(
 		.include("dispute", disp =>
 			disp.include("messages", messages =>
 				messages
-					.include("author", author => author.select("displayName", "name"))
+					.include("author", author => author.select("displayName", "image", "name", "slackId"))
 					.orderBy(message => message.createdAt.asc()),
 			),
 		)
 		.include("reviews", reviews =>
 			reviews
-				.include("reviewer", reviewer => reviewer.select("displayName", "name"))
+				.include("reviewer", reviewer => reviewer.select("displayName", "image", "name", "slackId"))
 				.orderBy(review => review.createdAt.desc()),
 		)
 		.include("themeProject", proj =>
@@ -452,6 +454,7 @@ export async function getReviewDetail(
 					"fraudFlagged",
 					"hackatimeUserId",
 					"id",
+					"image",
 					"name",
 					"slackId",
 					"verificationStatus",
@@ -464,6 +467,23 @@ export async function getReviewDetail(
 	if (!row || !project || !maker || project.deletedAt) return null
 	// Your own work is not reviewable by you, so it is not visible here either – the same null the console returns, which does not confirm that the submission exists.
 	if (project.userId === viewer.id) return null
+
+	// The timeline entries on this ship that can carry internal comments: its hand-in, its standing decision, and the dispute's note, outcome, and messages.
+	const standingReviewId = row.reviews.find(review => !review.invalidated)?.id
+	const commentTargets = [
+		{ id: row.id, kind: TimelineCommentTargetKind.RESUBMISSION },
+		...(standingReviewId ? [{ id: standingReviewId, kind: TimelineCommentTargetKind.DECISION }] : []),
+		...(row.dispute
+			? [
+					{ id: row.dispute.id, kind: TimelineCommentTargetKind.DISPUTE_NOTE },
+					{ id: row.dispute.id, kind: TimelineCommentTargetKind.DISPUTE_OUTCOME },
+					...row.dispute.messages.map(message => ({
+						id: message.id,
+						kind: TimelineCommentTargetKind.DISPUTE_MESSAGE,
+					})),
+				]
+			: []),
+	]
 
 	const [
 		breakdown,
@@ -478,6 +498,7 @@ export async function getReviewDetail(
 		lastDecision,
 		telescreen,
 		resolver,
+		timelineCommentRows,
 	] = await Promise.all([
 		getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
 		db.orm.public.WorkSession.where({ deletedAt: null, phase: row.phase, themeProjectId: row.themeProjectId })
@@ -490,7 +511,7 @@ export async function getReviewDetail(
 			.include("reviews", reviews =>
 				reviews
 					.where({ invalidated: false })
-					.include("reviewer", reviewer => reviewer.select("displayName", "name"))
+					.include("reviewer", reviewer => reviewer.select("displayName", "image", "name", "slackId"))
 					.orderBy(review => review.createdAt.desc()),
 			)
 			.orderBy(submission => submission.createdAt.desc())
@@ -511,7 +532,7 @@ export async function getReviewDetail(
 		getProgramSettings(),
 		// Every note is about the project, whichever ship it was written from. A cleared flag is only a record.
 		db.orm.public.ReviewNote.where({ clearedAt: null, themeProjectId: project.id })
-			.include("author", author => author.select("displayName", "name"))
+			.include("author", author => author.select("displayName", "image", "name", "slackId"))
 			.orderBy(note => note.createdAt.asc())
 			.all(),
 		// The viewer's own most recent decision, for the header's way back to it.
@@ -524,6 +545,7 @@ export async function getReviewDetail(
 		row.dispute?.resolvedById
 			? db.orm.public.User.whereUnique({ id: row.dispute.resolvedById }).select("displayName", "id", "name").first()
 			: Promise.resolve(null),
+		timelineCommentsFor(row.themeProjectId, commentTargets),
 	])
 
 	const now = new Date()
@@ -610,6 +632,7 @@ export async function getReviewDetail(
 					at: parseDbTimestamp(message.createdAt).toISOString(),
 					author: displayName(message.author, message.fromReviewer ? "A reviewer" : "The maker"),
 					authorId: message.authorId,
+					authorImage: avatarUrl(message.author),
 					body: message.body,
 					fromReviewer: message.fromReviewer,
 					id: message.id,
@@ -655,6 +678,7 @@ export async function getReviewDetail(
 			fraudFlagged: viewer.seesRiskFlags ? maker.fraudFlagged : false,
 			hasTelescreen: maker.slackId !== null,
 			id: maker.id,
+			image: avatarUrl(maker),
 			name: displayName(maker, "A maker"),
 			// The Slack id itself only travels with the roles that may see the email, as in the console's review
 			// detail; everyone else gets the `hasTelescreen` boolean and the server-side telescreen redirect.
@@ -704,6 +728,7 @@ export async function getReviewDetail(
 						reviewedAt: shortDate(parseDbTimestamp(standing.createdAt)),
 						reviewedAtMs: parseDbTimestamp(standing.createdAt).getTime(),
 						reviewerId: standing.reviewerId,
+						reviewerImage: avatarUrl(standing.reviewer),
 						reviewerName: deciderName(standing, viewer),
 						technicalFeatures: standing.technicalFeatures,
 						tier: standing.tierOverride ?? standing.frozenTier,
@@ -737,5 +762,15 @@ export async function getReviewDetail(
 		},
 		telescreen,
 		tiers: TIERS.map(tier => ({ estimate: tier.estimate, grantUsd: tier.grantUsd, id: tier.id, name: tier.name })),
+		timelineComments: timelineCommentRows.map(comment => ({
+			authorId: comment.authorId,
+			authorImage: avatarUrl(comment.author),
+			authorName: displayName(comment.author, "A reviewer"),
+			body: comment.body,
+			createdAt: parseDbTimestamp(comment.createdAt).toISOString(),
+			id: comment.id,
+			targetId: comment.targetId,
+			targetKind: comment.targetKind,
+		})),
 	}
 }
