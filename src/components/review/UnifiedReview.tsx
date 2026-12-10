@@ -6,8 +6,10 @@ import { lazy, type ReactNode, Suspense, useState } from "react"
 import { saveUnified } from "@/components/review/api"
 import { ScreenshotPicker, sameList } from "@/components/review/ScreenshotPicker"
 import { T2HandInTabs } from "@/components/review/T2HandInTabs"
+import { reviewerNote, UnifiedFieldInput } from "@/components/review/UnifiedFieldInput"
 import { UnifiedNotes } from "@/components/review/UnifiedNotes"
 import { FormErrors, isSafeUrl, Paper, SafeLink, StatusTag, TierTag } from "@/components/review/ui"
+import { HIDDEN, JUSTIFICATION_KEY, type Layout, REQUIRED, TABS, type Tab } from "@/components/review/unified-layout"
 import { HardLink } from "@/components/site/HardLink"
 import {
 	hoursJustificationIn,
@@ -15,47 +17,9 @@ import {
 	withHoursJustification,
 	withTechnicalFeatures,
 } from "@/lib/review-platform/justification"
-import type { ReviewDetail, ReviewViewer, UnifiedField, UnifiedReviewDetail } from "@/lib/review-platform/types"
+import type { ReviewDetail, ReviewViewer, UnifiedReviewDetail } from "@/lib/review-platform/types"
 
 const FileViewer = lazy(() => import("@/components/review/FileViewer"))
-
-/** Fabricate's T2 tabs: the record being sent, and the project itself to check it against without leaving the page. */
-const TABS = Object.freeze([
-	["record", "Unified record"],
-	["submission", "Submission"],
-	["files", "Files"],
-	["journal", "Journal & hours"],
-] as const)
-type Tab = (typeof TABS)[number][0]
-
-interface Layout {
-	key: string
-	rows?: number
-	/** Which titled part of the form the field sits in; the justification has none and goes at the bottom. */
-	section?: "maker" | "project"
-	span?: number
-}
-
-/** The columns the unified database requires, laid out for checking. */
-const REQUIRED: readonly Layout[] = Object.freeze([
-	{ key: "firstName", section: "maker" },
-	{ key: "lastName", section: "maker" },
-	{ key: "email", section: "maker", span: 2 },
-	{ key: "addressLine1", section: "maker", span: 2 },
-	{ key: "addressLine2", section: "maker", span: 2 },
-	{ key: "city", section: "maker" },
-	{ key: "state", section: "maker" },
-	{ key: "zip", section: "maker" },
-	{ key: "country", section: "maker" },
-	{ key: "codeUrl", section: "project", span: 2 },
-	{ key: "playableUrl", section: "project", span: 2 },
-	{ key: "overrideHoursSpent", section: "project" },
-	{ key: "description", rows: 2, section: "project", span: 3 },
-	{ key: "overrideHoursSpentJustification", rows: 4, span: 4 },
-])
-
-/** Sent to Unified as generated, but not shown: the birthday only matters as the age flag above the form. */
-const HIDDEN = new Set(["birthday"])
 
 /** The maker's age today from an HCA birthday (`YYYY-MM-DD`), or null when there is none to read. */
 function ageFrom(birthday: string): number | null {
@@ -66,13 +30,6 @@ function ageFrom(birthday: string): number | null {
 	const hadBirthday = now.getMonth() + 1 > m || (now.getMonth() + 1 === m && now.getDate() >= d)
 	return now.getFullYear() - y - (hadBirthday ? 0 : 1)
 }
-
-const JUSTIFICATION_KEY = "overrideHoursSpentJustification"
-/** The justification's height when expanded; collapsed, it takes its layout's `rows`. */
-const EXPANDED_ROWS = 24
-
-/** A column's label as the screen shows it: the base's name, without the `Optional - ` prefix that only matters to the pipeline. */
-const labelOf = (field: UnifiedField): string => field.label.replace(/^Optional - /, "")
 
 /**
  * T2: a website approval's Airtable fields, checked and corrected by an admin before it goes to the unified database. Fabricate's `Admin/UnifiedReviews/Show`, on Half Life's row.
@@ -107,38 +64,6 @@ export function UnifiedReview({
 			review={review}
 			reviewViewer={reviewViewer}
 		/>
-	)
-}
-
-/** A field the approving reviewer filled at T1. Without `onChange` it is read-only; with one it edits its paragraph of the justification in place. */
-function reviewerNote(
-	key: string,
-	label: string,
-	text: string,
-	span: number,
-	{ onChange, rows }: { onChange?(value: string): void; rows?: number } = {},
-) {
-	const id = `unified-t1-${key}`
-	const props = {
-		id,
-		placeholder: "—",
-		readOnly: !onChange,
-		value: text,
-		...(onChange ? { onChange: (e: { target: { value: string } }) => onChange(e.target.value) } : {}),
-	}
-	return (
-		<div className={`field unified__span-${span}`} key={id}>
-			<div className="unified__label">
-				<label className="field__label" htmlFor={id}>
-					{label}
-				</label>
-			</div>
-			{rows ? (
-				<textarea className="field__textarea" rows={rows} {...props} />
-			) : (
-				<input className="field__input" {...props} />
-			)}
-		</div>
 	)
 }
 
@@ -231,55 +156,22 @@ function UnifiedReviewInner({
 		}
 	}
 
-	function fieldInput({ key, rows, span }: Layout) {
-		const def = byKey.get(key)
+	function fieldInput(layout: Layout) {
+		const def = byKey.get(layout.key)
 		if (!def) return null
-		const id = `unified-${key}`
 		return (
-			<div className={["field", span ? `unified__span-${span}` : ""].filter(Boolean).join(" ")} key={key}>
-				<div className="unified__label">
-					<label className="field__label" htmlFor={id}>
-						{oneUrl && key === "codeUrl" ? "Code & Playable URL" : labelOf(def)}
-					</label>
-					<span>
-						{edited(key) ? (
-							<button className="unified__reset" onClick={() => setField(key, def.generated)} type="button">
-								reset
-							</button>
-						) : null}
-						{key === JUSTIFICATION_KEY ? (
-							<>
-								{edited(key) ? " · " : null}
-								<button
-									aria-expanded={expanded}
-									className="unified__reset"
-									onClick={() => setExpanded(open => !open)}
-									type="button"
-								>
-									{expanded ? "collapse" : "expand"}
-								</button>
-							</>
-						) : null}
-					</span>
-				</div>
-				{rows ? (
-					<textarea
-						className="field__textarea"
-						id={id}
-						onChange={e => setField(key, e.target.value)}
-						rows={key === JUSTIFICATION_KEY && expanded ? EXPANDED_ROWS : rows}
-						value={currentValue(key)}
-					/>
-				) : (
-					<input
-						className="field__input"
-						id={id}
-						inputMode={key === "overrideHoursSpent" ? "decimal" : undefined}
-						onChange={e => setField(key, e.target.value)}
-						value={currentValue(key)}
-					/>
-				)}
-			</div>
+			<UnifiedFieldInput
+				def={def}
+				edited={edited(layout.key)}
+				expanded={expanded}
+				key={layout.key}
+				layout={layout}
+				onChange={value => setField(layout.key, value)}
+				oneUrl={oneUrl}
+				onReset={() => setField(layout.key, def.generated)}
+				onToggleExpanded={() => setExpanded(open => !open)}
+				value={currentValue(layout.key)}
+			/>
 		)
 	}
 
