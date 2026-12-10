@@ -19,6 +19,13 @@ describe("disputeMarkFor", () => {
 		})
 	})
 
+	test("a dispute closed as superseded reads Superseded", () => {
+		expect(disputeMarkFor({ createdAt: raised, outcome: "superseded", resolvedAt: closed })).toEqual({
+			raisedAt: raised,
+			status: "Superseded",
+		})
+	})
+
 	test("a dispute a reviewer upheld reads Upheld", () => {
 		expect(disputeMarkFor({ createdAt: raised, outcome: "upheld", resolvedAt: closed })).toEqual({
 			raisedAt: raised,

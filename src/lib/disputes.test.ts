@@ -10,15 +10,17 @@ import { HttpError } from "@/lib/errors"
 const state = {
 	audits: [] as unknown[],
 	closed: 0,
+	closedOutcome: null as string | null,
 	decidedByDecider: false,
 	disputeUserId: "maker-1",
+	phaseStatus: "in_review",
 }
 
 interface FakeChain {
 	first(): Promise<unknown>
 	include(): FakeChain
 	select(): FakeChain
-	updateAndCount(): Promise<number>
+	updateAndCount(values?: { outcome?: string }): Promise<number>
 	where(): FakeChain
 }
 
@@ -31,8 +33,9 @@ function fakeChain(first: (included: boolean) => unknown): FakeChain {
 			return chain
 		},
 		select: () => chain,
-		updateAndCount: () => {
+		updateAndCount: values => {
 			state.closed++
+			state.closedOutcome = values?.outcome ?? null
 			return Promise.resolve(1)
 		},
 		where: () => chain,
@@ -55,6 +58,10 @@ void mock.module("@/lib/prisma8", () => ({
 				},
 				SubmissionReview: {
 					where: () => fakeChain(() => (state.decidedByDecider ? { id: "review-1" } : null)),
+				},
+				ThemeProject: {
+					whereUnique: () =>
+						fakeChain(() => ({ buildStatus: state.phaseStatus, designStatus: state.phaseStatus })),
 				},
 			},
 		},
@@ -96,8 +103,10 @@ function refusal(err: unknown): HttpError | null {
 beforeEach(() => {
 	state.audits = []
 	state.closed = 0
+	state.closedOutcome = null
 	state.decidedByDecider = false
 	state.disputeUserId = "maker-1"
+	state.phaseStatus = "in_review"
 })
 
 afterAll(() => {
@@ -131,5 +140,32 @@ describe("closeDispute involvement check", () => {
 	test("an uninvolved reviewer can settle it", async () => {
 		await closeDispute("dispute-1", "reviewer-1", "reviewer@example.com")
 		expect(state.closed).toBe(1)
+		expect(state.closedOutcome).toBe("stood")
 	})
+
+	test("a superseded close lands when the phase is in review again", async () => {
+		await closeDispute("dispute-1", "reviewer-1", "reviewer@example.com", false, "superseded")
+		expect(state.closed).toBe(1)
+		expect(state.closedOutcome).toBe("superseded")
+	})
+
+	test("a superseded close lands when the phase has since been approved", async () => {
+		state.phaseStatus = "approved"
+		await closeDispute("dispute-1", "reviewer-1", "reviewer@example.com", false, "superseded")
+		expect(state.closed).toBe(1)
+		expect(state.closedOutcome).toBe("superseded")
+	})
+
+	for (const status of ["update_requested", "rejected"] as const)
+		test(`a superseded close is refused while the phase still carries the decision (${status})`, async () => {
+			state.phaseStatus = status
+			const err = refusal(
+				await capture(() => closeDispute("dispute-1", "reviewer-1", "reviewer@example.com", false, "superseded")),
+			)
+			expect(err?.code).toBe("CONFLICT")
+			expect(err?.message).toBe(
+				"This phase still carries the disputed decision, so it cannot be closed as superseded",
+			)
+			expect(state.closed).toBe(0)
+		})
 })

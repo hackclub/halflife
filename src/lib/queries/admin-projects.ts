@@ -71,7 +71,7 @@ export interface ProjectDirectoryDispute {
 		id: string
 	}[]
 	note: string
-	outcome: "upheld" | "stood" | null
+	outcome: "upheld" | "stood" | "superseded" | null
 	phase: Phase
 	resolvedAt: Date | null
 	/** The hand-in the dispute is on, whose id the dispute page is addressed by. */

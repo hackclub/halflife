@@ -161,7 +161,7 @@ export const adjustState = { calls: [] as { [_: string]: unknown }[] }
 
 export const unifiedState = { calls: [] as { [_: string]: unknown }[] }
 
-export const disputesState = { calls: [] as { action: string; id: string; isAdmin: boolean }[] }
+export const disputesState = { calls: [] as { action: string; id: string; isAdmin: boolean; outcome?: string }[] }
 
 export const telescreenState = { calls: [] as string[], configured: true }
 
@@ -738,8 +738,14 @@ function installReviewMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/disputes", () => ({
-		closeDispute: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean) => {
-			disputesState.calls.push({ action: "close", id, isAdmin: isAdmin ?? false })
+		closeDispute: (
+			id: string,
+			_reviewerId: unknown,
+			_reviewerEmail: unknown,
+			isAdmin?: boolean,
+			outcome?: string,
+		) => {
+			disputesState.calls.push({ action: "close", id, isAdmin: isAdmin ?? false, outcome: outcome ?? "stood" })
 			return Promise.resolve()
 		},
 		sendDisputedPhaseBack: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean) => {

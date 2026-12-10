@@ -185,7 +185,7 @@ describe("review procedures", () => {
 		expect(await client.review.closeDispute({ id: "dispute-1" })).toEqual({ resolved: true })
 		expect(await client.review.sendDisputeBack({ id: "dispute-1" })).toEqual({ sentBack: true })
 		expect(disputesState.calls).toEqual([
-			{ action: "close", id: "dispute-1", isAdmin: true },
+			{ action: "close", id: "dispute-1", isAdmin: true, outcome: "stood" },
 			{ action: "sendBack", id: "dispute-1", isAdmin: true },
 		])
 	})
@@ -193,7 +193,12 @@ describe("review procedures", () => {
 	test("closeDispute passes a non-admin reviewer through without the admin exemption", async () => {
 		guardState.roles = [Role.REVIEWER]
 		expect(await client.review.closeDispute({ id: "dispute-1" })).toEqual({ resolved: true })
-		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: false }])
+		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: false, outcome: "stood" }])
+	})
+
+	test("closeDispute passes a superseded outcome through", async () => {
+		expect(await client.review.closeDispute({ id: "dispute-1", outcome: "superseded" })).toEqual({ resolved: true })
+		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: true, outcome: "superseded" }])
 	})
 
 	test("robertAction sends for another's ship and refuses an outcome from a non-admin", async () => {

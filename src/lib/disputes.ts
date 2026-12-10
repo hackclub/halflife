@@ -13,7 +13,7 @@ import { formatDbTimestamp } from "@/lib/time"
 /**
  * A maker's second look, resolved by a reviewer.
  *
- * The dispute itself changes no state (see `ReviewDispute`): it records the maker's words and opens a thread. These two actions are how a reviewer closes it – leave the decision standing, or agree it was wrong and send the hand-in back for a fresh review.
+ * The dispute itself changes no state (see `ReviewDispute`): it records the maker's words and opens a thread. These actions are how a reviewer closes it – leave the decision standing, agree it was wrong and send the hand-in back for a fresh review, or close it as superseded when the phase has already moved on (resubmitted, in review again, or approved on a later hand-in) and neither ending still applies.
  */
 
 /**
@@ -50,19 +50,35 @@ async function disputedPhase(disputeId: string): Promise<{ phase: Phase; themePr
 }
 
 /**
- * Close a dispute with the decision left standing. Changes no state beyond the dispute and its Airtable mark.
+ * Close a dispute without moving the phase: with the decision left standing (`stood`, the default), or as `superseded` when the phase has already moved on since that decision – resubmitted and in review again, approved on a later hand-in, or back to draft – so there is no standing decision to leave in place and nothing to send back. Changes no state beyond the dispute and its Airtable mark either way.
+ *
+ * Superseded is refused while the phase still carries the disputed decision (`update_requested`/`rejected`, the two statuses `sendDisputedPhaseBack` accepts): those disputes end as stood or upheld, and recording superseded there would lose which of the two a reviewer chose.
  */
 export async function closeDispute(
 	disputeId: string,
 	reviewerId: string,
 	reviewerEmail: string | null,
 	isAdmin = false,
+	outcome: "stood" | "superseded" = ReviewDisputeOutcome.stood,
 ): Promise<void> {
 	await assertUninvolved(disputeId, reviewerId, isAdmin)
+	if (outcome === ReviewDisputeOutcome.superseded) {
+		const { phase, themeProjectId } = await disputedPhase(disputeId)
+		const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+			.select("buildStatus", "designStatus")
+			.first()
+		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const status = phase === Phase.DESIGN ? project.designStatus : project.buildStatus
+		if (status === PhaseStatus.update_requested || status === PhaseStatus.rejected)
+			throw new HttpError(
+				"CONFLICT",
+				"This phase still carries the disputed decision, so it cannot be closed as superseded",
+			)
+	}
 	const closed = await db.orm.public.ReviewDispute.where({ id: disputeId })
 		.where(dispute => dispute.resolvedAt.isNull())
 		.updateAndCount({
-			outcome: ReviewDisputeOutcome.stood,
+			outcome,
 			resolvedAt: formatDbTimestamp(new Date()),
 			resolvedById: reviewerId,
 		})
@@ -72,7 +88,7 @@ export async function closeDispute(
 		action: AuditAction.ADMIN_RESOLVE_DISPUTE,
 		actorEmail: reviewerEmail,
 		actorId: reviewerId,
-		metadata: { outcome: ReviewDisputeOutcome.stood },
+		metadata: { outcome },
 		targetId: disputeId,
 		targetType: "ReviewDispute",
 	})

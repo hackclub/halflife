@@ -164,6 +164,7 @@ export const LOOPS_REVIEW_OVERRIDE = {
 export const YSWS_DISPUTE_STATUS = {
 	open: "Open",
 	stood: "Stood",
+	superseded: "Superseded",
 	upheld: "Upheld",
 } as const
 

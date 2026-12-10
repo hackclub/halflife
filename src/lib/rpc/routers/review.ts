@@ -11,7 +11,7 @@ import { ENTRY_TIER } from "@/lib/config/tiers"
 import { lockUserCredit } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
 import { closeDispute, sendDisputedPhaseBack } from "@/lib/disputes"
-import { HcbGrantCardStatus, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
+import { HcbGrantCardStatus, Phase, PhaseStatus, ReviewDisputeOutcome, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { cancelGrantCard } from "@/lib/grant-card-actions"
 import { notifyDisputeReply, notifyReviewOutcome } from "@/lib/notifications"
@@ -261,14 +261,22 @@ export const reviewRouter = {
 	}),
 
 	/**
-	 * Leave the disputed decision standing and close the dispute.
+	 * Close the dispute without moving the phase: leave the disputed decision standing (`stood`, the default), or close it as `superseded` when the phase has already moved on past that decision and neither standing nor sending back still applies.
 	 *
 	 * A reviewer's judgement that the decision was right, so nothing moves but the dispute itself. Sending one back for review is the other ending, and is gated harder (`sendDisputeBack`). An admin may close a dispute about their own decision; a reviewer may not, and nobody may close their own filed dispute (see `assertUninvolved`).
 	 */
-	closeDispute: reviewWrite.input(idInput).handler(async ({ context, input }) => {
-		await closeDispute(input.id, context.gate.user.id, context.gate.user.email, hasRole(context.gate.roles, Role.ADMIN))
-		return { resolved: true }
-	}),
+	closeDispute: reviewWrite
+		.input(z.object({ id: cuid, outcome: z.enum(["stood", "superseded"]).optional() }).strict())
+		.handler(async ({ context, input }) => {
+			await closeDispute(
+				input.id,
+				context.gate.user.id,
+				context.gate.user.email,
+				hasRole(context.gate.roles, Role.ADMIN),
+				input.outcome ?? ReviewDisputeOutcome.stood,
+			)
+			return { resolved: true }
+		}),
 
 	/**
 	 * Decide a ship: approve, return or reject it, replacing the reviewer's own standing decision when `takeBack` is set.
