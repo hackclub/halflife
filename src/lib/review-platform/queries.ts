@@ -9,6 +9,7 @@ import { displayName } from "@/lib/display-name"
 import { HoursSource, Phase, PhaseStatus, ReviewResult, TimelineCommentTargetKind } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
 import { lapseTimelapseUrl } from "@/lib/lapse"
+import { round1 } from "@/lib/numbers"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
@@ -66,8 +67,6 @@ const ageDays = (submittedAt: Date, until: Date): number =>
 
 const shortDate = (date: Date): string =>
 	date.toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" })
-
-const roundHours = (hours: number): number => Math.round(hours * 10) / 10
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -173,7 +172,7 @@ async function toRows(
 				ageDays: ageDays(submittedAt, now),
 				claimExpiresAt: claimLive && expiresAt !== null ? expiresAt.toISOString() : null,
 				flagged: (viewer.seesRiskFlags && maker.fraudFlagged) || flagged.has(project.id),
-				hoursClaimed: roundHours(hours.get(`${project.id}:${row.phase}`) ?? 0),
+				hoursClaimed: round1(hours.get(`${project.id}:${row.phase}`) ?? 0),
 				id: row.id,
 				kind: row.phase === Phase.DESIGN ? "design" : "build",
 				makerId: maker.id,

@@ -43,7 +43,7 @@ import type {
 import { openNoteKinds, unifiedNotesFor } from "@/lib/review-platform/unified-notes"
 import { publishReviewDecision } from "@/lib/review-publish"
 import { getSlackUserName } from "@/lib/site/slack"
-import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
+import { DAY_MS, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 import { publicUrlFor } from "@/lib/uploads/r2"
 
@@ -220,8 +220,6 @@ export type UnifiedQueueFilters = Pick<UnifiedFilters, "kind" | "q" | "reviewer"
 
 /** How many sent approvals the dashboard's sent tab lists, newest first. */
 const SENT_LIMIT = 300
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Website approvals that reached the unified database. */
 const sentScope = () =>
