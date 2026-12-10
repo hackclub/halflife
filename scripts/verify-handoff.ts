@@ -31,7 +31,7 @@ function check(label: string, actual: unknown, expected: unknown) {
 	)
 }
 
-async function refused(label: string, fn: () => Promise<unknown>): Promise<void> {
+async function refused<T>(label: string, fn: () => Promise<T>): Promise<void> {
 	let threw = false
 	try {
 		await fn()

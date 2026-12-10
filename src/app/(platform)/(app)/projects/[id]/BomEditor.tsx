@@ -155,7 +155,7 @@ export function BomEditor({
 		setInvalid(new Set())
 	}
 
-	async function send(call: () => Promise<unknown>) {
+	async function send<T>(call: () => Promise<T>) {
 		setSaving(true)
 		setError(null)
 		try {

@@ -80,7 +80,7 @@ export function installProjectsMocks(): void {
 		syncLoopsWeekSubmitted: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/side-effects", () => ({
-		trackSideEffect: (_kind: unknown, _meta: unknown, fn: () => Promise<unknown>) => Promise.resolve(fn()),
+		trackSideEffect: <T>(_kind: unknown, _meta: unknown, fn: () => Promise<T>) => fn(),
 	}))
 	void mock.module("@/lib/config/onboarding", () => ({
 		starterProjectsFor: () => [{ id: "starter-1" }],

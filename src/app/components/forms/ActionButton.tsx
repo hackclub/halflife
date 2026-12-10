@@ -11,7 +11,7 @@ import { sendJson, useAction } from "@/lib/use-action"
  *
  * The action is either a REST `url` (the older callers) or a typed RPC `action` receiving the same body – exactly one of the two. The reason prompt merges `{ reason }` into the body either way, so a caller names what it acts on and still asks why.
  */
-export function ActionButton<TBody = unknown>({
+export function ActionButton<TBody = unknown, TResult = unknown>({
 	url,
 	action,
 	method = "POST",
@@ -27,7 +27,7 @@ export function ActionButton<TBody = unknown>({
 	refreshOnError,
 }: Readonly<{
 	url?: string
-	action?(body: TBody): Promise<unknown>
+	action?(body: TBody): Promise<TResult>
 	method?: "POST" | "PATCH" | "DELETE"
 	body?: TBody
 	label: string

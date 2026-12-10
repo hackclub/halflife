@@ -62,9 +62,9 @@ export function DisputePaper({
 	const disputeId = dispute.id
 
 	/** Asks first, then runs the task: the dispute's decisive buttons go through here, and a return-for-changes asks for its reason in the same dialog and hands it to the task. */
-	async function confirmThen(
+	async function confirmThen<T>(
 		question: string,
-		task: (reason: string) => Promise<unknown>,
+		task: (reason: string) => Promise<T>,
 		reasonPrompt?: { label: string; placeholder: string },
 	): Promise<void> {
 		const reason = await confirm({
@@ -93,7 +93,7 @@ export function DisputePaper({
 		return posted
 	}
 
-	async function run(task: () => Promise<unknown>, done?: () => void): Promise<void> {
+	async function run<T>(task: () => Promise<T>, done?: () => void): Promise<void> {
 		onError([])
 		setBusy(true)
 		try {

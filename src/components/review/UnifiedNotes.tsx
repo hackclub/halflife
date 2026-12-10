@@ -30,7 +30,7 @@ export function UnifiedNotes({ notes, reviewId }: { notes: UnifiedNote[]; review
 	const open = notes.filter(note => !note.resolved)
 	const done = notes.filter(note => note.resolved)
 
-	async function run(task: () => Promise<unknown>, after?: () => void): Promise<void> {
+	async function run<T>(task: () => Promise<T>, after?: () => void): Promise<void> {
 		setErrors([])
 		setBusy(true)
 		try {

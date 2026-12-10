@@ -67,7 +67,10 @@ export function bomLockReason(project: { designStatus: PhaseStatus; buildStatus:
 /**
  * Carry a parts-list change to the project's Airtable row. Called after the response, from every route that writes the list, so the row and the list cannot drift apart. Logged as a side effect like any other, so a failure is visible in the audit log.
  */
-export function syncBomToAirtable(themeProjectId: string, actor: { email: string; id: string }): Promise<unknown> {
+export function syncBomToAirtable(
+	themeProjectId: string,
+	actor: { email: string; id: string },
+): Promise<Awaited<ReturnType<typeof syncProjectBomToYsws>> | null> {
 	return trackSideEffect(
 		"airtable",
 		{
