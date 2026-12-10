@@ -251,7 +251,7 @@ export function DisputeThread({
 			<>
 				{comments.map(comment => (
 					<div key={comment.id}>
-						<span className={skin.meta}>
+						<span className={`${skin.meta} flex flex-wrap items-center gap-2`}>
 							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} ·{" "}
 							{fmtDateTime(comment.createdAt)}
 							{comment.authorId === viewerId || isAdmin ? (

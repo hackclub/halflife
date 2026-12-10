@@ -157,7 +157,10 @@ export function DisputePaper({
 			<>
 				{comments.map(comment => (
 					<div key={comment.id}>
-						<p className="entry__date">
+						<p
+							className="entry__date"
+							style={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: "0.5rem" }}
+						>
 							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} · {when(comment.createdAt)}
 							{comment.authorId === viewerId || isAdmin ? (
 								<>
