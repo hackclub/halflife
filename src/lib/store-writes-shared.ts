@@ -5,7 +5,7 @@ import { type Dispatch, type SetStateAction, useCallback } from "react"
 import { DESIGN_WEEKS } from "./config/program"
 import type { ParticipantGoal } from "./enums"
 import type { StoreSnapshot } from "./queries/store"
-import type { PostReelResult } from "./store"
+import type { PostReelResult } from "./store-types"
 import { type CheckpointState, EMPTY } from "./trail"
 import type { SessionLog } from "./types"
 
