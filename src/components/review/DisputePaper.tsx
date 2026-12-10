@@ -2,11 +2,12 @@
 
 import Link from "next/link"
 import { type ReactNode, useRef, useState } from "react"
+import { Avatar } from "@/components/platform/Avatar"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
-import type { ReviewDetail, ReviewStatus } from "@/lib/review-platform/types"
+import type { ReviewDetail, ReviewStatus, ReviewTimelineComment } from "@/lib/review-platform/types"
 
 const DAY_MS = 86_400_000
 const WEEK_MS = 7 * DAY_MS
@@ -38,16 +39,21 @@ export function DisputePaper({
 	detail,
 	isAdmin = false,
 	onError,
+	viewerId,
 }: {
 	canSendBack: boolean
 	detail: ReviewDetail
 	/** Admins get a tiny admin-panel link beside each reviewer name, next to the public profile link. */
 	isAdmin?: boolean
 	onError(errors: string[]): void
+	/** The viewer's own id, so their internal comments can offer removal. */
+	viewerId?: string
 }) {
 	const runtime = useReviewRuntime()
 	const { dispute } = detail
 	const [reply, setReply] = useState("")
+	const [commentOpen, setCommentOpen] = useState<string | null>(null)
+	const [commentDraft, setCommentDraft] = useState("")
 	const [busy, setBusy] = useState(false)
 	const replyField = useRef<HTMLTextAreaElement>(null)
 	const { confirm, dialog } = useReviewConfirm()
@@ -122,6 +128,125 @@ export function DisputePaper({
 			</Link>
 		) : null
 
+	// A person's picture, linked name, and (for admins) tiny admin link, in that order.
+	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => (
+		<>
+			{id ? <Avatar className="mr-1.5 h-5 w-5 align-middle text-[0.65rem]" image={image ?? null} name={name} /> : null}
+			{id ? <Link href={`/u/${id}`}>{name}</Link> : name}
+			{adminLink(id)}
+		</>
+	)
+
+	// Staff-only comments grouped by the entry they pin to. Absent on packs saved before they existed, in which case no comment UI renders at all.
+	const commentsByKey = new Map<string, ReviewTimelineComment[]>()
+	for (const comment of detail.timelineComments ?? []) {
+		const key = `${comment.targetKind}:${comment.targetId}`
+		const list = commentsByKey.get(key) ?? []
+		list.push(comment)
+		commentsByKey.set(key, list)
+	}
+
+	function renderComments(
+		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
+		targetId: string,
+	): ReactNode {
+		if (!detail.timelineComments) return null
+		const key = `${kind}:${targetId}`
+		const comments = commentsByKey.get(key) ?? []
+		return (
+			<>
+				{comments.map(comment => (
+					<div key={comment.id}>
+						<p className="entry__date">
+							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} · {when(comment.createdAt)}
+							{comment.authorId === viewerId || isAdmin ? (
+								<>
+									{" · "}
+									<button
+										onClick={() => void run(() => runtime.removeTimelineComment(comment.id))}
+										style={{
+											background: "none",
+											border: "none",
+											color: "inherit",
+											cursor: "pointer",
+											font: "inherit",
+											padding: 0,
+											textDecoration: "underline",
+										}}
+										type="button"
+									>
+										remove
+									</button>
+								</>
+							) : null}
+						</p>
+						<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+							{comment.body}
+						</p>
+					</div>
+				))}
+				{commentOpen === key ? (
+					<div className="form mt-[var(--space-1)]">
+						<textarea
+							aria-label="Internal comment"
+							className="field__textarea"
+							maxLength={2000}
+							onChange={e => setCommentDraft(e.target.value)}
+							placeholder="Internal comment — reviewers only"
+							rows={2}
+							value={commentDraft}
+						/>
+						<div className="form__actions">
+							<button
+								className="btn btn--ink btn--sm"
+								disabled={busy || !commentDraft.trim()}
+								onClick={() =>
+									void run(
+										() => runtime.addTimelineComment(kind, targetId, commentDraft.trim()),
+										() => {
+											setCommentDraft("")
+											setCommentOpen(null)
+										},
+									)
+								}
+								type="button"
+							>
+								Post comment
+							</button>
+							<button
+								className="btn btn--ghost btn--sm"
+								disabled={busy}
+								onClick={() => setCommentOpen(null)}
+								type="button"
+							>
+								Cancel
+							</button>
+						</div>
+					</div>
+				) : (
+					<button
+						className="entry__date"
+						onClick={() => {
+							setCommentOpen(key)
+							setCommentDraft("")
+						}}
+						style={{
+							background: "none",
+							border: "none",
+							cursor: "pointer",
+							font: "inherit",
+							padding: 0,
+							textDecoration: "underline",
+						}}
+						type="button"
+					>
+						{comments.length ? `Internal comments (${comments.length})` : "Add internal comment"}
+					</button>
+				)}
+			</>
+		)
+	}
+
 	return (
 		<Paper
 			meta={
@@ -133,11 +258,7 @@ export function DisputePaper({
 						{dispute.resolvedByName ? (
 							<>
 								{" · by "}
-								{dispute.resolvedById ? (
-									<Link href={`/u/${dispute.resolvedById}`}>{dispute.resolvedByName}</Link>
-								) : (
-									dispute.resolvedByName
-								)}
+								{personLabel(dispute.resolvedById, dispute.resolvedByName, dispute.resolvedByImage)}
 							</>
 						) : null}
 					</>
@@ -151,10 +272,12 @@ export function DisputePaper({
 				<li>
 					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 						<span>
-							Maker · {detail.maker.name} · {detail.ship.resubmission ? "resubmitted" : "handed in"}
+							{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)} ·{" "}
+							{detail.ship.resubmission ? "resubmitted" : "handed in"}
 						</span>
 						<span>{detail.ship.submittedAt}</span>
 					</p>
+					{renderComments("RESUBMISSION", detail.ship.id)}
 				</li>
 				{gapDivider(submittedAtMs, decisionAtMs, "gap-decision")}
 				{decision ? (
@@ -168,15 +291,7 @@ export function DisputePaper({
 					>
 						<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 							<span>
-								Staff ·{" "}
-								{decision.reviewerId ? (
-									<>
-										<Link href={`/u/${decision.reviewerId}`}>{decision.reviewerName}</Link>
-										{adminLink(decision.reviewerId)}
-									</>
-								) : (
-									decision.reviewerName
-								)}{" "}
+								Staff · {personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
 								<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
 							</span>
 							<span>
@@ -190,16 +305,19 @@ export function DisputePaper({
 						) : (
 							<p className="entry__date">No written feedback was recorded for this review.</p>
 						)}
+						{decision.reviewId ? renderComments("DECISION", decision.reviewId) : null}
 					</li>
 				) : null}
 				{gapDivider(decisionAtMs, noteAtMs, "gap-note")}
 				<li>
-					<p className="entry__date">
-						Maker · {detail.maker.name} · {when(dispute.createdAt)}
+					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+						<span>{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)}</span>
+						<span>{when(dispute.createdAt)}</span>
 					</p>
 					<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 						{dispute.note}
 					</p>
+					{renderComments("DISPUTE_NOTE", dispute.id)}
 				</li>
 				{dispute.messages.flatMap((message, index) => {
 					const prevMessage = dispute.messages[index - 1]
@@ -207,21 +325,17 @@ export function DisputePaper({
 					return [
 						gapDivider(prevAt, Date.parse(message.at), `gap-${message.id}`),
 						<li key={message.id}>
-							<p className="entry__date">
-								{message.fromReviewer ? "Staff" : "Maker"} ·{" "}
-								{message.fromReviewer && message.authorId ? (
-									<>
-										<Link href={`/u/${message.authorId}`}>{message.author}</Link>
-										{adminLink(message.authorId)}
-									</>
-								) : (
-									message.author
-								)}{" "}
-								· {when(message.at)}
+							<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+								<span>
+									{message.fromReviewer ? "Staff · " : ""}
+									{personLabel(message.authorId, message.author, message.authorImage)}
+								</span>
+								<span>{when(message.at)}</span>
 							</p>
 							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
 								{message.body}
 							</p>
+							{renderComments("DISPUTE_MESSAGE", message.id)}
 						</li>,
 					]
 				})}

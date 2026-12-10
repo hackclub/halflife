@@ -2,8 +2,9 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Badge, PageHeader, Panel, Table } from "@/app/components/ui"
-import { DisputeThread } from "@/components/disputes/DisputeThread"
+import { type DisputeInternalComment, DisputeThread } from "@/components/disputes/DisputeThread"
 import { HardLink } from "@/components/site/HardLink"
+import { avatarUrl } from "@/lib/avatar"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
 import type { Phase } from "@/lib/enums"
@@ -80,13 +81,28 @@ export default async function AdminDisputePage({ params }: Props) {
 							{
 								at: prior.submission.createdAt.getTime(),
 								id: prior.submission.id,
-								label:
-									prior.submission.createdAt > submission.createdAt ? "The maker resubmitted" : "The maker handed in",
+								label: prior.submission.createdAt > submission.createdAt ? "resubmitted" : "handed in",
 							},
 						] as const,
 				),
 		).values(),
 	]
+
+	// Staff-only comments grouped by the entry they pin to, for the thread to render under each one.
+	const internalComments: { [_: string]: DisputeInternalComment[] } = {}
+	for (const comment of detail.timelineComments) {
+		const key = `${comment.targetKind}:${comment.targetId}`
+		const list = internalComments[key] ?? []
+		list.push({
+			authorId: comment.authorId,
+			authorImage: comment.authorImage,
+			authorName: comment.authorName,
+			body: comment.body,
+			createdAt: comment.createdAt.getTime(),
+			id: comment.id,
+		})
+		internalComments[key] = list
+	}
 
 	return (
 		<div className="hl-stack">
@@ -191,20 +207,26 @@ export default async function AdminDisputePage({ params }: Props) {
 				dispute={{
 					at: dispute.createdAt.getTime(),
 					id: dispute.id,
+					makerId: project.userId,
+					makerImage: avatarUrl(project.user),
+					makerName: participant === "-" ? null : participant,
 					messages: dispute.messages.map(m => ({
 						at: m.createdAt.getTime(),
 						body: m.body,
 						fromReviewer: m.fromReviewer,
 						id: m.id,
 						reviewerId: m.fromReviewer ? (m.author?.id ?? null) : null,
+						reviewerImage: m.fromReviewer ? avatarUrl(m.author) : null,
 						reviewerName: m.author ? displayName(m.author) : null,
 					})),
 					note: dispute.note,
 					outcome: dispute.outcome,
 					resolvedAt: dispute.resolvedAt?.getTime() ?? null,
 					resolvedById: dispute.resolvedById,
+					resolvedByImage: dispute.resolvedByImage,
 					resolvedByName: dispute.resolvedByName,
 				}}
+				internalComments={internalComments}
 				isAdmin={isAdmin}
 				phaseStatus={phaseStatus}
 				resubmissions={resubmissions}
@@ -217,10 +239,12 @@ export default async function AdminDisputePage({ params }: Props) {
 					invalidated: review.invalidated,
 					result: review.result,
 					reviewerId: review.reviewerId ?? null,
+					reviewerImage: avatarUrl(review.reviewer),
 					reviewerName: displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
 				}))}
 				surface="console"
 				viewer="reviewer"
+				viewerId={user.id}
 			/>
 		</div>
 	)

@@ -93,6 +93,7 @@ namespace public {
     shopOrders                  ShopOrder[]
     syncRunLogs                 SyncRunLog[]
     themeProjects               ThemeProject[]
+    timelineComments            TimelineComment[]              @relation(name: "TimelineComment_author")
     uploadHandoffs              UploadHandoff[]
     uploadedObjects             UploadedObject[]
     shopRegion                  ShopRegion?                  @relation(fields: [shopRegionId], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
@@ -220,6 +221,7 @@ namespace public {
     reports                  ContentReport[]
     repoSyncRuns             RepoSyncRun[]
     reviewNotes              ReviewNote[]
+    timelineComments      TimelineComment[]
     ireShips              IreShip[]
     submissions              PhaseSubmission[]
     telescreenCheck          TelescreenCheck?
@@ -1145,6 +1147,22 @@ namespace public {
     @@map("review_note")
   }
 
+  /// A staff-only remark pinned to one entry of a dispute timeline (a review decision, a hand-in, a dispute message, the opening note, or the closing line). Never shown to the maker: the thread's own replies are the maker-visible conversation, these are the side discussion about individual entries.
+  model TimelineComment {
+    id             String                    @id @onCreate(cuid(2))
+    themeProjectId String
+    targetKind     pg.enum(TimelineCommentTargetKind)
+    targetId       String
+    authorId       String
+    body           String
+    createdAt      TimestampString(3)        @default(now())
+    author         User                      @relation(name: "TimelineComment_author", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+    themeProject   ThemeProject              @relation(fields: [themeProjectId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "timeline_comment_themeProjectId_idx")
+
+    @@index([themeProjectId], map: "timeline_comment_themeProjectId_idx")
+    @@index([targetKind, targetId], map: "timeline_comment_target_idx")
+  }
+
   model RsvpBuffer {
     id                      String              @id @onCreate(cuid(2))
     email                   String
@@ -1734,6 +1752,14 @@ namespace public {
     stood = "stood"
     superseded = "superseded"
     returned = "returned"
+  }
+
+  native_enum TimelineCommentTargetKind {
+    DECISION = "DECISION"
+    RESUBMISSION = "RESUBMISSION"
+    DISPUTE_MESSAGE = "DISPUTE_MESSAGE"
+    DISPUTE_NOTE = "DISPUTE_NOTE"
+    DISPUTE_OUTCOME = "DISPUTE_OUTCOME"
   }
 
   native_enum HcbGrantCardStatus {

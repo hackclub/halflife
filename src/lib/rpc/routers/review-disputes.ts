@@ -11,6 +11,7 @@ import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
 import { boundedText, cuid } from "@/lib/schemas/common"
+import { addTimelineComment, removeTimelineComment } from "@/lib/timeline-comments"
 
 /**
  * The review screen's dispute procedures: replying, closing (standing or superseded), sending back for a fresh review, and returning a rejection for changes.
@@ -24,6 +25,27 @@ const idInput = z.object({ id: cuid }).strict()
 const closeDisputeInput = idInput.extend({ outcome: z.enum(["stood", "superseded"]).optional() })
 
 export const reviewDisputesRouter = {
+	/**
+	 * Pin a staff-only comment to one entry of the dispute timeline: a review decision, a hand-in, a dispute message, the opening note, or the closing line.
+	 *
+	 * Internal in the way review notes are: the maker is never told and never sees it. The reason is required because it becomes the entry's side discussion, read by whoever settles the dispute next.
+	 */
+	addTimelineComment: reviewWrite
+		.input(
+			z
+				.object({
+					body: boundedText(2000, 1),
+					targetId: cuid,
+					targetKind: z.enum(["DECISION", "RESUBMISSION", "DISPUTE_MESSAGE", "DISPUTE_NOTE", "DISPUTE_OUTCOME"]),
+				})
+				.strict(),
+		)
+		.handler(async ({ context, input }) => {
+			const body = sanitize(input.body).trim()
+			if (!body) throw new HttpError("VALIDATION_FAILED", "Write the comment first")
+			return addTimelineComment(input.targetKind, input.targetId, context.gate.user.id, body)
+		}),
+
 	/**
 	 * Close the dispute without moving the phase: leave the decision standing (`stood`, the default), or close as `superseded` when the phase has already moved on past it. Sending back is gated harder (`sendDisputeBack`); who may settle is `assertUninvolved`'s call.
 	 */
@@ -39,6 +61,15 @@ export const reviewDisputesRouter = {
 	 *
 	 * The maker is told a reply exists, not the whole thread: the project page is the record. Replying does not close the dispute; a reviewer closes it or sends it back when they are done. Replies are also accepted after the dispute is closed, for late clarification in the thread; they do not reopen it or change its outcome.
 	 */
+	/**
+	 * Remove an internal timeline comment: its author, or an admin.
+	 */
+	removeTimelineComment: reviewWrite
+		.input(idInput)
+		.handler(async ({ context, input }) =>
+			removeTimelineComment(input.id, context.gate.user.id, hasRole(context.gate.roles, Role.ADMIN)),
+		),
+
 	replyToDispute: reviewWrite.input(disputeMessageSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		// The maker's side of this thread is rate-limited because every reply pings someone; the staff side pings the maker, so it carries the same limit.
 		if (rateLimitedInMemory(`dispute-message:${context.gate.user.id}`))

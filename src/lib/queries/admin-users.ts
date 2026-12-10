@@ -1,7 +1,9 @@
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
+import { avatarUrl } from "@/lib/avatar"
 import { type Balances, getBalances, type LedgerEntryRow } from "@/lib/currency"
+import { displayName } from "@/lib/display-name"
 import type { Role } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { encodeCursor, readCursor } from "@/lib/pagination"
@@ -266,7 +268,7 @@ export async function getUserDetail(
 								.include("messages", messages =>
 									messages
 										.select("body", "createdAt", "fromReviewer", "id")
-										.include("author", author => author.select("displayName", "id", "name"))
+										.include("author", author => author.select("displayName", "id", "image", "name", "slackId"))
 										.orderBy(message => message.createdAt.asc()),
 								),
 						)
@@ -310,7 +312,11 @@ export async function getUserDetail(
 		submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),
 		themeProjects: row.themeProjects.map(({ submissions, ...project }) => ({
 			...project,
-			disputes: projectDisputesOf(submissions, resolverNames),
+			disputes: projectDisputesOf(submissions, resolverNames, {
+				id: row.id,
+				image: avatarUrl(row),
+				name: displayName(row),
+			}),
 			latestSubmissionId: submissions.at(-1)?.id ?? null,
 			submissionExtensionUntil: parseNullableTimestamp(project.submissionExtensionUntil),
 		})),

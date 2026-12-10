@@ -3,6 +3,7 @@ import Link from "next/link"
 import { type ReactNode, useState } from "react"
 import { Badge, type BadgeTone } from "@/app/components/ui"
 import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
+import { Avatar } from "@/components/platform/Avatar"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
@@ -55,6 +56,17 @@ const SKINS = {
 	},
 } as const
 
+/** One staff-only comment pinned to a timeline entry, as a reviewer surface renders it under that entry. */
+export interface DisputeInternalComment {
+	authorId: string
+	authorImage?: string | null
+	authorName: string
+	body: string
+	/** Epoch ms. */
+	createdAt: number
+	id: string
+}
+
 /** One review decision folded into the thread timeline at its own time, in the same card style as the messages around it. */
 export interface DisputeReviewEntry {
 	/** Epoch ms. */
@@ -67,6 +79,7 @@ export interface DisputeReviewEntry {
 	result: ReviewResult
 	/** The reviewing author's user id, so a reviewer surface can link the name to their profile. */
 	reviewerId?: string | null
+	reviewerImage?: string | null
 	reviewerName?: string | null
 }
 
@@ -119,6 +132,8 @@ export function DisputeThread({
 	reviews,
 	resubmissions,
 	isAdmin = false,
+	internalComments,
+	viewerId,
 }: Readonly<{
 	dispute: PhaseDispute
 	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
@@ -146,17 +161,35 @@ export function DisputeThread({
 	resubmissions?: DisputeResubmissionEntry[]
 	/** Admins get a tiny admin-panel link beside each reviewer name, next to the public profile link. */
 	isAdmin?: boolean
+	/**
+	 * Staff-only comments by entry (`KIND:id` keys), with the viewer's own id so their comments can offer removal. Passed only on reviewer surfaces: the maker never receives it, so nothing internal can render on the maker's page.
+	 */
+	internalComments?: { [_: string]: DisputeInternalComment[] }
+	viewerId?: string | null
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
 	const [body, setBody] = useState("")
+	const [commentOpen, setCommentOpen] = useState<string | null>(null)
+	const [commentDraft, setCommentDraft] = useState("")
 	const open = dispute.resolvedAt === null
 
-	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile, with a tiny admin-panel link beside it for admins.
-	const reviewerLink = (id: string | null | undefined, name: string): ReactNode => {
-		if (viewer !== "reviewer" || !id) return name
+	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that person's profile (with a tiny admin-panel link beside it for admins), and faces show beside names – the maker's own face on their page, reviewers' only ever on reviewer surfaces.
+	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => {
+		const avatar =
+			id && (viewer === "reviewer" || id === dispute.makerId) ? (
+				<Avatar className="mr-1.5 h-5 w-5 text-[0.65rem]" image={image ?? null} name={name} />
+			) : null
+		if (viewer !== "reviewer" || !id)
+			return (
+				<>
+					{avatar}
+					{name}
+				</>
+			)
 		return (
 			<>
+				{avatar}
 				<Link className="hl-quiet-link" href={`/u/${id}`}>
 					{name}
 				</Link>
@@ -170,12 +203,20 @@ export function DisputeThread({
 	}
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
-		if (part.kind === "resubmitted") return part.label
+		if (part.kind === "resubmitted") {
+			const name = viewer === "reviewer" ? (dispute.makerName ?? "The maker") : "You"
+			return (
+				<>
+					{personLabel(dispute.makerId, name, dispute.makerImage)}
+					<span style={{ marginInlineStart: "0.35rem" }}>{part.label}</span>
+				</>
+			)
+		}
 		if (part.kind === "review") {
 			const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
 			return (
 				<>
-					{reviewerLink(part.reviewerId, name)}{" "}
+					{personLabel(part.reviewerId, name, part.reviewerImage)}{" "}
 					{surface === "console" ? (
 						<Badge tone={REVIEW_RESULT_TONE[part.result]}>{REVIEW_RESULT_TEXT[part.result]}</Badge>
 					) : (
@@ -184,18 +225,117 @@ export function DisputeThread({
 				</>
 			)
 		}
-		if (part.fromReviewer && viewer === "reviewer") {
-			const name = part.reviewerName ?? "A reviewer"
-			return reviewerLink(part.reviewerId, name)
+		if (part.fromReviewer) {
+			if (viewer !== "reviewer") return "A reviewer"
+			return personLabel(part.reviewerId, part.reviewerName ?? "A reviewer", part.reviewerImage)
 		}
-		return part.fromReviewer === (viewer === "reviewer") ? "You" : part.fromReviewer ? "A reviewer" : "The maker"
+		const makerName = viewer === "reviewer" ? (dispute.makerName ?? "The maker") : "You"
+		return personLabel(dispute.makerId, makerName, dispute.makerImage)
 	}
 
 	// Who closed the dispute, named (and linked) on reviewer surfaces: everyone else just reads that a reviewer did.
 	const resolverLabel: ReactNode =
 		viewer === "reviewer" && dispute.resolvedByName
-			? reviewerLink(dispute.resolvedById, dispute.resolvedByName)
+			? personLabel(dispute.resolvedById, dispute.resolvedByName, dispute.resolvedByImage)
 			: "a reviewer"
+
+	// Staff-only comments under one entry, and the little form for adding one. Only rendered when the caller passed comments at all (reviewer surfaces), so the maker's page can never show them.
+	function renderComments(target: {
+		id: string
+		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME"
+	}): ReactNode {
+		if (internalComments === undefined) return null
+		const key = `${target.kind}:${target.id}`
+		const comments = internalComments[key] ?? []
+		return (
+			<>
+				{comments.map(comment => (
+					<div key={comment.id}>
+						<span className={skin.meta}>
+							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} ·{" "}
+							{fmtDateTime(comment.createdAt)}
+							{comment.authorId === viewerId || isAdmin ? (
+								<>
+									{" · "}
+									<button
+										className="hl-quiet-link"
+										disabled={busy !== null}
+										onClick={() =>
+											void run(`delcomment-${comment.id}`, () =>
+												rpcResult(() => rpc.review.removeTimelineComment({ id: comment.id })),
+											)
+										}
+										type="button"
+									>
+										remove
+									</button>
+								</>
+							) : null}
+						</span>
+						<p className={skin.body}>{comment.body}</p>
+					</div>
+				))}
+				{commentOpen === key ? (
+					<div className={skin.form}>
+						<textarea
+							aria-label="Internal comment"
+							className={skin.input}
+							maxLength={2000}
+							onChange={e => setCommentDraft(e.target.value)}
+							placeholder="Internal comment — reviewers only"
+							rows={2}
+							value={commentDraft}
+						/>
+						<div className={skin.actions}>
+							<button
+								className={skin.primary}
+								disabled={busy !== null || !commentDraft.trim()}
+								onClick={() =>
+									void run(
+										`comment-${key}`,
+										() =>
+											rpcResult(() =>
+												rpc.review.addTimelineComment({
+													body: commentDraft.trim(),
+													targetId: target.id,
+													targetKind: target.kind,
+												}),
+											),
+										() => {
+											setCommentDraft("")
+											setCommentOpen(null)
+										},
+									)
+								}
+								type="button"
+							>
+								{busy === `comment-${key}` ? "Posting…" : "Post comment"}
+							</button>
+							<button
+								className={skin.secondary}
+								disabled={busy !== null}
+								onClick={() => setCommentOpen(null)}
+								type="button"
+							>
+								Cancel
+							</button>
+						</div>
+					</div>
+				) : (
+					<button
+						className={`${skin.meta} underline`}
+						onClick={() => {
+							setCommentOpen(key)
+							setCommentDraft("")
+						}}
+						type="button"
+					>
+						{comments.length ? `Internal comments (${comments.length})` : "Add internal comment"}
+					</button>
+				)}
+			</>
+		)
+	}
 
 	const canReply = reviewerActions || projectId !== undefined
 	const movedOn = phaseStatus !== undefined && phaseStatus !== "update_requested" && phaseStatus !== "rejected"
@@ -288,10 +428,11 @@ export function DisputeThread({
 							className={skin.item}
 							data-dispute-message={surface === "console" ? kind : undefined}
 							data-disputed={surface === "console" && part.kind === "review" && part.disputed ? true : undefined}
+							data-invalidated={surface === "console" && part.kind === "review" && part.invalidated ? true : undefined}
 							key={part.id}
 						>
 							<span className={`${skin.meta} flex items-center justify-between gap-4`}>
-								<span className="flex items-center">
+								<span className="flex flex-wrap items-center">
 									{actorLabel(part)}
 									{part.kind === "review" && part.disputed ? " (the disputed review)" : null}
 									{part.kind === "review" && part.invalidated ? " (invalidated)" : null}
@@ -304,6 +445,15 @@ export function DisputeThread({
 								<p className={skin.body}>{textWithImages(part.body, part.id)}</p>
 							) : (
 								<p className={skin.body}>{part.body}</p>
+							)}
+							{renderComments(
+								part.kind === "review"
+									? { id: part.id, kind: "DECISION" }
+									: part.kind === "resubmitted"
+										? { id: part.id, kind: "RESUBMISSION" }
+										: part.id === "note"
+											? { id: dispute.id, kind: "DISPUTE_NOTE" }
+											: { id: part.id, kind: "DISPUTE_MESSAGE" },
 							)}
 						</li>
 					)
@@ -332,7 +482,7 @@ export function DisputeThread({
 							<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
 						</div>
 					) : null}
-					<p className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
+					<div className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
 						<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 							<span>
 								{dispute.outcome === "upheld" ? (
@@ -347,7 +497,8 @@ export function DisputeThread({
 							</span>
 							<span>{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
 						</span>
-					</p>
+						{renderComments({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}
+					</div>
 				</>
 			)}
 			{canReply ? (

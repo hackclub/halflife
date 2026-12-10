@@ -113,6 +113,17 @@ export const disputesState = {
 	calls: [] as { action: string; id: string; isAdmin: boolean; outcome?: string; reason?: string }[],
 }
 
+export const timelineState = {
+	calls: [] as {
+		action: string
+		body?: string
+		id?: string
+		isAdmin?: boolean
+		targetId?: string
+		targetKind?: string
+	}[],
+}
+
 export const telescreenState = { calls: [] as string[], configured: true }
 
 export const afterState = { count: 0 }
@@ -677,6 +688,17 @@ function installReviewMocks(): void {
 			disputesState.calls.push({ action: "sendBack", id, isAdmin: isAdmin ?? false })
 			return Promise.resolve()
 		},
+	}))
+	void mock.module("@/lib/timeline-comments", () => ({
+		addTimelineComment: (targetKind: string, targetId: string, _authorId: unknown, body: string) => {
+			timelineState.calls.push({ action: "add", body, targetId, targetKind })
+			return Promise.resolve({ id: "comment-1" })
+		},
+		removeTimelineComment: (id: string, _callerId: unknown, isAdmin?: boolean) => {
+			timelineState.calls.push({ action: "remove", id, isAdmin: isAdmin ?? false })
+			return Promise.resolve({ id })
+		},
+		timelineCommentsFor: () => Promise.resolve([]),
 	}))
 	void mock.module("@/lib/telescreen", () => ({
 		isRobertConfigured: () => telescreenState.configured,

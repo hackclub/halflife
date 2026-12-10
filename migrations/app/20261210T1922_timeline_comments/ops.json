@@ -1,0 +1,273 @@
+[
+  {
+    "id": "createNativeEnumType.TimelineCommentTargetKind",
+    "label": "Create enum type \"TimelineCommentTargetKind\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "TimelineCommentTargetKind"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"TimelineCommentTargetKind\"",
+        "sql": "CREATE TYPE \"public\".\"TimelineCommentTargetKind\" AS ENUM ('DECISION', 'RESUBMISSION', 'DISPUTE_MESSAGE', 'DISPUTE_NOTE', 'DISPUTE_OUTCOME')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.TimelineComment",
+    "label": "Create table \"TimelineComment\"",
+    "summary": "Creates table \"TimelineComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "TimelineComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"TimelineComment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"TimelineComment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"TimelineComment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"TimelineComment\"",
+        "sql": "CREATE TABLE \"public\".\"TimelineComment\" (\n  \"authorId\" text NOT NULL,\n  \"body\" text NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"targetId\" text NOT NULL,\n  \"targetKind\" \"TimelineCommentTargetKind\" NOT NULL,\n  \"themeProjectId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"TimelineComment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"TimelineComment\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"TimelineComment\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.TimelineComment.timeline_comment_target_idx",
+    "label": "Create index \"timeline_comment_target_idx\" on \"TimelineComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "timeline_comment_target_idx",
+        "table": "TimelineComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"timeline_comment_target_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"timeline_comment_target_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"timeline_comment_target_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"timeline_comment_target_idx\"",
+        "sql": "CREATE INDEX \"timeline_comment_target_idx\" ON \"public\".\"TimelineComment\" (\"targetKind\", \"targetId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"timeline_comment_target_idx\" exists on \"TimelineComment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"timeline_comment_target_idx\"",
+          "i",
+          "I",
+          "\"public\".\"TimelineComment\"",
+          "btree",
+          "[\"targetKind\",\"targetId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.TimelineComment.timeline_comment_themeProjectId_idx",
+    "label": "Create index \"timeline_comment_themeProjectId_idx\" on \"TimelineComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "timeline_comment_themeProjectId_idx",
+        "table": "TimelineComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"timeline_comment_themeProjectId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"timeline_comment_themeProjectId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"timeline_comment_themeProjectId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"timeline_comment_themeProjectId_idx\"",
+        "sql": "CREATE INDEX \"timeline_comment_themeProjectId_idx\" ON \"public\".\"TimelineComment\" (\"themeProjectId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"timeline_comment_themeProjectId_idx\" exists on \"TimelineComment\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"timeline_comment_themeProjectId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"TimelineComment\"",
+          "btree",
+          "[\"themeProjectId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.TimelineComment.TimelineComment_themeProjectId_fkey",
+    "label": "Add foreign key \"TimelineComment_themeProjectId_fkey\" on \"TimelineComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "TimelineComment_themeProjectId_fkey",
+        "table": "TimelineComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"TimelineComment_themeProjectId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "TimelineComment_themeProjectId_fkey",
+          "public",
+          "\"public\".\"TimelineComment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"TimelineComment_themeProjectId_fkey\" on \"TimelineComment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"TimelineComment_themeProjectId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"TimelineComment\"\nADD CONSTRAINT \"TimelineComment_themeProjectId_fkey\"\nFOREIGN KEY (\"themeProjectId\")\nREFERENCES \"public\".\"theme_project\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"TimelineComment_themeProjectId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "TimelineComment_themeProjectId_fkey",
+          "public",
+          "\"public\".\"TimelineComment\"",
+          "f",
+          "[\"themeProjectId\"]",
+          "\"public\".\"theme_project\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.TimelineComment.TimelineComment_authorId_fkey",
+    "label": "Add foreign key \"TimelineComment_authorId_fkey\" on \"TimelineComment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "TimelineComment_authorId_fkey",
+        "table": "TimelineComment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"TimelineComment_authorId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "TimelineComment_authorId_fkey",
+          "public",
+          "\"public\".\"TimelineComment\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"TimelineComment_authorId_fkey\" on \"TimelineComment\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"TimelineComment_authorId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"TimelineComment\"\nADD CONSTRAINT \"TimelineComment_authorId_fkey\"\nFOREIGN KEY (\"authorId\")\nREFERENCES \"public\".\"user\" (\"id\")\nON DELETE RESTRICT\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"TimelineComment_authorId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "TimelineComment_authorId_fkey",
+          "public",
+          "\"public\".\"TimelineComment\"",
+          "f",
+          "[\"authorId\"]",
+          "\"public\".\"user\"",
+          "[\"id\"]",
+          "r",
+          "c"
+        ]
+      }
+    ]
+  }
+]

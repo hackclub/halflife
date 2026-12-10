@@ -80,6 +80,8 @@ export interface DisputeMessage {
 	id: string
 	/** The reviewing author's user id, so a reviewer surface can link the name to their profile. Null for the maker's own messages and where no author was loaded. */
 	reviewerId?: string | null
+	/** The reviewer's profile picture, on reviewer surfaces. */
+	reviewerImage?: string | null
 	/** The reviewer's name, for the review console only. The maker's page never gets it, so a maker sees "A reviewer". */
 	reviewerName?: string | null
 }
@@ -89,6 +91,10 @@ export interface PhaseDispute {
 	/** Epoch ms. */
 	at: number
 	id: string
+	/** The maker who raised it, so a reviewer surface can name (and link) them instead of saying "The maker". */
+	makerId?: string | null
+	makerImage?: string | null
+	makerName?: string | null
 	messages: DisputeMessage[]
 	/** The maker's opening words. */
 	note: string
@@ -98,6 +104,7 @@ export interface PhaseDispute {
 	resolvedAt: number | null
 	/** Who closed it, for a reviewer surface to name (and link) in the outcome line. The maker's page never shows the name. */
 	resolvedById?: string | null
+	resolvedByImage?: string | null
 	resolvedByName?: string | null
 }
 
@@ -373,6 +380,9 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 					? {
 							at: disputed.createdAt.getTime(),
 							id: disputed.id,
+							makerId: userId,
+							makerImage: null,
+							makerName: null,
 							messages: disputed.messages.map(m => ({
 								at: m.createdAt.getTime(),
 								body: m.body,
@@ -383,6 +393,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 							outcome: disputed.outcome,
 							resolvedAt: disputed.resolvedAt?.getTime() ?? null,
 							resolvedById: disputed.resolvedById ?? null,
+							resolvedByImage: null,
 							resolvedByName: null,
 						}
 					: null,

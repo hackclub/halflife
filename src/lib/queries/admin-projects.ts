@@ -1,6 +1,7 @@
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
+import { avatarUrl } from "@/lib/avatar"
 import { displayName } from "@/lib/display-name"
 import { type Phase, PhaseStatus, type Theme } from "@/lib/enums"
 import { encodeCursor, readCursor } from "@/lib/pagination"
@@ -46,6 +47,7 @@ export interface ProjectDirectoryRow {
 		displayName: string | null
 		email: string
 		id: string
+		image: string | null
 		name: string | null
 		slackId: string | null
 		submissionExtensionUntil: Date | null
@@ -64,8 +66,17 @@ export interface ProjectDirectoryRow {
 export interface ProjectDirectoryDispute {
 	createdAt: Date
 	id: string
+	makerId: string | null
+	makerImage: string | null
+	makerName: string | null
 	messages: {
-		author: { displayName: string | null; id: string; name: string | null } | null
+		author: {
+			displayName: string | null
+			id: string
+			image: string | null
+			name: string | null
+			slackId: string | null
+		} | null
 		body: string
 		createdAt: Date
 		fromReviewer: boolean
@@ -76,6 +87,7 @@ export interface ProjectDirectoryDispute {
 	phase: Phase
 	resolvedAt: Date | null
 	resolvedById: string | null
+	resolvedByImage: string | null
 	resolvedByName: string | null
 	/** The hand-in the dispute is on, whose id the dispute page is addressed by. */
 	submissionId: string
@@ -87,7 +99,13 @@ interface DisputeSubmissionRow {
 		createdAt: string
 		id: string
 		messages: {
-			author: { displayName: string | null; id: string; name: string | null } | null
+			author: {
+				displayName: string | null
+				id: string
+				image: string | null
+				name: string | null
+				slackId: string | null
+			} | null
 			body: string
 			createdAt: string
 			fromReviewer: boolean
@@ -102,20 +120,23 @@ interface DisputeSubmissionRow {
 	phase: Phase
 }
 
-/** The names of whoever closed the given disputes, fetched by the ids on their rows (the model has no resolver relation), so a thread can name its closer. */
-export async function disputeResolverNames(submissions: DisputeSubmissionRow[]): Promise<Map<string, string>> {
+/** The names and pictures of whoever closed the given disputes, fetched by the ids on their rows (the model has no resolver relation), so a thread can name its closer. */
+export async function disputeResolverNames(
+	submissions: DisputeSubmissionRow[],
+): Promise<Map<string, { image: string | null; name: string }>> {
 	const ids = [...new Set(submissions.flatMap(({ dispute }) => (dispute?.resolvedById ? [dispute.resolvedById] : [])))]
 	if (ids.length === 0) return new Map()
 	const users = await db.orm.public.User.where(user => user.id.in(ids))
-		.select("displayName", "id", "name")
+		.select("displayName", "id", "image", "name", "slackId")
 		.all()
-	return new Map(users.map(user => [user.id, displayName(user, "A reviewer")]))
+	return new Map(users.map(user => [user.id, { image: avatarUrl(user), name: displayName(user, "A reviewer") }]))
 }
 
 /** A project's disputes, one per hand-in that has one, with the database's timestamp text parsed. */
 export const projectDisputesOf = (
 	submissions: DisputeSubmissionRow[],
-	resolverNames = new Map<string, string>(),
+	resolverNames: Map<string, { image: string | null; name: string }> = new Map(),
+	maker?: { id: string; image: string | null; name: string | null },
 ): ProjectDirectoryDispute[] =>
 	submissions.flatMap(({ dispute, id, phase }) => {
 		if (!dispute) return []
@@ -123,6 +144,9 @@ export const projectDisputesOf = (
 			{
 				createdAt: parseDbTimestamp(dispute.createdAt),
 				id: dispute.id,
+				makerId: maker?.id ?? null,
+				makerImage: maker?.image ?? null,
+				makerName: maker?.name ?? null,
 				messages: dispute.messages.map(message => ({
 					author: message.author,
 					body: message.body,
@@ -135,7 +159,8 @@ export const projectDisputesOf = (
 				phase,
 				resolvedAt: parseNullableTimestamp(dispute.resolvedAt),
 				resolvedById: dispute.resolvedById,
-				resolvedByName: dispute.resolvedById ? (resolverNames.get(dispute.resolvedById) ?? null) : null,
+				resolvedByImage: dispute.resolvedById ? (resolverNames.get(dispute.resolvedById)?.image ?? null) : null,
+				resolvedByName: dispute.resolvedById ? (resolverNames.get(dispute.resolvedById)?.name ?? null) : null,
 				submissionId: id,
 			},
 		]
@@ -239,13 +264,15 @@ export async function listProjects(
 						.include("messages", messages =>
 							messages
 								.select("body", "createdAt", "fromReviewer", "id")
-								.include("author", author => author.select("displayName", "id", "name"))
+								.include("author", author => author.select("displayName", "id", "image", "name", "slackId"))
 								.orderBy(message => message.createdAt.asc()),
 						),
 				)
 				.orderBy(submission => submission.createdAt.asc()),
 		)
-		.include("user", user => user.select("displayName", "email", "id", "name", "slackId", "submissionExtensionUntil"))
+		.include("user", user =>
+			user.select("displayName", "email", "id", "image", "name", "slackId", "submissionExtensionUntil"),
+		)
 		.include("workSessions", sessions =>
 			sessions
 				.select("effectiveDate", "hoursApproved", "hoursClaimed", "id", "phase", "title")
@@ -260,7 +287,11 @@ export async function listProjects(
 		return {
 			buildStatus: row.buildStatus,
 			designStatus: row.designStatus,
-			disputes: projectDisputesOf(row.submissions, resolverNames),
+			disputes: projectDisputesOf(row.submissions, resolverNames, {
+				id: row.user.id,
+				image: avatarUrl(row.user),
+				name: displayName(row.user),
+			}),
 			githubRepo: row.githubRepo,
 			grantSent: row.hcbGrantTopUps.length > 0,
 			grantUsd: row.grantUsd,
@@ -277,6 +308,7 @@ export async function listProjects(
 				displayName: row.user.displayName,
 				email: row.user.email,
 				id: row.user.id,
+				image: row.user.image,
 				name: row.user.name,
 				slackId: row.user.slackId,
 				submissionExtensionUntil: parseNullableTimestamp(row.user.submissionExtensionUntil),

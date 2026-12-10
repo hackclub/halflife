@@ -1,6 +1,7 @@
 import "server-only"
 import type { ProjectRowData } from "@/app/(platform)/(ops)/admin/projects/ProjectRow"
 import type { ProjectManageDispute, ProjectManageFlags } from "@/app/components/admin/ProjectManagePanel"
+import { avatarUrl } from "@/lib/avatar"
 import { themeLabel } from "@/lib/config/program"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
@@ -68,18 +69,23 @@ export function toManageDisputes(disputes: ProjectDirectoryDispute[]): ProjectMa
 		dispute: {
 			at: item.createdAt.getTime(),
 			id: item.id,
+			makerId: item.makerId,
+			makerImage: item.makerImage,
+			makerName: item.makerName,
 			messages: item.messages.map(message => ({
 				at: message.createdAt.getTime(),
 				body: message.body,
 				fromReviewer: message.fromReviewer,
 				id: message.id,
 				reviewerId: message.fromReviewer ? (message.author?.id ?? null) : null,
+				reviewerImage: message.fromReviewer ? avatarUrl(message.author) : null,
 				reviewerName: message.author ? displayName(message.author) : null,
 			})),
 			note: item.note,
 			outcome: item.outcome,
 			resolvedAt: item.resolvedAt?.getTime() ?? null,
 			resolvedById: item.resolvedById,
+			resolvedByImage: item.resolvedByImage,
 			resolvedByName: item.resolvedByName,
 		},
 		phase: item.phase,

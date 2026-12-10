@@ -31,6 +31,7 @@ export const useOfflineRuntime = ({
 		}
 		const needsConnection = (): Promise<never> => Promise.reject(new ReviewApiError("OFFLINE", NEEDS_CONNECTION))
 		return {
+			addTimelineComment: needsConnection,
 			adjustHours: needsConnection,
 			claim: () => Promise.resolve({ expiresAt: OFFLINE_CLAIM_UNTIL }),
 			closeDispute: needsConnection,
@@ -57,6 +58,7 @@ export const useOfflineRuntime = ({
 				void reload()
 			},
 			releaseQuietly: () => Promise.resolve(),
+			removeTimelineComment: needsConnection,
 			replace: go,
 			replyToDispute: needsConnection,
 			returnDisputeForChanges: needsConnection,
