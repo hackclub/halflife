@@ -2,6 +2,7 @@
 import { type ReactNode, useState } from "react"
 import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
 import { DisputeActorLabel } from "@/components/disputes/DisputeActorLabel"
+import { DisputeEntryComments } from "@/components/disputes/DisputeEntryComments"
 import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
 import { textWithImages } from "@/components/platform/Markdown"
@@ -20,7 +21,24 @@ import { type SendResult, useAction } from "@/lib/use-action"
  * It is shared rather than owned by one world, so each caller names the kit it is drawn in. The text, order and controls stay identical; only the surface's own classes change, which keeps the thread native to the project page's sketched panels and to the console's straight-edged ones instead of dropping platform cards and violet buttons into the console.
  */
 
-const SKINS = {
+/** One surface's classes for the thread's pieces. The copy and controls are the same in both kits; only the dressing changes. */
+export interface DisputeSkin {
+	actions: string
+	body: string
+	error: string
+	form: string
+	input: string
+	item: string
+	label: string
+	list: string
+	meta: string
+	outcome: string
+	primary: string
+	root: string
+	secondary: string
+}
+
+const SKINS: { [_ in "console" | "platform"]: DisputeSkin } = {
 	console: {
 		actions: "hl-row",
 		body: "whitespace-pre-wrap",
@@ -54,7 +72,7 @@ const SKINS = {
 		secondary:
 			"label inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-violet bg-transparent px-3.5 text-[0.76rem] whitespace-nowrap text-navy transition-colors duration-150 hover:bg-violet-pale disabled:cursor-not-allowed disabled:opacity-70",
 	},
-} as const
+}
 
 /** One staff-only comment pinned to a timeline entry, as a reviewer surface renders it under that entry. */
 export interface DisputeInternalComment {
@@ -208,149 +226,6 @@ export function DisputeThread({
 			? personLabel(dispute.resolvedById, dispute.resolvedByName, dispute.resolvedByImage)
 			: "a reviewer"
 
-	type CommentTarget = {
-		id: string
-		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME"
-	}
-
-	// The bubble at the left of an entry's meta row: a speech bubble with the comment count, expanding the comments below when clicked.
-	function commentButton(target: CommentTarget): ReactNode {
-		if (internalComments === undefined) return null
-		const key = `${target.kind}:${target.id}`
-		const expanded = commentOpen.has(key)
-		const count = internalComments[key]?.length ?? 0
-		return (
-			<button
-				aria-expanded={expanded}
-				aria-label={`Internal comments (${count})`}
-				className="hl-comment-bubble"
-				onClick={() => {
-					toggleComment(key)
-					// Opening a section with no comments yet goes straight to the form; with comments, the form waits behind its Add link below them.
-					if (!expanded && count === 0) setCommentFormOpen(key)
-				}}
-				title="Internal comments"
-				type="button"
-			>
-				<svg
-					aria-hidden="true"
-					fill="none"
-					height="12"
-					stroke="currentColor"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-					strokeWidth="2"
-					viewBox="0 0 24 24"
-					width="12"
-				>
-					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-				</svg>
-				<span>{count}</span>
-			</button>
-		)
-	}
-
-	// Staff-only comments under one entry, expanded by its bubble, and the little form for adding one. Only rendered when the caller passed comments at all (reviewer surfaces), so the maker's page can never show them.
-	function renderComments(target: CommentTarget): ReactNode {
-		if (internalComments === undefined) return null
-		const key = `${target.kind}:${target.id}`
-		if (!commentOpen.has(key)) return null
-		const comments = internalComments[key] ?? []
-		return (
-			<div className="hl-dispute-comments">
-				{comments.map(comment => (
-					<div key={comment.id}>
-						<span className={`${skin.meta} flex flex-wrap items-center gap-2`} style={{ gap: "0.25rem" }}>
-							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} ·{" "}
-							{fmtDateTime(comment.createdAt)}
-							{comment.authorId === viewerId || isAdmin ? (
-								<>
-									{" · "}
-									<button
-										className="hl-quiet-link"
-										disabled={busy !== null}
-										onClick={() =>
-											void run(`delcomment-${comment.id}`, () =>
-												rpcResult(() => rpc.review.removeTimelineComment({ id: comment.id })),
-											)
-										}
-										type="button"
-									>
-										remove
-									</button>
-								</>
-							) : null}
-						</span>
-						<p className={skin.body}>{comment.body}</p>
-					</div>
-				))}
-				{commentFormOpen === key ? (
-					<div className={skin.form} style={{ gap: "0.35rem", marginTop: "-0.4rem" }}>
-						<textarea
-							aria-label="Internal comment"
-							className={skin.input}
-							maxLength={2000}
-							onChange={e => setCommentDraft(e.target.value)}
-							placeholder="Internal comment — reviewers only"
-							rows={2}
-							style={{ maxWidth: "28rem" }}
-							value={commentDraft}
-						/>
-						<div className={skin.actions} style={{ gap: "0.35rem" }}>
-							<button
-								className={skin.primary}
-								disabled={busy !== null || !commentDraft.trim()}
-								onClick={() =>
-									void run(
-										`comment-${key}`,
-										() =>
-											rpcResult(() =>
-												rpc.review.addTimelineComment({
-													body: commentDraft.trim(),
-													targetId: target.id,
-													targetKind: target.kind,
-												}),
-											),
-										() => {
-											setCommentDraft("")
-											setCommentFormOpen(null)
-										},
-									)
-								}
-								type="button"
-							>
-								{busy === `comment-${key}` ? "Posting…" : "Post comment"}
-							</button>
-							<button
-								className={skin.secondary}
-								disabled={busy !== null}
-								onClick={() => {
-									setCommentFormOpen(null)
-									if (!comments.length) toggleComment(key)
-								}}
-								type="button"
-							>
-								Cancel
-							</button>
-						</div>
-					</div>
-				) : (
-					<button
-						className={`${skin.meta} underline`}
-						onClick={() => {
-							setCommentFormOpen(key)
-							setCommentDraft("")
-						}}
-						style={{ alignSelf: "flex-start" }}
-						type="button"
-					>
-						Add internal comment
-					</button>
-				)}
-			</div>
-		)
-	}
-
 	const canReply = reviewerActions || projectId !== undefined
 	const movedOn = phaseStatus !== undefined && phaseStatus !== "update_requested" && phaseStatus !== "rejected"
 	const supersededQuestion = provisionalApproval
@@ -446,6 +321,7 @@ export function DisputeThread({
 									: part.id === "note"
 										? { id: dispute.id, kind: "DISPUTE_NOTE" as const }
 										: { id: part.id, kind: "DISPUTE_MESSAGE" as const }
+					const key = `${target.kind}:${target.id}`
 					const item = (
 						<li
 							className={skin.item}
@@ -478,8 +354,46 @@ export function DisputeThread({
 							) : (
 								<p className={skin.body}>{part.body}</p>
 							)}
-							<div className="flex justify-end">{commentButton(target)}</div>
-							{renderComments(target)}
+							{internalComments === undefined ? null : (
+								<DisputeEntryComments
+									busy={busy !== null}
+									comments={internalComments[key] ?? []}
+									draft={commentDraft}
+									expanded={commentOpen.has(key)}
+									formOpen={commentFormOpen === key}
+									isAdmin={isAdmin}
+									onCancel={() => setCommentFormOpen(null)}
+									onDraftChange={setCommentDraft}
+									onOpenForm={() => setCommentFormOpen(key)}
+									onPost={() =>
+										void run(
+											`comment-${key}`,
+											() =>
+												rpcResult(() =>
+													rpc.review.addTimelineComment({
+														body: commentDraft.trim(),
+														targetId: target.id,
+														targetKind: target.kind,
+													}),
+												),
+											() => {
+												setCommentDraft("")
+												setCommentFormOpen(null)
+											},
+										)
+									}
+									onRemove={commentId =>
+										void run(`delcomment-${commentId}`, () =>
+											rpcResult(() => rpc.review.removeTimelineComment({ id: commentId })),
+										)
+									}
+									onToggle={() => toggleComment(key)}
+									personLabel={personLabel}
+									posting={busy === `comment-${key}`}
+									skin={skin}
+									viewerId={viewerId}
+								/>
+							)}
 						</li>
 					)
 					// A silence of over a week gets a rule through the list saying how long it was, so the resubmission after it reads as after a gap, not as the next breath.
