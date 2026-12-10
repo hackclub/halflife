@@ -66,6 +66,7 @@ async function cached<T>(key: string, ttl: number, load: () => Promise<T | null>
 
 const encodePath = (path: string): string => path.split("/").map(encodeURIComponent).join("/")
 
+/** GitHub's JSON, unparsed: every caller checks the fields it reads (`isRecord`, `typeof`) before use, and a shape change there must read as "not found" below rather than throw. */
 async function apiJson(path: string): Promise<unknown> {
 	try {
 		const res = await forgeGet(FORGES.github, path)
@@ -548,6 +549,7 @@ async function hostGet(
 	}
 }
 
+/** A host's JSON, unparsed for the same reason as `apiJson`: callers validate what they read (`isRecord`, zod) before trusting it. */
 async function hostJson(
 	url: string,
 	headers: { [_: string]: string },

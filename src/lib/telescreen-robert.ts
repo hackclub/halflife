@@ -20,6 +20,7 @@ const HTTP_URL = /^https?:\/\/\S+$/i
 const MARKDOWN_IMAGE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)/g
 const UNRESOLVED = new Set([null, "awaiting_review", "awaiting_outcome"])
 
+/** Robert's JSON, unparsed: every caller zod-parses the response into the shape it reads before storing any of it. */
 async function robertRequest(method: "GET" | "POST", path: string, body?: unknown): Promise<unknown> {
 	const key = process.env.ROBERT_API_KEY
 	if (!key) throw new TelescreenError("ROBERT_API_KEY must be set")
