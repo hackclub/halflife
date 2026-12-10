@@ -113,16 +113,27 @@ export function DisputePaper({
 			{/* One timeline in one style: the decision being disputed, the maker's opening note, then every reply, each stamped with its date and time. */}
 			<ul className="paper-stack" style={{ gap: "0.5rem", marginTop: "var(--space-1)" }}>
 				{decision ? (
-					<li>
-						<p className="entry__date">
-							Staff ·{" "}
-							{decision.reviewerId ? (
-								<Link href={`/u/${decision.reviewerId}`}>{decision.reviewerName}</Link>
-							) : (
-								decision.reviewerName
-							)}{" "}
-							· {decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt} ·{" "}
-							<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
+					<li
+						style={{
+							borderRadius: 8,
+							outline: "2px solid var(--color-violet-deep)",
+							outlineOffset: 2,
+							padding: "0.5rem 0.625rem",
+						}}
+					>
+						<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+							<span>
+								Staff ·{" "}
+								{decision.reviewerId ? (
+									<Link href={`/u/${decision.reviewerId}`}>{decision.reviewerName}</Link>
+								) : (
+									decision.reviewerName
+								)}{" "}
+								<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
+							</span>
+							<span>
+								{decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt}
+							</span>
 						</p>
 						{decision.feedback.trim() ? (
 							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
