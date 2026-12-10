@@ -14,6 +14,7 @@ import {
 	installRpcMocks,
 	orpcCode,
 	telescreenState,
+	timelineState,
 	unifiedState,
 } from "./test-mocks"
 
@@ -33,6 +34,7 @@ beforeEach(() => {
 	adjustState.calls = []
 	unifiedState.calls = []
 	disputesState.calls = []
+	timelineState.calls = []
 	telescreenState.calls = []
 	telescreenState.configured = true
 	afterState.count = 0
@@ -198,6 +200,17 @@ describe("review procedures", () => {
 		})
 		expect(disputesState.calls).toEqual([
 			{ action: "return", id: "dispute-1", isAdmin: true, reason: "Fix the BOM photo" },
+		])
+	})
+
+	test("addTimelineComment and removeTimelineComment delegate", async () => {
+		expect(
+			await client.review.addTimelineComment({ body: "Check the BOM", targetId: "review-1", targetKind: "DECISION" }),
+		).toEqual({ id: "comment-1" })
+		expect(await client.review.removeTimelineComment({ id: "comment-1" })).toEqual({ id: "comment-1" })
+		expect(timelineState.calls).toEqual([
+			{ action: "add", body: "Check the BOM", targetId: "review-1", targetKind: "DECISION" },
+			{ action: "remove", id: "comment-1", isAdmin: true },
 		])
 	})
 
