@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from "react"
 import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
+import { useTimelineComments } from "@/components/disputes/useTimelineComments"
 import { textWithImages } from "@/components/platform/Markdown"
 import { DisputePaperActions } from "@/components/review/DisputePaperActions"
 import { DisputePaperComments } from "@/components/review/DisputePaperComments"
@@ -45,30 +46,13 @@ export function DisputePaper({
 	const runtime = useReviewRuntime()
 	const { dispute } = detail
 	const [reply, setReply] = useState("")
-	// Expanded comment sections: every entry that already has comments starts open, and posting keeps its section open (only the form closes).
-	const [commentOpen, setCommentOpen] = useState<ReadonlySet<string>>(
-		() => new Set((detail.timelineComments ?? []).map(comment => `${comment.targetKind}:${comment.targetId}`)),
-	)
-	const [commentFormOpen, setCommentFormOpen] = useState<string | null>(null)
-	const [commentDraft, setCommentDraft] = useState("")
-	// Opening a section collapses any other open section that has no comments yet, so empty comment threads don't pile up open forms.
-	const toggleComment = (key: string): void =>
-		setCommentOpen(prev => {
-			const next = new Set(prev)
-			if (next.has(key)) next.delete(key)
-			else {
-				for (const openKey of next) {
-					const [kind, ...rest] = openKey.split(":")
-					const targetId = rest.join(":")
-					const count = (detail.timelineComments ?? []).filter(
-						comment => comment.targetKind === kind && comment.targetId === targetId,
-					).length
-					if (count === 0) next.delete(openKey)
-				}
-				next.add(key)
-			}
-			return next
-		})
+	const commentCounts: { [_: string]: number } = {}
+	for (const comment of detail.timelineComments ?? []) {
+		const key = `${comment.targetKind}:${comment.targetId}`
+		commentCounts[key] = (commentCounts[key] ?? 0) + 1
+	}
+	const { commentDraft, commentFormOpen, commentOpen, setCommentDraft, setCommentFormOpen, toggleComment } =
+		useTimelineComments(commentCounts)
 	const [busy, setBusy] = useState(false)
 	const { confirm, dialog } = useReviewConfirm()
 	if (!dispute) return null

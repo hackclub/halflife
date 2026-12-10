@@ -7,6 +7,7 @@ import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivi
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
 import { DisputeReplyForm } from "@/components/disputes/DisputeReplyForm"
 import { DisputeTimelineItem } from "@/components/disputes/DisputeTimelineItem"
+import { useTimelineComments } from "@/components/disputes/useTimelineComments"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
 import type { DisputeMessage, PhaseDispute } from "@/lib/queries/project-page"
@@ -182,28 +183,11 @@ export function DisputeThread({
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
 	const [body, setBody] = useState("")
-	// Expanded comment sections: every entry that already has comments starts open, and posting keeps its section open (only the form closes).
-	const [commentOpen, setCommentOpen] = useState<ReadonlySet<string>>(
-		() =>
-			new Set(
-				Object.entries(internalComments ?? {})
-					.filter(([, list]) => list.length > 0)
-					.map(([key]) => key),
-			),
+	const commentCounts = Object.fromEntries(
+		Object.entries(internalComments ?? {}).map(([key, list]) => [key, list.length]),
 	)
-	const [commentFormOpen, setCommentFormOpen] = useState<string | null>(null)
-	const [commentDraft, setCommentDraft] = useState("")
-	// Opening a section collapses any other open section that has no comments yet, so empty comment threads don't pile up open forms.
-	const toggleComment = (key: string): void =>
-		setCommentOpen(prev => {
-			const next = new Set(prev)
-			if (next.has(key)) next.delete(key)
-			else {
-				for (const openKey of next) if ((internalComments?.[openKey]?.length ?? 0) === 0) next.delete(openKey)
-				next.add(key)
-			}
-			return next
-		})
+	const { commentDraft, commentFormOpen, commentOpen, setCommentDraft, setCommentFormOpen, toggleComment } =
+		useTimelineComments(commentCounts)
 	const open = dispute.resolvedAt === null
 
 	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that person's profile (with a tiny admin-panel link beside it for admins), and faces show beside names – the maker's own face on their page, reviewers' only ever on reviewer surfaces.
