@@ -56,6 +56,7 @@ const CONSOLE_ONLY = [
 	"--color-surface-sunken",
 	"--color-border",
 	"--color-accent-bright",
+	"--color-gold-ink",
 	"--color-series-1",
 	"--color-series-2",
 	"--color-series-3",

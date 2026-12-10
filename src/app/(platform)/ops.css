@@ -60,6 +60,8 @@
 	--color-info-ink: var(--color-sky-ink);
 	--color-warning-ink: var(--color-orange-ink);
 	--color-danger-ink: var(--color-coral-deep);
+	/* The console's gold badge ink, shifted yellow-olive from the platform gold-ink in light mode so a resubmitted badge reads apart from the warning amber beside it; the dark block below lifts it to pale yellow for the same reason. */
+	--color-gold-ink: #707000;
 
 	/* ── Shape ─────────────────────────────────────────────────────────────── */
 	/* The comp uses 8/10 and a 2px outline on nearly everything. */
