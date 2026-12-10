@@ -131,7 +131,9 @@ export function DisputePaper({
 	// A person's picture, linked name, and (for admins) tiny admin link, in that order.
 	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => (
 		<>
-			{id ? <Avatar className="mr-1.5 h-5 w-5 align-middle text-[0.65rem]" image={image ?? null} name={name} /> : null}
+			{id ? (
+				<Avatar className="mr-1.5 h-5 w-5 align-middle text-[0.65rem]" image={image ?? null} name={name} shape="tile" />
+			) : null}
 			{id ? <Link href={`/u/${id}`}>{name}</Link> : name}
 			{adminLink(id)}
 		</>
@@ -146,6 +148,59 @@ export function DisputePaper({
 		commentsByKey.set(key, list)
 	}
 
+	// The bubble at the left of an entry's meta row: a speech bubble with the comment count, expanding the comments below when clicked.
+	function commentButton(
+		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
+		targetId: string,
+	): ReactNode {
+		if (!detail.timelineComments) return null
+		const key = `${kind}:${targetId}`
+		const expanded = commentOpen === key
+		const count = commentsByKey.get(key)?.length ?? 0
+		return (
+			<button
+				aria-expanded={expanded}
+				aria-label={`Internal comments (${count})`}
+				onClick={() => {
+					setCommentOpen(expanded ? null : key)
+					setCommentDraft("")
+				}}
+				style={{
+					alignItems: "center",
+					background: "transparent",
+					border: "1.5px solid currentColor",
+					borderRadius: 999,
+					color: "var(--color-ink-muted)",
+					cursor: "pointer",
+					display: "inline-flex",
+					fontSize: "0.72rem",
+					fontWeight: 700,
+					gap: "0.3rem",
+					lineHeight: 1.4,
+					marginInlineEnd: "0.5rem",
+					padding: "0.05rem 0.5rem",
+				}}
+				title="Internal comments"
+				type="button"
+			>
+				<svg
+					aria-hidden="true"
+					fill="none"
+					height="12"
+					stroke="currentColor"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					strokeWidth="2"
+					viewBox="0 0 24 24"
+					width="12"
+				>
+					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+				</svg>
+				<span>{count}</span>
+			</button>
+		)
+	}
+
 	function renderComments(
 		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
 		targetId: string,
@@ -153,6 +208,7 @@ export function DisputePaper({
 		if (!detail.timelineComments) return null
 		const key = `${kind}:${targetId}`
 		const comments = commentsByKey.get(key) ?? []
+		if (commentOpen !== key) return null
 		return (
 			<>
 				{comments.map(comment => (
@@ -188,7 +244,7 @@ export function DisputePaper({
 						</p>
 					</div>
 				))}
-				{commentOpen === key ? (
+				{
 					<div className="form mt-[var(--space-1)]">
 						<textarea
 							aria-label="Internal comment"
@@ -226,26 +282,7 @@ export function DisputePaper({
 							</button>
 						</div>
 					</div>
-				) : (
-					<button
-						className="entry__date"
-						onClick={() => {
-							setCommentOpen(key)
-							setCommentDraft("")
-						}}
-						style={{
-							background: "none",
-							border: "none",
-							cursor: "pointer",
-							font: "inherit",
-							padding: 0,
-							textDecoration: "underline",
-						}}
-						type="button"
-					>
-						{comments.length ? `Internal comments (${comments.length})` : "Add internal comment"}
-					</button>
-				)}
+				}
 			</>
 		)
 	}
@@ -275,6 +312,8 @@ export function DisputePaper({
 				<li>
 					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 						<span>
+							{commentButton("RESUBMISSION", detail.ship.id)}
+							{commentButton("DISPUTE_NOTE", dispute.id)}
 							{personLabel(detail.maker.id, detail.maker.name, detail.maker.image)} ·{" "}
 							{detail.ship.resubmission ? "resubmitted" : "handed in"}
 						</span>
@@ -294,7 +333,8 @@ export function DisputePaper({
 					>
 						<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 							<span>
-								Staff · {personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
+								Staff · {decision.reviewId ? commentButton("DECISION", decision.reviewId) : null}
+								{personLabel(decision.reviewerId, decision.reviewerName, decision.reviewerImage)}{" "}
 								<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
 							</span>
 							<span>
@@ -330,6 +370,7 @@ export function DisputePaper({
 						<li key={message.id}>
 							<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
 								<span>
+									{commentButton("DISPUTE_MESSAGE", message.id)}
 									{message.fromReviewer ? "Staff · " : ""}
 									{personLabel(message.authorId, message.author, message.authorImage)}
 								</span>

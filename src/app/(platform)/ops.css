@@ -1843,10 +1843,29 @@
 		background-image: repeating-linear-gradient(
 			-45deg,
 			transparent 0,
-			transparent 10px,
-			color-mix(in srgb, var(--color-ink) 16%, transparent) 10px,
-			color-mix(in srgb, var(--color-ink) 16%, transparent) 20px
+			transparent 14px,
+			color-mix(in srgb, var(--color-ink) 8%, transparent) 14px,
+			color-mix(in srgb, var(--color-ink) 8%, transparent) 24px
 		);
+	}
+	/* The comment count bubble at the left of an entry's meta row: a quiet pill that fills with its number when clicked open. */
+	.hl-comment-bubble {
+		align-items: center;
+		background: transparent;
+		border: 1.5px solid currentColor;
+		border-radius: 999px;
+		color: var(--color-ink-muted);
+		cursor: pointer;
+		display: inline-flex;
+		font-size: 0.72rem;
+		font-weight: 700;
+		gap: 0.3rem;
+		line-height: 1.4;
+		margin-inline-end: 0.5rem;
+		padding: 0.05rem 0.5rem;
+	}
+	.hl-comment-bubble:hover {
+		color: var(--color-accent);
 	}
 	/* On wide screens the maker's cards step in from the left and reviewers' from the right, chat-bubble fashion, so who is who reads from the shape alone. */
 	@media (min-width: 48rem) {
