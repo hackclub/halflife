@@ -123,10 +123,17 @@ export const adjustHoursSchema = z
 			)
 			.max(200)
 			.default([]),
+		/** Linked Hackatime projects' counted hours, re-deflated alongside the journal. */
+		hackatime: z
+			.array(z.object({ hoursApproved: z.number().min(0).max(MAX_APPROVED_HOURS), id: cuid }).strict())
+			.max(50)
+			.default([]),
 		project: z
 			.object({ hours: z.number().min(0).max(MAX_APPROVED_HOURS), note: boundedText(2000, 1) })
 			.strict()
 			.optional(),
 	})
 	.strict()
-	.refine(body => body.entries.length > 0 || body.project !== undefined, { message: "Nothing to adjust" })
+	.refine(body => body.entries.length > 0 || body.hackatime.length > 0 || body.project !== undefined, {
+		message: "Nothing to adjust",
+	})

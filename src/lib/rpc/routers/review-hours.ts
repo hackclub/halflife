@@ -38,6 +38,7 @@ export const reviewHoursRouter = {
 			{
 				asT2: hasPermission(context.gate.roles, Permission.REVIEW_UNIFIED),
 				canExceedClaim: hasPermission(context.gate.roles, Permission.MANAGE_CREDIT),
+				hackatime: input.hackatime,
 				project: input.project ? { hours: input.project.hours, note: sanitize(input.project.note) } : null,
 			},
 		)
