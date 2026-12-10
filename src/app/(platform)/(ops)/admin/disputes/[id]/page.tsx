@@ -68,6 +68,25 @@ export default async function AdminDisputePage({ params }: Props) {
 			.filter(prior => prior.submission.phase === submission.phase && !ownReviewIds.has(prior.id))
 			.map(prior => ({ ...prior, disputed: false })),
 	].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+	// The phase's other hand-ins, marked where the maker handed each in, so a resubmission reads as the event it was between the reviews around it.
+	const resubmissions = [
+		...new Map(
+			detail.priorReviews
+				.filter(prior => prior.submission.phase === submission.phase && prior.submission.id !== submission.id)
+				.map(
+					prior =>
+						[
+							prior.submission.id,
+							{
+								at: prior.submission.createdAt.getTime(),
+								id: prior.submission.id,
+								label:
+									prior.submission.createdAt > submission.createdAt ? "The maker resubmitted" : "The maker handed in",
+							},
+						] as const,
+				),
+		).values(),
+	]
 
 	return (
 		<div className="hl-stack">
@@ -187,6 +206,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					resolvedByName: dispute.resolvedByName,
 				}}
 				phaseStatus={phaseStatus}
+				resubmissions={resubmissions}
 				reviewerActions
 				reviews={reviewList.map(review => ({
 					at: review.createdAt.getTime(),

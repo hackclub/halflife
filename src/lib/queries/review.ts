@@ -137,7 +137,7 @@ const loadPriorReviews = (themeProjectId: string) =>
 		review.submission.some(submission => submission.themeProjectId.eq(themeProjectId)),
 	)
 		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
-		.include("submission", submission => submission.select("phase"))
+		.include("submission", submission => submission.select("createdAt", "id", "phase"))
 		.orderBy(review => review.createdAt.desc())
 		.limit(20)
 		.all()
@@ -165,7 +165,10 @@ const parseLinkRow = (row: LinkRow) =>
 const parsePriorReviewRow = (row: PriorReviewRow) => {
 	const { submission } = row
 	if (!submission) throw new Error(`review ${row.id} has no submission`)
-	return { ...parseTimestampFields(row, ["createdAt", "invalidatedAt"]), submission }
+	return {
+		...parseTimestampFields(row, ["createdAt", "invalidatedAt"]),
+		submission: { ...submission, createdAt: parseDbTimestamp(submission.createdAt) },
+	}
 }
 
 const parseSubmissionRow = (row: SubmissionRow) =>
@@ -291,7 +294,7 @@ export async function getSubmissionDetail(
 		themeProject: { ...parsed.themeProject, user: parsed.themeProject.user },
 	}
 
-	return {
+	const view = {
 		bom,
 		bomTaxShippingUsd: project.bomTaxShippingUsd ?? 0,
 		breakdown,
@@ -303,6 +306,26 @@ export async function getSubmissionDetail(
 		submission,
 		themeLabel: themeLabel(project.theme),
 	}
+
+	// Reviews written before reviewer ids were recorded carry only the reviewer's email, so their name cannot link anywhere until the id is found. Resolve those users by email and attach them: the name then links to their profile (and reads as their name, not their email, where they have one).
+	const emailReviews = [...view.submission.reviews, ...view.priorReviews].filter(
+		review => !review.reviewerId && review.reviewerEmail,
+	)
+	if (emailReviews.length) {
+		const emails = [...new Set(emailReviews.map(review => review.reviewerEmail).filter(Boolean))] as string[]
+		const users = await db.orm.public.User.where(user => user.email.in(emails))
+			.select("displayName", "email", "id", "name")
+			.all()
+		const byEmail = new Map(users.map(user => [user.email.toLowerCase(), user]))
+		for (const review of emailReviews) {
+			const person = review.reviewerEmail ? byEmail.get(review.reviewerEmail.toLowerCase()) : undefined
+			if (!person) continue
+			review.reviewerId = person.id
+			review.reviewer = person
+		}
+	}
+
+	return view
 }
 
 export interface OpenDispute {

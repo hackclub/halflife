@@ -90,7 +90,20 @@ interface ThreadReviewPart extends DisputeReviewEntry {
 	kind: "review"
 }
 
-type ThreadPart = ThreadMessagePart | ThreadReviewPart
+/** A hand-in folded into the thread timeline at its own time, so the gap where the maker resubmitted reads as an event, not a silence between reviews. */
+export interface DisputeResubmissionEntry {
+	/** Epoch ms. */
+	at: number
+	id: string
+	/** "The maker resubmitted" for a later hand-in, "The maker handed in" for an earlier one. */
+	label: string
+}
+
+interface ThreadResubmissionPart extends DisputeResubmissionEntry {
+	kind: "resubmitted"
+}
+
+type ThreadPart = ThreadMessagePart | ThreadReviewPart | ThreadResubmissionPart
 
 export function DisputeThread({
 	dispute,
@@ -101,6 +114,7 @@ export function DisputeThread({
 	canSendBack = false,
 	phaseStatus,
 	reviews,
+	resubmissions,
 }: Readonly<{
 	dispute: PhaseDispute
 	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
@@ -124,6 +138,8 @@ export function DisputeThread({
 	 * The phase's review decisions, interleaved into the thread at their own times rather than shown beside it. A reviewer's name links to their profile on reviewer surfaces; the maker never sees a name to link.
 	 */
 	reviews?: DisputeReviewEntry[]
+	/** The phase's other hand-ins, marked in the timeline at the moment the maker handed each in. */
+	resubmissions?: DisputeResubmissionEntry[]
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
@@ -141,6 +157,7 @@ export function DisputeThread({
 		)
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
+		if (part.kind === "resubmitted") return part.label
 		if (part.kind === "review") {
 			const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
 			return (
@@ -232,6 +249,7 @@ export function DisputeThread({
 		{ at: dispute.at, body: dispute.note, fromReviewer: false, id: "note", kind: "message" as const },
 		...dispute.messages.map(message => ({ ...message, kind: "message" as const })),
 		...(reviews ?? []).map(review => ({ ...review, kind: "review" as const })),
+		...(resubmissions ?? []).map(entry => ({ ...entry, kind: "resubmitted" as const })),
 	].toSorted((a, b) => a.at - b.at)
 
 	return (
@@ -240,7 +258,13 @@ export function DisputeThread({
 			<ol className={skin.list}>
 				{parts.map(part => {
 					const kind =
-						part.kind === "review" ? `decision-${part.result.toLowerCase()}` : part.fromReviewer ? "reviewer" : "maker"
+						part.kind === "review"
+							? `decision-${part.result.toLowerCase()}`
+							: part.kind === "resubmitted"
+								? "resubmitted"
+								: part.fromReviewer
+									? "reviewer"
+									: "maker"
 					return (
 						<li
 							className={skin.item}
@@ -256,10 +280,12 @@ export function DisputeThread({
 								</span>
 								<span>{fmtDateTime(part.at)}</span>
 							</span>
-							{part.kind === "review" && !part.body.trim() ? (
+							{part.kind === "resubmitted" ? null : part.kind === "review" && !part.body.trim() ? (
 								<p className={skin.meta}>No written feedback was recorded for this review.</p>
+							) : part.kind === "review" ? (
+								<p className={skin.body}>{textWithImages(part.body, part.id)}</p>
 							) : (
-								<p className={skin.body}>{part.kind === "review" ? textWithImages(part.body, part.id) : part.body}</p>
+								<p className={skin.body}>{part.body}</p>
 							)}
 						</li>
 					)
