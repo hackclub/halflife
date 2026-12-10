@@ -84,8 +84,8 @@ describe("isProvisionalApproval", () => {
 })
 
 describe("disputePhaseStatusText", () => {
-	test("names a provisional approval beside the in review it hides behind", () => {
-		expect(disputePhaseStatusText("in_review", true)).toBe("in review · provisional (T1)")
+	test("names a T1 approval beside the in review it hides behind", () => {
+		expect(disputePhaseStatusText("in_review", true)).toBe("in review · T1 approval")
 		expect(disputePhaseStatusText("in_review", false)).toBe("in review")
 		expect(disputePhaseStatusText("approved", true)).toBe("approved")
 	})

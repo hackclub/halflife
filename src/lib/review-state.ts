@@ -96,10 +96,10 @@ export function isProvisionalApproval(
 	)
 }
 
-/** A phase status as the disputes screens say it, with a provisional approval named beside the `in_review` it hides behind. */
+/** A phase status as the disputes screens say it, with a held T1 approval named beside the `in_review` it hides behind. A T1 return or rejection is never held, so this suffix only ever names an approval. */
 export function disputePhaseStatusText(phaseStatus: PhaseStatus, provisionalApproval: boolean): string {
 	if (provisionalApproval && phaseStatus === "in_review")
-		return `${DISPUTE_PHASE_STATUS_TEXT[phaseStatus]} · provisional (T1)`
+		return `${DISPUTE_PHASE_STATUS_TEXT[phaseStatus]} · T1 approval`
 	return DISPUTE_PHASE_STATUS_TEXT[phaseStatus]
 }
 
