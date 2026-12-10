@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { DisputeCommentButton } from "@/components/disputes/DisputeCommentButton"
 import { formatDateTime } from "@/components/review/format"
 import type { ReviewTimelineComment } from "@/lib/review-platform/types"
 
@@ -47,9 +48,9 @@ export function DisputePaperComments({
 	return (
 		<>
 			<div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.25rem" }}>
-				<button
-					aria-expanded={expanded}
-					aria-label={`Internal comments (${comments.length})`}
+				<DisputeCommentButton
+					count={comments.length}
+					expanded={expanded}
 					onClick={() => {
 						onToggle()
 						// Opening a section with no comments yet goes straight to the form; with comments, the form waits behind its Add link below them.
@@ -70,24 +71,7 @@ export function DisputePaperComments({
 						marginInlineEnd: "0.5rem",
 						padding: "0.05rem 0.5rem",
 					}}
-					title="Internal comments"
-					type="button"
-				>
-					<svg
-						aria-hidden="true"
-						fill="none"
-						height="12"
-						stroke="currentColor"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						strokeWidth="2"
-						viewBox="0 0 24 24"
-						width="12"
-					>
-						<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-					</svg>
-					<span>{comments.length}</span>
-				</button>
+				/>
 			</div>
 			{expanded ? (
 				<div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginLeft: "1.25rem" }}>
