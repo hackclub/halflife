@@ -1700,7 +1700,7 @@
 	}
 
 	/*
-	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A short centred divider at the head of every segment but the first keeps each tab readable as its own target without ruling the pill into columns, and only the first and last segments keep the pill's corners. The container wraps onto another line rather than scrolling sideways or running past its page, so every tab stays reachable on a narrow page. A wrapped segment keeps square corners and the container clips them to the pill's curve, so a selected fill follows the outside wherever a line breaks. A focus ring drawn outside a segment would be clipped by that same curve, so it draws inside instead.
+	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A short centred divider at the head of every segment but the first keeps each tab readable as its own target without ruling the pill into columns, and only the first and last segments keep the pill's corners. The container's own corner radius sits just over half a row's height, so a single row's corners scale down to a capsule while a wrapped band keeps a modest curve clear of the corner segments' labels. The container wraps onto another line rather than scrolling sideways or running past its page, so every tab stays reachable on a narrow page. A wrapped segment keeps square corners and the container clips them to that curve, so a selected fill follows the outside wherever a line breaks. A focus ring drawn outside a segment would be clipped by that same curve, so it draws inside instead.
 	 */
 	.hl-tabs {
 		display: inline-flex;
@@ -1709,7 +1709,7 @@
 		overflow: hidden;
 		background: var(--color-surface-raised);
 		border: 2px solid var(--color-border);
-		border-radius: 999px;
+		border-radius: 1.25rem;
 	}
 	/* A segment is a centred flex row, so the tab-key cap growing its padding and border on Alt cannot grow the line box and with it the pill's height. */
 	.hl-tabs .hl-chip {
