@@ -1,12 +1,28 @@
 "use client"
 
 import Link from "next/link"
-import { useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewStatus } from "@/lib/review-platform/types"
+
+const DAY_MS = 86_400_000
+const WEEK_MS = 7 * DAY_MS
+
+// A silence of over a week gets a rule through the list saying how long it was, so the next entry reads as after a gap, not as the next breath.
+function gapDivider(from: number | null, to: number | null, key: string): ReactNode {
+	if (from === null || to === null || to - from < WEEK_MS) return null
+	const days = Math.floor((to - from) / DAY_MS)
+	return (
+		<li aria-hidden="true" className="flex items-center gap-3" key={key}>
+			<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+			<span className="entry__date">{days} days later</span>
+			<span className="h-px flex-1" style={{ background: "var(--color-line)" }} />
+		</li>
+	)
+}
 
 const DECISION_STATUS_TEXT: { [_ in ReviewStatus]: string } = {
 	approved: "approved",
@@ -85,6 +101,12 @@ export function DisputePaper({
 	}
 
 	const { decision } = detail.ship
+	const submittedAtMs = Number.isNaN(Date.parse(detail.ship.submittedAt)) ? null : Date.parse(detail.ship.submittedAt)
+	const decisionAtMs = decision
+		? (decision.reviewedAtMs
+			?? (Number.isNaN(Date.parse(decision.reviewedAt)) ? null : Date.parse(decision.reviewedAt)))
+		: null
+	const noteAtMs = Date.parse(dispute.createdAt)
 
 	return (
 		<Paper
@@ -120,6 +142,7 @@ export function DisputePaper({
 						<span>{detail.ship.submittedAt}</span>
 					</p>
 				</li>
+				{gapDivider(submittedAtMs, decisionAtMs, "gap-decision")}
 				{decision ? (
 					<li
 						style={{
@@ -152,6 +175,7 @@ export function DisputePaper({
 						)}
 					</li>
 				) : null}
+				{gapDivider(decisionAtMs, noteAtMs, "gap-note")}
 				<li>
 					<p className="entry__date">
 						Maker · {detail.maker.name} · {when(dispute.createdAt)}
@@ -160,22 +184,27 @@ export function DisputePaper({
 						{dispute.note}
 					</p>
 				</li>
-				{dispute.messages.map(message => (
-					<li key={message.id}>
-						<p className="entry__date">
-							{message.fromReviewer ? "Staff" : "Maker"} ·{" "}
-							{message.fromReviewer && message.authorId ? (
-								<Link href={`/u/${message.authorId}`}>{message.author}</Link>
-							) : (
-								message.author
-							)}{" "}
-							· {when(message.at)}
-						</p>
-						<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
-							{message.body}
-						</p>
-					</li>
-				))}
+				{dispute.messages.flatMap((message, index) => {
+					const prevMessage = dispute.messages[index - 1]
+					const prevAt = prevMessage ? Date.parse(prevMessage.at) : noteAtMs
+					return [
+						gapDivider(prevAt, Date.parse(message.at), `gap-${message.id}`),
+						<li key={message.id}>
+							<p className="entry__date">
+								{message.fromReviewer ? "Staff" : "Maker"} ·{" "}
+								{message.fromReviewer && message.authorId ? (
+									<Link href={`/u/${message.authorId}`}>{message.author}</Link>
+								) : (
+									message.author
+								)}{" "}
+								· {when(message.at)}
+							</p>
+							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>
+								{message.body}
+							</p>
+						</li>,
+					]
+				})}
 			</ul>
 			<div className="form mt-[var(--space-1)]">
 				<textarea
