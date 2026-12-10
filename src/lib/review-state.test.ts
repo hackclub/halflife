@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+	approvalStage,
 	type DisputeHandIn,
 	disputePhaseStatusText,
 	disputeResubmissions,
@@ -80,6 +81,32 @@ describe("isProvisionalApproval", () => {
 		expect(isProvisionalApproval("approved", [held])).toBe(false)
 		expect(isProvisionalApproval("approved", [{ ...held, unifiedApprovedAt: "2026-12-10T00:00:00.000Z" }])).toBe(false)
 		expect(isProvisionalApproval("update_requested", [held])).toBe(false)
+	})
+})
+
+describe("approvalStage", () => {
+	const held: ProvisionalApprovalReview = {
+		invalidated: false,
+		pass: "FINAL",
+		result: "APPROVED",
+		reviewerId: "reviewer-1",
+		unifiedApprovedAt: null,
+	}
+
+	test("a final website approval is T1 until its T2 stamp, then T2", () => {
+		expect(approvalStage(held)).toBe("T1")
+		expect(approvalStage({ ...held, unifiedApprovedAt: "2026-12-10T00:00:00.000Z" })).toBe("T2")
+	})
+
+	test("an overturned approval keeps the stage it reached", () => {
+		expect(approvalStage({ ...held, invalidated: true })).toBe("T1")
+	})
+
+	test("returns, rejections, first-pass and reviewer-less approvals have no stage", () => {
+		expect(approvalStage({ ...held, result: "RETURNED" })).toBeNull()
+		expect(approvalStage({ ...held, result: "REJECTED" })).toBeNull()
+		expect(approvalStage({ ...held, pass: "FIRST" })).toBeNull()
+		expect(approvalStage({ ...held, reviewerId: null })).toBeNull()
 	})
 })
 

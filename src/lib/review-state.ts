@@ -76,6 +76,19 @@ export interface ProvisionalApprovalReview {
 	unifiedApprovedAt: string | null
 }
 
+/** Which stage a website approval has reached: decided by the T1 reviewer, or since sent on at T2. */
+export type ApprovalStage = "T1" | "T2"
+
+/**
+ * Which stage an approval has reached, for naming it where it is read.
+ *
+ * A website reviewer's standing final approval is the T1 decision; once an admin sends it on at T2 its unified stamp is set and it is also a T2 approval. Ari's approvals carry no reviewer account and a `FIRST`-pass approval never reaches either stage, so neither has one and both read plainly as approved. Invalidation is not consulted: the stage says how far the approval got, and the entry's own overturned styling says it no longer stands.
+ */
+export function approvalStage(review: ProvisionalApprovalReview): ApprovalStage | null {
+	if (review.pass !== "FINAL" || review.result !== "APPROVED" || review.reviewerId === null) return null
+	return review.unifiedApprovedAt === null ? "T1" : "T2"
+}
+
 /**
  * Whether a phase in review is carrying a provisional (T1) approval: a website reviewer's final approval, still standing, that no admin has applied at T2 yet.
  *
@@ -86,14 +99,7 @@ export function isProvisionalApproval(
 	reviews: readonly ProvisionalApprovalReview[],
 ): boolean {
 	if (phaseStatus !== "in_review") return false
-	return reviews.some(
-		review =>
-			!review.invalidated
-			&& review.pass === "FINAL"
-			&& review.result === "APPROVED"
-			&& review.reviewerId !== null
-			&& review.unifiedApprovedAt === null,
-	)
+	return reviews.some(review => !review.invalidated && approvalStage(review) === "T1")
 }
 
 /** A phase status as the disputes screens say it, with a held T1 approval named beside the `in_review` it hides behind. A T1 return or rejection is never held, so this suffix only ever names an approval. */
