@@ -416,7 +416,7 @@
 	/* ── Badges and callouts ───────────────────────────────────────────────── */
 	.hl-badge {
 		display: inline-block;
-		padding: 0.15rem 0.6rem;
+		padding: 0.2rem 0.9rem;
 		font-size: 0.75rem;
 		font-weight: 700;
 		line-height: 1.4;
@@ -1816,12 +1816,6 @@
 	[data-dispute-message] .hl-hint {
 		color: var(--color-ink);
 	}
-	/* A reviewer's name is a link to their profile, and reads as one inside the tinted cards. */
-	.hl-reviewer-link {
-		color: var(--color-accent);
-		text-decoration: underline;
-		text-underline-offset: 2px;
-	}
 	/* The decision being disputed carries an outline, so it can be found at a glance among the replies about it. */
 	[data-dispute-message][data-disputed] {
 		outline: 2px solid var(--color-accent);
@@ -1897,6 +1891,15 @@
 	}
 	.hl-entity-links a:hover {
 		text-decoration-style: solid;
+	}
+	/* A link kept light, for names and side links that should read as links without shouting: accent colour at rest, underlined only on hover. Placed after the entity rules above so it wins their ties. */
+	a.hl-quiet-link {
+		color: var(--color-accent);
+		text-decoration: none;
+	}
+	a.hl-quiet-link:hover {
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 	/* Design and build are named, not just coloured: the icon and word carry the stage when the badge's colour does not. */
 	.hl-review-stages {

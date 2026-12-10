@@ -6,7 +6,7 @@ import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
-import { fmtDate, fmtDateTime } from "@/lib/projects"
+import { fmtDateTime } from "@/lib/projects"
 import type { DisputeMessage, PhaseDispute } from "@/lib/queries/project-page"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { type SendResult, useAction } from "@/lib/use-action"
@@ -133,7 +133,7 @@ export function DisputeThread({
 	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile.
 	const reviewerLink = (id: string | null | undefined, name: string): ReactNode =>
 		viewer === "reviewer" && id ? (
-			<Link className="hl-reviewer-link" href={`/u/${id}`}>
+			<Link className="hl-quiet-link" href={`/u/${id}`}>
 				{name}
 			</Link>
 		) : (
@@ -155,10 +155,7 @@ export function DisputeThread({
 			)
 		}
 		if (part.fromReviewer && viewer === "reviewer") {
-			const name =
-				surface === "console" && part.reviewerName
-					? `Reviewer: ${part.reviewerName}`
-					: (part.reviewerName ?? "A reviewer")
+			const name = part.reviewerName ?? "A reviewer"
 			return reviewerLink(part.reviewerId, name)
 		}
 		return part.fromReviewer === (viewer === "reviewer") ? "You" : part.fromReviewer ? "A reviewer" : "The maker"
@@ -167,10 +164,7 @@ export function DisputeThread({
 	// Who closed the dispute, named (and linked) on reviewer surfaces: everyone else just reads that a reviewer did.
 	const resolverLabel: ReactNode =
 		viewer === "reviewer" && dispute.resolvedByName
-			? reviewerLink(
-					dispute.resolvedById,
-					surface === "console" ? `Reviewer: ${dispute.resolvedByName}` : dispute.resolvedByName,
-				)
+			? reviewerLink(dispute.resolvedById, dispute.resolvedByName)
 			: "a reviewer"
 
 	const canReply = reviewerActions || projectId !== undefined
@@ -276,21 +270,22 @@ export function DisputeThread({
 				<p className={skin.outcome}>
 					{dispute.outcome === "upheld" ? (
 						<>
-							{resolverLabel} sent this back for a fresh review on {fmtDate(dispute.resolvedAt ?? dispute.at)}.
+							{resolverLabel} sent this back for a fresh review on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}.
 						</>
 					) : dispute.outcome === "returned" ? (
 						<>
-							{resolverLabel} returned this phase for changes on {fmtDate(dispute.resolvedAt ?? dispute.at)}, so the
+							{resolverLabel} returned this phase for changes on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}, so the
 							rejection no longer stands.
 						</>
 					) : dispute.outcome === "superseded" ? (
 						<>
-							{resolverLabel} closed this as superseded on {fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has
-							since moved on.
+							{resolverLabel} closed this as superseded on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}, as the phase
+							has since moved on.
 						</>
 					) : (
 						<>
-							{resolverLabel} looked again and the decision stands, closed {fmtDate(dispute.resolvedAt ?? dispute.at)}.
+							{resolverLabel} looked again and the decision stands, closed{" "}
+							{fmtDateTime(dispute.resolvedAt ?? dispute.at)}.
 						</>
 					)}
 				</p>

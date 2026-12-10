@@ -105,12 +105,14 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Project</td>
 						<td>
-							<Link className="hl-entity-name" href={`/projects/${project.id}`}>
+							<Link className="hl-entity-name hl-quiet-link" href={`/projects/${project.id}`}>
 								{project.title || detail.themeLabel}
 							</Link>
 							{isAdmin ? (
 								<div className="hl-entity-links">
-									<Link href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>Admin panel</Link>
+									<Link className="hl-quiet-link" href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>
+										Admin panel
+									</Link>
 								</div>
 							) : null}
 						</td>
@@ -118,12 +120,14 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Participant</td>
 						<td>
-							<Link className="hl-entity-name" href={`/u/${project.userId}`}>
+							<Link className="hl-entity-name hl-quiet-link" href={`/u/${project.userId}`}>
 								{participant}
 							</Link>
 							{isAdmin ? (
 								<div className="hl-entity-links">
-									<Link href={`/admin/users/${project.userId}`}>Admin panel</Link>
+									<Link className="hl-quiet-link" href={`/admin/users/${project.userId}`}>
+										Admin panel
+									</Link>
 								</div>
 							) : null}
 						</td>
@@ -149,7 +153,9 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Ship</td>
 						<td>
-							<HardLink href={`/reviews/${id}`}>Open the ship on the review platform</HardLink>
+							<HardLink className="hl-quiet-link" href={`/reviews/${id}`}>
+								Open the ship on the review platform
+							</HardLink>
 						</td>
 					</tr>
 				</Table>
