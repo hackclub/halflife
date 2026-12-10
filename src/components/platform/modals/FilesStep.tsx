@@ -17,8 +17,8 @@ export function FilesStep({ sheet }: { sheet: SubmitSheet }) {
 						<>
 							Reviewers watch the demo first and read everything else second. Get the video right.{" "}
 							<Link
-								className="underline decoration-dashed underline-offset-4 hover:text-navy"
-								href="/docs/submitting#submitting-a-build-week"
+								className="whitespace-nowrap underline decoration-dashed underline-offset-4 hover:text-navy"
+								href="/docs/submitting-builds"
 								onClick={() => sheet.closeSheet()}
 							>
 								Read how to submit a build
