@@ -1733,6 +1733,7 @@ namespace public {
     upheld = "upheld"
     stood = "stood"
     superseded = "superseded"
+    returned = "returned"
   }
 
   native_enum HcbGrantCardStatus {
