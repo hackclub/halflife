@@ -200,7 +200,7 @@ function hoursSection(input: JustificationInput): string {
 			input.claimedHours - input.approvedHours >= 0.05
 				? `${fromHours(input.claimedHours - input.approvedHours)} hours were deflated across the whole project, after reviewing all ${input.entries.length} devlogs${lapsed ? " and their timelapses" : ""} together.`
 				: "No deflation was applied."
-		return [totals, deflation, reason && `Reason: ${oneLine(reason)}`].filter(Boolean).join("\n")
+		return [totals, deflation, reason && `Reason: ${reason}`].filter(Boolean).join("\n")
 	}
 	const counted = input.entries.filter(entry => entry.countsHours)
 	const deflated = counted.filter(entry => entry.approvedSeconds !== null && entry.approvedSeconds < entry.secondsSpent)
