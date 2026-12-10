@@ -63,14 +63,20 @@ export interface QueuePhaseMetrics {
 	oldestWaitMs: number | null
 	open: number
 	phase: Phase
+	/** The open hand-ins that follow an earlier hand-in for the same project and phase. */
+	resubmissions: number
 }
 
 export interface ThroughputWindow {
 	approved: number
 	days: number
+	/** Hand-ins in the window that were the project's first for their phase. */
+	firstSubmitted: number
 	medianTurnaroundMs: number | null
 	rejected: number
 	resolved: number
+	/** Hand-ins in the window that followed an earlier hand-in for the same project and phase. */
+	resubmitted: number
 	returned: number
 	submitted: number
 }
@@ -98,33 +104,80 @@ export interface ReviewQueueMetrics {
 	phases: QueuePhaseMetrics[]
 	/** The queue's size over the same 28 days as `daily`. */
 	queue: QueueDay[]
+	/** First hand-ins against resubmissions: what the extra rounds cost and how they fare. */
+	resubmissions: ResubmissionMetrics
 	windows: ThroughputWindow[]
+}
+
+/** One round's resolved hand-ins over the last 30 days, by outcome. */
+export interface ResubmissionOutcome {
+	approved: number
+	medianTurnaroundMs: number | null
+	rejected: number
+	returned: number
+}
+
+export interface ResubmissionMetrics {
+	/** Resolved first hand-ins, last 30 days. */
+	first: ResubmissionOutcome
+	/** Median time from a changes-requested decision to the maker's next hand-in, for resubmissions handed in during the last 30 days. Null when none qualify. */
+	medianResubmitGapMs: number | null
+	/** Open hand-ins that are resubmissions, right now. */
+	open: number
+	/** Resolved resubmissions, last 30 days. */
+	resubmitted: ResubmissionOutcome
 }
 
 /**
  * The review queues as they stand, and how fast they are moving.
  *
  * "Open" is the same set the /reviews queue lists: hand-ins with no resolution on projects that still exist. Turnaround is a resolved hand-in's submit-to-resolve time, so a resubmission is timed from its own hand-in rather than the project's first.
+ *
+ * A resubmission is any hand-in that follows an earlier hand-in for the same project and phase – the same test the queue's Resub tag uses (lib/review-platform/queue-search), so the counts here and the tag there cannot disagree. It is deliberately not the submission-budget count in lib/resubmissions, which grandfathers hand-ins from before the limit began: this asks what actually came back, not what still counts against a maker's three.
  */
 export async function getReviewQueueMetrics(now: Date = new Date()): Promise<ReviewQueueMetrics> {
 	const nowMs = now.getTime()
 	const since30 = formatDbTimestamp(new Date(nowMs - 30 * DAY_MS))
-	const [{ programTimezone }, open, resolved, submitted, disputes, flags] = await Promise.all([
+	const [{ programTimezone }, open, resolved, everySubmission, disputes, flags] = await Promise.all([
 		getProgramSettings(),
 		db.orm.public.PhaseSubmission.where({ resolvedAt: null })
 			.where(submission => submission.themeProject.some(project => project.deletedAt.isNull()))
-			.select("createdAt", "phase")
+			.select("createdAt", "id", "phase")
 			.include("claim", claim => claim.select("expiresAt"))
 			.all(),
 		db.orm.public.PhaseSubmission.where(submission => submission.resolvedAt.gte(since30))
-			.select("createdAt", "phase", "resolvedAt", "resolvedResult")
+			.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult")
 			.all(),
-		db.orm.public.PhaseSubmission.where(submission => submission.createdAt.gte(since30))
-			.select("createdAt")
-			.all(),
+		// Every hand-in, so each one's round – first, or which resubmission – can be read off its predecessors in the same project and phase.
+		db.orm.public.PhaseSubmission.select(
+			"createdAt",
+			"id",
+			"phase",
+			"resolvedAt",
+			"resolvedResult",
+			"themeProjectId",
+		).all(),
 		db.orm.public.ReviewDispute.where({ resolvedAt: null }).aggregate(a => ({ count: a.count() })),
 		db.orm.public.ReviewNote.where({ clearedAt: null, flag: true }).aggregate(a => ({ count: a.count() })),
 	])
+
+	// Each hand-in's round within its project and phase, oldest first: 0 is the first hand-in, anything above it a resubmission. The id breaks a same-timestamp tie, so two rows written in the same millisecond still take one round each.
+	const roundOf = new Map<string, number>()
+	const byProjectPhase = new Map<string, typeof everySubmission>()
+	for (const submission of everySubmission) {
+		const key = `${submission.themeProjectId}:${submission.phase}`
+		const group = byProjectPhase.get(key) ?? []
+		group.push(submission)
+		byProjectPhase.set(key, group)
+	}
+	for (const group of byProjectPhase.values()) {
+		const ordered = group.toSorted(
+			(a, b) =>
+				parseDbTimestamp(a.createdAt).getTime() - parseDbTimestamp(b.createdAt).getTime() || a.id.localeCompare(b.id),
+		)
+		for (const [index, submission] of ordered.entries()) roundOf.set(submission.id, index)
+	}
+	const isResubmission = (id: string): boolean => (roundOf.get(id) ?? 0) > 0
 
 	const phases = [Phase.DESIGN, Phase.BUILD].map(phase => {
 		const rows = open.filter(row => row.phase === phase)
@@ -138,6 +191,7 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 			oldestWaitMs: waits.length === 0 ? null : Math.max(...waits),
 			open: rows.length,
 			phase,
+			resubmissions: rows.filter(row => isResubmission(row.id)).length,
 		}
 	})
 
@@ -148,24 +202,32 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 						at: parseDbTimestamp(row.resolvedAt),
 						from: parseDbTimestamp(row.createdAt),
 						phase: row.phase,
+						resubmission: isResubmission(row.id),
 						result: row.resolvedResult,
 					},
 				]
 			: [],
 	)
-	const submittedAt = submitted.map(row => parseDbTimestamp(row.createdAt))
+	// Hand-ins from the last 30 days, each with its round, so a window can split its submissions into first hand-ins and resubmissions.
+	const submittedRecent = everySubmission
+		.map(row => ({ at: parseDbTimestamp(row.createdAt), resubmission: isResubmission(row.id) }))
+		.filter(row => row.at.getTime() >= nowMs - 30 * DAY_MS)
+	const submittedAt = submittedRecent.map(row => row.at)
 
 	const windows = [1, 7, 30].map(days => {
 		const from = days === 1 ? startOfDay(now, programTimezone).getTime() : nowMs - days * DAY_MS
 		const inWindow = resolvedRows.filter(row => row.at.getTime() >= from)
+		const submittedInWindow = submittedRecent.filter(row => row.at.getTime() >= from)
 		return {
 			approved: inWindow.filter(row => row.result === ReviewResult.APPROVED).length,
 			days,
+			firstSubmitted: submittedInWindow.filter(row => !row.resubmission).length,
 			medianTurnaroundMs: median(inWindow.map(row => row.at.getTime() - row.from.getTime())),
 			rejected: inWindow.filter(row => row.result === ReviewResult.REJECTED).length,
 			resolved: inWindow.length,
+			resubmitted: submittedInWindow.filter(row => row.resubmission).length,
 			returned: inWindow.filter(row => row.result === ReviewResult.RETURNED).length,
-			submitted: submittedAt.filter(at => at.getTime() >= from).length,
+			submitted: submittedInWindow.length,
 		}
 	})
 
@@ -203,6 +265,29 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 		)
 	}
 
+	// How the two rounds fare against each other over the resolved hand-ins already fetched, and how long makers took to come back after a changes-requested decision. The gap is read off consecutive hand-ins in the same project and phase, and only a resubmission handed in during the last 30 days counts toward the median, so an old hand-in from before the budget existed cannot move it.
+	const outcomeOf = (rows: typeof resolvedRows): ResubmissionOutcome => ({
+		approved: rows.filter(row => row.result === ReviewResult.APPROVED).length,
+		medianTurnaroundMs: median(rows.map(row => row.at.getTime() - row.from.getTime())),
+		rejected: rows.filter(row => row.result === ReviewResult.REJECTED).length,
+		returned: rows.filter(row => row.result === ReviewResult.RETURNED).length,
+	})
+	const resubmitGaps: number[] = []
+	for (const group of byProjectPhase.values()) {
+		const ordered = group.toSorted(
+			(a, b) =>
+				parseDbTimestamp(a.createdAt).getTime() - parseDbTimestamp(b.createdAt).getTime() || a.id.localeCompare(b.id),
+		)
+		for (const [index, submission] of ordered.entries()) {
+			if (index === 0) continue
+			const previous = ordered[index - 1]
+			if (!previous?.resolvedAt || previous.resolvedResult !== ReviewResult.RETURNED) continue
+			const handedInAt = parseDbTimestamp(submission.createdAt).getTime()
+			if (handedInAt < nowMs - 30 * DAY_MS) continue
+			resubmitGaps.push(handedInAt - parseDbTimestamp(previous.resolvedAt).getTime())
+		}
+	}
+
 	return {
 		daily: dayKeys.map(day => ({
 			approved: approvedByDay.get(day) ?? 0,
@@ -219,6 +304,12 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 			const at = endOfDay(day)
 			return { build: queueAt(at, Phase.BUILD), day, design: queueAt(at, Phase.DESIGN) }
 		}),
+		resubmissions: {
+			first: outcomeOf(resolvedRows.filter(row => !row.resubmission)),
+			medianResubmitGapMs: median(resubmitGaps),
+			open: phases.reduce((sum, phase) => sum + phase.resubmissions, 0),
+			resubmitted: outcomeOf(resolvedRows.filter(row => row.resubmission)),
+		},
 		windows,
 	}
 }
