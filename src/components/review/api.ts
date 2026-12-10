@@ -143,8 +143,9 @@ export const adjustHours = (
 	submissionId: string,
 	entries: { comments: string; hoursApproved: number; id: string }[],
 	project?: { hours: number; note: string },
+	hackatime: { hoursApproved: number; id: string }[] = [],
 ): Promise<{ approvedHours: number; unrecovered: number }> =>
-	rpcCall(rpc.review.adjustHours({ entries, id: submissionId, project }))
+	rpcCall(rpc.review.adjustHours({ entries, hackatime, id: submissionId, project }))
 
 export const overrideDecision = (
 	projectId: string,

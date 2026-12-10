@@ -53,6 +53,12 @@ export interface HoursAdjustment {
 	id: string
 }
 
+/** A linked Hackatime project's new counted hours on a standing approval. */
+export interface HackatimeAdjustment {
+	hoursApproved: number
+	id: string
+}
+
 /** A whole-project deflation's new time and account (see `SubmissionReview.projectHours`). */
 export interface ProjectAdjustment {
 	hours: number
@@ -68,9 +74,15 @@ export async function adjustApprovedHours(
 	submissionId: string,
 	reviewer: { email: string | null; id: string },
 	adjustments: readonly HoursAdjustment[],
-	options: { asT2?: boolean; canExceedClaim: boolean; project?: ProjectAdjustment | null },
+	options: {
+		asT2?: boolean
+		canExceedClaim: boolean
+		hackatime?: readonly HackatimeAdjustment[]
+		project?: ProjectAdjustment | null
+	},
 ): Promise<{ approvedHours: number; held: boolean; phase: Phase; themeProjectId: string; unrecovered: number }> {
 	const project = options.project ?? null
+	const hackatime = options.hackatime ?? []
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 		.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
 		.include("themeProject", proj => proj.select("buildStatus", "designStatus", "id", "userId"))
@@ -91,7 +103,7 @@ export async function adjustApprovedHours(
 			"CONFLICT",
 			"This approval set its hours by override, so deflation doesn't change it. Take the decision back instead",
 		)
-	if (wholeProject && adjustments.length > 0)
+	if (wholeProject && (adjustments.length > 0 || hackatime.length > 0))
 		throw new HttpError("CONFLICT", "This approval was deflated as a whole project. Change the project time instead")
 	if (project && !wholeProject)
 		throw new HttpError("CONFLICT", "Only an approval deflated as a whole project has a project time to change")
@@ -137,6 +149,34 @@ export async function adjustApprovedHours(
 			await tx.orm.public.WorkSession.where({ id: adjustment.id }).update({
 				hoursApproved: adjustment.hoursApproved,
 				reviewComments: adjustment.comments,
+				reviewedAt: nowText,
+				reviewedById: reviewer.id,
+			})
+
+		// Hackatime links the same way, under the same ceiling the pending screen draws: tracked seconds, rounded up to the two decimals an approval carries, or what the link already stood at.
+		const linkIds = hackatime.map(link => link.id)
+		const links =
+			linkIds.length === 0
+				? []
+				: await tx.orm.public.HackatimeLink.where({ phase, themeProjectId })
+						.where(link => link.id.in(linkIds))
+						.select("cachedSeconds", "hoursApproved", "id")
+						.all()
+		if (links.length !== new Set(linkIds).size)
+			throw new HttpError("NOT_FOUND", "One of those Hackatime projects is no longer linked")
+		if (!options.canExceedClaim) {
+			const ceilings = new Map(
+				links.map(row => [
+					row.id,
+					Math.max(row.hoursApproved ?? 0, Math.ceil(((row.cachedSeconds ?? 0) / 3600) * 100) / 100),
+				]),
+			)
+			if (hackatime.some(link => link.hoursApproved > (ceilings.get(link.id) ?? 0)))
+				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
+		}
+		for (const link of hackatime)
+			await tx.orm.public.HackatimeLink.where({ id: link.id }).update({
+				hoursApproved: link.hoursApproved,
 				reviewedAt: nowText,
 				reviewedById: reviewer.id,
 			})

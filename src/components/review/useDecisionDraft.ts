@@ -45,6 +45,8 @@ export interface DecisionDraft {
 	signOff: string
 	technicalFeatures: string
 	tier: string
+	/** The first journal entry cut with no note saying why, which keeps Approve off. None under a whole-project deflation, which explains itself in the hours justification. */
+	unjustified: ReviewDetail["entries"][number] | undefined
 }
 
 /** The decision panel's draft: the fields a reviewer types, kept across a reload, and the justification they edit. */
@@ -96,6 +98,15 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 		(detail.breakdown.hackatimeLinks ?? []).some(
 			link => link.approvedSeconds !== null && link.approvedSeconds < link.claimedSeconds,
 		)
+	const unjustified = projectDeflation.on
+		? undefined
+		: detail.entries.find(
+				entry =>
+					entry.countsHours
+					&& entry.approvedSeconds !== null
+					&& entry.approvedSeconds < entry.secondsSpent
+					&& !entry.reviewerNote?.trim(),
+			)
 	const signOff = `\n\n${detail.justification.signOff}`
 	const generatedAt = (approvedAt: Date): string =>
 		composeJustification({
@@ -167,5 +178,6 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 		signOff,
 		technicalFeatures,
 		tier,
+		unjustified,
 	}
 }

@@ -34,6 +34,7 @@ export interface ReviewRuntime {
 		submissionId: string,
 		entries: { comments: string; hoursApproved: number; id: string }[],
 		project?: { hours: number; note: string },
+		hackatime?: { hoursApproved: number; id: string }[],
 	): Promise<{ approvedHours: number; unrecovered: number }>
 	claim(submissionId: string): Promise<{ expiresAt: string }>
 	closeDispute(disputeId: string, outcome?: "stood" | "superseded"): ReturnType<typeof closeDispute>
