@@ -5,10 +5,9 @@ import { DisputeActorLabel } from "@/components/disputes/DisputeActorLabel"
 import { DisputeEntryComments } from "@/components/disputes/DisputeEntryComments"
 import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
-import { textWithImages } from "@/components/platform/Markdown"
+import { DisputeTimelineItem } from "@/components/disputes/DisputeTimelineItem"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
-import { fmtDateTime } from "@/lib/projects"
 import type { DisputeMessage, PhaseDispute } from "@/lib/queries/project-page"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { type SendResult, useAction } from "@/lib/use-action"
@@ -301,16 +300,6 @@ export function DisputeThread({
 			{dialog}
 			<ol className={skin.list}>
 				{parts.flatMap((part, index) => {
-					const kind =
-						part.kind === "outcome"
-							? "outcome"
-							: part.kind === "review"
-								? `decision-${part.result.toLowerCase()}`
-								: part.kind === "resubmitted"
-									? "resubmitted"
-									: part.fromReviewer
-										? "reviewer"
-										: "maker"
 					const target =
 						part.kind === "outcome"
 							? { id: dispute.id, kind: "DISPUTE_OUTCOME" as const }
@@ -323,78 +312,64 @@ export function DisputeThread({
 										: { id: part.id, kind: "DISPUTE_MESSAGE" as const }
 					const key = `${target.kind}:${target.id}`
 					const item = (
-						<li
-							className={skin.item}
-							data-dispute-message={surface === "console" ? kind : undefined}
-							data-disputed={surface === "console" && part.kind === "review" && part.disputed ? true : undefined}
-							data-invalidated={surface === "console" && part.kind === "review" && part.invalidated ? true : undefined}
-							key={part.id}
-						>
-							<span className={`${skin.meta} flex items-center justify-between gap-4`}>
-								<span className="flex flex-wrap items-center">
-									<DisputeActorLabel
-										dispute={dispute}
-										isAdmin={isAdmin}
-										part={part}
-										resolverLabel={resolverLabel}
-										surface={surface}
-										viewer={viewer}
-									/>
-									{part.kind === "review" && (part.disputed || part.invalidated)
-										? ` (${[part.disputed ? "the disputed review" : null, part.invalidated ? "invalidated" : null].filter(Boolean).join(", ")})`
-										: null}
-								</span>
-								<span className="shrink-0 whitespace-nowrap">{fmtDateTime(part.at)}</span>
-							</span>
-							{part.kind === "resubmitted" || part.kind === "outcome" ? null : part.kind === "review"
-								&& !part.body.trim() ? (
-								<p className={skin.meta}>No written feedback was recorded for this review.</p>
-							) : part.kind === "review" ? (
-								<p className={skin.body}>{textWithImages(part.body, part.id)}</p>
-							) : (
-								<p className={skin.body}>{part.body}</p>
-							)}
-							{internalComments === undefined ? null : (
-								<DisputeEntryComments
-									busy={busy !== null}
-									comments={internalComments[key] ?? []}
-									draft={commentDraft}
-									expanded={commentOpen.has(key)}
-									formOpen={commentFormOpen === key}
+						<DisputeTimelineItem
+							actorLabel={
+								<DisputeActorLabel
+									dispute={dispute}
 									isAdmin={isAdmin}
-									onCancel={() => setCommentFormOpen(null)}
-									onDraftChange={setCommentDraft}
-									onOpenForm={() => setCommentFormOpen(key)}
-									onPost={() =>
-										void run(
-											`comment-${key}`,
-											() =>
-												rpcResult(() =>
-													rpc.review.addTimelineComment({
-														body: commentDraft.trim(),
-														targetId: target.id,
-														targetKind: target.kind,
-													}),
-												),
-											() => {
-												setCommentDraft("")
-												setCommentFormOpen(null)
-											},
-										)
-									}
-									onRemove={commentId =>
-										void run(`delcomment-${commentId}`, () =>
-											rpcResult(() => rpc.review.removeTimelineComment({ id: commentId })),
-										)
-									}
-									onToggle={() => toggleComment(key)}
-									personLabel={personLabel}
-									posting={busy === `comment-${key}`}
-									skin={skin}
-									viewerId={viewerId}
+									part={part}
+									resolverLabel={resolverLabel}
+									surface={surface}
+									viewer={viewer}
 								/>
-							)}
-						</li>
+							}
+							comments={
+								internalComments === undefined ? null : (
+									<DisputeEntryComments
+										busy={busy !== null}
+										comments={internalComments[key] ?? []}
+										draft={commentDraft}
+										expanded={commentOpen.has(key)}
+										formOpen={commentFormOpen === key}
+										isAdmin={isAdmin}
+										onCancel={() => setCommentFormOpen(null)}
+										onDraftChange={setCommentDraft}
+										onOpenForm={() => setCommentFormOpen(key)}
+										onPost={() =>
+											void run(
+												`comment-${key}`,
+												() =>
+													rpcResult(() =>
+														rpc.review.addTimelineComment({
+															body: commentDraft.trim(),
+															targetId: target.id,
+															targetKind: target.kind,
+														}),
+													),
+												() => {
+													setCommentDraft("")
+													setCommentFormOpen(null)
+												},
+											)
+										}
+										onRemove={commentId =>
+											void run(`delcomment-${commentId}`, () =>
+												rpcResult(() => rpc.review.removeTimelineComment({ id: commentId })),
+											)
+										}
+										onToggle={() => toggleComment(key)}
+										personLabel={personLabel}
+										posting={busy === `comment-${key}`}
+										skin={skin}
+										viewerId={viewerId}
+									/>
+								)
+							}
+							key={part.id}
+							part={part}
+							skin={skin}
+							surface={surface}
+						/>
 					)
 					// A silence of over a week gets a rule through the list saying how long it was, so the resubmission after it reads as after a gap, not as the next breath.
 					const prev = parts[index - 1]
