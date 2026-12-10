@@ -1,6 +1,8 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
+import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
+import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { PageHeader } from "@/app/components/ui"
 import { requireAnyPermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
@@ -54,13 +56,13 @@ export default async function AdminOverviewPage({ searchParams }: Props) {
 						{TABS.map((item, index) => (
 							<Link
 								aria-current={item.id === tab || undefined}
-								aria-keyshortcuts={`Alt+${index + 1}`}
+								aria-keyshortcuts={tabHotkeyShortcut(index)}
 								className="hl-chip"
 								href={tabHref(item.id)}
 								key={item.id}
 							>
 								{item.label}
-								<kbd className="hl-hotkey hl-tab-key">{index + 1}</kbd>
+								<TabHotkey index={index} />
 							</Link>
 						))}
 					</div>

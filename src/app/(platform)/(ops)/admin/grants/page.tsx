@@ -1,7 +1,9 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
 import { ExcludedGrantList } from "@/app/components/admin/ExcludedGrantList"
+import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
+import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { ExportGrantCardsCsvForm } from "@/app/components/forms/ExportGrantCardsCsvForm"
 import { HcbConnectForm } from "@/app/components/forms/HcbConnectForm"
 import { IssueGrantCardsForm } from "@/app/components/forms/IssueGrantCardsForm"
@@ -146,7 +148,7 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 						{TABS.map((item, index) => (
 							<Link
 								aria-current={item.id === tab || undefined}
-								aria-keyshortcuts={`Alt+${index + 1}`}
+								aria-keyshortcuts={tabHotkeyShortcut(index)}
 								className="hl-chip"
 								href={tabHref(item.id)}
 								key={item.id}
@@ -158,7 +160,7 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 										<span className="hl-count">{counts[item.id]}</span>
 									</>
 								)}
-								<kbd className="hl-hotkey hl-tab-key">{index + 1}</kbd>
+								<TabHotkey index={index} />
 							</Link>
 						))}
 					</div>

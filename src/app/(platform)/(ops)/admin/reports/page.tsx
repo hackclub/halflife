@@ -1,7 +1,9 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
 import { ReportDecisionButtons } from "@/app/components/admin/ModerationButtons"
+import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
+import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { Badge, EmptyState, PageHeader, Panel } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
@@ -85,7 +87,7 @@ export default async function AdminReportsPage({
 						{FILTERS.map((f, index) => (
 							<Link
 								aria-current={f.id === filter || undefined}
-								aria-keyshortcuts={`Alt+${index + 1}`}
+								aria-keyshortcuts={tabHotkeyShortcut(index)}
 								className="hl-chip"
 								href={f.id === "open" ? "/admin/reports" : `/admin/reports?status=${f.id}`}
 								key={f.id}
@@ -94,7 +96,7 @@ export default async function AdminReportsPage({
 								<span className="hl-count">
 									{f.status === "ALL" ? counts.OPEN + counts.RESOLVED + counts.DISMISSED : counts[f.status]}
 								</span>
-								<kbd className="hl-hotkey hl-tab-key">{index + 1}</kbd>
+								<TabHotkey index={index} />
 							</Link>
 						))}
 					</div>

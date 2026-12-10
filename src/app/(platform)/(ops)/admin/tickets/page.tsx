@@ -1,6 +1,8 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
+import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
+import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { Badge, EmptyState, PageHeader, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { fmtInt } from "@/lib/numbers"
@@ -103,7 +105,7 @@ export default async function AdminHelpTicketsPage({
 						{FILTERS.map((item, index) => (
 							<Link
 								aria-current={item.id === filter || undefined}
-								aria-keyshortcuts={`Alt+${index + 1}`}
+								aria-keyshortcuts={tabHotkeyShortcut(index)}
 								className="hl-chip"
 								href={filterHref(item.id)}
 								key={item.id}
@@ -116,7 +118,7 @@ export default async function AdminHelpTicketsPage({
 											? counts.closed
 											: counts.open + counts.closed}
 								</span>
-								<kbd className="hl-hotkey hl-tab-key">{index + 1}</kbd>
+								<TabHotkey index={index} />
 							</Link>
 						))}
 					</div>
