@@ -1,15 +1,17 @@
 "use client"
-import { useState } from "react"
+import Link from "next/link"
+import { type ReactNode, useState } from "react"
 import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
+import { textWithImages } from "@/components/platform/Markdown"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
-import type { PhaseStatus } from "@/lib/enums"
-import { fmtDate } from "@/lib/projects"
-import type { PhaseDispute } from "@/lib/queries/project-page"
+import type { PhaseStatus, ReviewResult } from "@/lib/enums"
+import { fmtDate, fmtDateTime } from "@/lib/projects"
+import type { DisputeMessage, PhaseDispute } from "@/lib/queries/project-page"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { type SendResult, useAction } from "@/lib/use-action"
 
 /**
- * A dispute and its thread: the maker's opening note, then every reply.
+ * A dispute and its thread: the maker's opening note, every reply, and – when the caller passes `reviews` – every review decision on the phase, interleaved in one chronological list in one style, each stamped with its date and time.
  *
  * The same component on the project page (the maker's view) and the review console (a reviewer's), because the thread is one conversation read from two sides – only the label on each message and the controls change. A reviewer gets the endings the phase still allows: closing with the decision left standing or sending the hand-in back for a fresh review while it still carries that decision, returning a rejection for changes when the work is fixable, and closing as superseded once it has moved on past it; a maker gets the reply box. Replies land even after the dispute is closed, but the endings only while it is open.
  *
@@ -52,6 +54,37 @@ const SKINS = {
 	},
 } as const
 
+/** One review decision folded into the thread timeline at its own time, in the same card style as the messages around it. */
+export interface DisputeReviewEntry {
+	/** Epoch ms. */
+	at: number
+	body: string
+	/** The decision this dispute questions, marked as such in the list. */
+	disputed?: boolean
+	id: string
+	invalidated?: boolean
+	result: ReviewResult
+	/** The reviewing author's user id, so a reviewer surface can link the name to their profile. */
+	reviewerId?: string | null
+	reviewerName?: string | null
+}
+
+const REVIEW_RESULT_TEXT: { [_ in ReviewResult]: string } = {
+	APPROVED: "approved",
+	REJECTED: "rejected",
+	RETURNED: "returned for changes",
+}
+
+interface ThreadMessagePart extends DisputeMessage {
+	kind: "message"
+}
+
+interface ThreadReviewPart extends DisputeReviewEntry {
+	kind: "review"
+}
+
+type ThreadPart = ThreadMessagePart | ThreadReviewPart
+
 export function DisputeThread({
 	dispute,
 	projectId,
@@ -60,6 +93,7 @@ export function DisputeThread({
 	reviewerActions = false,
 	canSendBack = false,
 	phaseStatus,
+	reviews,
 }: Readonly<{
 	dispute: PhaseDispute
 	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
@@ -79,20 +113,47 @@ export function DisputeThread({
 	 * Where the phase stands now, which an open dispute can outlive. Anything other than `update_requested`/`rejected` means it has moved on past the disputed decision, so neither leaving it standing nor sending it back still applies and a reviewer is offered closing as superseded instead; the server rechecks either way.
 	 */
 	phaseStatus?: PhaseStatus
+	/**
+	 * The phase's review decisions, interleaved into the thread at their own times rather than shown beside it. A reviewer's name links to their profile on reviewer surfaces; the maker never sees a name to link.
+	 */
+	reviews?: DisputeReviewEntry[]
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
 	const [body, setBody] = useState("")
 	const open = dispute.resolvedAt === null
 
-	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here.
-	const who = (part: { fromReviewer: boolean; reviewerName?: string | null }): string => {
+	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile.
+	const reviewerLink = (id: string | null | undefined, name: string): ReactNode =>
+		viewer === "reviewer" && id ? <Link href={`/u/${id}`}>{name}</Link> : name
+
+	const actorLabel = (part: ThreadPart): ReactNode => {
+		if (part.kind === "review") {
+			const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
+			return (
+				<>
+					{reviewerLink(part.reviewerId, name)} · {REVIEW_RESULT_TEXT[part.result]}
+				</>
+			)
+		}
 		if (part.fromReviewer && viewer === "reviewer") {
-			if (surface === "console" && part.reviewerName) return `Reviewer: ${part.reviewerName}`
-			return part.reviewerName ?? "A reviewer"
+			const name =
+				surface === "console" && part.reviewerName
+					? `Reviewer: ${part.reviewerName}`
+					: (part.reviewerName ?? "A reviewer")
+			return reviewerLink(part.reviewerId, name)
 		}
 		return part.fromReviewer === (viewer === "reviewer") ? "You" : part.fromReviewer ? "A reviewer" : "The maker"
 	}
+
+	// Who closed the dispute, named (and linked) on reviewer surfaces: everyone else just reads that a reviewer did.
+	const resolverLabel: ReactNode =
+		viewer === "reviewer" && dispute.resolvedByName
+			? reviewerLink(
+					dispute.resolvedById,
+					surface === "console" ? `Reviewer: ${dispute.resolvedByName}` : dispute.resolvedByName,
+				)
+			: "a reviewer"
 
 	const canReply = reviewerActions || projectId !== undefined
 	const movedOn = phaseStatus !== undefined && phaseStatus !== "update_requested" && phaseStatus !== "rejected"
@@ -154,35 +215,57 @@ export function DisputeThread({
 		void run("return", () => rpcResult(() => rpc.review.returnDisputeForChanges({ id: dispute.id, reason })))
 	}
 
-	const parts = [{ at: dispute.at, body: dispute.note, fromReviewer: false, id: "note" }, ...dispute.messages]
+	// One chronological list: the maker's opening note, every reply, and every review decision the caller folded in, sorted by when each happened.
+	const parts: ThreadPart[] = [
+		{ at: dispute.at, body: dispute.note, fromReviewer: false, id: "note", kind: "message" as const },
+		...dispute.messages.map(message => ({ ...message, kind: "message" as const })),
+		...(reviews ?? []).map(review => ({ ...review, kind: "review" as const })),
+	].toSorted((a, b) => a.at - b.at)
 
 	return (
 		<div className={skin.root}>
 			{dialog}
 			<ol className={skin.list}>
-				{parts.map(part => (
-					<li
-						className={skin.item}
-						data-dispute-message={surface === "console" ? (part.fromReviewer ? "reviewer" : "maker") : undefined}
-						key={part.id}
-					>
-						<span className={skin.meta}>
-							{who(part)} · {fmtDate(part.at)}
-						</span>
-						<p className={skin.body}>{part.body}</p>
-					</li>
-				))}
+				{parts.map(part => {
+					const kind = part.kind === "review" ? "decision" : part.fromReviewer ? "reviewer" : "maker"
+					return (
+						<li className={skin.item} data-dispute-message={surface === "console" ? kind : undefined} key={part.id}>
+							<span className={skin.meta}>
+								{actorLabel(part)} · {fmtDateTime(part.at)}
+								{part.kind === "review" && part.disputed ? " · the disputed review" : null}
+								{part.kind === "review" && part.invalidated ? " · invalidated" : null}
+							</span>
+							{part.kind === "review" && !part.body.trim() ? (
+								<p className={skin.meta}>No written feedback was recorded for this review.</p>
+							) : (
+								<p className={skin.body}>{part.kind === "review" ? textWithImages(part.body, part.id) : part.body}</p>
+							)}
+						</li>
+					)
+				})}
 			</ol>
 
 			{open ? null : (
 				<p className={skin.outcome}>
-					{dispute.outcome === "upheld"
-						? `a reviewer sent this back for a fresh review on ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`
-						: dispute.outcome === "returned"
-							? `a reviewer returned this phase for changes on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, so the rejection no longer stands.`
-							: dispute.outcome === "superseded"
-								? `a reviewer closed this as superseded on ${fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has since moved on.`
-								: `a reviewer looked again and the decision stands, closed ${fmtDate(dispute.resolvedAt ?? dispute.at)}.`}
+					{dispute.outcome === "upheld" ? (
+						<>
+							{resolverLabel} sent this back for a fresh review on {fmtDate(dispute.resolvedAt ?? dispute.at)}.
+						</>
+					) : dispute.outcome === "returned" ? (
+						<>
+							{resolverLabel} returned this phase for changes on {fmtDate(dispute.resolvedAt ?? dispute.at)}, so the
+							rejection no longer stands.
+						</>
+					) : dispute.outcome === "superseded" ? (
+						<>
+							{resolverLabel} closed this as superseded on {fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has
+							since moved on.
+						</>
+					) : (
+						<>
+							{resolverLabel} looked again and the decision stands, closed {fmtDate(dispute.resolvedAt ?? dispute.at)}.
+						</>
+					)}
 				</p>
 			)}
 			{canReply ? (

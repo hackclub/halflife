@@ -178,6 +178,7 @@ const parseSubmissionRow = (row: SubmissionRow) =>
 						{
 							...row.dispute,
 							messages: row.dispute.messages.map(message => parseTimestampFields(message, ["createdAt"])),
+							resolvedByName: null as string | null,
 						},
 						["createdAt", "resolvedAt"],
 					)
@@ -278,6 +279,13 @@ export async function getSubmissionDetail(
 	])
 	const parsed = parseSubmissionRow(row)
 	if (!parsed.themeProject?.user) return null
+	// Who closed the dispute, fetched by the id on the row (the model has no resolver relation), so a reviewer surface can name them in the outcome line.
+	if (parsed.dispute?.resolvedById) {
+		const resolver = await db.orm.public.User.whereUnique({ id: parsed.dispute.resolvedById })
+			.select("displayName", "id", "name")
+			.first()
+		parsed.dispute.resolvedByName = displayName(resolver, "A reviewer")
+	}
 	const submission: SubmissionDetail = {
 		...parsed,
 		themeProject: { ...parsed.themeProject, user: parsed.themeProject.user },

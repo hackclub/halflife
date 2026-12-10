@@ -7,7 +7,7 @@ import { HttpError } from "@/lib/errors"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import { getPrinterQualification, type PrinterQualification } from "@/lib/printer"
 import db from "@/lib/prisma8"
-import { type ProjectDirectoryDispute, projectDisputesOf } from "@/lib/queries/admin-projects"
+import { disputeResolverNames, type ProjectDirectoryDispute, projectDisputesOf } from "@/lib/queries/admin-projects"
 import { withFields } from "@/lib/rows"
 import { containsPattern } from "@/lib/text"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -261,12 +261,14 @@ export async function getUserDetail(
 					submissions
 						.select("id", "phase")
 						.include("dispute", dispute =>
-							dispute.select("createdAt", "id", "note", "outcome", "resolvedAt").include("messages", messages =>
-								messages
-									.select("body", "createdAt", "fromReviewer", "id")
-									.include("author", author => author.select("displayName", "name"))
-									.orderBy(message => message.createdAt.asc()),
-							),
+							dispute
+								.select("createdAt", "id", "note", "outcome", "resolvedAt", "resolvedById")
+								.include("messages", messages =>
+									messages
+										.select("body", "createdAt", "fromReviewer", "id")
+										.include("author", author => author.select("displayName", "id", "name"))
+										.orderBy(message => message.createdAt.asc()),
+								),
 						)
 						.orderBy(submission => submission.createdAt.asc()),
 				)
@@ -282,6 +284,7 @@ export async function getUserDetail(
 		)
 		.first()
 	if (!row) return null
+	const resolverNames = await disputeResolverNames(row.themeProjects.flatMap(project => project.submissions))
 	const user: UserDetail = {
 		createdAt: parseDbTimestamp(row.createdAt),
 		displayName: row.displayName,
@@ -307,7 +310,7 @@ export async function getUserDetail(
 		submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),
 		themeProjects: row.themeProjects.map(({ submissions, ...project }) => ({
 			...project,
-			disputes: projectDisputesOf(submissions),
+			disputes: projectDisputesOf(submissions, resolverNames),
 			latestSubmissionId: submissions.at(-1)?.id ?? null,
 			submissionExtensionUntil: parseNullableTimestamp(project.submissionExtensionUntil),
 		})),

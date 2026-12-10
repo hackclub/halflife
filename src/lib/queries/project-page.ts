@@ -78,6 +78,8 @@ export interface DisputeMessage {
 	/** A reviewer wrote it, as opposed to the maker who raised the dispute. */
 	fromReviewer: boolean
 	id: string
+	/** The reviewing author's user id, so a reviewer surface can link the name to their profile. Null for the maker's own messages and where no author was loaded. */
+	reviewerId?: string | null
 	/** The reviewer's name, for the review console only. The maker's page never gets it, so a maker sees "A reviewer". */
 	reviewerName?: string | null
 }
@@ -94,6 +96,9 @@ export interface PhaseDispute {
 	outcome: "upheld" | "stood" | "superseded" | "returned" | null
 	/** Epoch ms, or null while open. */
 	resolvedAt: number | null
+	/** Who closed it, for a reviewer surface to name (and link) in the outcome line. The maker's page never shows the name. */
+	resolvedById?: string | null
+	resolvedByName?: string | null
 }
 
 /** One phase's review state, for the block above the repo checks. */
@@ -238,7 +243,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 				.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult")
 				.include("dispute", dispute =>
 					dispute
-						.select("createdAt", "id", "note", "outcome", "resolvedAt")
+						.select("createdAt", "id", "note", "outcome", "resolvedAt", "resolvedById")
 						.include("messages", messages =>
 							messages.select("body", "createdAt", "fromReviewer", "id").orderBy(message => message.createdAt.asc()),
 						),
@@ -377,6 +382,8 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 							note: disputed.note,
 							outcome: disputed.outcome,
 							resolvedAt: disputed.resolvedAt?.getTime() ?? null,
+							resolvedById: disputed.resolvedById ?? null,
+							resolvedByName: null,
 						}
 					: null,
 				entryDeflatedHours,

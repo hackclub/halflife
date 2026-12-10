@@ -1,13 +1,12 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { Badge, type BadgeTone, PageHeader, Panel, Table } from "@/app/components/ui"
+import { Badge, PageHeader, Panel, Table } from "@/app/components/ui"
 import { DisputeThread } from "@/components/disputes/DisputeThread"
-import { textWithImages } from "@/components/platform/Markdown"
 import { HardLink } from "@/components/site/HardLink"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
-import type { Phase, ReviewResult } from "@/lib/enums"
+import type { Phase } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
@@ -27,18 +26,6 @@ interface Props {
 const PHASE_LABEL: { [_ in Phase]: string } = {
 	BUILD: "Build",
 	DESIGN: "Design",
-}
-
-const REVIEW_RESULT_TEXT: { [_ in ReviewResult]: string } = {
-	APPROVED: "approved",
-	REJECTED: "rejected",
-	RETURNED: "returned for changes",
-}
-
-const REVIEW_RESULT_TONE: { [_ in ReviewResult]: BadgeTone } = {
-	APPROVED: "success",
-	REJECTED: "danger",
-	RETURNED: "warning",
 }
 
 /**
@@ -168,35 +155,6 @@ export default async function AdminDisputePage({ params }: Props) {
 						standing. Close it as superseded instead; the phase&apos;s current state is unaffected.
 					</p>
 				) : null}
-				<p className="hl-label-text">Review feedback</p>
-				{/* A reviewer's note is plain text, its line breaks worth keeping, but a screenshot pasted into it is a Markdown image and has to draw: these are the notes a dispute is argued against, and reading `![shot](https://…)` instead of the shot is no use to the reviewer deciding it. */}
-				{reviewList.length > 0 ? (
-					<ol className="hl-dispute-list">
-						{reviewList.map(review => {
-							const text = review.feedback.trim()
-							return (
-								<li className="hl-dispute-item" key={review.id}>
-									<span className="hl-hint">
-										<Badge tone={REVIEW_RESULT_TONE[review.result]}>{REVIEW_RESULT_TEXT[review.result]}</Badge>{" "}
-										{displayName(review.reviewer, review.reviewerName ?? "A reviewer")} ·{" "}
-										{formatUtcDateTime(review.createdAt)}
-										{review.disputed ? " · the disputed review" : null}
-										{review.invalidated ? " · invalidated" : null}
-									</span>
-									{text ? (
-										<p className="whitespace-pre-wrap" data-dispute-message="decision">
-											{textWithImages(text, review.id)}
-										</p>
-									) : (
-										<p className="hl-hint">No written feedback was recorded for this review.</p>
-									)}
-								</li>
-							)
-						})}
-					</ol>
-				) : (
-					<p className="hl-hint">No reviews were recorded for this phase.</p>
-				)}
 			</Panel>
 
 			<DisputeThread
@@ -209,14 +167,27 @@ export default async function AdminDisputePage({ params }: Props) {
 						body: m.body,
 						fromReviewer: m.fromReviewer,
 						id: m.id,
+						reviewerId: m.fromReviewer ? (m.author?.id ?? null) : null,
 						reviewerName: m.author ? displayName(m.author) : null,
 					})),
 					note: dispute.note,
 					outcome: dispute.outcome,
 					resolvedAt: dispute.resolvedAt?.getTime() ?? null,
+					resolvedById: dispute.resolvedById,
+					resolvedByName: dispute.resolvedByName,
 				}}
 				phaseStatus={phaseStatus}
 				reviewerActions
+				reviews={reviewList.map(review => ({
+					at: review.createdAt.getTime(),
+					body: review.feedback,
+					disputed: review.disputed,
+					id: review.id,
+					invalidated: review.invalidated,
+					result: review.result,
+					reviewerId: review.reviewerId ?? null,
+					reviewerName: displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
+				}))}
 				surface="console"
 				viewer="reviewer"
 			/>
