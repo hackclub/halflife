@@ -2309,7 +2309,7 @@ html[data-theme="dark"] .ops-root:has(.hl-admin) {
 	--color-warning-ink: #f3b95f;
 	--color-danger-ink: #f38b8b; /* also the danger button's fill, with the dark card colour as its label */
 	--color-violet-dark: #cda3e8; /* the violet badge ink, lifted like the other badge inks above so a reddish-blue badge reads on the dark card */
-	--color-gold-ink: #f3c969; /* the gold badge ink, likewise lifted so a light-yellow badge reads on the dark card */
+	--color-gold-ink: #f9e784; /* the gold badge ink, likewise lifted so a light-yellow badge reads on the dark card – paler and more yellow than the warning amber it sits beside */
 	--color-accent-bright: #2e8cae; /* the sign and primary buttons: sky-deep, so a light label keeps 3.3:1 */
 	/* Chart scale labels on the dark card, each lifted from its series hue to read as text. */
 	--color-axis-hours: #82cce8;
