@@ -1665,7 +1665,7 @@
 	}
 
 	/*
-	 * Page tabs as one segmented pill: the container carries the border and the surface, and the chips inside sit flush against each other with no gap and no borders of their own, so a tab row takes only the room its labels need. Only the first and last segments keep the pill's corners. The container scrolls sideways rather than wrapping, so the pill never breaks across lines on a narrow page. A focus ring drawn outside a segment would be clipped by that scroll, so it draws inside instead.
+	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A divider border on every segment but the first keeps each tab readable as its own target, and only the first and last segments keep the pill's corners. The container scrolls sideways rather than wrapping, so the pill never breaks across lines on a narrow page. A focus ring drawn outside a segment would be clipped by that scroll, so it draws inside instead.
 	 */
 	.hl-tabs {
 		display: inline-flex;
@@ -1680,19 +1680,26 @@
 		white-space: nowrap;
 		background: transparent;
 		border: 0;
+		border-left: 2px solid var(--color-border);
 		border-radius: 0;
 	}
 	.hl-tabs .hl-chip:first-child {
+		border-left: 0;
 		border-radius: 999px 0 0 999px;
 	}
 	.hl-tabs .hl-chip:last-child {
 		border-radius: 0 999px 999px 0;
 	}
 	.hl-tabs .hl-chip:only-child {
+		border-left: 0;
 		border-radius: 999px;
 	}
 	.hl-tabs .hl-chip:focus-visible {
 		outline-offset: -3px;
+	}
+	/* Hover lights the segment's own edge in the accent, as a standalone chip's border did, drawn inside so the flush neighbours do not shift. The tint behind it is the chip hover above. */
+	.hl-tabs .hl-chip:hover:not([aria-current="true"]) {
+		box-shadow: inset 0 0 0 2px var(--color-accent);
 	}
 
 	/* ── Dispute thread ────────────────────────────────────────────────────── */
