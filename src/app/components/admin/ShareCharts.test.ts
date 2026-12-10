@@ -65,8 +65,9 @@ describe("metricPieSlices", () => {
 		]
 		const slices = metricPieSlices(rows, byUsers)
 		expect(slices.map(s => s.label)).toEqual(["A", "B", "C", "D", "E", "F", "Other"])
+		// Named Other takes the tail's grey, not a palette colour, so it matches a folded Other (n) in the other panel.
 		expect(slices.at(-1)).toEqual({
-			color: "var(--color-series-6)",
+			color: "var(--color-field-edge)",
 			label: "Other",
 			pct: (10 / 280) * 100,
 			value: 10,
@@ -87,7 +88,12 @@ describe("metricPieSlices", () => {
 		]
 		const slices = metricPieSlices(rows, byUsers)
 		expect(slices.map(s => s.label)).toEqual(["A", "B", "C", "D", "E", "Unknown", "Other (3)"])
-		expect(slices.at(-1)?.value).toBe(60)
+		expect(slices.at(-1)).toEqual({
+			color: "var(--color-field-edge)",
+			label: "Other (3)",
+			pct: (60 / 361) * 100,
+			value: 60,
+		})
 	})
 
 	test("a label keeps its colour between the users and hours cuts, whichever ranks it first", () => {

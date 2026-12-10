@@ -11,7 +11,7 @@ export interface MetricSlice {
 }
 
 /**
- * The slices one metric pie draws, largest first by the picked field. Colour follows the label, not the rank: the assignment is worked out from both fields of the rows as handed in (the same rows feed the users and hours pies of a panel), so Americas is its colour in both continent pies and each country is its colour in both country pies, whatever either cut ranks it. Past six named slices the rest fold into one Other slice – unless only one slice is left past six, which keeps its own name rather than reading Other (1) – except Unknown: a rank past sixth would fold it there and rename it Other, so it takes the last named slot instead and the slice it displaces joins the tail (keeping its name too, when it is left alone there). Empty when nothing has a value.
+ * The slices one metric pie draws, largest first by the picked field. Colour follows the label, not the rank: the assignment is worked out from both fields of the rows as handed in (the same rows feed the users and hours pies of a panel), so Americas is its colour in both continent pies and each country is its colour in both country pies, whatever either cut ranks it. Past six named slices the rest fold into one Other slice – unless only one slice is left past six, which keeps its own name rather than reading Other (1) – except Unknown: a rank past sixth would fold it there and rename it Other, so it takes the last named slot instead and the slice it displaces joins the tail (keeping its name too, when it is left alone there). Every Other slice, named or folded, is the field-edge grey. Empty when nothing has a value.
  */
 export function metricPieSlices(
 	rows: { label: string; users: number; hours: number }[],
@@ -76,8 +76,9 @@ export function metricPieSlices(
 
 	return slices.map(s => {
 		if (s.label === "Unknown") return { ...s, color: UNKNOWN_COLOR, pct: (s.value / total) * 100 }
-		// Other is always the grey tail, whatever landed in the last palette slot.
-		if (s.label.startsWith("Other (")) return { ...s, color: "var(--color-field-edge)", pct: (s.value / total) * 100 }
+		// Other is always the grey residual – the folded tail and the region itself called Other alike – so the continent pies' Other matches the country pies' Other (n), in both cuts of each panel.
+		if (s.label === "Other" || s.label.startsWith("Other ("))
+			return { ...s, color: "var(--color-field-edge)", pct: (s.value / total) * 100 }
 		return {
 			...s,
 			color: colorByLabel.get(s.label) ?? "var(--color-accent)",
