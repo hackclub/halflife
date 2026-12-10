@@ -58,11 +58,22 @@ export function DisputePaper({
 	)
 	const [commentFormOpen, setCommentFormOpen] = useState<string | null>(null)
 	const [commentDraft, setCommentDraft] = useState("")
+	// Opening a section collapses any other open section that has no comments yet, so empty comment threads don't pile up open forms.
 	const toggleComment = (key: string): void =>
 		setCommentOpen(prev => {
 			const next = new Set(prev)
 			if (next.has(key)) next.delete(key)
-			else next.add(key)
+			else {
+				for (const openKey of next) {
+					const [kind, ...rest] = openKey.split(":")
+					const targetId = rest.join(":")
+					const count = (detail.timelineComments ?? []).filter(
+						comment => comment.targetKind === kind && comment.targetId === targetId,
+					).length
+					if (count === 0) next.delete(openKey)
+				}
+				next.add(key)
+			}
 			return next
 		})
 	const [busy, setBusy] = useState(false)
@@ -293,7 +304,10 @@ export function DisputePaper({
 							<button
 								className="btn btn--ghost btn--sm"
 								disabled={busy}
-								onClick={() => setCommentFormOpen(null)}
+								onClick={() => {
+									setCommentFormOpen(null)
+									if (!comments.length) toggleComment(key)
+								}}
 								type="button"
 							>
 								Cancel
