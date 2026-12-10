@@ -1,7 +1,7 @@
 "use client"
 import { type ReactNode, useState } from "react"
-import { Badge, type BadgeTone } from "@/app/components/ui"
 import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
+import { DisputeActorLabel } from "@/components/disputes/DisputeActorLabel"
 import { DisputeGapDivider, gapDays } from "@/components/disputes/DisputeGapDivider"
 import { DisputePersonLabel } from "@/components/disputes/DisputePersonLabel"
 import { textWithImages } from "@/components/platform/Markdown"
@@ -83,18 +83,6 @@ export interface DisputeReviewEntry {
 	reviewerName?: string | null
 }
 
-const REVIEW_RESULT_TEXT: { [_ in ReviewResult]: string } = {
-	APPROVED: "approved",
-	REJECTED: "rejected",
-	RETURNED: "returned for changes",
-}
-
-const REVIEW_RESULT_TONE: { [_ in ReviewResult]: BadgeTone } = {
-	APPROVED: "success",
-	REJECTED: "danger",
-	RETURNED: "warning",
-}
-
 interface ThreadMessagePart extends DisputeMessage {
 	kind: "message"
 }
@@ -122,7 +110,7 @@ interface ThreadOutcomePart {
 	kind: "outcome"
 }
 
-type ThreadPart = ThreadMessagePart | ThreadReviewPart | ThreadResubmissionPart | ThreadOutcomePart
+export type ThreadPart = ThreadMessagePart | ThreadReviewPart | ThreadResubmissionPart | ThreadOutcomePart
 
 export function DisputeThread({
 	dispute,
@@ -213,52 +201,6 @@ export function DisputeThread({
 			showAvatar={viewer === "reviewer" || id === dispute.makerId}
 		/>
 	)
-
-	const actorLabel = (part: ThreadPart): ReactNode => {
-		if (part.kind === "outcome")
-			return (
-				<>
-					{resolverLabel}
-					<span style={{ marginInlineStart: "0.35rem" }}>
-						{dispute.outcome === "upheld"
-							? "sent this back for a fresh review"
-							: dispute.outcome === "returned"
-								? "returned this phase for changes, so the rejection no longer stands"
-								: dispute.outcome === "superseded"
-									? "closed this as superseded, as the phase has since moved on"
-									: "looked again and the decision stands"}
-					</span>
-				</>
-			)
-		if (part.kind === "resubmitted") {
-			const name = viewer === "reviewer" ? (dispute.makerName ?? "The maker") : "You"
-			return (
-				<>
-					{personLabel(dispute.makerId, name, dispute.makerImage)}
-					<span style={{ marginInlineStart: "0.35rem" }}>{part.label}</span>
-				</>
-			)
-		}
-		if (part.kind === "review") {
-			const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
-			return (
-				<>
-					{personLabel(part.reviewerId, name, part.reviewerImage)}{" "}
-					{surface === "console" ? (
-						<Badge tone={REVIEW_RESULT_TONE[part.result]}>{REVIEW_RESULT_TEXT[part.result]}</Badge>
-					) : (
-						REVIEW_RESULT_TEXT[part.result]
-					)}
-				</>
-			)
-		}
-		if (part.fromReviewer) {
-			if (viewer !== "reviewer") return "A reviewer"
-			return personLabel(part.reviewerId, part.reviewerName ?? "A reviewer", part.reviewerImage)
-		}
-		const makerName = viewer === "reviewer" ? (dispute.makerName ?? "The maker") : "You"
-		return personLabel(dispute.makerId, makerName, dispute.makerImage)
-	}
 
 	// Who closed the dispute, named (and linked) on reviewer surfaces: everyone else just reads that a reviewer did.
 	const resolverLabel: ReactNode =
@@ -514,7 +456,14 @@ export function DisputeThread({
 						>
 							<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 								<span className="flex flex-wrap items-center">
-									{actorLabel(part)}
+									<DisputeActorLabel
+										dispute={dispute}
+										isAdmin={isAdmin}
+										part={part}
+										resolverLabel={resolverLabel}
+										surface={surface}
+										viewer={viewer}
+									/>
 									{part.kind === "review" && (part.disputed || part.invalidated)
 										? ` (${[part.disputed ? "the disputed review" : null, part.invalidated ? "invalidated" : null].filter(Boolean).join(", ")})`
 										: null}
