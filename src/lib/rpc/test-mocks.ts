@@ -738,13 +738,7 @@ function installReviewMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/disputes", () => ({
-		closeDispute: (
-			id: string,
-			_reviewerId: unknown,
-			_reviewerEmail: unknown,
-			isAdmin?: boolean,
-			outcome?: string,
-		) => {
+		closeDispute: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean, outcome?: string) => {
 			disputesState.calls.push({ action: "close", id, isAdmin: isAdmin ?? false, outcome: outcome ?? "stood" })
 			return Promise.resolve()
 		},

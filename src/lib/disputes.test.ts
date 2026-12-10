@@ -60,8 +60,7 @@ void mock.module("@/lib/prisma8", () => ({
 					where: () => fakeChain(() => (state.decidedByDecider ? { id: "review-1" } : null)),
 				},
 				ThemeProject: {
-					whereUnique: () =>
-						fakeChain(() => ({ buildStatus: state.phaseStatus, designStatus: state.phaseStatus })),
+					whereUnique: () => fakeChain(() => ({ buildStatus: state.phaseStatus, designStatus: state.phaseStatus })),
 				},
 			},
 		},
@@ -163,9 +162,7 @@ describe("closeDispute involvement check", () => {
 				await capture(() => closeDispute("dispute-1", "reviewer-1", "reviewer@example.com", false, "superseded")),
 			)
 			expect(err?.code).toBe("CONFLICT")
-			expect(err?.message).toBe(
-				"This phase still carries the disputed decision, so it cannot be closed as superseded",
-			)
+			expect(err?.message).toBe("This phase still carries the disputed decision, so it cannot be closed as superseded")
 			expect(state.closed).toBe(0)
 		})
 })

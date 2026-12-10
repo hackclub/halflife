@@ -23,6 +23,8 @@ export function DisputePaper({
 	const { confirm, dialog } = useReviewConfirm()
 	if (!dispute) return null
 	const open = dispute.resolvedAt === null
+	// The phase can outlive the disputed decision (resubmitted and in review again, or approved on a later hand-in): then neither standing nor sending back applies, and the only ending is closing as superseded.
+	const movedOn = detail.project.phaseStatus !== "update_requested" && detail.project.phaseStatus !== "rejected"
 
 	/** Asks first, then runs the task: the dispute's two decisive buttons both go through here. */
 	async function confirmThen(question: string, task: () => Promise<unknown>): Promise<void> {
@@ -96,19 +98,37 @@ export function DisputePaper({
 						>
 							Reply
 						</button>
-						<button
-							className="btn btn--ghost btn--sm"
-							disabled={busy}
-							onClick={() =>
-								void confirmThen("Close this dispute and let the decision stand?", () =>
-									runtime.closeDispute(dispute.id),
-								)
-							}
-							type="button"
-						>
-							Close, decision stands
-						</button>
-						{canSendBack ? (
+						{movedOn ? (
+							<button
+								className="btn btn--ghost btn--sm"
+								disabled={busy}
+								onClick={() =>
+									void confirmThen(
+										detail.project.phaseStatus === "approved"
+											? "Close this dispute as superseded? The phase has since been approved."
+											: "Close this dispute as superseded? The phase has moved on since the disputed decision.",
+										() => runtime.closeDispute(dispute.id, "superseded"),
+									)
+								}
+								type="button"
+							>
+								Close as superseded
+							</button>
+						) : (
+							<button
+								className="btn btn--ghost btn--sm"
+								disabled={busy}
+								onClick={() =>
+									void confirmThen("Close this dispute and let the decision stand?", () =>
+										runtime.closeDispute(dispute.id),
+									)
+								}
+								type="button"
+							>
+								Close, decision stands
+							</button>
+						)}
+						{canSendBack && !movedOn ? (
 							<button
 								className="btn btn--ghost btn--sm"
 								disabled={busy}

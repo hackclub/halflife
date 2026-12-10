@@ -156,7 +156,8 @@ export const overrideDecision = (
 export const replyToDispute = (disputeId: string, body: string): Promise<unknown> =>
 	rpcCall(rpc.review.replyToDispute({ body, id: disputeId }))
 
-export const closeDispute = (disputeId: string): Promise<unknown> => rpcCall(rpc.review.closeDispute({ id: disputeId }))
+export const closeDispute = (disputeId: string, outcome?: "stood" | "superseded"): Promise<unknown> =>
+	rpcCall(rpc.review.closeDispute({ id: disputeId, outcome }))
 
 export const sendDisputeBack = (disputeId: string): Promise<unknown> =>
 	rpcCall(rpc.review.sendDisputeBack({ id: disputeId }))

@@ -261,20 +261,14 @@ export const reviewRouter = {
 	}),
 
 	/**
-	 * Close the dispute without moving the phase: leave the disputed decision standing (`stood`, the default), or close it as `superseded` when the phase has already moved on past that decision and neither standing nor sending back still applies.
-	 *
-	 * A reviewer's judgement that the decision was right, so nothing moves but the dispute itself. Sending one back for review is the other ending, and is gated harder (`sendDisputeBack`). An admin may close a dispute about their own decision; a reviewer may not, and nobody may close their own filed dispute (see `assertUninvolved`).
+	 * Close the dispute without moving the phase: leave the decision standing (`stood`, the default), or close as `superseded` when the phase has already moved on past it. Sending back is gated harder (`sendDisputeBack`); who may settle is `assertUninvolved`'s call.
 	 */
 	closeDispute: reviewWrite
-		.input(z.object({ id: cuid, outcome: z.enum(["stood", "superseded"]).optional() }).strict())
+		.input(idInput.extend({ outcome: z.enum(["stood", "superseded"]).optional() }))
 		.handler(async ({ context, input }) => {
-			await closeDispute(
-				input.id,
-				context.gate.user.id,
-				context.gate.user.email,
-				hasRole(context.gate.roles, Role.ADMIN),
-				input.outcome ?? ReviewDisputeOutcome.stood,
-			)
+			const { user } = context.gate
+			const outcome = input.outcome ?? ReviewDisputeOutcome.stood
+			await closeDispute(input.id, user.id, user.email, hasRole(context.gate.roles, Role.ADMIN), outcome)
 			return { resolved: true }
 		}),
 

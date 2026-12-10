@@ -28,7 +28,7 @@ export interface ReviewRuntime {
 		project?: { hours: number; note: string },
 	): Promise<{ approvedHours: number; unrecovered: number }>
 	claim(submissionId: string): Promise<{ expiresAt: string }>
-	closeDispute(disputeId: string): Promise<unknown>
+	closeDispute(disputeId: string, outcome?: "stood" | "superseded"): Promise<unknown>
 	decide(submissionId: string, body: DecisionBody): Promise<unknown>
 	/** The address a picture or video is played from: itself online, the downloaded copy offline. */
 	mediaSrc(url: string): string
