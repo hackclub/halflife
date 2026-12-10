@@ -143,7 +143,12 @@ export function DisputePaper({
 	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => (
 		<>
 			{id ? (
-				<Avatar className="mr-1.5 h-5 w-5 align-middle text-[0.65rem]" image={image ?? null} name={name} shape="tile" />
+				<Avatar
+					className="mr-1.5 h-5 w-5 align-middle text-[0.65rem]"
+					image={image ?? null}
+					name={name}
+					shape="square"
+				/>
 			) : null}
 			{id ? <Link href={`/u/${id}`}>{name}</Link> : name}
 			{adminLink(id)}
@@ -222,12 +227,12 @@ export function DisputePaper({
 		const comments = commentsByKey.get(key) ?? []
 		if (!commentOpen.has(key)) return null
 		return (
-			<div style={{ marginLeft: "1.25rem" }}>
+			<div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginLeft: "1.25rem" }}>
 				{comments.map(comment => (
 					<div key={comment.id}>
 						<p
 							className="entry__date"
-							style={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: "0.5rem" }}
+							style={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: "0.25rem" }}
 						>
 							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} · {when(comment.createdAt)}
 							{comment.authorId === viewerId || isAdmin ? (
@@ -257,7 +262,7 @@ export function DisputePaper({
 					</div>
 				))}
 				{commentFormOpen === key ? (
-					<div className="form mt-[var(--space-1)]" style={{ gap: "0.35rem" }}>
+					<div className="form mt-[var(--space-1)]" style={{ gap: "0.35rem", marginTop: "-0.4rem" }}>
 						<textarea
 							aria-label="Internal comment"
 							className="field__textarea"
@@ -268,7 +273,7 @@ export function DisputePaper({
 							style={{ maxWidth: "28rem" }}
 							value={commentDraft}
 						/>
-						<div className="form__actions">
+						<div className="form__actions" style={{ gap: "0.35rem" }}>
 							<button
 								className="btn btn--ink btn--sm"
 								disabled={busy || !commentDraft.trim()}
@@ -303,11 +308,13 @@ export function DisputePaper({
 							setCommentDraft("")
 						}}
 						style={{
+							alignSelf: "flex-start",
 							background: "none",
 							border: "none",
 							cursor: "pointer",
 							font: "inherit",
 							padding: 0,
+							textAlign: "left",
 							textDecoration: "underline",
 						}}
 						type="button"
