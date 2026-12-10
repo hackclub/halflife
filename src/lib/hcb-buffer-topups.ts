@@ -254,7 +254,11 @@ const LIVE_CARD_STATUSES = [
 type CardTable = "project" | "shop"
 
 interface LiveCardRef {
-	/** The row's original amount. Null for a shop card, which the coin pass never pays. */
+	/**
+	 * The amount recorded on the row, which is what HCB was asked for when the row was written and for a planned
+	 * grant already includes later top-ups. Only a fallback for spend (see grantedCentsFromDisbursements). Null for
+	 * a shop card, which the coin pass never pays.
+	 */
 	amountCents: number | null
 	id: string
 	/** What the row already records as spent. Null until a return fixes it. */
@@ -430,6 +434,25 @@ export async function readGrantReturn(grant: HcbCardGrantSummary): Promise<Grant
 /** What HCB first gave a grant, from disbursements already read: the amount on its "Grant to …" disbursement. */
 export const issuedGrantCents = (disbursements: readonly GrantDisbursement[]): number | null =>
 	disbursements.find(d => d.memo?.startsWith(GRANT_ISSUE_MEMO_PREFIX) && d.amountCents > 0)?.amountCents ?? null
+
+/**
+ * Everything HCB granted a card, from disbursements already read: what it first gave the grant plus every top-up
+ * that landed on it, whether the top-up came from the buffer or from Half Life itself, since both land under the
+ * same memo. Purchases, withdrawals and returns are not granted money and never count here.
+ *
+ * The card row's amount cannot stand in for the first figure: a row written for the amount a grant was planned at,
+ * such as a CSV export row, already includes top-ups HCB added later (a $10 PCB grant since topped up to its $28.53
+ * planned total carries $28.53 on its row), so adding those top-ups to the row amount counts them twice. Null when
+ * HCB names no amount first given, so the caller falls back rather than guessing.
+ */
+export function grantedCentsFromDisbursements(disbursements: readonly GrantDisbursement[]): number | null {
+	const issued = issuedGrantCents(disbursements)
+	if (issued === null) return null
+	const topUps = disbursements
+		.filter(d => d.amountCents > 0 && d.memo?.startsWith(BUFFER_TOPUP_MEMO_PREFIX))
+		.reduce((sum, d) => sum + d.amountCents, 0)
+	return issued + topUps
+}
 
 export async function readGrantIssuedCents(grant: HcbCardGrantSummary): Promise<number | null> {
 	const read = await listCardGrantDisbursements(grant.id)
@@ -643,19 +666,25 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 				})
 		}
 		if (returnedAt !== null && liveCardId && found !== null) {
-			// Granted is the card's original amount plus every top-up, whether it came from the buffer or from Half Life.
+			// Granted is read off HCB's own disbursements (see grantedCentsFromDisbursements): the row's amount may
+			// already include a top-up, so the row plus every top-up would count it twice and take it out of the
+			// maker's coins as spend. Only when HCB names no amount first given does the row amount plus the
+			// recorded top-ups stand in, as it did before.
 			// Spent is what that left once HCB sent money back, counting every return and withdrawal and not only the hand-back that marked the row returned.
 			// A withdrawal an admin took back was never spent by the maker, so counting it as spend would take it out of their coins as well as out of the grant.
-			// A row that already has a figure keeps it.
+			// A returned row's spend is recomputed this way every run, so a card recorded before this measured it
+			// from the disbursements is corrected. With no disbursement figure to read, a spend the row already has is kept.
 			const siteTopUps = sitePayments.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
+			const fromDisbursements = grantedCentsFromDisbursements(read.rows)
 			const grantedCents =
-				(liveCardId.amountCents ?? 0)
-				+ buffered.reduce((sum, d) => sum + d.amountCents, 0)
-				+ siteTopUps.reduce((sum, p) => sum + p.amountCents, 0)
-			const spentCents =
-				liveCardId.table === "project" && liveCardId.amountCents !== null
-					? (liveCardId.spentCents ?? spentFromReturn(grantedCents, moneyBackCents(read.rows)))
-					: null
+				fromDisbursements
+				?? (liveCardId.amountCents ?? 0)
+					+ buffered.reduce((sum, d) => sum + d.amountCents, 0)
+					+ siteTopUps.reduce((sum, p) => sum + p.amountCents, 0)
+			const computedCents = spentFromReturn(grantedCents, moneyBackCents(read.rows))
+			let spentCents: number | null = null
+			if (liveCardId.table === "project" && liveCardId.amountCents !== null)
+				spentCents = fromDisbursements === null ? (liveCardId.spentCents ?? computedCents) : computedCents
 			returned.push({ hcbStatus, id: liveCardId.id, returnedAt, spentCents, table: liveCardId.table })
 		}
 		for (const [index, disbursement] of buffered.entries()) {

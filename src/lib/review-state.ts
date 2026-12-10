@@ -76,6 +76,27 @@ export interface ProvisionalApprovalReview {
 	unifiedApprovedAt: string | null
 }
 
+/** One review, as far as the latest-final-result reading needs it: when it landed and whether it still stands. */
+export interface LatestFinalReview {
+	createdAt: Date
+	invalidated: boolean
+	pass: ReviewPass
+	result: ReviewResult
+	reviewerId: string | null
+}
+
+/**
+ * The result of a phase's newest standing final website review, or null when it has had none.
+ *
+ * Invalidated reviews are overturned and first-pass and reviewer-less (Ari) reviews are not T1 decisions, so none of those count: the newest review that still stands is the T1 decision the phase is currently carrying.
+ */
+export function latestFinalResult(reviews: readonly LatestFinalReview[]): ReviewResult | null {
+	const [latest] = reviews
+		.filter(review => !review.invalidated && review.pass === "FINAL" && review.reviewerId !== null)
+		.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+	return latest?.result ?? null
+}
+
 /** Which stage a website approval has reached: decided by the T1 reviewer, or since sent on at T2. */
 export type ApprovalStage = "T1" | "T2"
 
@@ -102,11 +123,22 @@ export function isProvisionalApproval(
 	return reviews.some(review => !review.invalidated && approvalStage(review) === "T1")
 }
 
-/** A phase status as the disputes screens say it, with a held T1 approval named beside the `in_review` it hides behind. A T1 return or rejection is never held, so this suffix only ever names an approval. */
-export function disputePhaseStatusText(phaseStatus: PhaseStatus, provisionalApproval: boolean): string {
-	if (provisionalApproval && phaseStatus === "in_review")
-		return `${DISPUTE_PHASE_STATUS_TEXT[phaseStatus]} · T1 approval`
-	return DISPUTE_PHASE_STATUS_TEXT[phaseStatus]
+/**
+ * A phase status as the disputes screens say it, with the T1 outcome beside an `in_review` it hides behind.
+ *
+ * Each in-review suffix names a different state, so no two badges carry the same text in different colours: a held T1 approval awaiting T2, a standing T1 rejection awaiting T2, and a resubmission awaiting a fresh review after a T1 return. A first hand-in with no standing T1 decision keeps the plain text.
+ */
+export function disputePhaseStatusText(
+	phaseStatus: PhaseStatus,
+	provisionalApproval: boolean,
+	latestResult: ReviewResult | null,
+): string {
+	const text = DISPUTE_PHASE_STATUS_TEXT[phaseStatus]
+	if (phaseStatus !== "in_review") return text
+	if (provisionalApproval) return `${text} · T1 approval`
+	if (latestResult === "REJECTED") return `${text} · T1 rejection`
+	if (latestResult === "RETURNED") return `${text} · resubmitted`
+	return text
 }
 
 /** One hand-in, as far as a dispute timeline needs to place it: when it landed and which phase it was for. */
@@ -148,6 +180,23 @@ export const DISPUTE_PHASE_STATUS_TONE: { [_ in PhaseStatus]: "danger" | "info" 
 	in_review: "info",
 	rejected: "danger",
 	update_requested: "warning",
+}
+
+/**
+ * The badge tone for a phase status on the disputes screens, coloured by the T1 outcome its text names.
+ *
+ * A held T1 approval takes the success tone (the palette's teal ink, greenish-blue) and a standing T1 rejection the reddish-blue violet, so the two awaiting-T2 states read apart at a glance. A resubmission after a T1 return takes the light-yellow gold tone, distinct from both and from the sky of a first hand-in still awaiting its first decision.
+ */
+export function disputePhaseStatusBadgeTone(
+	phaseStatus: PhaseStatus,
+	provisionalApproval: boolean,
+	latestResult: ReviewResult | null,
+): "danger" | "gold" | "info" | "muted" | "success" | "violet" | "warning" {
+	if (phaseStatus !== "in_review") return DISPUTE_PHASE_STATUS_TONE[phaseStatus]
+	if (provisionalApproval) return "success"
+	if (latestResult === "REJECTED") return "violet"
+	if (latestResult === "RETURNED") return "gold"
+	return "info"
 }
 
 /** Tailwind background for a state's dot, in the platform's own state colours. */
