@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { type ReactNode, Suspense } from "react"
 import { AdminPalette } from "./AdminPalette"
 import { AdminSidebar } from "./AdminSidebar"
 import type { AdminNavGroup } from "./admin-nav"
@@ -27,7 +27,9 @@ export function AdminFrame({
 			<div className="hl-admin-body">
 				<AdminSidebar groups={groups} />
 				<main className="hl-admin-main">
-					<TabPending />
+					<Suspense fallback={null}>
+						<TabPending />
+					</Suspense>
 					{children}
 				</main>
 			</div>

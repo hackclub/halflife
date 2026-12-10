@@ -1752,8 +1752,8 @@
 	.hl-tabs .hl-chip:focus-visible {
 		outline-offset: -3px;
 	}
-	/* A segment being navigated to, lit before the route lands: between the hover tint and the selected segment's solid fill, so the click answers at once while the fill still means "here". */
-	.hl-tabs a.hl-chip.hl-pending {
+	/* A segment being navigated to, lit before the route lands: between the hover tint and the selected segment's solid fill, so the click answers at once while the fill still means "here". Never on the segment the route has landed on, whose fill the ghost must not outvote. */
+	.hl-tabs a.hl-chip.hl-pending:not([aria-current="true"]) {
 		color: var(--color-ink);
 		background: color-mix(in srgb, var(--color-accent) 40%, var(--color-surface-raised));
 	}

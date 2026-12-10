@@ -1,6 +1,6 @@
 "use client"
 
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { useEffect, useState } from "react"
 
 /** A tab href as the path and query the router lands on, so a pending target can be compared with where the page now is. */
@@ -9,9 +9,6 @@ const targetOf = (href: string): string => {
 	return `${url.pathname}${url.search}`
 }
 
-/** Where this page is, as the same path-and-query string a pending target is held in. */
-const here = (): string => `${window.location.pathname}${window.location.search}`
-
 /**
  * The ghost selection on the page tabs, as the sidebar keeps for its own links: the tab being navigated to lights before the router swaps the page, so a slow route answers the click at once.
  *
@@ -19,6 +16,8 @@ const here = (): string => `${window.location.pathname}${window.location.search}
  */
 export function TabPending() {
 	const pathname = usePathname()
+	// The query as a dep, not just a read: most tab rows change only the query, so without it the arrival check below never re-runs for them and the ghost outstays its landing until the timeout.
+	const search = useSearchParams().toString()
 	const [pending, setPending] = useState<string | null>(null)
 
 	// A click or a keyboard jump lights its tab. The target is held as path-plus-query because several tab rows live on one path and differ only in the query.
@@ -48,7 +47,8 @@ export function TabPending() {
 		const unlight = (): void => {
 			for (const anchor of document.querySelectorAll(".hl-tabs a.hl-pending")) anchor.classList.remove("hl-pending")
 		}
-		if (pathname && here() === pending) {
+		const current = `${pathname ?? ""}${search ? `?${search}` : ""}`
+		if (pathname && current === pending) {
 			unlight()
 			const timer = window.setTimeout(() => setPending(null), 0)
 			return () => window.clearTimeout(timer)
@@ -58,7 +58,7 @@ export function TabPending() {
 			anchor.classList.toggle("hl-pending", href !== null && targetOf(href) === pending)
 		}
 		return unlight
-	}, [pending, pathname])
+	}, [pending, pathname, search])
 
 	// The timeout and the back/forward clear, as on the sidebar: a navigation that never lands, or a page change with no click in between, must not leave a ghost lit.
 	useEffect(() => {
