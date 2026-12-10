@@ -96,6 +96,7 @@ body[data-world="site"] {
 	background-color: var(--color-hl-ink);
 }
 
+.hl-field ::selection,
 body[data-world="site"] ::selection {
 	color: var(--color-hl-ink);
 	background-color: var(--color-hl-cyan);
@@ -140,11 +141,6 @@ body[data-world="site"] :focus-visible {
 
 .hl-field:focus-within .hl-field-edge {
 	border-color: var(--color-hl-cyan);
-}
-
-.hl-field ::selection {
-	color: var(--color-hl-ink);
-	background-color: var(--color-hl-cyan);
 }
 
 /* ─────────────────────────────────────────────────────────────

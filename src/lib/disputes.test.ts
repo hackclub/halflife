@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test"
 import { HttpError } from "@/lib/errors"
 
 /**
- * `closeDispute` driven against a stand-in database: the chain each model method returns is the smallest one the
+ * `closeDispute` and `returnDisputedPhaseForChanges` driven against a stand-in database: the chain each model method returns is the smallest one the
  * endings walk, and whether `include` was called is what tells the two `whereUnique` reads apart –
  * `assertUninvolved` reads the dispute row itself, `disputedPhase` reads it with its submission included.
  */
@@ -13,12 +13,16 @@ const state = {
 	closedOutcome: null as string | null,
 	decidedByDecider: false,
 	disputeUserId: "maker-1",
+	latestId: undefined as string | undefined,
+	notices: [] as unknown[],
 	phaseStatus: "in_review",
+	updates: [] as unknown[],
 }
 
 interface FakeChain {
 	first(): Promise<unknown>
 	include(): FakeChain
+	orderBy(): FakeChain
 	select(): FakeChain
 	updateAndCount(values?: { outcome?: string }): Promise<number>
 	where(): FakeChain
@@ -32,10 +36,12 @@ function fakeChain(first: (included: boolean) => unknown): FakeChain {
 			included = true
 			return chain
 		},
+		orderBy: () => chain,
 		select: () => chain,
 		updateAndCount: values => {
 			state.closed++
 			state.closedOutcome = values?.outcome ?? null
+			state.updates.push(values ?? {})
 			return Promise.resolve(1)
 		},
 		where: () => chain,
@@ -43,30 +49,40 @@ function fakeChain(first: (included: boolean) => unknown): FakeChain {
 	return chain
 }
 
-void mock.module("@/lib/prisma8", () => ({
-	default: {
-		orm: {
-			public: {
-				ReviewDispute: {
-					where: () => fakeChain(() => null),
-					whereUnique: () =>
-						fakeChain(included =>
-							included
-								? { submission: { phase: "DESIGN", themeProjectId: "project-1" } }
-								: { submissionId: "submission-1", userId: state.disputeUserId },
-						),
-				},
-				SubmissionReview: {
-					where: () => fakeChain(() => (state.decidedByDecider ? { id: "review-1" } : null)),
-				},
-				ThemeProject: {
-					whereUnique: () => fakeChain(() => ({ buildStatus: state.phaseStatus, designStatus: state.phaseStatus })),
-				},
-			},
+void mock.module("@/lib/prisma8", () => {
+	const publicModels = {
+		PhaseSubmission: {
+			where: () => fakeChain(() => ({ id: state.latestId })),
 		},
-		transaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
-	},
-}))
+		ReviewDispute: {
+			where: () => fakeChain(() => null),
+			whereUnique: () =>
+				fakeChain(included =>
+					included
+						? { submission: { phase: "DESIGN", themeProjectId: "project-1" } }
+						: { submissionId: "submission-1", userId: state.disputeUserId },
+				),
+		},
+		SubmissionReview: {
+			where: () => fakeChain(() => (state.decidedByDecider ? { id: "review-1" } : null)),
+		},
+		ThemeProject: {
+			where: () => fakeChain(() => null),
+			whereUnique: () =>
+				fakeChain(() => ({
+					buildStatus: state.phaseStatus,
+					designStatus: state.phaseStatus,
+					submissionExtensionUntil: null,
+				})),
+		},
+	}
+	return {
+		default: {
+			orm: { public: publicModels },
+			transaction: (fn: (tx: unknown) => Promise<unknown>) => fn({ orm: { public: publicModels } }),
+		},
+	}
+})
 
 void mock.module("@/lib/audit", () => ({
 	AuditAction: { ADMIN_RESOLVE_DISPUTE: "ADMIN_RESOLVE_DISPUTE" },
@@ -84,7 +100,19 @@ void mock.module("@/lib/airtable/review-decision", () => ({
 	mirrorReviewDecision: () => Promise.resolve(),
 }))
 
-const { closeDispute } = await import("@/lib/disputes")
+void mock.module("@/lib/currency", () => ({
+	lockUserCredit: () => Promise.resolve(),
+	reconcileGrant: () => Promise.resolve(),
+}))
+
+void mock.module("@/lib/notifications", () => ({
+	notifyReviewOutcome: (notice: unknown) => {
+		state.notices.push(notice)
+		return Promise.resolve()
+	},
+}))
+
+const { closeDispute, returnDisputedPhaseForChanges } = await import("@/lib/disputes")
 
 async function capture(fn: () => Promise<unknown>): Promise<unknown> {
 	try {
@@ -105,7 +133,10 @@ beforeEach(() => {
 	state.closedOutcome = null
 	state.decidedByDecider = false
 	state.disputeUserId = "maker-1"
+	state.latestId = undefined
+	state.notices = []
 	state.phaseStatus = "in_review"
+	state.updates = []
 })
 
 afterAll(() => {
@@ -165,4 +196,59 @@ describe("closeDispute involvement check", () => {
 			expect(err?.message).toBe("This phase still carries the disputed decision, so it cannot be closed as superseded")
 			expect(state.closed).toBe(0)
 		})
+})
+
+describe("returnDisputedPhaseForChanges", () => {
+	test("returns a rejected phase for changes and closes the dispute as returned", async () => {
+		state.phaseStatus = "rejected"
+		await returnDisputedPhaseForChanges(
+			"dispute-1",
+			"reviewer-1",
+			"reviewer@example.com",
+			"Fix the BOM photo and resubmit",
+		)
+		expect(state.updates).toHaveLength(2)
+		expect(state.updates[0]).toMatchObject({
+			designReviewComments: "Fix the BOM photo and resubmit",
+			designStatus: "update_requested",
+		})
+		expect(state.updates[1]).toMatchObject({ outcome: "returned" })
+		expect(state.notices).toEqual([
+			{ note: "Fix the BOM photo and resubmit", phase: "DESIGN", result: "RETURNED", themeProjectId: "project-1" },
+		])
+		expect(state.audits[0]).toMatchObject({ metadata: { outcome: "returned", phase: "DESIGN" } })
+	})
+
+	test("is refused once the phase has already been returned", async () => {
+		state.phaseStatus = "update_requested"
+		const err = refusal(
+			await capture(() => returnDisputedPhaseForChanges("dispute-1", "reviewer-1", "reviewer@example.com", "Fix it")),
+		)
+		expect(err?.code).toBe("CONFLICT")
+		expect(err?.message).toBe("Only a rejected phase can be returned for changes from a dispute")
+		expect(state.updates).toHaveLength(0)
+		expect(state.notices).toHaveLength(0)
+	})
+
+	test("is refused once the maker has resubmitted since the disputed hand-in", async () => {
+		state.phaseStatus = "rejected"
+		state.latestId = "submission-2"
+		const err = refusal(
+			await capture(() => returnDisputedPhaseForChanges("dispute-1", "reviewer-1", "reviewer@example.com", "Fix it")),
+		)
+		expect(err?.code).toBe("CONFLICT")
+		expect(err?.message).toBe("The maker has resubmitted since, so there is nothing to return")
+		expect(state.updates).toHaveLength(0)
+	})
+
+	test("a reviewer who made the disputed decision cannot return it", async () => {
+		state.phaseStatus = "rejected"
+		state.decidedByDecider = true
+		const err = refusal(
+			await capture(() => returnDisputedPhaseForChanges("dispute-1", "reviewer-1", "reviewer@example.com", "Fix it")),
+		)
+		expect(err?.code).toBe("FORBIDDEN")
+		expect(err?.message).toBe("You cannot settle a dispute about your own decision")
+		expect(state.updates).toHaveLength(0)
+	})
 })

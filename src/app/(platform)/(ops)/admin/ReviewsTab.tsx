@@ -7,6 +7,7 @@ import { Panel, Stat, Table } from "@/app/components/ui"
 import type { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
 import { getReviewerMetrics, getReviewGoalMetrics, getReviewQueueMetrics } from "@/lib/queries/admin-review-metrics"
+import { requestTime } from "@/lib/request-time"
 import { DAY_MS } from "@/lib/time"
 
 const HOUR_MS = 60 * 60 * 1000
@@ -25,7 +26,7 @@ const windowLabel = (days: number) => (days === 1 ? "Today" : `Last ${days} days
 
 /** Reviews: who is reviewing, how fast the queues move, and what is waiting. */
 export async function ReviewsTab() {
-	const now = Date.now()
+	const now = (await requestTime()).getTime()
 	const [queues, reviewers, goal] = await Promise.all([
 		getReviewQueueMetrics(),
 		getReviewerMetrics(),

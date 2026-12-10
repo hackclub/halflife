@@ -21,6 +21,7 @@ import { fmtInt } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasRole, Permission, Role } from "@/lib/permissions"
 import { type DisputeReviewer, type DisputeRow, type DisputeState, listDisputes } from "@/lib/queries/admin-disputes"
+import { requestTime } from "@/lib/request-time"
 import { DISPUTE_PHASE_STATUS_TEXT, DISPUTE_PHASE_STATUS_TONE } from "@/lib/review-state"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS } from "@/lib/time"
@@ -130,7 +131,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 
 	// Contact details are searched only for the callers who may see them elsewhere, as on the projects list.
 	const canSearchContacts = hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR)
-	const now = new Date()
+	const now = await requestTime()
 	const { decisionReviewers, handlers, rows, summary } = await listDisputes(
 		{
 			activityBefore,

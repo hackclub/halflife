@@ -510,9 +510,9 @@ async function heldDecisionColumns(
 			)
 		if (writable.has(specificTechnicalFeatures.name)) {
 			const review = await db.orm.public.SubmissionReview.where({ invalidated: false })
-				.where(row => row.submission.some(s => s.themeProjectId.eq(themeProjectId)))
-				.where(row => row.submission.some(s => s.phase.eq(phase)))
-				.orderBy(row => row.createdAt.desc())
+				.where(candidate => candidate.submission.some(s => s.themeProjectId.eq(themeProjectId)))
+				.where(candidate => candidate.submission.some(s => s.phase.eq(phase)))
+				.orderBy(candidate => candidate.createdAt.desc())
 				.select("technicalFeatures")
 				.first()
 			cells[fieldKey(specificTechnicalFeatures)] = reviewerTechnicalFeaturesCell(

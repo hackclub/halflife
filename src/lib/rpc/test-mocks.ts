@@ -2,16 +2,18 @@ import { mock } from "bun:test"
 import { ORPCError } from "@orpc/server"
 import { z } from "zod"
 import { fail } from "@/lib/api"
-import { type ApiErrorCode, HttpError } from "@/lib/errors"
+import { HttpError } from "@/lib/errors"
 import type { Guard } from "@/lib/guards"
 import { Role } from "@/lib/permissions"
 import { installAdminMocks } from "./test-mocks-admin"
 import { feedState, installFeedMocks } from "./test-mocks-feed"
 import { installProfileMocks, profileState } from "./test-mocks-profile"
 import { installProjectsMocks, projectsState } from "./test-mocks-projects"
+import { dbState } from "./test-mocks-state"
 
 export { feedState, reelState } from "./test-mocks-feed"
 export { profileState } from "./test-mocks-profile"
+export { dbState, shopState } from "./test-mocks-state"
 
 /**
  * Shared in-process mock installer for the RPC procedure tests.
@@ -39,60 +41,6 @@ export const handoffState = {
 export const grantState = { calls: [] as { admin: { email: string; id: string }; fingerprint?: string }[] }
 
 export const auditState = { entries: [] as { action: string; metadata?: unknown }[] }
-
-export const dbState = {
-	adminCount: 2,
-	bomAggregate: { count: 0, sortOrder: null } as { [_: string]: unknown },
-	bomCurrent: [] as { [_: string]: unknown }[],
-	bomItemRow: null as { [_: string]: unknown } | null,
-	bomItems: [] as { [_: string]: unknown }[],
-	bomLatest: null as { [_: string]: unknown } | null,
-	createdLinks: [] as { [_: string]: unknown }[],
-	createdMessages: [] as { [_: string]: unknown }[],
-	createdNotes: [] as { [_: string]: unknown }[],
-	createdSessionFull: null as { [_: string]: unknown } | null,
-	createdSessions: [] as { [_: string]: unknown }[],
-	dispute: null as { [_: string]: unknown } | null,
-	emailTaken: null as { [_: string]: unknown } | null,
-	eventRow: null as { [_: string]: unknown } | null,
-	hackatimeClash: null as { [_: string]: unknown } | null,
-	hackatimeFirst: null as { [_: string]: unknown } | null,
-	hackatimeLinkRow: null as { [_: string]: unknown } | null,
-	hackatimeOther: null as { [_: string]: unknown } | null,
-	ledgerRows: [] as { [_: string]: unknown }[],
-	meUser: null as { [_: string]: unknown } | null,
-	noteRow: null as { [_: string]: unknown } | null,
-	post: null as { checkpointKey: string | null; id: string; themeProjectId: string | null } | null,
-	project: null as { [_: string]: unknown } | null,
-	projectFull: null as { [_: string]: unknown } | null,
-	projectSubmissions: [] as { [_: string]: unknown }[],
-	purchaseRows: [] as { [_: string]: unknown }[],
-	reels: [] as { [_: string]: unknown }[],
-	regionPriceRow: null as { [_: string]: unknown } | null,
-	regionRow: null as { [_: string]: unknown } | null,
-	reportRow: null as { [_: string]: unknown } | null,
-	reportTargetRow: null as { [_: string]: unknown } | null,
-	review: null as { [_: string]: unknown } | null,
-	roleRow: null as { [_: string]: unknown } | null,
-	sessionRow: null as { [_: string]: unknown } | null,
-	sessionTimelapseRows: [] as { [_: string]: unknown }[],
-	settingsRow: null as { [_: string]: unknown } | null,
-	shopItemRow: null as { [_: string]: unknown } | null,
-	shopOrders: [] as { [_: string]: unknown }[],
-	shopRegion: null as { [_: string]: unknown } | null,
-	staffOrder: null as { [_: string]: unknown } | null,
-	staffOrderFull: null as { [_: string]: unknown } | null,
-	standingFlag: null as { [_: string]: unknown } | null,
-	submission: null as { [_: string]: unknown } | null,
-	themeProjectRow: null as { [_: string]: unknown } | null,
-	upcomingEvents: [] as { [_: string]: unknown }[],
-	updateCount: 1,
-	updatedNotes: [] as { [_: string]: unknown }[],
-	updatedSession: null as { [_: string]: unknown } | null,
-	userUpdates: [] as { [_: string]: unknown }[],
-	vendorRows: [] as { [_: string]: unknown }[],
-	weekExtension: null as { [_: string]: unknown } | null,
-}
 
 /** One reusable stand-in for the query-builder chains the review handlers drive: every narrowing step returns the same chain, `first`/`all` settle from state. */
 interface FakeChain {
@@ -161,7 +109,9 @@ export const adjustState = { calls: [] as { [_: string]: unknown }[] }
 
 export const unifiedState = { calls: [] as { [_: string]: unknown }[] }
 
-export const disputesState = { calls: [] as { action: string; id: string; isAdmin: boolean; outcome?: string }[] }
+export const disputesState = {
+	calls: [] as { action: string; id: string; isAdmin: boolean; outcome?: string; reason?: string }[],
+}
 
 export const telescreenState = { calls: [] as string[], configured: true }
 
@@ -171,35 +121,6 @@ export const programState = {
 	accessOpen: true,
 	editLock: null as string | null,
 	weekOpen: true,
-}
-
-export const shopState = {
-	calls: [] as { [_: string]: unknown }[],
-	failCode: null as ApiErrorCode | null,
-	order: {
-		cancellationReason: null,
-		cancelledAt: null,
-		deliveryPreference: "SHIP",
-		fulfilledAt: null,
-		fulfillmentMethod: "NONE",
-		fulfillmentStage: "PENDING",
-		fulfillmentUpdatedAt: null,
-		heldAt: null,
-		holdReason: null,
-		id: "order-1",
-		itemNameSnapshot: "Widget",
-		orderNumber: 42,
-		placedAt: new Date("2026-01-01T00:00:00.000Z"),
-		quantity: 1,
-		rejectedAt: null,
-		rejectionReason: null,
-		shopItemId: "item-1",
-		status: "PENDING",
-		totalCredits: 250,
-		trackingCarrier: null,
-		trackingNumber: null,
-		unitCredits: 250,
-	} as { [_: string]: unknown },
 }
 
 /** The stub error the airtable client mock rejects with, named so instanceof checks in the libraries read it as the real refusal. */
@@ -643,7 +564,7 @@ function installReviewMocks(): void {
 			profileState.weekBlocked
 				? Promise.reject(new HttpError("WEEK_NOT_STARTED", "Week 1 has not started"))
 				: Promise.resolve(),
-		changedProjectKeys: (project: { [_: string]: unknown }, data: { [_: string]: unknown }) =>
+		changedProjectKeys: (_project: { [_: string]: unknown }, data: { [_: string]: unknown }) =>
 			Object.entries(data)
 				.filter(([, v]) => v !== undefined)
 				.map(([k]) => k),
@@ -740,6 +661,16 @@ function installReviewMocks(): void {
 	void mock.module("@/lib/disputes", () => ({
 		closeDispute: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean, outcome?: string) => {
 			disputesState.calls.push({ action: "close", id, isAdmin: isAdmin ?? false, outcome: outcome ?? "stood" })
+			return Promise.resolve()
+		},
+		returnDisputedPhaseForChanges: (
+			id: string,
+			_reviewerId: unknown,
+			_reviewerEmail: unknown,
+			reason: string,
+			isAdmin?: boolean,
+		) => {
+			disputesState.calls.push({ action: "return", id, isAdmin: isAdmin ?? false, reason })
 			return Promise.resolve()
 		},
 		sendDisputedPhaseBack: (id: string, _reviewerId: unknown, _reviewerEmail: unknown, isAdmin?: boolean) => {

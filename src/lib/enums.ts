@@ -308,6 +308,7 @@ export const ReportTarget = {
 export type ReportTarget = (typeof ReportTarget)[keyof typeof ReportTarget]
 
 export const ReviewDisputeOutcome = {
+	returned: "returned",
 	stood: "stood",
 	superseded: "superseded",
 	upheld: "upheld",

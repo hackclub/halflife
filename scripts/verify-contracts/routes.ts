@@ -125,6 +125,7 @@ const RPC_CALLS: { path: string; methods: string[] }[] = [
 	{ methods: ["POST"], path: "/api/rpc/review/releaseClaim" },
 	{ methods: ["POST"], path: "/api/rpc/review/removeNote" },
 	{ methods: ["POST"], path: "/api/rpc/review/replyToDispute" },
+	{ methods: ["POST"], path: "/api/rpc/review/returnDisputeForChanges" },
 	{ methods: ["POST"], path: "/api/rpc/review/robertAction" },
 	{ methods: ["POST"], path: "/api/rpc/review/saveSessionHours" },
 	{ methods: ["POST"], path: "/api/rpc/review/saveUnified" },

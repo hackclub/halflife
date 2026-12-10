@@ -1,4 +1,5 @@
 // oxlint-disable eslint/max-classes-per-file -- one reader per host, overriding the GitHub one's host calls: the services Fabricate keeps beside each other.
+// biome-ignore-all lint/style/noExcessiveClassesPerFile: the same reason as the oxlint directive above. One reader per host, overriding the GitHub one's host calls: the services Fabricate keeps beside each other.
 import "server-only"
 import { FORGES } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet } from "@/lib/github"
@@ -125,9 +126,14 @@ interface CompareData {
 export class RepoFiles {
 	readonly repo: string
 
-	constructor(repo: string) {
+	protected readonly commitPage: number = COMMIT_PAGE
+
+	protected readonly parseCommit: (raw: unknown) => CommitEntry
+
+	constructor(repo: string, parseCommit: (raw: unknown) => CommitEntry = commitEntry) {
 		if (!isReviewRepo(repo)) throw new Error(`not a repository the file viewer reads: ${repo}`)
 		this.repo = repo
+		this.parseCommit = parseCommit
 	}
 
 	get site(): string {
@@ -174,7 +180,7 @@ export class RepoFiles {
 			for (let page = 1; page <= COMMIT_PAGES; page++) {
 				const batch = await this.fetchCommits(head.sha, page)
 				if (!batch) return commits.length > 0 ? { commits, complete: false } : null
-				for (const raw of batch) commits.push(this.commitEntry(raw))
+				for (const raw of batch) commits.push(this.parseCommit(raw))
 				if (batch.length < size) return { commits, complete: true }
 				const last = commits.at(-1)?.date
 				if (since === null || (last && new Date(last) < since)) break
@@ -197,10 +203,6 @@ export class RepoFiles {
 				truncated: data.truncated ?? data.files.length >= COMPARE_FILE_LIMIT,
 			}
 		})
-	}
-
-	protected get commitPage(): number {
-		return COMMIT_PAGE
 	}
 
 	protected async fetchMetadata(): Promise<{ branch: string; private: boolean } | null> {
@@ -226,10 +228,6 @@ export class RepoFiles {
 			`repos/${this.repo}/commits?sha=${encodeURIComponent(sha)}&per_page=${COMMIT_PAGE}&page=${page}`,
 		)
 		return Array.isArray(batch) ? batch : null
-	}
-
-	protected commitEntry(raw: unknown): CommitEntry {
-		return commitEntry(raw)
 	}
 
 	protected async compareData(base: string, head: string): Promise<CompareData | null> {
@@ -278,6 +276,10 @@ export class RepoFiles {
  * GitLab.com projects, named `gitlab.com/group/project`. Its tree API has no sizes, so they come from GraphQL in batches.
  */
 class GitlabRepoFiles extends RepoFiles {
+	constructor(repo: string) {
+		super(repo, gitlabCommitEntry)
+	}
+
 	private get projectPath(): string {
 		return this.repo.slice(`${GITLAB}/`.length)
 	}
@@ -354,17 +356,6 @@ class GitlabRepoFiles extends RepoFiles {
 		return Array.isArray(data) ? data : null
 	}
 
-	protected override commitEntry(raw: unknown): CommitEntry {
-		const commit = isRecord(raw) ? raw : {}
-		const date = commit.committed_date ?? commit.authored_date
-		return {
-			author: typeof commit.author_name === "string" ? commit.author_name : null,
-			date: typeof date === "string" ? date : null,
-			message: typeof commit.title === "string" ? commit.title.trim() : "",
-			sha: typeof commit.id === "string" ? commit.id : "",
-		}
-	}
-
 	protected override async compareData(base: string, head: string): Promise<CompareData | null> {
 		const query = new URLSearchParams({ from: base, straight: "false", to: head })
 		const data = await hostJson(`${this.projectUrl}/repository/compare?${query}`, gitlabHeaders(), {
@@ -393,9 +384,7 @@ class CodebergRepoFiles extends RepoFiles {
 		return `https://${CODEBERG}/api/v1/repos/${this.repo.slice(`${CODEBERG}/`.length)}`
 	}
 
-	protected override get commitPage(): number {
-		return CODEBERG_COMMIT_PAGE
-	}
+	protected override readonly commitPage: number = CODEBERG_COMMIT_PAGE
 
 	protected override async fetchMetadata(): Promise<{ branch: string; private: boolean } | null> {
 		const data = await hostJson(this.apiUrl, codebergHeaders())
@@ -579,6 +568,17 @@ function commitEntry(raw: unknown): CommitEntry {
 		date: typeof committer.date === "string" ? committer.date : typeof author.date === "string" ? author.date : null,
 		message,
 		sha: isRecord(raw) && typeof raw.sha === "string" ? raw.sha : "",
+	}
+}
+
+function gitlabCommitEntry(raw: unknown): CommitEntry {
+	const commit = isRecord(raw) ? raw : {}
+	const date = commit.committed_date ?? commit.authored_date
+	return {
+		author: typeof commit.author_name === "string" ? commit.author_name : null,
+		date: typeof date === "string" ? date : null,
+		message: typeof commit.title === "string" ? commit.title.trim() : "",
+		sha: typeof commit.id === "string" ? commit.id : "",
 	}
 }
 

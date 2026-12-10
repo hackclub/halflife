@@ -2,7 +2,9 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { CopyEmail } from "@/app/components/admin/CopyEmail"
+import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
+import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { UserTimeline } from "@/app/components/admin/UserTimeline"
 import { CreditGrantForm } from "@/app/components/forms/CreditGrantForm"
 import { EmailForm } from "@/app/components/forms/EmailForm"
@@ -160,13 +162,13 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 							{tabs.map((item, index) => (
 								<Link
 									aria-current={item.id === tab || undefined}
-									aria-keyshortcuts={`Alt+${index + 1}`}
+									aria-keyshortcuts={tabHotkeyShortcut(index)}
 									className="hl-chip"
 									href={item.id === "history" ? `/admin/users/${id}` : `/admin/users/${id}?tab=${item.id}`}
 									key={item.id}
 								>
 									{item.label}
-									<kbd className="hl-hotkey hl-tab-key">{index + 1}</kbd>
+									<TabHotkey index={index} />
 								</Link>
 							))}
 						</div>

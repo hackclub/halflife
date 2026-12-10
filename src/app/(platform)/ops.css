@@ -1,3 +1,4 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: this file is grouped by component, not ordered by specificity. Each rule a higher-specificity rule precedes either sets properties that rule does not touch, or is meant to lose to it – the console content's hover underline over a plain component link, for one – and sorting the file by specificity would split every component's rules apart. */
 /*
  * The Half-Life design system for the staff console.
  *

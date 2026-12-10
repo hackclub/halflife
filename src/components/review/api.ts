@@ -162,6 +162,9 @@ export const closeDispute = (disputeId: string, outcome?: "stood" | "superseded"
 export const sendDisputeBack = (disputeId: string): Promise<unknown> =>
 	rpcCall(rpc.review.sendDisputeBack({ id: disputeId }))
 
+export const returnDisputeForChanges = (disputeId: string, reason: string): Promise<unknown> =>
+	rpcCall(rpc.review.returnDisputeForChanges({ id: disputeId, reason }))
+
 /** T2: save an approval's unified fields to its Airtable row, or approve it, which also sends it to the unified database. */
 export const saveUnified = (
 	reviewId: string,

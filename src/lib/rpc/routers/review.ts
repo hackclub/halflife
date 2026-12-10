@@ -5,16 +5,14 @@ import { getAirtableConfig } from "@/lib/airtable/client"
 import { markHeldApproval, mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor, reviewStatusForResult } from "@/lib/airtable/sync-labels"
 import { UNIFIED_EDITABLE } from "@/lib/airtable/unified-overrides"
-import { rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { ENTRY_TIER } from "@/lib/config/tiers"
 import { lockUserCredit } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
-import { closeDispute, sendDisputedPhaseBack } from "@/lib/disputes"
-import { HcbGrantCardStatus, Phase, PhaseStatus, ReviewDisputeOutcome, ReviewResult } from "@/lib/enums"
+import { HcbGrantCardStatus, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { cancelGrantCard } from "@/lib/grant-card-actions"
-import { notifyDisputeReply, notifyReviewOutcome } from "@/lib/notifications"
+import { notifyReviewOutcome } from "@/lib/notifications"
 import { hasPermission, hasRole, Permission, Role } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -30,9 +28,9 @@ import { reviewViewerFor } from "@/lib/review-platform/viewer"
 import { publishHeldApproval, publishReviewDecision } from "@/lib/review-publish"
 import { reopenPhase, takeBackDecision, unapprovePhase } from "@/lib/review-reversal"
 import { withFields } from "@/lib/rows"
+import { reviewDisputesRouter } from "@/lib/rpc/routers/review-disputes"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
-import { disputeMessageSchema } from "@/lib/schemas/admin"
 import { boundedText, cuid } from "@/lib/schemas/common"
 import {
 	adjustHoursSchema,
@@ -260,17 +258,7 @@ export const reviewRouter = {
 		return { expiresAt: result.expiresAt.toISOString() }
 	}),
 
-	/**
-	 * Close the dispute without moving the phase: leave the decision standing (`stood`, the default), or close as `superseded` when the phase has already moved on past it. Sending back is gated harder (`sendDisputeBack`); who may settle is `assertUninvolved`'s call.
-	 */
-	closeDispute: reviewWrite
-		.input(idInput.extend({ outcome: z.enum(["stood", "superseded"]).optional() }))
-		.handler(async ({ context, input }) => {
-			const { user } = context.gate
-			const outcome = input.outcome ?? ReviewDisputeOutcome.stood
-			await closeDispute(input.id, user.id, user.email, hasRole(context.gate.roles, Role.ADMIN), outcome)
-			return { resolved: true }
-		}),
+	...reviewDisputesRouter,
 
 	/**
 	 * Decide a ship: approve, return or reject it, replacing the reviewer's own standing decision when `takeBack` is set.
@@ -499,47 +487,6 @@ export const reviewRouter = {
 	}),
 
 	/**
-	 * A reviewer's reply in a dispute thread.
-	 *
-	 * The maker is told a reply exists, not the whole thread: the project page is the record. Replying does not close the dispute; a reviewer closes it or sends it back when they are done.
-	 */
-	replyToDispute: reviewWrite.input(disputeMessageSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		// The maker's side of this thread is rate-limited because every reply pings someone; the staff side pings the maker, so it carries the same limit.
-		if (rateLimitedInMemory(`dispute-message:${context.gate.user.id}`))
-			throw new HttpError("RATE_LIMITED", "Slow down. Try again in a moment")
-
-		const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: input.id })
-			.select("resolvedAt", "userId")
-			.include("submission", sub => sub.select("phase", "themeProjectId"))
-			.first()
-		if (!dispute?.submission) throw new HttpError("NOT_FOUND", "Dispute not found")
-		if (dispute.resolvedAt) throw new HttpError("CONFLICT", "That dispute is already resolved")
-		// A "reviewer" reply on a dispute the caller filed about their own project would be ruling in their own favour
-		// with a staff voice, which close/send-back already refuse (`assertUninvolved`). The decider replying is the
-		// legitimate case this leaves alone: they are not the filer.
-		if (dispute.userId === context.gate.user.id)
-			throw new HttpError("FORBIDDEN", "You cannot reply as a reviewer to your own dispute")
-		const { submission } = dispute
-
-		const message = await db.orm.public.ReviewDisputeMessage.create({
-			authorId: context.gate.user.id,
-			body: sanitize(input.body),
-			disputeId: input.id,
-			fromReviewer: true,
-		})
-
-		after(() =>
-			notifyDisputeReply({
-				body: message.body,
-				phase: submission.phase,
-				themeProjectId: submission.themeProjectId,
-			}),
-		)
-
-		return { id: message.id }
-	}),
-
-	/**
 	 * The review screen's Robert card: send the project to Robert now and read it back, or, for admins, record our decision in Robert once its fraud review has passed.
 	 *
 	 * Held to the review screen's rules: REVIEW_SUBMISSIONS, and a 404 for your own work.
@@ -749,21 +696,6 @@ export const reviewRouter = {
 	saveUnified: unifiedWrite.input(unifiedBodySchema).handler(({ context, input }) => {
 		const { id, ...data } = input
 		return saveUnifiedReview(id, context.gate.user.id, data)
-	}),
-
-	/**
-	 * Agree with a dispute and send the hand-in back for a fresh review.
-	 *
-	 * This undoes a decision and re-sends the ship, so it needs `OVERRIDE_DECISIONS` rather than the plain review permission that replying and closing take. It is the admin ending, so an admin may uphold a dispute about their own decision; nobody may uphold their own filed dispute (see `assertUninvolved`).
-	 */
-	sendDisputeBack: overrideWrite.input(idInput).handler(async ({ context, input }) => {
-		await sendDisputedPhaseBack(
-			input.id,
-			context.gate.user.id,
-			context.gate.user.email,
-			hasRole(context.gate.roles, Role.ADMIN),
-		)
-		return { sentBack: true }
 	}),
 
 	/**

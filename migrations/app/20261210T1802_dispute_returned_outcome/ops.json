@@ -1,0 +1,65 @@
+[
+  {
+    "id": "addNativeEnumValue.ReviewDisputeOutcome.returned",
+    "label": "Add value \"returned\" to enum type \"ReviewDisputeOutcome\"",
+    "summary": "Adds value \"returned\" to enum type \"ReviewDisputeOutcome\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ReviewDisputeOutcome"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"ReviewDisputeOutcome\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewDisputeOutcome",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"ReviewDisputeOutcome\""
+        }
+      },
+      {
+        "description": "ensure value \"returned\" is absent from enum type \"ReviewDisputeOutcome\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewDisputeOutcome",
+          "returned"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"returned\" in enum type \"ReviewDisputeOutcome\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"returned\" to enum type \"ReviewDisputeOutcome\"",
+        "sql": "ALTER TYPE \"public\".\"ReviewDisputeOutcome\" ADD VALUE 'returned'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"returned\" exists on enum type \"ReviewDisputeOutcome\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewDisputeOutcome",
+          "returned"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"returned\" in enum type \"ReviewDisputeOutcome\""
+        }
+      }
+    ]
+  }
+]

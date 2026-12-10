@@ -1,6 +1,6 @@
 import { mock } from "bun:test"
 import { HttpError } from "@/lib/errors"
-import { dbState } from "./test-mocks"
+import { dbState } from "./test-mocks-state"
 
 /**
  * The admin-slice mocks: directory/ledger/project/fulfilment queries, moderation, penalties, the Macondo import, BOM sync, and legacy DMs.

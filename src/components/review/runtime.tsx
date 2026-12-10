@@ -11,6 +11,7 @@ import {
 	overrideDecision,
 	releaseQuietly,
 	replyToDispute,
+	returnDisputeForChanges,
 	saveSessionHours,
 	sendDisputeBack,
 } from "@/components/review/api"
@@ -43,6 +44,7 @@ export interface ReviewRuntime {
 	releaseQuietly(submissionId: string, keepalive?: boolean): Promise<void>
 	replace(href: string): void
 	replyToDispute(disputeId: string, body: string): Promise<unknown>
+	returnDisputeForChanges(disputeId: string, reason: string): Promise<unknown>
 	saveSessionHours(
 		entry: { comments: string; hoursApproved: number; id: string },
 		keepalive?: boolean,
@@ -77,6 +79,7 @@ export function useReviewRuntime(): ReviewRuntime {
 				releaseQuietly,
 				replace: (href: string) => router.replace(uncheckedRoute(href)),
 				replyToDispute,
+				returnDisputeForChanges,
 				saveSessionHours,
 				sendDisputeBack,
 			}),

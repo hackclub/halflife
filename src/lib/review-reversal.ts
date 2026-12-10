@@ -277,8 +277,8 @@ async function unapproveInTransaction(
 	return unrecoveredCoins
 }
 
-/** The rejection reopen itself, on the handle it is given. Throws on a conflict so the caller's transaction rolls back. */
-async function reopenInTransaction(
+/** The rejection reopen itself, on the handle it is given. Throws on a conflict so the caller's transaction rolls back. Shared with the dispute return-for-changes ending (`returnDisputedPhaseForChanges`), which reopens inside the dispute's own transaction. */
+export async function reopenInTransaction(
 	tx: DbOrTx,
 	themeProjectId: string,
 	phase: Phase,

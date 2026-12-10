@@ -1,6 +1,8 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
+import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
+import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { Badge, type BadgeTone, Button, EmptyState, PageHeader, Panel, Select, Stat, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { formatRemaining, remainingTone } from "@/lib/deadline-remaining"
@@ -91,13 +93,13 @@ export default async function AdminDeadlinesPage({ searchParams }: Props) {
 						{TABS.map((item, index) => (
 							<Link
 								aria-current={item.id === tab || undefined}
-								aria-keyshortcuts={`Alt+${index + 1}`}
+								aria-keyshortcuts={tabHotkeyShortcut(index)}
 								className="hl-chip"
 								href={tabHref(item.id)}
 								key={item.id}
 							>
 								{item.label} <span className="hl-count">{item.id === "active" ? summary.active : summary.expired}</span>
-								<kbd className="hl-hotkey hl-tab-key">{index + 1}</kbd>
+								<TabHotkey index={index} />
 							</Link>
 						))}
 					</div>

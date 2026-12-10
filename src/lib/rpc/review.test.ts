@@ -168,15 +168,11 @@ describe("review procedures", () => {
 		expect(orpcCode(misuse)).toBe("VALIDATION_FAILED")
 	})
 
-	test("replyToDispute refuses a resolved dispute and records a reply", async () => {
+	test("replyToDispute records a reply on a closed dispute", async () => {
 		dbState.dispute = {
 			resolvedAt: "2026-01-01",
 			submission: { phase: "DESIGN", themeProjectId: "project-1" },
 		}
-		const refused = await capture(() => client.review.replyToDispute({ body: "hi", id: "dispute-1" }))
-		expect(orpcCode(refused)).toBe("CONFLICT")
-
-		dbState.dispute = { resolvedAt: null, submission: { phase: "DESIGN", themeProjectId: "project-1" } }
 		expect(await client.review.replyToDispute({ body: "hi", id: "dispute-1" })).toEqual({ id: "message-1" })
 		expect(dbState.createdMessages).toHaveLength(1)
 	})
@@ -194,6 +190,15 @@ describe("review procedures", () => {
 		guardState.roles = [Role.REVIEWER]
 		expect(await client.review.closeDispute({ id: "dispute-1" })).toEqual({ resolved: true })
 		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: false, outcome: "stood" }])
+	})
+
+	test("returnDisputeForChanges delegates with the reason", async () => {
+		expect(await client.review.returnDisputeForChanges({ id: "dispute-1", reason: "Fix the BOM photo" })).toEqual({
+			returned: true,
+		})
+		expect(disputesState.calls).toEqual([
+			{ action: "return", id: "dispute-1", isAdmin: true, reason: "Fix the BOM photo" },
+		])
 	})
 
 	test("closeDispute passes a superseded outcome through", async () => {
