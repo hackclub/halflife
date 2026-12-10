@@ -68,6 +68,25 @@ export default async function AdminDisputePage({ params }: Props) {
 			.filter(prior => prior.submission.phase === submission.phase && !ownReviewIds.has(prior.id))
 			.map(prior => ({ ...prior, disputed: false })),
 	].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+	// The phase's other hand-ins, marked where the maker handed each in, so a resubmission reads as the event it was between the reviews around it.
+	const resubmissions = [
+		...new Map(
+			detail.priorReviews
+				.filter(prior => prior.submission.phase === submission.phase && prior.submission.id !== submission.id)
+				.map(
+					prior =>
+						[
+							prior.submission.id,
+							{
+								at: prior.submission.createdAt.getTime(),
+								id: prior.submission.id,
+								label:
+									prior.submission.createdAt > submission.createdAt ? "The maker resubmitted" : "The maker handed in",
+							},
+						] as const,
+				),
+		).values(),
+	]
 
 	return (
 		<div className="hl-stack">
@@ -105,12 +124,14 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Project</td>
 						<td>
-							<Link className="hl-entity-name" href={`/projects/${project.id}`}>
+							<Link className="hl-entity-name hl-quiet-link" href={`/projects/${project.id}`}>
 								{project.title || detail.themeLabel}
 							</Link>
 							{isAdmin ? (
 								<div className="hl-entity-links">
-									<Link href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>Admin panel</Link>
+									<Link className="hl-quiet-link" href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>
+										Admin panel
+									</Link>
 								</div>
 							) : null}
 						</td>
@@ -118,12 +139,14 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Participant</td>
 						<td>
-							<Link className="hl-entity-name" href={`/u/${project.userId}`}>
+							<Link className="hl-entity-name hl-quiet-link" href={`/u/${project.userId}`}>
 								{participant}
 							</Link>
 							{isAdmin ? (
 								<div className="hl-entity-links">
-									<Link href={`/admin/users/${project.userId}`}>Admin panel</Link>
+									<Link className="hl-quiet-link" href={`/admin/users/${project.userId}`}>
+										Admin panel
+									</Link>
 								</div>
 							) : null}
 						</td>
@@ -149,7 +172,9 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Ship</td>
 						<td>
-							<HardLink href={`/reviews/${id}`}>Open the ship on the review platform</HardLink>
+							<HardLink className="hl-quiet-link" href={`/reviews/${id}`}>
+								Open the ship on the review platform
+							</HardLink>
 						</td>
 					</tr>
 				</Table>
@@ -181,6 +206,7 @@ export default async function AdminDisputePage({ params }: Props) {
 					resolvedByName: dispute.resolvedByName,
 				}}
 				phaseStatus={phaseStatus}
+				resubmissions={resubmissions}
 				reviewerActions
 				reviews={reviewList.map(review => ({
 					at: review.createdAt.getTime(),

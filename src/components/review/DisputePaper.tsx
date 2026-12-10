@@ -112,6 +112,14 @@ export function DisputePaper({
 		>
 			{/* One timeline in one style: the decision being disputed, the maker's opening note, then every reply, each stamped with its date and time. */}
 			<ul className="paper-stack" style={{ gap: "0.5rem", marginTop: "var(--space-1)" }}>
+				<li>
+					<p className="entry__date" style={{ display: "flex", gap: "1rem", justifyContent: "space-between" }}>
+						<span>
+							Maker · {detail.maker.name} · {detail.ship.resubmission ? "resubmitted" : "handed in"}
+						</span>
+						<span>{detail.ship.submittedAt}</span>
+					</p>
+				</li>
 				{decision ? (
 					<li
 						style={{

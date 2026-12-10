@@ -6,7 +6,7 @@ import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
-import { fmtDate, fmtDateTime } from "@/lib/projects"
+import { fmtDateTime } from "@/lib/projects"
 import type { DisputeMessage, PhaseDispute } from "@/lib/queries/project-page"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { type SendResult, useAction } from "@/lib/use-action"
@@ -90,7 +90,20 @@ interface ThreadReviewPart extends DisputeReviewEntry {
 	kind: "review"
 }
 
-type ThreadPart = ThreadMessagePart | ThreadReviewPart
+/** A hand-in folded into the thread timeline at its own time, so the gap where the maker resubmitted reads as an event, not a silence between reviews. */
+export interface DisputeResubmissionEntry {
+	/** Epoch ms. */
+	at: number
+	id: string
+	/** "The maker resubmitted" for a later hand-in, "The maker handed in" for an earlier one. */
+	label: string
+}
+
+interface ThreadResubmissionPart extends DisputeResubmissionEntry {
+	kind: "resubmitted"
+}
+
+type ThreadPart = ThreadMessagePart | ThreadReviewPart | ThreadResubmissionPart
 
 export function DisputeThread({
 	dispute,
@@ -101,6 +114,7 @@ export function DisputeThread({
 	canSendBack = false,
 	phaseStatus,
 	reviews,
+	resubmissions,
 }: Readonly<{
 	dispute: PhaseDispute
 	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
@@ -124,6 +138,8 @@ export function DisputeThread({
 	 * The phase's review decisions, interleaved into the thread at their own times rather than shown beside it. A reviewer's name links to their profile on reviewer surfaces; the maker never sees a name to link.
 	 */
 	reviews?: DisputeReviewEntry[]
+	/** The phase's other hand-ins, marked in the timeline at the moment the maker handed each in. */
+	resubmissions?: DisputeResubmissionEntry[]
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
@@ -133,7 +149,7 @@ export function DisputeThread({
 	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile.
 	const reviewerLink = (id: string | null | undefined, name: string): ReactNode =>
 		viewer === "reviewer" && id ? (
-			<Link className="hl-reviewer-link" href={`/u/${id}`}>
+			<Link className="hl-quiet-link" href={`/u/${id}`}>
 				{name}
 			</Link>
 		) : (
@@ -141,6 +157,7 @@ export function DisputeThread({
 		)
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
+		if (part.kind === "resubmitted") return part.label
 		if (part.kind === "review") {
 			const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
 			return (
@@ -155,10 +172,7 @@ export function DisputeThread({
 			)
 		}
 		if (part.fromReviewer && viewer === "reviewer") {
-			const name =
-				surface === "console" && part.reviewerName
-					? `Reviewer: ${part.reviewerName}`
-					: (part.reviewerName ?? "A reviewer")
+			const name = part.reviewerName ?? "A reviewer"
 			return reviewerLink(part.reviewerId, name)
 		}
 		return part.fromReviewer === (viewer === "reviewer") ? "You" : part.fromReviewer ? "A reviewer" : "The maker"
@@ -167,10 +181,7 @@ export function DisputeThread({
 	// Who closed the dispute, named (and linked) on reviewer surfaces: everyone else just reads that a reviewer did.
 	const resolverLabel: ReactNode =
 		viewer === "reviewer" && dispute.resolvedByName
-			? reviewerLink(
-					dispute.resolvedById,
-					surface === "console" ? `Reviewer: ${dispute.resolvedByName}` : dispute.resolvedByName,
-				)
+			? reviewerLink(dispute.resolvedById, dispute.resolvedByName)
 			: "a reviewer"
 
 	const canReply = reviewerActions || projectId !== undefined
@@ -238,6 +249,7 @@ export function DisputeThread({
 		{ at: dispute.at, body: dispute.note, fromReviewer: false, id: "note", kind: "message" as const },
 		...dispute.messages.map(message => ({ ...message, kind: "message" as const })),
 		...(reviews ?? []).map(review => ({ ...review, kind: "review" as const })),
+		...(resubmissions ?? []).map(entry => ({ ...entry, kind: "resubmitted" as const })),
 	].toSorted((a, b) => a.at - b.at)
 
 	return (
@@ -246,7 +258,13 @@ export function DisputeThread({
 			<ol className={skin.list}>
 				{parts.map(part => {
 					const kind =
-						part.kind === "review" ? `decision-${part.result.toLowerCase()}` : part.fromReviewer ? "reviewer" : "maker"
+						part.kind === "review"
+							? `decision-${part.result.toLowerCase()}`
+							: part.kind === "resubmitted"
+								? "resubmitted"
+								: part.fromReviewer
+									? "reviewer"
+									: "maker"
 					return (
 						<li
 							className={skin.item}
@@ -262,10 +280,12 @@ export function DisputeThread({
 								</span>
 								<span>{fmtDateTime(part.at)}</span>
 							</span>
-							{part.kind === "review" && !part.body.trim() ? (
+							{part.kind === "resubmitted" ? null : part.kind === "review" && !part.body.trim() ? (
 								<p className={skin.meta}>No written feedback was recorded for this review.</p>
+							) : part.kind === "review" ? (
+								<p className={skin.body}>{textWithImages(part.body, part.id)}</p>
 							) : (
-								<p className={skin.body}>{part.kind === "review" ? textWithImages(part.body, part.id) : part.body}</p>
+								<p className={skin.body}>{part.body}</p>
 							)}
 						</li>
 					)
@@ -276,21 +296,22 @@ export function DisputeThread({
 				<p className={skin.outcome}>
 					{dispute.outcome === "upheld" ? (
 						<>
-							{resolverLabel} sent this back for a fresh review on {fmtDate(dispute.resolvedAt ?? dispute.at)}.
+							{resolverLabel} sent this back for a fresh review on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}.
 						</>
 					) : dispute.outcome === "returned" ? (
 						<>
-							{resolverLabel} returned this phase for changes on {fmtDate(dispute.resolvedAt ?? dispute.at)}, so the
+							{resolverLabel} returned this phase for changes on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}, so the
 							rejection no longer stands.
 						</>
 					) : dispute.outcome === "superseded" ? (
 						<>
-							{resolverLabel} closed this as superseded on {fmtDate(dispute.resolvedAt ?? dispute.at)}, as the phase has
-							since moved on.
+							{resolverLabel} closed this as superseded on {fmtDateTime(dispute.resolvedAt ?? dispute.at)}, as the phase
+							has since moved on.
 						</>
 					) : (
 						<>
-							{resolverLabel} looked again and the decision stands, closed {fmtDate(dispute.resolvedAt ?? dispute.at)}.
+							{resolverLabel} looked again and the decision stands, closed{" "}
+							{fmtDateTime(dispute.resolvedAt ?? dispute.at)}.
 						</>
 					)}
 				</p>
