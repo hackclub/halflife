@@ -1,13 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { Badge, PageHeader, Panel, Table } from "@/app/components/ui"
+import { Badge, type BadgeTone, PageHeader, Panel, Table } from "@/app/components/ui"
 import { DisputeThread } from "@/components/disputes/DisputeThread"
 import { textWithImages } from "@/components/platform/Markdown"
 import { HardLink } from "@/components/site/HardLink"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
-import type { Phase } from "@/lib/enums"
+import type { Phase, ReviewResult } from "@/lib/enums"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
@@ -27,6 +27,18 @@ interface Props {
 const PHASE_LABEL: { [_ in Phase]: string } = {
 	BUILD: "Build",
 	DESIGN: "Design",
+}
+
+const REVIEW_RESULT_TEXT: { [_ in ReviewResult]: string } = {
+	APPROVED: "approved",
+	REJECTED: "rejected",
+	RETURNED: "returned for changes",
+}
+
+const REVIEW_RESULT_TONE: { [_ in ReviewResult]: BadgeTone } = {
+	APPROVED: "success",
+	REJECTED: "danger",
+	RETURNED: "warning",
 }
 
 /**
@@ -61,7 +73,14 @@ export default async function AdminDisputePage({ params }: Props) {
 			&& review.result !== "APPROVED"
 			&& review.createdAt.getTime() <= dispute.createdAt.getTime(),
 	)
-	const feedback = disputedReview?.feedback.trim()
+	// Every review of this phase in one chronological list: this hand-in's own reviews, plus later hand-ins' (from the project's prior reviews) that are not already among them, so settling the dispute reads against what reviewers have said since, not only the note being disputed.
+	const ownReviewIds = new Set(submission.reviews.map(review => review.id))
+	const reviewList = [
+		...submission.reviews.map(review => ({ ...review, disputed: review.id === disputedReview?.id })),
+		...detail.priorReviews
+			.filter(prior => prior.submission.phase === submission.phase && !ownReviewIds.has(prior.id))
+			.map(prior => ({ ...prior, disputed: false })),
+	].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
 
 	return (
 		<div className="hl-stack">
@@ -149,16 +168,34 @@ export default async function AdminDisputePage({ params }: Props) {
 						standing. Close it as superseded instead; the phase&apos;s current state is unaffected.
 					</p>
 				) : null}
-			</Panel>
-
-			<Panel title="Original review feedback">
-				{feedback ? (
-					// A reviewer's note is plain text, its line breaks worth keeping, but a screenshot pasted into it is a Markdown image and has to draw: this is the note a dispute is argued against, and reading `![shot](https://…)` instead of the shot is no use to the reviewer deciding it.
-					<p className="whitespace-pre-wrap" data-dispute-message="decision">
-						{textWithImages(feedback, "feedback")}
-					</p>
+				<p className="hl-label-text">Review feedback</p>
+				{/* A reviewer's note is plain text, its line breaks worth keeping, but a screenshot pasted into it is a Markdown image and has to draw: these are the notes a dispute is argued against, and reading `![shot](https://…)` instead of the shot is no use to the reviewer deciding it. */}
+				{reviewList.length ? (
+					<ol className="hl-dispute-list">
+						{reviewList.map(review => {
+							const text = review.feedback.trim()
+							return (
+								<li className="hl-dispute-item" key={review.id}>
+									<span className="hl-hint">
+										<Badge tone={REVIEW_RESULT_TONE[review.result]}>{REVIEW_RESULT_TEXT[review.result]}</Badge>{" "}
+										{displayName(review.reviewer, review.reviewerName ?? "A reviewer")} ·{" "}
+										{formatUtcDateTime(review.createdAt)}
+										{review.disputed ? " · the disputed review" : null}
+										{review.invalidated ? " · invalidated" : null}
+									</span>
+									{text ? (
+										<p className="whitespace-pre-wrap" data-dispute-message="decision">
+											{textWithImages(text, review.id)}
+										</p>
+									) : (
+										<p className="hl-hint">No written feedback was recorded for this review.</p>
+									)}
+								</li>
+							)
+						})}
+					</ol>
 				) : (
-					<p className="hl-hint">No written feedback was recorded for this review.</p>
+					<p className="hl-hint">No reviews were recorded for this phase.</p>
 				)}
 			</Panel>
 
