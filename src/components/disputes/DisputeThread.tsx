@@ -135,6 +135,7 @@ export function DisputeThread({
 	reviewerActions = false,
 	canSendBack = false,
 	phaseStatus,
+	provisionalApproval = false,
 	reviews,
 	resubmissions,
 	isAdmin = false,
@@ -159,6 +160,8 @@ export function DisputeThread({
 	 * Where the phase stands now, which an open dispute can outlive. Anything other than `update_requested`/`rejected` means it has moved on past the disputed decision, so neither leaving it standing nor sending it back still applies and a reviewer is offered closing as superseded instead; the server rechecks either way.
 	 */
 	phaseStatus?: PhaseStatus
+	/** Whether the phase is `in_review` on a provisional (T1) approval awaiting T2, so the superseded question names that instead of a fresh review still to come. */
+	provisionalApproval?: boolean
 	/**
 	 * The phase's review decisions, interleaved into the thread at their own times rather than shown beside it. A reviewer's name links to their profile on reviewer surfaces; the maker never sees a name to link.
 	 */
@@ -425,8 +428,9 @@ export function DisputeThread({
 
 	const canReply = reviewerActions || projectId !== undefined
 	const movedOn = phaseStatus !== undefined && phaseStatus !== "update_requested" && phaseStatus !== "rejected"
-	const supersededQuestion =
-		phaseStatus === "approved"
+	const supersededQuestion = provisionalApproval
+		? "Close this dispute as superseded? The phase has a provisional (T1) approval waiting on T2, so there is no decision left to send back."
+		: phaseStatus === "approved"
 			? "Close this dispute as superseded? The phase has since been approved, so there is no decision left to send back."
 			: phaseStatus === "in_review"
 				? "Close this dispute as superseded? The phase is in review again, so the fresh review will decide it."

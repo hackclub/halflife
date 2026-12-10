@@ -12,7 +12,7 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
 import { getSubmissionDetail } from "@/lib/queries/review"
-import { DISPUTE_PHASE_STATUS_TEXT, DISPUTE_PHASE_STATUS_TONE } from "@/lib/review-state"
+import { DISPUTE_PHASE_STATUS_TONE, disputePhaseStatusText, isProvisionalApproval } from "@/lib/review-state"
 
 export const metadata: Metadata = {
 	title: "Dispute",
@@ -69,6 +69,8 @@ export default async function AdminDisputePage({ params }: Props) {
 			.filter(prior => prior.submission.phase === submission.phase && !ownReviewIds.has(prior.id))
 			.map(prior => ({ ...prior, disputed: false })),
 	].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+	// A provisional (T1) approval leaves the phase `in_review`, so naming it keeps the status below from reading as a hand-in still awaiting its first review.
+	const provisionalApproval = isProvisionalApproval(phaseStatus, reviewList)
 	// The phase's other hand-ins, marked where the maker handed each in, so a resubmission reads as the event it was between the reviews around it.
 	const resubmissions = [
 		...new Map(
@@ -174,7 +176,9 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Phase status</td>
 						<td>
-							<Badge tone={DISPUTE_PHASE_STATUS_TONE[phaseStatus]}>{DISPUTE_PHASE_STATUS_TEXT[phaseStatus]}</Badge>
+							<Badge tone={DISPUTE_PHASE_STATUS_TONE[phaseStatus]}>
+								{disputePhaseStatusText(phaseStatus, provisionalApproval)}
+							</Badge>
 						</td>
 					</tr>
 					<tr>
@@ -196,8 +200,9 @@ export default async function AdminDisputePage({ params }: Props) {
 				</Table>
 				{!resolved && !canStillBeSentBack ? (
 					<p className="hl-hint">
-						The phase has moved on since the decision this dispute questions, so it can no longer be sent back or left
-						standing. Close it as superseded instead; the phase&apos;s current state is unaffected.
+						{provisionalApproval
+							? "The phase has a provisional (T1) approval waiting on T2, so it can no longer be sent back or left standing. Close it as superseded instead; the phase's current state is unaffected."
+							: "The phase has moved on since the decision this dispute questions, so it can no longer be sent back or left standing. Close it as superseded instead; the phase's current state is unaffected."}
 					</p>
 				) : null}
 			</Panel>
@@ -229,6 +234,7 @@ export default async function AdminDisputePage({ params }: Props) {
 				internalComments={internalComments}
 				isAdmin={isAdmin}
 				phaseStatus={phaseStatus}
+				provisionalApproval={provisionalApproval}
 				resubmissions={resubmissions}
 				reviewerActions
 				reviews={reviewList.map(review => ({

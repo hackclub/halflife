@@ -81,7 +81,10 @@ export interface ProvisionalApprovalReview {
  *
  * The console records such an approval and resolves its hand-in but leaves the phase `in_review` until T2 (see `holdForT2` in lib/review-finalize), so the phase status alone cannot tell a fresh hand-in awaiting its first review from one already decided at T1. The same test `waitingApprovals` uses for the T2 queue, so a dispute and the queue cannot disagree about which approvals are waiting. A legacy approval applied at T1 is already `approved`, and Ari's carry no reviewer account, so neither reads as provisional here.
  */
-export function isProvisionalApproval(phaseStatus: PhaseStatus, reviews: readonly ProvisionalApprovalReview[]): boolean {
+export function isProvisionalApproval(
+	phaseStatus: PhaseStatus,
+	reviews: readonly ProvisionalApprovalReview[],
+): boolean {
 	if (phaseStatus !== "in_review") return false
 	return reviews.some(
 		review =>
@@ -95,7 +98,8 @@ export function isProvisionalApproval(phaseStatus: PhaseStatus, reviews: readonl
 
 /** A phase status as the disputes screens say it, with a provisional approval named beside the `in_review` it hides behind. */
 export function disputePhaseStatusText(phaseStatus: PhaseStatus, provisionalApproval: boolean): string {
-	if (provisionalApproval && phaseStatus === "in_review") return `${DISPUTE_PHASE_STATUS_TEXT[phaseStatus]} · provisional (T1)`
+	if (provisionalApproval && phaseStatus === "in_review")
+		return `${DISPUTE_PHASE_STATUS_TEXT[phaseStatus]} · provisional (T1)`
 	return DISPUTE_PHASE_STATUS_TEXT[phaseStatus]
 }
 
