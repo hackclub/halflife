@@ -36,18 +36,39 @@ describe("metricPieSlices", () => {
 			entry("F", 10),
 		]
 		const slices = metricPieSlices(rows, byUsers)
-		expect(slices.map(s => s.label)).toEqual(["A", "B", "C", "D", "E", "Unknown", "Other (1)"])
+		expect(slices.map(s => s.label)).toEqual(["A", "B", "C", "D", "E", "Unknown", "F"])
 		expect(slices.at(-2)).toEqual({
 			color: "var(--color-ink-muted)",
 			label: "Unknown",
 			pct: (5 / 215) * 100,
 			value: 5,
 		})
-		// The displaced sixth slice is the one folded, so Other still counts one slice.
+		// The displaced sixth slice is left alone in the tail, so it keeps its name and colour instead of reading Other (1).
 		expect(slices.at(-1)).toEqual({
-			color: "var(--color-field-edge)",
-			label: "Other (1)",
+			color: "var(--color-ink-strong)",
+			label: "F",
 			pct: (10 / 215) * 100,
+			value: 10,
+		})
+	})
+
+	test("a lone seventh slice keeps its name instead of folding into Other (1)", () => {
+		// The continent panels' seventh slice is the region itself called Other, with the same shape: six named slices and one left over.
+		const rows = [
+			entry("A", 70),
+			entry("B", 60),
+			entry("C", 50),
+			entry("D", 40),
+			entry("E", 30),
+			entry("F", 20),
+			entry("Other", 10),
+		]
+		const slices = metricPieSlices(rows, byUsers)
+		expect(slices.map(s => s.label)).toEqual(["A", "B", "C", "D", "E", "F", "Other"])
+		expect(slices.at(-1)).toEqual({
+			color: "var(--color-series-6)",
+			label: "Other",
+			pct: (10 / 280) * 100,
 			value: 10,
 		})
 	})
