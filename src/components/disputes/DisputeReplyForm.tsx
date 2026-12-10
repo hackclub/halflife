@@ -57,6 +57,11 @@ export function DisputeReplyForm({
 				id={`dispute-reply-${disputeId}`}
 				maxLength={2000}
 				onChange={e => onBodyChange(e.target.value)}
+				onKeyDown={e => {
+					if (e.key !== "Enter" || e.repeat || (!e.ctrlKey && !e.metaKey) || busy !== null) return
+					e.preventDefault()
+					onReply()
+				}}
 				placeholder={
 					viewer === "reviewer" ? "What did the review get wrong, or why does it stand?" : "Answer the reviewer…"
 				}
