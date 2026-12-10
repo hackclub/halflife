@@ -76,6 +76,27 @@ export interface ProvisionalApprovalReview {
 	unifiedApprovedAt: string | null
 }
 
+/** One review, as far as the latest-final-result reading needs it: when it landed and whether it still stands. */
+export interface LatestFinalReview {
+	createdAt: Date
+	invalidated: boolean
+	pass: ReviewPass
+	result: ReviewResult
+	reviewerId: string | null
+}
+
+/**
+ * The result of a phase's newest standing final website review, or null when it has had none.
+ *
+ * Invalidated reviews are overturned and first-pass and reviewer-less (Ari) reviews are not T1 decisions, so none of those count: the newest review that still stands is the T1 decision the phase is currently carrying.
+ */
+export function latestFinalResult(reviews: readonly LatestFinalReview[]): ReviewResult | null {
+	const [latest] = reviews
+		.filter(review => !review.invalidated && review.pass === "FINAL" && review.reviewerId !== null)
+		.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+	return latest?.result ?? null
+}
+
 /** Which stage a website approval has reached: decided by the T1 reviewer, or since sent on at T2. */
 export type ApprovalStage = "T1" | "T2"
 
@@ -148,6 +169,22 @@ export const DISPUTE_PHASE_STATUS_TONE: { [_ in PhaseStatus]: "danger" | "info" 
 	in_review: "info",
 	rejected: "danger",
 	update_requested: "warning",
+}
+
+/**
+ * The badge tone for a phase status on the disputes screens, coloured by why an in-review phase is in review.
+ *
+ * A held T1 approval takes the success tone (the palette's teal ink, greenish-blue), so a phase awaiting only T2 does not read like one awaiting its first decision. A T1 return or rejection is never held, so a reddish-blue violet instead marks the other way a phase comes to be in review: handed in again (or sent back) after that T1 decision, which `latestFinalResult` names. A first hand-in with no standing T1 decision keeps the sky `info` tone.
+ */
+export function disputePhaseStatusBadgeTone(
+	phaseStatus: PhaseStatus,
+	provisionalApproval: boolean,
+	latestResult: ReviewResult | null,
+): "danger" | "info" | "muted" | "success" | "violet" | "warning" {
+	if (phaseStatus !== "in_review") return DISPUTE_PHASE_STATUS_TONE[phaseStatus]
+	if (provisionalApproval) return "success"
+	if (latestResult === "REJECTED" || latestResult === "RETURNED") return "violet"
+	return "info"
 }
 
 /** Tailwind background for a state's dot, in the platform's own state colours. */

@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test"
 import {
 	approvalStage,
 	type DisputeHandIn,
+	disputePhaseStatusBadgeTone,
 	disputePhaseStatusText,
 	disputeResubmissions,
 	isProvisionalApproval,
+	type LatestFinalReview,
+	latestFinalResult,
 	type ProvisionalApprovalReview,
 	projectReviewState,
 	REVIEW_STATUS_DOT,
@@ -107,6 +110,59 @@ describe("approvalStage", () => {
 		expect(approvalStage({ ...held, result: "REJECTED" })).toBeNull()
 		expect(approvalStage({ ...held, pass: "FIRST" })).toBeNull()
 		expect(approvalStage({ ...held, reviewerId: null })).toBeNull()
+	})
+})
+
+describe("latestFinalResult", () => {
+	const review = (overrides: Partial<LatestFinalReview>): LatestFinalReview => ({
+		createdAt: new Date("2026-11-01T00:00:00.000Z"),
+		invalidated: false,
+		pass: "FINAL",
+		result: "RETURNED",
+		reviewerId: "reviewer-1",
+		...overrides,
+	})
+
+	test("the newest standing final website review is the result", () => {
+		const reviews = [
+			review({ result: "APPROVED" }),
+			review({ createdAt: new Date("2026-12-01T00:00:00.000Z"), result: "REJECTED" }),
+		]
+		expect(latestFinalResult(reviews)).toBe("REJECTED")
+		expect(latestFinalResult([...reviews].reverse())).toBe("REJECTED")
+	})
+
+	test("overturned, first-pass and reviewer-less reviews do not count", () => {
+		const reviews = [
+			review({ result: "APPROVED" }),
+			review({ createdAt: new Date("2026-12-01T00:00:00.000Z"), invalidated: true, result: "REJECTED" }),
+			review({ createdAt: new Date("2026-12-02T00:00:00.000Z"), pass: "FIRST", result: "REJECTED" }),
+			review({ createdAt: new Date("2026-12-03T00:00:00.000Z"), result: "REJECTED", reviewerId: null }),
+		]
+		expect(latestFinalResult(reviews)).toBe("APPROVED")
+		expect(latestFinalResult([])).toBeNull()
+	})
+})
+
+describe("disputePhaseStatusBadgeTone", () => {
+	test("a held T1 approval is greenish-blue while the phase waits at T2", () => {
+		expect(disputePhaseStatusBadgeTone("in_review", true, "APPROVED")).toBe("success")
+	})
+
+	test("in review again after a T1 return or rejection is reddish-blue", () => {
+		expect(disputePhaseStatusBadgeTone("in_review", false, "RETURNED")).toBe("violet")
+		expect(disputePhaseStatusBadgeTone("in_review", false, "REJECTED")).toBe("violet")
+	})
+
+	test("in review with no standing T1 decision keeps the sky tone", () => {
+		expect(disputePhaseStatusBadgeTone("in_review", false, null)).toBe("info")
+		expect(disputePhaseStatusBadgeTone("in_review", false, "APPROVED")).toBe("info")
+	})
+
+	test("decided phases keep their own tones whatever came before", () => {
+		expect(disputePhaseStatusBadgeTone("approved", false, "RETURNED")).toBe("success")
+		expect(disputePhaseStatusBadgeTone("rejected", false, "REJECTED")).toBe("danger")
+		expect(disputePhaseStatusBadgeTone("update_requested", false, "RETURNED")).toBe("warning")
 	})
 })
 
