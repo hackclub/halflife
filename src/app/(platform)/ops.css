@@ -1683,6 +1683,12 @@
 		border-left: 2px solid var(--color-border);
 		border-radius: 0;
 	}
+	/* The transparent segment above would otherwise win over the selected chip's fill on order alone, leaving its dark ink on the container's surface. */
+	.hl-tabs .hl-chip[aria-current="true"],
+	.hl-tabs .hl-chip[aria-pressed="true"] {
+		color: var(--color-accent-ink);
+		background: var(--color-accent);
+	}
 	.hl-tabs .hl-chip:first-child {
 		border-left: 0;
 		border-radius: 999px 0 0 999px;
