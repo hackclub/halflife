@@ -77,11 +77,16 @@ export function DisputeActorLabel({
 	}
 	if (part.kind === "review") {
 		const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
+		// An approval names its stage in the pill text, on the console surface where the pill shows: the entry background is already taken by the striped overturned styling, so colour alone cannot carry T1 against T2.
+		const resultText =
+			part.result === "APPROVED" && part.approvalStage
+				? `approved · ${part.approvalStage}`
+				: REVIEW_RESULT_TEXT[part.result]
 		return (
 			<>
 				{personLabel(part.reviewerId, name, part.reviewerImage)}{" "}
 				{surface === "console" ? (
-					<Badge tone={REVIEW_RESULT_TONE[part.result]}>{REVIEW_RESULT_TEXT[part.result]}</Badge>
+					<Badge tone={REVIEW_RESULT_TONE[part.result]}>{resultText}</Badge>
 				) : (
 					REVIEW_RESULT_TEXT[part.result]
 				)}

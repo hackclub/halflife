@@ -11,6 +11,7 @@ import { useTimelineComments } from "@/components/disputes/useTimelineComments"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
 import type { PhaseStatus, ReviewResult } from "@/lib/enums"
 import type { DisputeMessage, PhaseDispute } from "@/lib/queries/project-page"
+import type { ApprovalStage } from "@/lib/review-state"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { type SendResult, useAction } from "@/lib/use-action"
 
@@ -88,6 +89,8 @@ export interface DisputeInternalComment {
 
 /** One review decision folded into the thread timeline at its own time, in the same card style as the messages around it. */
 export interface DisputeReviewEntry {
+	/** Which stage an approval has reached, where the surface names it: `T1` held awaiting T2, `T2` sent on. Absent or null on entries with no stage (returns, rejections, Ari). */
+	approvalStage?: ApprovalStage | null
 	/** Epoch ms. */
 	at: number
 	body: string

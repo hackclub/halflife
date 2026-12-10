@@ -13,6 +13,7 @@ import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
 import { getSubmissionDetail } from "@/lib/queries/review"
 import {
+	approvalStage,
 	DISPUTE_PHASE_STATUS_TONE,
 	disputePhaseStatusText,
 	disputeResubmissions,
@@ -227,6 +228,7 @@ export default async function AdminDisputePage({ params }: Props) {
 				resubmissions={resubmissions}
 				reviewerActions
 				reviews={reviewList.map(review => ({
+					approvalStage: approvalStage(review),
 					at: review.createdAt.getTime(),
 					body: review.feedback,
 					disputed: review.disputed,
