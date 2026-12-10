@@ -194,7 +194,7 @@ export function DisputeThread({
 	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => {
 		const avatar =
 			id && (viewer === "reviewer" || id === dispute.makerId) ? (
-				<Avatar className="mr-1.5 h-5 w-5 text-[0.65rem]" image={image ?? null} name={name} shape="tile" />
+				<Avatar className="mr-1.5 h-5 w-5 text-[0.65rem]" image={image ?? null} name={name} shape="square" />
 			) : null
 		if (viewer !== "reviewer" || !id)
 			return (
@@ -307,7 +307,7 @@ export function DisputeThread({
 			<div className="hl-dispute-comments">
 				{comments.map(comment => (
 					<div key={comment.id}>
-						<span className={`${skin.meta} flex flex-wrap items-center gap-2`}>
+						<span className={`${skin.meta} flex flex-wrap items-center gap-2`} style={{ gap: "0.25rem" }}>
 							{personLabel(comment.authorId, comment.authorName, comment.authorImage)} ·{" "}
 							{fmtDateTime(comment.createdAt)}
 							{comment.authorId === viewerId || isAdmin ? (
@@ -332,7 +332,7 @@ export function DisputeThread({
 					</div>
 				))}
 				{commentFormOpen === key ? (
-					<div className={skin.form} style={{ gap: "0.35rem" }}>
+					<div className={skin.form} style={{ gap: "0.35rem", marginTop: "-0.4rem" }}>
 						<textarea
 							aria-label="Internal comment"
 							className={skin.input}
@@ -343,7 +343,7 @@ export function DisputeThread({
 							style={{ maxWidth: "28rem" }}
 							value={commentDraft}
 						/>
-						<div className={skin.actions}>
+						<div className={skin.actions} style={{ gap: "0.35rem" }}>
 							<button
 								className={skin.primary}
 								disabled={busy !== null || !commentDraft.trim()}
@@ -385,6 +385,7 @@ export function DisputeThread({
 							setCommentFormOpen(key)
 							setCommentDraft("")
 						}}
+						style={{ alignSelf: "flex-start" }}
 						type="button"
 					>
 						Add internal comment
