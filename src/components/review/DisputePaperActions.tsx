@@ -40,6 +40,11 @@ export function DisputePaperActions({
 				aria-label="Reply to the maker"
 				className="field__textarea"
 				onChange={e => onReplyChange(e.target.value)}
+				onKeyDown={e => {
+					if (e.key !== "Enter" || e.repeat || (!e.ctrlKey && !e.metaKey) || busy) return
+					e.preventDefault()
+					onReply()
+				}}
 				placeholder="Reply to the maker"
 				style={{ minHeight: "4rem" }}
 				value={reply}
