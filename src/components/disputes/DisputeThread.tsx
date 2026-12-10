@@ -271,7 +271,11 @@ export function DisputeThread({
 				aria-expanded={expanded}
 				aria-label={`Internal comments (${count})`}
 				className="hl-comment-bubble"
-				onClick={() => toggleComment(key)}
+				onClick={() => {
+					toggleComment(key)
+					// Opening a section with no comments yet goes straight to the form; with comments, the form waits behind its Add link below them.
+					if (!expanded && count === 0) setCommentFormOpen(key)
+				}}
 				title="Internal comments"
 				type="button"
 			>
