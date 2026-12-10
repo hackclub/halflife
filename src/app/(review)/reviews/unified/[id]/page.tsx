@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
 import { UnifiedCheck } from "@/components/review/UnifiedCheck"
+import { T2_VIEWER, t2ReviewDetail, UnifiedHours } from "@/components/review/UnifiedHours"
 import { UnifiedReview } from "@/components/review/UnifiedReview"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
@@ -40,7 +41,15 @@ export default async function UnifiedReviewPage({ params, searchParams }: Props)
 				</Suspense>
 			}
 			detail={detail}
+			hours={
+				<Suspense fallback={<p className="field__hint">Reading the hours…</p>}>
+					<UnifiedHours submissionId={detail.submissionId} />
+				</Suspense>
+			}
 			query={carried ? `?${carried}` : ""}
+			// Not awaited: the Journal tab reads it when opened, so the form does not wait on the hours.
+			review={t2ReviewDetail(detail.submissionId)}
+			reviewViewer={T2_VIEWER}
 		/>
 	)
 }

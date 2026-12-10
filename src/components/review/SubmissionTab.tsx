@@ -29,7 +29,8 @@ export function SubmissionTab({
 	viewer,
 }: {
 	detail: ReviewDetail
-	experience: ExperienceResult
+	/** Null where the AI check isn't run, as on T2. */
+	experience: ExperienceResult | null
 	hidden: boolean
 	lapseLabel: string
 	mine: boolean
@@ -191,7 +192,7 @@ export function SubmissionTab({
 				</Paper>
 			) : null}
 
-			{offline ? null : <ExperienceCheck result={experience} />}
+			{offline || !experience ? null : <ExperienceCheck result={experience} />}
 
 			<Paper title="Maker">
 				<dl className="dl review-facts">

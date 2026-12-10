@@ -20,7 +20,7 @@ import { getProgramSettings } from "@/lib/program"
 import { claimSubmission, releaseClaim } from "@/lib/review-claims"
 import { deferBuildApproval, isDesignNotApproved } from "@/lib/review-deferred"
 import { type FinalizeInput, type FinalizeOutcome, finalizeReview } from "@/lib/review-finalize"
-import { adjustApprovedHours } from "@/lib/review-hours"
+import { adjustApprovedHours, approvalSigner } from "@/lib/review-hours"
 import { composeJustification, signedJustification } from "@/lib/review-platform/justification"
 import { getReviewDetail } from "@/lib/review-platform/queries"
 import { saveUnifiedReview } from "@/lib/review-platform/unified"
@@ -175,6 +175,7 @@ export const reviewRouter = {
 				id: entry.id,
 			})),
 			{
+				asT2: hasPermission(context.gate.roles, Permission.REVIEW_UNIFIED),
 				canExceedClaim: hasPermission(context.gate.roles, Permission.MANAGE_CREDIT),
 				project: input.project ? { hours: input.project.hours, note: sanitize(input.project.note) } : null,
 			},
@@ -185,6 +186,7 @@ export const reviewRouter = {
 			.orderBy(row => row.createdAt.desc())
 			.first()
 		let justification: string | undefined
+		const signer = await approvalSigner(review, context.gate.user, reviewViewerFor(context.gate).displayName)
 		if (review?.justification) {
 			const viewer = reviewViewerFor(context.gate)
 			const detail = await getReviewDetail(input.id, viewer)
@@ -199,10 +201,10 @@ export const reviewRouter = {
 					hackatimeLinks: detail.breakdown.hackatimeLinks,
 					// A whole-project deflation is accounted for by its own note, which the review keeps as `deflationReason`.
 					...(review.projectHours === null ? {} : { hoursJustification: review.deflationReason ?? "", project: true }),
-					reviewer: viewer.displayName,
+					reviewer: signer.name,
 					technicalFeatures: review.technicalFeatures ?? "",
 				})
-				justification = signedJustification(text, viewer.displayName)
+				justification = signedJustification(text, signer.name)
 				await db.orm.public.SubmissionReview.where({ id: review.id }).update({ justification })
 			}
 		}
@@ -226,7 +228,7 @@ export const reviewRouter = {
 					outcome.phase,
 					reviewStatusForResult(ReviewResult.APPROVED),
 					review?.feedback || null,
-					context.gate.user.email,
+					signer.email,
 					null,
 					review?.reason ?? null,
 					justification,
