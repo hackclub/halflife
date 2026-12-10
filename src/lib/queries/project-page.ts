@@ -91,7 +91,7 @@ export interface PhaseDispute {
 	/** The maker's opening words. */
 	note: string
 	/** How a reviewer ended it, or null while it is still open. */
-	outcome: "upheld" | "stood" | "superseded" | null
+	outcome: "upheld" | "stood" | "superseded" | "returned" | null
 	/** Epoch ms, or null while open. */
 	resolvedAt: number | null
 }

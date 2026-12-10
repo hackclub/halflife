@@ -5,15 +5,17 @@ import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { lockUserCredit } from "@/lib/currency"
-import { Phase, PhaseStatus, ReviewDisputeOutcome } from "@/lib/enums"
+import { Phase, PhaseStatus, ReviewDisputeOutcome, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { notifyReviewOutcome } from "@/lib/notifications"
 import db from "@/lib/prisma8"
+import { reopenInTransaction } from "@/lib/review-reversal"
 import { formatDbTimestamp } from "@/lib/time"
 
 /**
  * A maker's second look, resolved by a reviewer.
  *
- * The dispute itself changes no state (see `ReviewDispute`): it records the maker's words and opens a thread. These actions are how a reviewer closes it – leave the decision standing, agree it was wrong and send the hand-in back for a fresh review, or close it as superseded when the phase has already moved on (resubmitted, in review again, or approved on a later hand-in) and neither ending still applies.
+ * The dispute itself changes no state (see `ReviewDispute`): it records the maker's words and opens a thread. These actions are how a reviewer closes it – leave the decision standing, agree it was wrong and send the hand-in back for a fresh review, return a rejection for changes when the work is fixable, or close it as superseded when the phase has already moved on (resubmitted, in review again, or approved on a later hand-in) and neither ending still applies.
  */
 
 /**
@@ -178,4 +180,85 @@ export async function sendDisputedPhaseBack(
 	// The row follows the phase back to review; Loops triggers on decisions, so Pending Review sends nothing. The reviewer's justification is cleared with the decision it belonged to.
 	await mirrorReviewDecision(themeProjectId, phase, reviewStatusFor(PhaseStatus.in_review), null, null, null, null)
 	await mirrorDisputeToYsws(themeProjectId, phase)
+}
+
+/**
+ * Agree a rejection was fixable and return the phase for changes, instead of sending the same work back for a fresh review.
+ *
+ * This is the admin reopen (`reopenInTransaction`, as the decision override runs it) inside the dispute's own transaction: the phase goes from `rejected` to `update_requested` with the reviewer's reason as its review comment and a week to act on it, and the maker is told it was returned, exactly as a reviewer's return tells them. Unlike `sendDisputedPhaseBack` the disputed hand-in keeps its resolution and reviews: the rejection remains that hand-in's history, and the next hand-in is a resubmission judged on its own. The dispute closes as `returned`.
+ *
+ * Refused unless the phase is still `rejected` on the disputed hand-in: an `update_requested` phase has already been returned, and a phase that has moved on any further is a superseded dispute, not a returnable one.
+ */
+export async function returnDisputedPhaseForChanges(
+	disputeId: string,
+	reviewerId: string,
+	reviewerEmail: string | null,
+	reason: string,
+	isAdmin = false,
+): Promise<void> {
+	const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: disputeId })
+		.select("id", "resolvedAt", "userId")
+		.include("submission", sub => sub.select("id", "phase", "themeProjectId"))
+		.first()
+	if (!dispute?.submission) throw new HttpError("NOT_FOUND", "Dispute not found")
+	if (dispute.resolvedAt) throw new HttpError("CONFLICT", "That dispute is already resolved")
+	await assertUninvolved(disputeId, reviewerId, isAdmin)
+
+	const { submission } = dispute
+	const { phase, themeProjectId } = submission
+
+	await db.transaction(async tx => {
+		// The maker's credit lock first, as in `sendDisputedPhaseBack`: the status this transaction moves off `rejected` is re-read under it, serialized against writes that read the phase as still rejected.
+		await lockUserCredit(tx, dispute.userId)
+
+		const project = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+			.select("buildStatus", "designStatus")
+			.first()
+		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+
+		const status = phase === Phase.DESIGN ? project.designStatus : project.buildStatus
+		if (status !== PhaseStatus.rejected)
+			throw new HttpError("CONFLICT", "Only a rejected phase can be returned for changes from a dispute")
+
+		// The disputed hand-in must still be the latest one: once the maker resubmits, this dispute is about history and has nothing to return.
+		const latest = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId })
+			.orderBy(row => row.createdAt.desc())
+			.select("id")
+			.first()
+		if (!latest || latest.id !== submission.id)
+			throw new HttpError("CONFLICT", "The maker has resubmitted since, so there is nothing to return")
+
+		await reopenInTransaction(tx, themeProjectId, phase, reason, { grantExtension: true })
+
+		const closed = await tx.orm.public.ReviewDispute.where({ id: disputeId })
+			.where(d => d.resolvedAt.isNull())
+			.updateAndCount({
+				outcome: ReviewDisputeOutcome.returned,
+				resolvedAt: formatDbTimestamp(new Date()),
+				resolvedById: reviewerId,
+			})
+		if (closed === 0) throw new HttpError("CONFLICT", "That dispute is already resolved")
+	})
+
+	await logAudit({
+		action: AuditAction.ADMIN_RESOLVE_DISPUTE,
+		actorEmail: reviewerEmail,
+		actorId: reviewerId,
+		metadata: { outcome: ReviewDisputeOutcome.returned, phase, reason },
+		targetId: disputeId,
+		targetType: "ReviewDispute",
+	})
+
+	// The row follows the phase to returned-for-changes with the reason as its note, as the override reopen mirrors it, and the maker is told as a returned maker is told. Both mirrors and the notice are best-effort past here and never throw.
+	await mirrorReviewDecision(
+		themeProjectId,
+		phase,
+		reviewStatusFor(PhaseStatus.update_requested),
+		reason,
+		null,
+		null,
+		null,
+	)
+	await mirrorDisputeToYsws(themeProjectId, phase)
+	await notifyReviewOutcome({ note: reason, phase, result: ReviewResult.RETURNED, themeProjectId })
 }
