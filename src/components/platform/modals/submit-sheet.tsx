@@ -41,6 +41,8 @@ export interface SubmitSheet {
 	descriptionLength: number
 	descriptionReady: boolean
 	extraNotes: string
+	failureHowToFix: string
+	failureWhatBroke: string
 	firmwareMissing: boolean
 	funding: { shortfallUsd: number; totalUsd: number }
 	fundingDeclined: boolean
@@ -72,12 +74,13 @@ export interface SubmitSheet {
 	setClosingPostId: Dispatch<SetStateAction<string | null>>
 	setDeclinedFunding: Dispatch<SetStateAction<boolean>>
 	setExtraNotes: Dispatch<SetStateAction<string>>
+	setFailureHowToFix: Dispatch<SetStateAction<string>>
+	setFailureWhatBroke: Dispatch<SetStateAction<string>>
 	setNoMicrocontroller: Dispatch<SetStateAction<boolean>>
 	setRepoResult: Dispatch<SetStateAction<RepoCheckResult | null>>
 	setStep: Dispatch<SetStateAction<number>>
 	setTier: Dispatch<SetStateAction<1 | 2 | 3>>
 	setWorks: Dispatch<SetStateAction<"yes" | "no" | null>>
-	setWriteup: Dispatch<SetStateAction<string>>
 	starterDescriptionReady: boolean
 	step: number
 	submissionsLeft: number
@@ -92,7 +95,6 @@ export interface SubmitSheet {
 	total: number
 	week: Week
 	works: "yes" | "no" | null
-	writeup: string
 }
 
 /**
@@ -145,7 +147,9 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	const { clip, clipUrl, closingPostId, reuseClosingReel, setClip, setClipUrl, setClosingPostId } = useClosingReel()
 	// Handed in: the reel that closed the week is offered for posting online.
 	const [works, setWorks] = useState<"yes" | "no" | null>(null)
-	const [writeup, setWriteup] = useState("")
+	// The failure write-up's two halves, handed in instead of a demo video when the build does not work yet.
+	const [failureWhatBroke, setFailureWhatBroke] = useState("")
+	const [failureHowToFix, setFailureHowToFix] = useState("")
 	// What the maker writes for the reviewer: notes on any hand-in, and on a resubmission what changed since the review that returned it, which stands in for the old "I fixed everything" box.
 	const [extraNotes, setExtraNotes] = useState("")
 	const [changesSinceLast, setChangesSinceLast] = useState("")
@@ -164,7 +168,6 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	const closingSubject =
 		week.id === WARMUP_WEEK_ID ? `Warm-up: ${project?.name ?? "my project"}` : `Week ${week.id}: ${week.theme}`
 	const closingCaption = `${closingSubject} ${isBuild ? "built" : "designed"}.`
-	const buildNotes = works === "no" && writeup.trim() ? writeup.trim() : undefined
 
 	const total = isBuild ? 2 : 3
 	const { bom, bomError, bomTotal } = useSubmitBom(isBuild, project?.id)
@@ -222,6 +225,8 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		clip,
 		descriptionBlocker,
 		descriptionReady,
+		failureHowToFix,
+		failureWhatBroke,
 		fundingDeclined,
 		fundingOk,
 		hasCover,
@@ -236,7 +241,6 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		tierShortHours: tierShort(selectedTier.fundingHours),
 		total,
 		works,
-		writeup,
 	}
 	const canAdvance = canAdvanceFrom(gates)
 	const nextBlocker = () => nextBlockerFor(gates)
@@ -244,7 +248,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	/**
 	 * Handing a week in, in the order the pieces depend on each other.
 	 *
-	 * The tier first, awaited, because it is what the reviewer will be deciding against and what the server prices the parts list and gates the hours on. Fire-and-forget here used to let the hand-in reach the gate before the request had landed, so a tier picked in this sheet was still read at the previous one – a Tier 2 cart refused against Tier 1's grant. Then, for a design, the closing reel, awaited, so the submission a reviewer opens already has the video rather than one arriving behind it; it is posted once, and a retry after a refused hand-in reuses it. A build posts no reel: its demo video rides on the hand-in as `demoVideoKey`, or its write-up rides as the notes when the maker says it does not work yet. The submission last, and only once it has gone through is a design's reel offered for posting online.
+	 * The tier first, awaited, because it is what the reviewer will be deciding against and what the server prices the parts list and gates the hours on. Fire-and-forget here used to let the hand-in reach the gate before the request had landed, so a tier picked in this sheet was still read at the previous one – a Tier 2 cart refused against Tier 1's grant. Then, for a design, the closing reel, awaited, so the submission a reviewer opens already has the video rather than one arriving behind it; it is posted once, and a retry after a refused hand-in reuses it. A build posts no reel: its demo video rides on the hand-in as `demoVideoKey`, or its failure write-up rides on it when the maker says it does not work yet. The submission last, and only once it has gone through is a design's reel offered for posting online.
 	 */
 	async function submit() {
 		if (submitting) return
@@ -278,9 +282,12 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 			// restores it), but it is not sent with a failure write-up: the hand-in carries one story or the other.
 			...(isBuild && clip && works !== "no" ? { demoVideoKey: clip } : {}),
 			extraNotes: extraNotes.trim() || undefined,
+			// The failure write-up's two halves ride along only on the not-yet path, like the demo video rides along only on the working one: the hand-in carries one story or the other.
+			...(isBuild && works === "no"
+				? { failureHowToFix: failureHowToFix.trim(), failureWhatBroke: failureWhatBroke.trim() }
+				: {}),
 			fundingDeclined,
 			noMicrocontroller: firmwareMissing && noMicrocontroller,
-			notes: isBuild ? buildNotes : undefined,
 			partialFundingAccepted: partialFunding,
 		})
 		setSubmitting(false)
@@ -328,6 +335,8 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		descriptionLength,
 		descriptionReady,
 		extraNotes,
+		failureHowToFix,
+		failureWhatBroke,
 		firmwareMissing,
 		funding,
 		fundingDeclined,
@@ -359,12 +368,13 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		setClosingPostId,
 		setDeclinedFunding,
 		setExtraNotes,
+		setFailureHowToFix,
+		setFailureWhatBroke,
 		setNoMicrocontroller,
 		setRepoResult,
 		setStep,
 		setTier,
 		setWorks,
-		setWriteup,
 		starterDescriptionReady,
 		step,
 		submissionsLeft,
@@ -379,6 +389,5 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		total,
 		week,
 		works,
-		writeup,
 	}
 }

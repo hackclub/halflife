@@ -23,6 +23,8 @@ export function useSubmitWrites({
 					phase: route.phase,
 					...(extra.notes ? { notes: extra.notes } : {}),
 					...(extra.extraNotes ? { extraNotes: extra.extraNotes } : {}),
+					...(extra.failureHowToFix ? { failureHowToFix: extra.failureHowToFix } : {}),
+					...(extra.failureWhatBroke ? { failureWhatBroke: extra.failureWhatBroke } : {}),
 					...(extra.changesSinceLast ? { changesSinceLast: extra.changesSinceLast } : {}),
 					attachmentKeys: extra.attachmentKeys ?? [],
 					...(extra.demoVideoKey ? { demoVideoKey: extra.demoVideoKey } : {}),

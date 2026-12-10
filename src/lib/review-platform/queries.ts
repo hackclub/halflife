@@ -774,6 +774,8 @@ export async function getReviewDetail(
 					}
 				: null,
 			extraNotes: row.extraNotes,
+			failureHowToFix: row.failureHowToFix,
+			failureWhatBroke: row.failureWhatBroke,
 			fundingCapUsd: row.fundingCapUsd,
 			fundingDeclined: row.fundingDeclined,
 			id: row.id,

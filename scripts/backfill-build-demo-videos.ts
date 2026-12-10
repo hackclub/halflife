@@ -1,4 +1,4 @@
-import { BUILD_WRITEUP_MIN_CHARS, submissionReelKey } from "../src/lib/config/program"
+import { hasBuildFailureWriteup, submissionReelKey } from "../src/lib/config/program"
 import { Phase, PostStatus } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { parseDbTimestamp } from "../src/lib/time"
@@ -19,7 +19,7 @@ async function main() {
 	const submissions = await db.orm.public.PhaseSubmission.where({ phase: Phase.BUILD })
 		.where(submission => submission.demoVideoKey.isNull())
 		.orderBy(submission => submission.createdAt.asc())
-		.select("createdAt", "id", "notes", "themeProjectId")
+		.select("createdAt", "failureHowToFix", "failureWhatBroke", "id", "notes", "themeProjectId")
 		.include("themeProject", project => project.select("theme", "title", "userId"))
 		.all()
 
@@ -35,7 +35,7 @@ async function main() {
 		const previousAt = previousByProject.get(submission.themeProjectId) ?? null
 		previousByProject.set(submission.themeProjectId, handedInAt)
 
-		if ((submission.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS) {
+		if (hasBuildFailureWriteup(submission)) {
 			failures += 1
 			continue
 		}

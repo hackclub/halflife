@@ -695,6 +695,10 @@
 	.hl-admin-side a:hover {
 		background: var(--color-surface-sunken);
 	}
+	/* While the link is pressed, its ground deepens past hover, as a chip's does, so the press itself answers before the click's pending ghost takes over on release. */
+	.hl-admin-side a:active {
+		background: color-mix(in srgb, var(--color-ink-strong) 22%, var(--color-surface-sunken));
+	}
 	/* The current page is the brand navy with light text, rather than navy on the pale accent, which reads as too faint on a bright screen. */
 	.hl-admin-side a[aria-current="page"] {
 		color: var(--color-paper);
@@ -1649,19 +1653,118 @@
 	.hl-chip[aria-current="true"] .hl-count {
 		color: inherit;
 	}
-	/* A page tab's number, drawn in the markup so the server can render it and revealed while Alt is held. */
+	/*
+	 * A page tab's number, drawn in the markup so the server can render it and revealed while Alt is held. It collapses to nothing rather than leaving the layout, and grows back over the same span, so holding Alt widens each segment smoothly instead of jumping. The width is a fixed step the digit fits inside, not the key's natural width, because a transition needs a value on both sides to run between.
+	 */
 	.hl-tab-key {
-		display: none;
-		margin-left: 0.4rem;
+		width: 0;
+		padding: 0;
+		margin-left: 0;
+		overflow: hidden;
+		border-width: 0;
+		opacity: 0;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.hl-tab-key {
+			transition:
+				width 0.18s ease,
+				margin-left 0.18s ease,
+				padding 0.18s ease,
+				border-width 0.18s ease,
+				background-color 0.18s ease,
+				color 0.18s ease,
+				border-color 0.18s ease,
+				opacity 0.18s ease;
+		}
 	}
 	html[data-alt-held="true"] .hl-admin .hl-tab-key {
-		display: inline-flex;
+		width: 1.35rem;
+		padding: 0.05rem 0.35rem;
+		margin-left: 0.4rem;
+		border-width: 1px;
+		opacity: 1;
 	}
 	/* The selected chip is a solid fill, so its number takes the chip's own ink rather than a ground of its own. */
 	html[data-alt-held="true"] .hl-chip[aria-current="true"] .hl-tab-key {
 		color: inherit;
 		background: transparent;
 		border-color: color-mix(in srgb, currentColor 45%, transparent);
+	}
+
+	/*
+	 * Page tabs as one segmented pill: the container carries the outer border and the surface, and the chips inside sit flush against each other with no gap, so a tab row takes only the room its labels need. A short centred divider at the head of every segment but the first keeps each tab readable as its own target without ruling the pill into columns, and only the first and last segments keep the pill's corners. The container scrolls sideways rather than wrapping, so the pill never breaks across lines on a narrow page. A focus ring drawn outside a segment would be clipped by that scroll, so it draws inside instead.
+	 */
+	.hl-tabs {
+		display: inline-flex;
+		flex-wrap: nowrap;
+		max-width: 100%;
+		overflow-x: auto;
+		background: var(--color-surface-raised);
+		border: 2px solid var(--color-border);
+		border-radius: 999px;
+	}
+	/* A segment is a centred flex row, so the tab-key cap growing its padding and border on Alt cannot grow the line box and with it the pill's height. */
+	.hl-tabs .hl-chip {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		white-space: nowrap;
+		background: transparent;
+		border: 0;
+		border-radius: 0;
+	}
+	/* The overlay the hover and selected rings are drawn on, above the divider tick below so a ring is never broken by the tick at its edge. */
+	.hl-tabs .hl-chip::after {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		pointer-events: none;
+		content: "";
+		border-radius: inherit;
+	}
+	/* The divider between segments, centred on the seam and shorter than the segment so the join reads as a tick between labels rather than a column rule. */
+	.hl-tabs .hl-chip:not(:first-child)::before {
+		position: absolute;
+		top: 50%;
+		left: -1px;
+		z-index: 0;
+		width: 2px;
+		height: 60%;
+		content: "";
+		background: var(--color-border);
+		transform: translateY(-50%);
+	}
+	/* The transparent segment above would otherwise win over the selected chip's fill on order alone, leaving its dark ink on the container's surface. */
+	.hl-tabs .hl-chip[aria-current="true"],
+	.hl-tabs .hl-chip[aria-pressed="true"] {
+		color: var(--color-accent-ink);
+		background: var(--color-accent);
+	}
+	.hl-tabs .hl-chip:first-child {
+		border-radius: 999px 0 0 999px;
+	}
+	.hl-tabs .hl-chip:last-child {
+		border-radius: 0 999px 999px 0;
+	}
+	.hl-tabs .hl-chip:only-child {
+		border-radius: 999px;
+	}
+	.hl-tabs .hl-chip:focus-visible {
+		outline-offset: -3px;
+	}
+	/* A segment being navigated to, lit before the route lands: between the hover tint and the selected segment's solid fill, so the click answers at once while the fill still means "here". Never on the segment the route has landed on, whose fill the ghost must not outvote. */
+	.hl-tabs a.hl-chip.hl-pending:not([aria-current="true"]) {
+		color: var(--color-ink);
+		background: color-mix(in srgb, var(--color-accent) 40%, var(--color-surface-raised));
+	}
+	/* The selected segment's ring, on the overlay above its divider tick. The fill is the same accent, so the ring shows only where it crosses the tick. */
+	.hl-tabs .hl-chip[aria-current="true"]::after,
+	.hl-tabs .hl-chip[aria-pressed="true"]::after {
+		box-shadow: inset 0 0 0 2px var(--color-accent);
+	}
+	/* Hover lights the segment's own edge in the accent, as a standalone chip's border did, on the overlay above the divider tick and drawn inside so the flush neighbours do not shift. The tint behind it is the chip hover above. */
+	.hl-tabs .hl-chip:hover:not([aria-current="true"])::after {
+		box-shadow: inset 0 0 0 2px var(--color-accent);
 	}
 
 	/* ── Dispute thread ────────────────────────────────────────────────────── */

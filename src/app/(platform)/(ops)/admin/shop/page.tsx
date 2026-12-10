@@ -83,7 +83,7 @@ export default async function AdminShopPage({ searchParams }: Props) {
 		<div className="hl-stack">
 			<PageHeader
 				actions={
-					<div className="hl-row">
+					<div className="hl-tabs">
 						{TABS.map((item, index) => (
 							<Link
 								aria-current={item.id === tab || undefined}

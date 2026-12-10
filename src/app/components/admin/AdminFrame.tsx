@@ -1,8 +1,9 @@
-import type { ReactNode } from "react"
+import { type ReactNode, Suspense } from "react"
 import { AdminPalette } from "./AdminPalette"
 import { AdminSidebar } from "./AdminSidebar"
 import type { AdminNavGroup } from "./admin-nav"
 import { DashboardLink } from "./DashboardLink"
+import { TabPending } from "./TabPending"
 import { ThemeToggle } from "./ThemeToggle"
 
 /**
@@ -25,7 +26,12 @@ export function AdminFrame({
 			</header>
 			<div className="hl-admin-body">
 				<AdminSidebar groups={groups} />
-				<main className="hl-admin-main">{children}</main>
+				<main className="hl-admin-main">
+					<Suspense fallback={null}>
+						<TabPending />
+					</Suspense>
+					{children}
+				</main>
 			</div>
 		</div>
 	)

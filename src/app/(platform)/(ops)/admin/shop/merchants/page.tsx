@@ -41,7 +41,7 @@ export default async function AdminGrantCardMerchantsPage({
 			</p>
 			<PageHeader
 				actions={
-					<div className="hl-row">
+					<div className="hl-tabs">
 						{TABS.map(item => (
 							<Link
 								aria-current={item.archived === archived || undefined}

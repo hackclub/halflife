@@ -37,10 +37,16 @@ export const submitSchema = z
 		attachmentKeys: z.array(z.string().max(500)).max(10).default([]),
 		/** What the maker says they changed since the review that returned this phase. The route requires it on a resubmission and drops it on a first hand-in. */
 		changesSinceLast: boundedText(4000).optional(),
-		/** The R2 key of the build's demo video, attached to the hand-in. Build only: a build that does not work yet hands in its write-up in `notes` instead. */
+		/** The R2 key of the build's demo video, attached to the hand-in. Build only: a build that does not work yet hands in its failure write-up (`failureWhatBroke`, `failureHowToFix`) instead. */
 		demoVideoKey: z.string().max(500).optional(),
 		/** The maker's optional notes for the reviewer about the project. */
 		extraNotes: boundedText(4000).optional(),
+		/**
+		 * How the maker would fix it: the second half of a build's failure write-up, handed in instead of a demo video. Build only, and only without one: the route requires both halves at length when there is no video, and refuses either alongside one.
+		 */
+		failureHowToFix: boundedText(4000).optional(),
+		/** What broke: the first half of a build's failure write-up, handed in instead of a demo video. */
+		failureWhatBroke: boundedText(4000).optional(),
 		/**
 		 * The maker ticked the box saying they want no parts funding for this project. Design only: a build carries no parts money, so the route refuses it there rather than recording a meaningless flag.
 		 */

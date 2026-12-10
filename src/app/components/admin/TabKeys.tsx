@@ -11,6 +11,11 @@ export function TabKeys({ current, hrefs }: Readonly<{ current: string; hrefs: s
 	const router = useRouter()
 
 	useEffect(() => {
+		// A jump lights the destination tab as a ghost before the route lands, by the same signal a click on the tab sends.
+		const go = (href: string): void => {
+			window.dispatchEvent(new CustomEvent("hl-tab-pending", { detail: href }))
+			router.push(uncheckedRoute(href))
+		}
 		const onKey = (event: KeyboardEvent) => {
 			// Holding a key repeats it; one press moves one tab, so a held key must not push a route per repeat.
 			if (event.repeat) return
@@ -22,7 +27,7 @@ export function TabKeys({ current, hrefs }: Readonly<{ current: string; hrefs: s
 				const href = position > 0 ? hrefs[position - 1] : undefined
 				if (href === undefined) return
 				event.preventDefault()
-				router.push(uncheckedRoute(href))
+				go(href)
 				return
 			}
 			if (event.key !== "[" && event.key !== "]") return
@@ -40,7 +45,7 @@ export function TabKeys({ current, hrefs }: Readonly<{ current: string; hrefs: s
 			const href = hrefs[(index + step + hrefs.length) % hrefs.length]
 			if (href === undefined) return
 			event.preventDefault()
-			router.push(uncheckedRoute(href))
+			go(href)
 		}
 		window.addEventListener("keydown", onKey)
 		return () => window.removeEventListener("keydown", onKey)

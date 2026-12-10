@@ -82,7 +82,23 @@ export function SubmissionTab({
 						<TelescreenTags telescreen={detail.telescreen} />
 						{detail.dispute && !detail.dispute.resolvedAt ? <StatusTag label="Disputed" status="flagged" /> : null}
 					</p>
-					{ship.notes ? (
+					{/* A build handed in without a demo video carries its failure write-up in two halves; an older hand-in carries the whole write-up in its notes. */}
+					{ship.kind === "build" && (ship.failureWhatBroke || ship.failureHowToFix) ? (
+						<>
+							{ship.failureWhatBroke ? (
+								<div>
+									<p className="field__label">What broke</p>
+									<TypedText text={ship.failureWhatBroke} />
+								</div>
+							) : null}
+							{ship.failureHowToFix ? (
+								<div>
+									<p className="field__label">How the maker would fix it</p>
+									<TypedText text={ship.failureHowToFix} />
+								</div>
+							) : null}
+						</>
+					) : ship.notes ? (
 						<div>
 							{/* A build's notes are the write-up it was handed in with instead of a demo video. */}
 							{ship.kind === "build" ? <p className="field__label">Why it does not work yet</p> : null}

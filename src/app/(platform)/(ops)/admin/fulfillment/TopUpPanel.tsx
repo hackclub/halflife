@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { z } from "zod"
@@ -68,6 +69,11 @@ type RunResult = z.infer<typeof runSchema>
 type StuckAttempt = z.infer<typeof stuckSchema>
 
 const cardWord = (n: number) => (n === 1 ? "card" : "cards")
+
+/** The order as a link to its row on the Orders tab, filtered to that order. */
+function OrderLink({ orderId }: Readonly<{ orderId: string }>) {
+	return <Link href={`/admin/fulfillment?order=${orderId}`}>{orderId}</Link>
+}
 
 /**
  * Top prize cards up to the coins their orders spent, and bring their merchant locks into line with their items.
@@ -174,7 +180,7 @@ export function TopUpPanel() {
 							.filter(o => !o.sent)
 							.map(o => (
 								<li key={o.cardId}>
-									Order {o.orderId}: {o.error ?? "HCB did not confirm the top-up"}
+									Order <OrderLink orderId={o.orderId} />: {o.error ?? "HCB did not confirm the top-up"}
 								</li>
 							))}
 					</ul>
@@ -185,8 +191,12 @@ export function TopUpPanel() {
 					Merchant locks not updated:{" "}
 					{result.lockOutcomes
 						.filter(o => !o.applied)
-						.map(o => `${o.orderId} (${o.error ?? "HCB did not confirm"})`)
-						.join("; ")}
+						.map((o, index) => (
+							<span key={o.cardId}>
+								{index > 0 ? "; " : null}
+								<OrderLink orderId={o.orderId} /> ({o.error ?? "HCB did not confirm"})
+							</span>
+						))}
 				</Callout>
 			) : null}
 
@@ -240,7 +250,9 @@ export function TopUpPanel() {
 						<Table head={["Order", "Merchants before", "Merchants after"]}>
 							{plan.lockUpdates.map(update => (
 								<tr key={update.cardId}>
-									<td>{update.orderId}</td>
+									<td>
+										<OrderLink orderId={update.orderId} />
+									</td>
 									<td className="oc-num">{update.fromLock.length}</td>
 									<td className="oc-num">{update.toLock.length}</td>
 								</tr>
@@ -285,7 +297,9 @@ export function TopUpPanel() {
 						<Table head={["Order", "Left out because"]}>
 							{plan.skipped.map(skip => (
 								<tr key={skip.cardId}>
-									<td>{skip.orderId}</td>
+									<td>
+										<OrderLink orderId={skip.orderId} />
+									</td>
 									<td>{skip.reason}</td>
 								</tr>
 							))}

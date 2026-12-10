@@ -60,7 +60,7 @@ Reels bind to their node by `Post.checkpointKey`, not by counting posts of a kin
 
 **Nobody reviews their own work**, and a build cannot be approved before its design.
 
-**The submit gate is server-side.** `submitPhase` re-runs `checkRepo` rather than trusting the submit sheet: a missing README, too little text or too few photos, or a missing required file blocks, while the README BOM table is only a warning. The CAD source list accepts editable files from accepted tools only – Tinkercad, OpenSCAD, Blender and STL-only fail – and a starter project still carrying the starter's own description is refused. A build also hands in evidence with the submission: its demo video attached as `demoVideoKey`, or, when the maker says it does not work yet, a failure write-up of at least `BUILD_WRITEUP_MIN_CHARS` in the notes instead. See `docs/ARCHITECTURE.md`.
+**The submit gate is server-side.** `submitPhase` re-runs `checkRepo` rather than trusting the submit sheet: a missing README, too little text or too few photos, or a missing required file blocks, while the README BOM table is only a warning. The CAD source list accepts editable files from accepted tools only – Tinkercad, OpenSCAD, Blender and STL-only fail – and a starter project still carrying the starter's own description is refused. A build also hands in evidence with the submission: its demo video attached as `demoVideoKey`, or, when the maker says it does not work yet, a failure write-up instead – `failureWhatBroke` and `failureHowToFix`, at least `BUILD_WRITEUP_SECTION_MIN_CHARS` characters in each half. Hand-ins from before the split carry the whole write-up in `notes` at the older `BUILD_WRITEUP_MIN_CHARS` floor, which `hasBuildFailureWriteup` still honours. See `docs/ARCHITECTURE.md`.
 
 ---
 

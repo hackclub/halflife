@@ -64,9 +64,32 @@ export const MIN_PROJECT_DESCRIPTION_CHARS = 100
 /**
  * How much a maker who says their build does not work yet has to write before they can hand it in without a demo video.
  *
- * The write-up stands in for the video, so it has to say why the project does not work and what the maker would change. Forty characters is one honest sentence; anything shorter is a shrug the reviewer cannot judge.
+ * The write-up stands in for the video, so it has to say why the project does not work and what the maker would change. Forty characters is one honest sentence; anything shorter is a shrug the reviewer cannot judge. This is the floor for hand-ins from before the write-up was split into two boxes, which carry the whole thing in the submission's `notes`; `hasBuildFailureWriteup` still reads those, so raising it would quietly reclassify them as builds with no evidence at all.
  */
 export const BUILD_WRITEUP_MIN_CHARS = 40
+
+/**
+ * How much each half of the failure write-up has to say: what broke, and how the maker would fix it.
+ *
+ * The write-up replaces the demo video, so it carries the same burden the video would: a reviewer has to be able to judge from it whether the failure is real, understood, and worth passing. Three hundred characters in each half is a short paragraph of specifics – what was tried, what happened, what will change – where a sentence or two can hide behind "it didn't work".
+ */
+export const BUILD_WRITEUP_SECTION_MIN_CHARS = 300
+
+/** The failure write-up a hand-in carries, whichever shape it arrived in. */
+export interface BuildFailureWriteup {
+	failureHowToFix?: string | null
+	failureWhatBroke?: string | null
+	notes?: string | null
+}
+
+/**
+ * Whether a hand-in was handed in as a maker saying the build does not work yet, with a write-up in place of a demo video.
+ *
+ * A split write-up counts by having either half written: the submit gate requires both at full length, so anything stored short of that is a forced hand-in or an import, and either still declares the failure, which is all the readers of this (Unified, the row writer, the backfill) need from it. An older hand-in counts by its `notes` clearing the original floor.
+ */
+export const hasBuildFailureWriteup = (writeup: BuildFailureWriteup): boolean =>
+	Boolean(writeup.failureWhatBroke?.trim() || writeup.failureHowToFix?.trim())
+	|| (writeup.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
 
 /**
  * Streaks.

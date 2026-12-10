@@ -81,7 +81,7 @@ export default async function AdminReportsPage({
 		<section className="hl-stack">
 			<PageHeader
 				actions={
-					<div className="hl-row">
+					<div className="hl-tabs">
 						{FILTERS.map((f, index) => (
 							<Link
 								aria-current={f.id === filter || undefined}
