@@ -1530,9 +1530,9 @@ a.needs__cell:hover .needs__label { color: var(--color-paper); }
 .uploader__drop.is-dragging { background: var(--panel-fill); color: var(--panel-fill-ink); border-style: solid; }
 
 .unified { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-2); align-items: start; }
-.unified > .paper { display: grid; gap: 0.75rem; }
+.unified > .paper, .unified__side > .paper { display: grid; gap: 0.75rem; }
 .unified__fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem 0.75rem; }
-.unified__fields .field { grid-template-rows: 1fr auto; gap: 0.2em; }
+.unified__fields .field { grid-template-rows: auto auto; align-content: start; gap: 0.2em; }
 .unified .field__input, .unified .field__textarea { padding: 0.35em 0.55em; }
 .unified .field__textarea { min-height: 0; }
 .unified__span-2 { grid-column: span 2; }
@@ -1541,8 +1541,58 @@ a.needs__cell:hover .needs__label { color: var(--color-paper); }
 .unified__label .field__label { letter-spacing: 0.03em; }
 .unified__label { display: flex; justify-content: space-between; align-items: end; gap: 0.5em; min-width: 0; }
 .unified__reset { padding: 0; background: none; border: 0; color: var(--color-grey-3); font: inherit; font-size: var(--text-small); font-weight: 400; text-decoration: underline; cursor: pointer; }
-.unified__more summary, .shot-picker__more summary { cursor: pointer; font-size: var(--text-small); font-weight: 700; }
+.unified__more summary, .shot-picker__toggle { cursor: pointer; font-size: var(--text-small); font-weight: 700; }
 .unified__more[open] summary { margin-bottom: 0.6rem; }
+.unified__section { display: grid; gap: 0.5rem; padding-top: 0.75rem; border-top: var(--border-hair) solid var(--color-mid); }
+.unified__section:first-child { padding-top: 0; border-top: 0; }
+.unified__other > summary { cursor: pointer; }
+.unified__other > summary > h2 { display: inline; }
+.unified__reviewer-head { margin: 0; font-size: var(--text-caption); letter-spacing: 0.03em; text-transform: uppercase; }
+.unified__reviewer .field__textarea, .unified__reviewer .field__input { font-size: 1rem; line-height: 1.45; }
+.unified-hours { display: grid; gap: 0.5rem; min-width: 0; }
+.unified-hours__deflation { padding: 0.5rem 0.6rem; border: var(--border-field) dotted var(--color-hc-red); font-size: var(--text-small); }
+.unified-hours__deflation p { margin: 0.25rem 0 0; white-space: pre-wrap; }
+.unified-hours__reason { margin: 0; white-space: pre-wrap; }
+.unified-hours__table th, .unified-hours__table td { padding: 0.25rem 0.4rem; vertical-align: top; }
+.unified-hours__table .num { text-align: right; white-space: nowrap; }
+.unified-hours__date { white-space: nowrap; }
+.unified-hours__lapse { white-space: nowrap; }
+.unified-hours__note { color: var(--color-grey-3); font-size: var(--text-small); }
+.unified-hours__hackatime { margin: 0; padding-left: 1.1em; font-size: var(--text-small); }
+.unified[hidden], .unified__panel[hidden] { display: none; }
+/* T2's Files tab takes the screen as the review page's does, leaving only the top bar above the viewer. */
+.app-main:has(> .unified__panel.review-layout--files) > :not(.tabs--review, .review-layout--files) { display: none; }
+/* T2 has no sidebar, and its top bar sits where the Files tab's full-screen bar does on every tab, so switching tabs does not move it. */
+.app-shell:has(.unified__bar) { grid-template-columns: minmax(0, 1fr); }
+.app-shell:has(.unified__bar) :is(.docs-rail, .rail-toggle--float) { display: none; }
+.app-main:has(> .unified__bar):not(:has(> .review-layout--files)) { padding: 0 var(--space-2) var(--space-3); }
+.app-main:has(> .unified__bar):not(:has(> .review-layout--files)) > .unified__bar { margin: 0 calc(-1 * var(--space-2)) var(--space-2); padding: 0.5rem var(--space-2); }
+.unified__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+.unified__title { margin: 0; font-size: var(--text-lead); line-height: 1.1; }
+.unified__meta { margin: 0; color: var(--color-grey-2); font-size: var(--text-small); }
+/* Who approved it, in the project section's top right corner: the T2 check is of their review. */
+.unified__approver { margin: 0 0 0 auto; padding: 0.2rem 0.6rem; border: var(--border-ui) solid var(--color-bone); font-weight: 700; }
+.unified-note-tag--waiting { color: var(--color-warn); border-color: currentColor; }
+.unified-note-tag--check { color: var(--color-red-soft); border-color: currentColor; }
+.unified-notes { display: grid; gap: 0.5rem; }
+/* The right column of the record: the flags and T2 notes, then the screenshots, hours and the approve button. */
+.unified__side { display: grid; gap: var(--space-2); min-width: 0; }
+.unified__strip { display: grid; gap: var(--space-2); }
+.unified__flags { display: grid; gap: 0.5rem; }
+.unified__flags .paper--flag { padding: 0.6rem 0.9rem; }
+.unified__flags p { margin: 0; }
+/* The review page's journal column: the page less its decision panel. Not a .review-layout, which would turn the whole page into the review screen's grid. */
+@media (min-width: 1101px) { .unified__journal { width: calc(100% - min(var(--review-decision, 26rem), 60vw) - var(--space-2)); } }
+.unified-notes__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.unified-notes__item { display: grid; gap: 0.15rem; padding-left: 0.6rem; border-left: var(--border-ui) solid var(--color-mid); }
+.unified-notes__item.is-done { opacity: 0.6; }
+.unified-notes__body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.unified-notes__meta { color: var(--color-grey-3); font-size: var(--text-small); }
+.unified-notes__add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.unified-notes__kind { flex: 0 0 auto; width: auto; }
+.unified-notes__text { flex: 1 1 16rem; }
+.unified-notes__done summary { cursor: pointer; font-size: var(--text-small); color: var(--color-grey-3); }
+.unified-notes__done[open] summary { margin-bottom: 0.5rem; }
 .unified__also { margin: 0; }
 .unified__check { margin: 0; font-size: var(--text-small); }
 .unified__check p { margin: 0; }
@@ -1554,10 +1604,12 @@ a.needs__cell:hover .needs__label { color: var(--color-paper); }
   .unified__span-3 { grid-column: 1 / -1; }
 }
 
-.shot-picker { display: grid; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
-.shot-picker__picked { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+/* The picked slots: the cover on the left, the rest stacked beside it; the "Change screenshots" toggle and its picker under them. */
+.shot-picker { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0.5rem; align-content: start; min-width: 0; margin: 0; padding: 0; border: 0; }
+.shot-picker__picked { display: contents; }
 .shot-picker__slot { display: grid; grid-template-rows: auto auto; background: var(--color-ink); outline: var(--border-ui) solid transparent; cursor: grab; }
-.shot-picker__slot:first-child { grid-column: 1 / -1; }
+.shot-picker__slot:first-child { grid-column: 1; grid-row: span 2; align-self: start; }
+.shot-picker__slot:not(:first-child) { grid-column: 2; }
 .shot-picker__slot.is-over { outline-color: var(--panel-ink); }
 .shot-picker__slot--empty { display: flex; align-items: stretch; min-height: 6rem; background: transparent; border: var(--border-ui) dashed var(--panel-ink); cursor: default; }
 .shot-picker__slot--empty button { flex: 1; padding: 0.5rem; background: none; border: 0; color: inherit; font: inherit; font-size: var(--text-small); cursor: pointer; }
@@ -1568,11 +1620,14 @@ a.needs__cell:hover .needs__label { color: var(--color-paper); }
 .shot-picker__bar span { flex: 1 1 auto; font-weight: 700; }
 .shot-picker__bar button { background: transparent; color: inherit; border: var(--border-hair) solid currentColor; font: inherit; line-height: 1; padding: 0.2em 0.45em; cursor: pointer; }
 .shot-picker__bar button:disabled { opacity: 0.35; cursor: default; }
-.shot-picker__more[open] { display: grid; gap: 0.5rem; }
+.shot-picker__toggle { grid-column: 1 / -1; margin: 0; }
+.shot-picker__toggle-btn { padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.shot-picker__more { grid-column: 1 / -1; display: grid; gap: 0.5rem; }
+.shot-picker__more[hidden] { display: none; }
 .shot-picker__pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 0.5rem; max-height: 14rem; overflow-y: auto; }
 .shot-picker__option { aspect-ratio: 4 / 3; padding: 0; border: 0; background: var(--color-ink); cursor: grab; }
 .shot-picker__option:hover { outline: var(--border-ui) solid var(--panel-ink); }
-.shot-picker__upload { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: 0.25rem; }
+.shot-picker__upload { display: grid; place-items: center; aspect-ratio: 4 / 3; min-width: 0; padding: 0.25rem; font-size: var(--text-small); line-height: 1.2; white-space: normal; text-align: center; }
 .shot-picker.is-dropping { outline: var(--border-ui) dashed var(--panel-ink); outline-offset: 0.25rem; }
 
 /* --- Path -------------------------------------------------------------------- */

@@ -341,6 +341,31 @@ export interface UnifiedFilters {
 	status: UnifiedStatus
 }
 
+/** What a T2 note is for: the first two show as tags in the T2 queue while the note is open. */
+export const UNIFIED_NOTE_KINDS = Object.freeze({
+	check: "Check thoroughly",
+	note: "Note",
+	waiting: "Waiting on maker",
+} as const)
+export type UnifiedNoteKind = keyof typeof UNIFIED_NOTE_KINDS
+/** The kinds in the order the note form offers them. */
+export const UNIFIED_NOTE_KIND_IDS = Object.freeze(["waiting", "check", "note"] as const)
+export const isUnifiedNoteKind = (value: string): value is UnifiedNoteKind =>
+	(UNIFIED_NOTE_KIND_IDS as readonly string[]).includes(value)
+
+/** An admin's note on an approval waiting at T2. Never shown to the maker or written to Airtable. */
+export interface UnifiedNote {
+	authorName: string
+	body: string
+	createdAt: string
+	id: string
+	kind: UnifiedNoteKind
+	/** Written by the admin viewing it, who alone may delete it. */
+	mine: boolean
+	/** When and by whom it was marked done, or null while it is open. */
+	resolved: { at: string; by: string } | null
+}
+
 /** One website approval on the T2 dashboard. */
 export interface UnifiedRow {
 	ageDays: number
@@ -348,6 +373,8 @@ export interface UnifiedRow {
 	id: string
 	kind: ReviewKind
 	makerName: string
+	/** The kinds of its open T2 notes, so the queue can show "waiting on maker" and "check thoroughly" at a glance. */
+	noteKinds: UnifiedNoteKind[]
 	projectName: string
 	reviewerName: string
 	sentAt: string | null
@@ -380,6 +407,8 @@ export interface UnifiedReviewDetail {
 	makerName: string
 	maxScreenshots: number
 	nextId: string | null
+	/** T2's notes on this approval, open ones first. */
+	notes: UnifiedNote[]
 	/** Where this approval sits in the waiting queue, 1-based. Null once it has been sent. */
 	position: number | null
 	projectId: string

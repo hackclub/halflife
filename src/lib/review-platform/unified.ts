@@ -40,7 +40,9 @@ import type {
 	UnifiedReviewDetail,
 	UnifiedRow,
 } from "@/lib/review-platform/types"
+import { openNoteKinds, unifiedNotesFor } from "@/lib/review-platform/unified-notes"
 import { publishReviewDecision } from "@/lib/review-publish"
+import { getSlackUserName } from "@/lib/site/slack"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 import { publicUrlFor } from "@/lib/uploads/r2"
@@ -282,6 +284,7 @@ export async function listUnified(viewerId: string, filters: UnifiedFilters): Pr
 					)
 					.all()
 	const byId = new Map(reviews.map(review => [review.id, review]))
+	const noteKinds = await openNoteKinds(ids)
 	const now = Date.now()
 	const all = ids.flatMap(id => {
 		const review = byId.get(id)
@@ -294,6 +297,7 @@ export async function listUnified(viewerId: string, filters: UnifiedFilters): Pr
 			id: review.id,
 			kind: review.submission.phase === Phase.DESIGN ? "design" : "build",
 			makerName: displayName(project.user, "A maker"),
+			noteKinds: noteKinds.get(review.id) ?? [],
 			projectName: projectDisplayTitle(project),
 			reviewerName: displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
 			sentAt: review.unifiedApprovedAt ? shortStamp(review.unifiedApprovedAt) : null,
@@ -502,6 +506,17 @@ async function designSentAtFor(themeProjectId: string, phase: Phase): Promise<st
 	return design?.unifiedApprovedAt ? shortStamp(design.unifiedApprovedAt) : ""
 }
 
+/** A reviewer's Slack display name, which is how T2 admins know them, or null when Slack has none to give. */
+async function slackNameOf(
+	reviewer: { slackDisplayName: string | null; slackId: string | null } | null,
+): Promise<string | null> {
+	if (reviewer?.slackDisplayName) return reviewer.slackDisplayName
+	if (!reviewer?.slackId) return null
+	const name = await getSlackUserName(reviewer.slackId)
+	// The lookup answers a `<@id>` mention when Slack had no name, which would show as raw text here.
+	return name.startsWith("<@") ? null : name
+}
+
 /** The approval as T2 shows it, or null when it is not a standing website approval this admin may check. */
 export async function getUnifiedReview(
 	reviewId: string,
@@ -509,7 +524,7 @@ export async function getUnifiedReview(
 	filters: UnifiedQueueFilters,
 ): Promise<UnifiedReviewDetail | null> {
 	const review = await db.orm.public.SubmissionReview.whereUnique({ id: reviewId })
-		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
+		.include("reviewer", reviewer => reviewer.select("displayName", "name", "slackDisplayName", "slackId"))
 		.include("unifiedApprovedBy", admin => admin.select("displayName", "name"))
 		.include("submission", handIn =>
 			handIn.include("themeProject", owned => owned.include("user", user => user.select("displayName", "id", "name"))),
@@ -522,7 +537,7 @@ export async function getUnifiedReview(
 	if (review.invalidated || review.result !== ReviewResult.APPROVED || review.reviewerId === null) return null
 	if (project.userId === viewerId) return null
 
-	const [generated, options, problem, queue, designSentAt] = await Promise.all([
+	const [generated, options, problem, queue, designSentAt, reviewerSlackName, notes] = await Promise.all([
 		approvalJustification(review).then(justification =>
 			generatedValues({
 				frozenApprovedHours: review.frozenApprovedHours,
@@ -535,6 +550,8 @@ export async function getUnifiedReview(
 		airtableProblem(project.id, submission.phase),
 		review.unifiedApprovedAt ? Promise.resolve(null) : unifiedQueueFast(viewerId, filters),
 		designSentAtFor(project.id, submission.phase),
+		slackNameOf(review.reviewer),
+		unifiedNotesFor(review.id, viewerId),
 	])
 	const overrides = parseUnifiedOverrides(review.unifiedOverrides)
 	const screenshots = overrides.screenshots ?? generated.screenshots
@@ -557,14 +574,15 @@ export async function getUnifiedReview(
 		kind: submission.phase === Phase.DESIGN ? "design" : "build",
 		makerName: displayName(maker, "A maker"),
 		maxScreenshots: MAX_SCREENSHOTS,
-		// The next one after this in the queue, wrapping round, as Fabricate's Skip does.
 		nextId: (index >= 0 ? (queue?.slice(index + 1).find(id => id !== review.id) ?? others[0]) : others[0]) ?? null,
+		// The next one after this in the queue, wrapping round, as Fabricate's Skip does.
+		notes,
 		position: index >= 0 ? index + 1 : null,
 		projectId: project.id,
 		projectName: projectDisplayTitle(project),
 		reviewedAt: shortStamp(review.createdAt),
 		reviewerMessage: review.feedback.trim(),
-		reviewerName: displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
+		reviewerName: reviewerSlackName ?? displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
 		screenshotOptions: [...new Set([...screenshots, ...generated.screenshots, ...options])],
 		screenshots,
 		sent: review.unifiedApprovedAt

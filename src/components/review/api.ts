@@ -1,4 +1,5 @@
 "use client"
+import type { UnifiedNoteKind } from "@/lib/review-platform/types"
 import { rpc, rpcErrorCode, rpcErrorMessage, rpcKeepalive } from "@/lib/rpc/client"
 
 /**
@@ -178,6 +179,20 @@ export const saveUnified = (
 	reviewId: string,
 	body: { approve: boolean; fields: { [_: string]: string }; screenshots: string[] },
 ): Promise<{ sent: boolean }> => rpcCall(rpc.review.saveUnified({ ...body, id: reviewId }))
+
+/** T2: a note on an approval waiting to be sent on, for admins only. */
+export const addUnifiedNote = (body: {
+	body: string
+	kind: UnifiedNoteKind
+	reviewId: string
+}): Promise<{ id: string }> => rpcCall(rpc.review.addUnifiedNote(body))
+
+/** T2: mark a note done, or open it again. */
+export const resolveUnifiedNote = (id: string, resolved: boolean): Promise<unknown> =>
+	rpcCall(rpc.review.resolveUnifiedNote({ id, resolved }))
+
+/** T2: delete a note you wrote. */
+export const deleteUnifiedNote = (id: string): Promise<unknown> => rpcCall(rpc.review.deleteUnifiedNote({ id }))
 
 /** A note for other reviewers, or a flag on the project, written from this ship (see "Flags & notes"). Online only: it is not part of what a decision needs, so the offline outbox does not carry it. */
 export const addReviewNote = (body: { body: string; flag: boolean; submissionId: string }): Promise<{ id: string }> =>

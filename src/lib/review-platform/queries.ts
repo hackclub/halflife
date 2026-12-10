@@ -576,7 +576,10 @@ export async function getReviewDetail(
 		viewer.canReviewHours
 		&& status === "approved"
 		&& (phaseStatus === PhaseStatus.approved || heldApproval)
-		&& standing?.reviewerId === viewer.id
+		// The approval's own reviewer, or a T2 admin checking it before it is sent on.
+		&& standing !== null
+		&& standing !== undefined
+		&& (standing.reviewerId === viewer.id || viewer.canReviewUnified)
 		&& standing.unifiedApprovedAt === null
 		&& (standing.hoursOverride === null || standing.projectHours !== null)
 		&& !history.some(other => other.phase === row.phase && other.createdAt > row.createdAt)

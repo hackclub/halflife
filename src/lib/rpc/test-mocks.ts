@@ -662,6 +662,8 @@ function installReviewMocks(): void {
 				unrecovered: 1,
 			})
 		},
+		approvalSigner: (_review: unknown, actor: { email: string | null }, name: string) =>
+			Promise.resolve({ email: actor.email, name }),
 	}))
 	void mock.module("@/lib/review-platform/unified", () => ({
 		saveUnifiedReview: (id: string, adminId: string, data: unknown) => {

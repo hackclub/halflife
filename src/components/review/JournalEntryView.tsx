@@ -30,7 +30,8 @@ export function JournalEntryView({ entry, reviewer }: { entry: ReviewEntry; revi
 			actions={
 				<span className="entry__time">
 					{formatDuration(entry.secondsSpent)}
-					{entry.approvedSeconds !== null && entry.approvedSeconds !== entry.secondsSpent ? (
+					{entry.approvedSeconds !== null
+					&& formatDuration(entry.approvedSeconds) !== formatDuration(entry.secondsSpent) ? (
 						<span className="entry__date"> → {formatDuration(entry.approvedSeconds)} counted</span>
 					) : null}
 				</span>

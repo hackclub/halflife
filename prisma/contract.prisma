@@ -100,6 +100,7 @@ namespace public {
     reportsAgainst              ContentReport[]              @relation(name: "ContentReport_targetUser")
     reportsMade                 ContentReport[]              @relation(name: "ContentReport_reporter")
     unifiedApprovals            SubmissionReview[]           @relation(name: "SubmissionReview_unifiedApprovedBy")
+    unifiedNotesWritten         UnifiedNote[]                @relation(name: "UnifiedNote_author")
 
     @@index([email], map: "user_email_key", unique: true)
     @@index([slackId], map: "user_slackId_key", unique: true)
@@ -1322,6 +1323,7 @@ namespace public {
     submission             PhaseSubmission       @relation(fields: [submissionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
     reviewer               User?                 @relation(name: "SubmissionReview_reviewer", fields: [reviewerId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: "submission_review_reviewerId_createdAt_idx")
     unifiedApprovedBy      User?                 @relation(name: "SubmissionReview_unifiedApprovedBy", fields: [unifiedApprovedById], references: [id], onDelete: SetNull, onUpdate: Cascade, index: false)
+    unifiedNotes           UnifiedNote[]
 
     @@index([submissionId], map: "submission_review_submissionId_idx")
     @@index([reviewerId, createdAt], map: "submission_review_reviewerId_createdAt_idx")
@@ -1338,6 +1340,24 @@ namespace public {
 
     @@index([syncKey, createdAt], map: "sync_run_log_syncKey_createdAt_idx")
     @@map("sync_run_log")
+  }
+
+  /// T2's own notes on an approval waiting to be sent on – "waiting on the maker", "check this one thoroughly" – which only admins see. Kept apart from `ReviewNote`, whose notes become the decision's internal note and the row's justification.
+  model UnifiedNote {
+    id           String              @id @onCreate(cuid(2))
+    reviewId     String
+    authorId     String
+    /// `waiting`, `check` or `note` (see `UNIFIED_NOTE_KINDS`); the first two show as tags in the T2 queue while the note is open.
+    kind         String              @default("note")
+    body         String
+    resolvedAt   TimestampString(3)?
+    resolvedById String?
+    createdAt    TimestampString(3)  @default(now())
+    review       SubmissionReview    @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "unified_note_reviewId_idx")
+    author       User                @relation(name: "UnifiedNote_author", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+
+    @@index([reviewId], map: "unified_note_reviewId_idx")
+    @@map("unified_note")
   }
 
   model UploadHandoff {
