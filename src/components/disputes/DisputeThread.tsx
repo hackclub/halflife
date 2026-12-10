@@ -118,6 +118,7 @@ export function DisputeThread({
 	phaseStatus,
 	reviews,
 	resubmissions,
+	isAdmin = false,
 }: Readonly<{
 	dispute: PhaseDispute
 	/** The project the dispute belongs to, for the maker's own reply. Required on the maker surface. */
@@ -143,21 +144,30 @@ export function DisputeThread({
 	reviews?: DisputeReviewEntry[]
 	/** The phase's other hand-ins, marked in the timeline at the moment the maker handed each in. */
 	resubmissions?: DisputeResubmissionEntry[]
+	/** Admins get a tiny admin-panel link beside each reviewer name, next to the public profile link. */
+	isAdmin?: boolean
 }>) {
 	const skin = SKINS[surface]
 	const { busy, error, refuse, run } = useAction()
 	const [body, setBody] = useState("")
 	const open = dispute.resolvedAt === null
 
-	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile.
-	const reviewerLink = (id: string | null | undefined, name: string): ReactNode =>
-		viewer === "reviewer" && id ? (
-			<Link className="hl-quiet-link" href={`/u/${id}`}>
-				{name}
-			</Link>
-		) : (
-			name
+	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile, with a tiny admin-panel link beside it for admins.
+	const reviewerLink = (id: string | null | undefined, name: string): ReactNode => {
+		if (viewer !== "reviewer" || !id) return name
+		return (
+			<>
+				<Link className="hl-quiet-link" href={`/u/${id}`}>
+					{name}
+				</Link>
+				{isAdmin ? (
+					<Link className="hl-admin-link hl-quiet-link" href={`/admin/users/${id}`}>
+						admin
+					</Link>
+				) : null}
+			</>
 		)
+	}
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
 		if (part.kind === "resubmitted") return part.label
