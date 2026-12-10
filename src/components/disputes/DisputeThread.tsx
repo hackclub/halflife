@@ -552,13 +552,29 @@ export function DisputeThread({
 						<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 							<span className="flex flex-wrap items-center">
 								{dispute.outcome === "upheld" ? (
-									<>{resolverLabel} sent this back for a fresh review</>
+									<>
+										{resolverLabel}
+										<span style={{ marginInlineStart: "0.35rem" }}>sent this back for a fresh review</span>
+									</>
 								) : dispute.outcome === "returned" ? (
-									<>{resolverLabel} returned this phase for changes, so the rejection no longer stands</>
+									<>
+										{resolverLabel}
+										<span style={{ marginInlineStart: "0.35rem" }}>
+											returned this phase for changes, so the rejection no longer stands
+										</span>
+									</>
 								) : dispute.outcome === "superseded" ? (
-									<>{resolverLabel} closed this as superseded, as the phase has since moved on</>
+									<>
+										{resolverLabel}
+										<span style={{ marginInlineStart: "0.35rem" }}>
+											closed this as superseded, as the phase has since moved on
+										</span>
+									</>
 								) : (
-									<>{resolverLabel} looked again and the decision stands</>
+									<>
+										{resolverLabel}
+										<span style={{ marginInlineStart: "0.35rem" }}>looked again and the decision stands</span>
+									</>
 								)}
 							</span>
 							<span className="shrink-0 whitespace-nowrap">{fmtDateTime(dispute.resolvedAt ?? dispute.at)}</span>
