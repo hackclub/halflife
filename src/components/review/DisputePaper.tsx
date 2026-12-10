@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useRef, useState } from "react"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useReviewRuntime } from "@/components/review/runtime"
-import { Paper } from "@/components/review/ui"
+import { Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewStatus } from "@/lib/review-platform/types"
 
@@ -14,6 +14,8 @@ const DECISION_STATUS_TEXT: { [_ in ReviewStatus]: string } = {
 	rejected: "rejected",
 	returned: "returned for changes",
 }
+
+const when = (iso: string): string => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
 
 export function DisputePaper({
 	canSendBack,
@@ -83,8 +85,6 @@ export function DisputePaper({
 	}
 
 	const { decision } = detail.ship
-	const when = (iso: string): string =>
-		new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
 
 	return (
 		<Paper
@@ -122,7 +122,7 @@ export function DisputePaper({
 								decision.reviewerName
 							)}{" "}
 							· {decision.reviewedAtMs ? when(new Date(decision.reviewedAtMs).toISOString()) : decision.reviewedAt} ·{" "}
-							{DECISION_STATUS_TEXT[detail.ship.status]}
+							<StatusTag label={DECISION_STATUS_TEXT[detail.ship.status]} status={detail.ship.status} />
 						</p>
 						{decision.feedback.trim() ? (
 							<p className="typed-text" style={{ whiteSpace: "pre-wrap" }}>

@@ -131,4 +131,4 @@ export function fmtDay(day: string): string {
 	return `${date} ${MONTHS[month - 1]} ${year}`
 }
 
-export { fmtHours } from "@/lib/numbers"
+export { fmtHours, fmtHoursMinutes } from "@/lib/numbers"

@@ -81,6 +81,9 @@ void mock.module("@/lib/prisma8", () => {
 			orm: { public: publicModels },
 			transaction: (fn: (tx: unknown) => Promise<unknown>) => fn({ orm: { public: publicModels } }),
 		},
+		// review-claims, also in this graph, imports it by name.
+		isUniqueViolation: (error: unknown) =>
+			typeof error === "object" && error !== null && "sqlState" in error && error.sqlState === "23505",
 	}
 })
 
@@ -90,6 +93,12 @@ void mock.module("@/lib/audit", () => ({
 		state.audits.push(row)
 		return Promise.resolve()
 	},
+	// The dispute endings reach grant-card-state through review-reversal, which imports these by name: a mock that omits them fails ESM linking on a strict runtime even though this file never calls them.
+	logAuditTx: (_tx: unknown, row: unknown) => {
+		state.audits.push(row)
+		return Promise.resolve()
+	},
+	requestInfo: () => Promise.resolve({ ip: null, userAgent: null }),
 }))
 
 void mock.module("@/lib/airtable/dispute-sync", () => ({

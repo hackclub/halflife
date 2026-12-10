@@ -23,3 +23,12 @@ export const fmtInt = (n: number): string => n.toLocaleString("en-US")
 
 /** Hours, two decimals at most and never a trailing zero: 7.5h, 9h, 9.55h. The programme's one reading of an hours figure. */
 export const fmtHours = (h: number): string => `${round2(h)}h`
+
+/** Hours and minutes, the way a person says a sitting's length: 45m, 2h, 2h 30m. */
+export const fmtHoursMinutes = (h: number): string => {
+	const m = Math.round(h * 60)
+	if (m < 60) return `${m}m`
+	const hours = Math.floor(m / 60)
+	const minutes = m % 60
+	return minutes ? `${hours}h ${minutes}m` : `${hours}h`
+}

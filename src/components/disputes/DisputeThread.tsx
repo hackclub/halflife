@@ -1,6 +1,7 @@
 "use client"
 import Link from "next/link"
 import { type ReactNode, useState } from "react"
+import { Badge, type BadgeTone } from "@/app/components/ui"
 import { useConfirm as useConsoleConfirm } from "@/app/components/ui/useConfirm"
 import { textWithImages } from "@/components/platform/Markdown"
 import { useConfirm as usePlatformConfirm } from "@/components/platform/modals/useConfirm"
@@ -75,6 +76,12 @@ const REVIEW_RESULT_TEXT: { [_ in ReviewResult]: string } = {
 	RETURNED: "returned for changes",
 }
 
+const REVIEW_RESULT_TONE: { [_ in ReviewResult]: BadgeTone } = {
+	APPROVED: "success",
+	REJECTED: "danger",
+	RETURNED: "warning",
+}
+
 interface ThreadMessagePart extends DisputeMessage {
 	kind: "message"
 }
@@ -132,7 +139,12 @@ export function DisputeThread({
 			const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
 			return (
 				<>
-					{reviewerLink(part.reviewerId, name)} · {REVIEW_RESULT_TEXT[part.result]}
+					{reviewerLink(part.reviewerId, name)} ·{" "}
+					{surface === "console" ? (
+						<Badge tone={REVIEW_RESULT_TONE[part.result]}>{REVIEW_RESULT_TEXT[part.result]}</Badge>
+					) : (
+						REVIEW_RESULT_TEXT[part.result]
+					)}
 				</>
 			)
 		}
@@ -227,7 +239,8 @@ export function DisputeThread({
 			{dialog}
 			<ol className={skin.list}>
 				{parts.map(part => {
-					const kind = part.kind === "review" ? "decision" : part.fromReviewer ? "reviewer" : "maker"
+					const kind =
+						part.kind === "review" ? `decision-${part.result.toLowerCase()}` : part.fromReviewer ? "reviewer" : "maker"
 					return (
 						<li className={skin.item} data-dispute-message={surface === "console" ? kind : undefined} key={part.id}>
 							<span className={skin.meta}>

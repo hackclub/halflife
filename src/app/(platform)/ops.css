@@ -1797,14 +1797,21 @@
 		overflow-wrap: anywhere;
 		border-radius: var(--radius-button);
 	}
+	/* Maker violet, reviewer sky, and decisions in their result's colour: amber returned, red rejected, green approved. */
 	[data-dispute-message="maker"] {
-		background: color-mix(in srgb, var(--color-mint) 24%, var(--color-surface-raised));
+		background: color-mix(in srgb, var(--color-violet) 22%, var(--color-surface-raised));
 	}
 	[data-dispute-message="reviewer"] {
 		background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface-raised));
 	}
-	[data-dispute-message="decision"] {
+	[data-dispute-message="decision-returned"] {
 		background: color-mix(in srgb, var(--color-coin) 18%, var(--color-surface-raised));
+	}
+	[data-dispute-message="decision-rejected"] {
+		background: color-mix(in srgb, var(--color-danger) 20%, var(--color-surface-raised));
+	}
+	[data-dispute-message="decision-approved"] {
+		background: color-mix(in srgb, var(--color-mint) 24%, var(--color-surface-raised));
 	}
 	[data-dispute-message] .hl-hint {
 		color: var(--color-ink);
