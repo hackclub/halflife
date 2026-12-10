@@ -41,7 +41,6 @@ export function ScreenshotPicker({
 }) {
 	const [drag, setDrag] = useState<Drag | null>(null)
 	const [over, setOver] = useState<number | null>(null)
-	const [open, setOpen] = useState(false)
 	const [added, setAdded] = useState<string[]>([])
 	const [uploading, setUploading] = useState(0)
 	const [uploadError, setUploadError] = useState<string | null>(null)
@@ -57,7 +56,6 @@ export function ScreenshotPicker({
 			return
 		}
 		setUploadError(null)
-		setOpen(true)
 		setUploading(images.length)
 		const next = [...value]
 		// One at a time, as the journal does: parallel uploads share one uplink and each one stretches past the edge's timeout.
@@ -175,29 +173,24 @@ export function ScreenshotPicker({
 							.join(" ")}
 						{...slot(value.length)}
 					>
-						<button onClick={() => setOpen(true)} type="button">
+						<button onClick={() => input.current?.click()} type="button">
 							{value.length === 0 ? "Pick a screenshot" : `Add one (${value.length}/${max})`}
 						</button>
 					</li>
 				)}
 			</ol>
-			<p className="shot-picker__toggle">
-				<button aria-expanded={open} className="shot-picker__toggle-btn" onClick={() => setOpen(!open)} type="button">
-					{open ? "▾" : "▸"} Change screenshots ({pool.length} more)
-				</button>
-				{sameList(value, generated) ? null : (
-					<>
-						{" · "}
-						<button className="unified__reset" onClick={() => onChange(generated)} type="button">
-							reset to generated
-						</button>
-					</>
-				)}
-			</p>
-			<div className="shot-picker__more" hidden={!open}>
+			<div className="shot-picker__more">
 				<p className="field__hint">
 					Drag to reorder, or drop an image onto a slot to swap it in. Click one to add it, or drop image files here to
 					upload your own.
+					{sameList(value, generated) ? null : (
+						<>
+							{" "}
+							<button className="unified__reset" onClick={() => onChange(generated)} type="button">
+								Reset to generated
+							</button>
+						</>
+					)}
 				</p>
 				{uploadError ? <p className="field__error">{uploadError}</p> : null}
 				<div className="shot-picker__pool">
