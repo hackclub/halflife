@@ -49,6 +49,20 @@ function hoursJustificationHint(
 const approveHours = (hours: number, hackatime: number, project: boolean): string =>
 	`${formatHours(hours)}${hackatime > 0 && !project ? ` (${formatHours(hackatime)} Hackatime)` : ""}`
 
+/** Why Approve is off while a cut journal entry has no note of its own. */
+function UnjustifiedNotice({ onShow }: { onShow(): void }) {
+	return (
+		<div aria-live="polite" className="form__actions" style={{ flexWrap: "nowrap", whiteSpace: "nowrap" }}>
+			<span className="field__error" role="alert">
+				A deflated entry has no note saying why.
+			</span>
+			<button className="btn btn--ghost btn--sm" onClick={onShow} type="button">
+				Show entry
+			</button>
+		</div>
+	)
+}
+
 export function DecisionPanel({
 	busy,
 	detail,
@@ -119,6 +133,7 @@ export function DecisionPanel({
 		signOff,
 		technicalFeatures,
 		tier,
+		unjustified,
 	} = useDecisionDraft(detail, viewer)
 	// A pasted picture is a placeholder in the message until it lands, so nothing is sent while one is on its way.
 	const [uploadingImage, setUploadingImage] = useState(false)
@@ -350,6 +365,7 @@ export function DecisionPanel({
 							|| hoursInvalid
 							|| (detail.breakdown.hackatimeStale && hoursValue === null)
 							|| hoursJustificationMissing
+							|| unjustified !== undefined
 						}
 						onClick={() => void act("approve")}
 						type="button"
@@ -395,6 +411,8 @@ export function DecisionPanel({
 							</>
 						)}
 					</div>
+				) : unjustified ? (
+					<UnjustifiedNotice onShow={() => onShowEntry(unjustified.id)} />
 				) : null}
 				<fieldset className="review-lock review-lock--contents" disabled={!mine || !open}>
 					<Field

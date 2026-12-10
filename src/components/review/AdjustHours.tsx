@@ -2,9 +2,11 @@
 
 import { useState } from "react"
 import { formatDuration, formatHours, parseDuration } from "@/components/review/format"
+import { HackatimeReview } from "@/components/review/HackatimeReview"
 import { JournalEntryView } from "@/components/review/JournalEntryView"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import type { HackatimeLinkHours } from "@/lib/hours"
 import type { ReviewEntry } from "@/lib/review-platform/types"
 
 interface Edit {
@@ -19,9 +21,14 @@ const savedTime = (entry: ReviewEntry): string =>
 /** The seconds a box holds: null when empty, NaN when it isn't a time. */
 const typedSeconds = (time: string): number | null => (time.trim() === "" ? null : (parseDuration(time) ?? Number.NaN))
 
+const savedLinkTime = (link: HackatimeLinkHours): string =>
+	link.approvedSeconds === null ? "" : formatDuration(link.approvedSeconds)
+
 const changed = (entry: ReviewEntry, edit: Edit | undefined): edit is Edit =>
 	edit !== undefined
 	&& (!Object.is(typedSeconds(edit.time), typedSeconds(savedTime(entry))) || edit.note !== (entry.reviewerNote ?? ""))
+
+const noSaves = (): void => undefined
 
 /**
  * The journal of the viewer's own standing approval, with each entry's deflation editable and one button that re-pays the approval at the new total (see `adjustApprovedHours`).
@@ -31,27 +38,39 @@ const changed = (entry: ReviewEntry, edit: Edit | undefined): edit is Edit =>
 export function AdjustableJournal({
 	approvedHours,
 	entries,
+	links,
 	shipId,
 }: {
 	approvedHours: number | null
 	entries: readonly ReviewEntry[]
+	/** The phase's linked Hackatime projects, re-deflated in the same re-pay. */
+	links: readonly HackatimeLinkHours[]
 	shipId: string
 }) {
 	const runtime = useReviewRuntime()
 	const { confirm, dialog } = useReviewConfirm()
 	const [edits, setEdits] = useState<{ [_: string]: Edit }>({})
+	const [linkEdits, setLinkEdits] = useState<{ [_: string]: string }>({})
 	const [busy, setBusy] = useState(false)
 	const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null)
 
 	const pending = entries.filter(entry => changed(entry, edits[entry.id]))
-	const invalid = pending.some(entry => Number.isNaN(typedSeconds(edits[entry.id]?.time ?? "")))
+	const pendingLinks = links.filter(
+		link =>
+			linkEdits[link.id] !== undefined
+			&& !Object.is(typedSeconds(linkEdits[link.id] ?? ""), typedSeconds(savedLinkTime(link))),
+	)
+	const changes = pending.length + pendingLinks.length
+	const invalid =
+		pending.some(entry => Number.isNaN(typedSeconds(edits[entry.id]?.time ?? "")))
+		|| pendingLinks.some(link => Number.isNaN(typedSeconds(linkEdits[link.id] ?? "")))
 
 	async function repay(): Promise<void> {
 		const sure = await confirm({
 			confirmLabel: "Re-pay",
 			message:
 				"The approval stays and the maker isn't messaged. Their coins for it are reconciled to the new total, and the unified justification is written again from the new hours, replacing any hand edits to it.",
-			title: `Re-pay this approval with ${pending.length} ${pending.length === 1 ? "entry" : "entries"} changed?`,
+			title: `Re-pay this approval with ${changes} ${changes === 1 ? "change" : "changes"}?`,
 		})
 		// Null on cancel; confirming with no input field gives the empty string.
 		if (sure === null) return
@@ -66,8 +85,15 @@ export function AdjustableJournal({
 					const seconds = typedSeconds(edit.time) ?? entry.secondsSpent
 					return { comments: edit.note, hoursApproved: Math.round((seconds / 3600) * 1000) / 1000, id: entry.id }
 				}),
+				undefined,
+				pendingLinks.map(link => {
+					// An empty box counts the computed time again.
+					const seconds = typedSeconds(linkEdits[link.id] ?? "") ?? link.claimedSeconds
+					return { hoursApproved: Math.round((seconds / 3600) * 1000) / 1000, id: link.id }
+				}),
 			)
 			setEdits({})
+			setLinkEdits({})
 			setMessage({
 				error: false,
 				text: `Re-paid at ${formatHours(outcome.approvedHours)}.${outcome.unrecovered > 0 ? ` ${outcome.unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
@@ -90,7 +116,7 @@ export function AdjustableJournal({
 				</span>
 				<button
 					className="btn btn--sm"
-					disabled={busy || invalid || pending.length === 0}
+					disabled={busy || invalid || changes === 0}
 					onClick={() => void repay()}
 					type="button"
 				>
@@ -102,6 +128,47 @@ export function AdjustableJournal({
 					</span>
 				) : null}
 			</div>
+			<HackatimeReview
+				editable={false}
+				links={links}
+				mine={false}
+				onSaving={noSaves}
+				renderCount={link => {
+					const time = linkEdits[link.id] ?? savedLinkTime(link)
+					const seconds = typedSeconds(time)
+					return (
+						<fieldset className="review-lock" disabled={busy}>
+							<div className="form__actions">
+								<label className="field__label" htmlFor={`adjust-link-${link.id}`}>
+									Count as
+								</label>
+								<input
+									className="field__input"
+									id={`adjust-link-${link.id}`}
+									onBlur={() => {
+										if (seconds !== null && !Number.isNaN(seconds))
+											setLinkEdits(all => ({ ...all, [link.id]: formatDuration(seconds) }))
+									}}
+									onChange={e => setLinkEdits(all => ({ ...all, [link.id]: e.target.value }))}
+									placeholder={formatDuration(link.claimedSeconds)}
+									style={{ width: "7rem" }}
+									title="Hours and minutes, like 2h 30m, or hours, like 2.5"
+									value={time}
+								/>
+								<span className="field__hint">
+									{formatDuration(link.claimedSeconds)} counted before review
+									{pendingLinks.includes(link) ? " · changed" : ""}
+								</span>
+								{seconds !== null && Number.isNaN(seconds) ? (
+									<span className="field__error" role="alert">
+										Use hours and minutes, like 2h 30m or 2.5
+									</span>
+								) : null}
+							</div>
+						</fieldset>
+					)
+				}}
+			/>
 			<div className="timeline">
 				{entries.map(entry => {
 					const edit = edits[entry.id] ?? { note: entry.reviewerNote ?? "", time: savedTime(entry) }

@@ -120,7 +120,7 @@ export function JournalHoursTab({
 					</div>
 				)}
 				<div className="deflation__entries">
-					{projectMode ? null : (
+					{projectMode || ship.canAdjustHours ? null : (
 						<HackatimeReview
 							editable={pending && viewer.canReviewHours && !runtime.offline}
 							links={detail.breakdown.hackatimeLinks ?? []}
@@ -139,7 +139,12 @@ export function JournalHoursTab({
 							</div>
 						</>
 					) : ship.canAdjustHours ? (
-						<AdjustableJournal approvedHours={ship.decision?.hours ?? null} entries={entries} shipId={ship.id} />
+						<AdjustableJournal
+							approvedHours={ship.decision?.hours ?? null}
+							entries={entries}
+							links={detail.breakdown.hackatimeLinks ?? []}
+							shipId={ship.id}
+						/>
 					) : (
 						<PendingJournal
 							editable={pending && viewer.canReviewHours}
