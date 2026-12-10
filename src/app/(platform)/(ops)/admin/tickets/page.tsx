@@ -15,6 +15,7 @@ import {
 	type HelpTicketState,
 	listHelpTickets,
 } from "@/lib/queries/admin-tickets"
+import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS } from "@/lib/time"
 
@@ -88,7 +89,7 @@ export default async function AdminHelpTicketsPage({
 		listHelpTickets(filter, { cursor }),
 	])
 	const shown = filter === "open" ? counts.open : filter === "closed" ? counts.closed : counts.open + counts.closed
-	const now = new Date()
+	const now = await requestTime()
 
 	const head =
 		filter === "open"
