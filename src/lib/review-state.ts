@@ -1,4 +1,4 @@
-import type { PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
+import type { Phase, PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 
 /**
  * How a review state is said and shown, in one place.
@@ -102,6 +102,38 @@ export function disputePhaseStatusText(phaseStatus: PhaseStatus, provisionalAppr
 		return `${DISPUTE_PHASE_STATUS_TEXT[phaseStatus]} · provisional (T1)`
 	return DISPUTE_PHASE_STATUS_TEXT[phaseStatus]
 }
+
+/** One hand-in, as far as a dispute timeline needs to place it: when it landed and which phase it was for. */
+export interface DisputeHandIn {
+	createdAt: Date
+	id: string
+	phase: Phase
+}
+
+/** One hand-in folded into a dispute timeline at its own time: a later hand-in reads as a resubmission, an earlier one as the original hand-in. */
+export interface DisputeResubmission {
+	at: number
+	id: string
+	label: string
+}
+
+/**
+ * A dispute's same-phase hand-ins other than the one being disputed, for the timeline markers.
+ *
+ * Taken from the submissions themselves, never from their reviews: a resubmission still awaiting its first review has no review row, and a list derived from reviews drops it, leaving the disputed decision looking like the last thing that happened while the phase sits in review on the new hand-in.
+ */
+export const disputeResubmissions = (
+	submissions: readonly DisputeHandIn[],
+	phase: Phase,
+	current: DisputeHandIn,
+): DisputeResubmission[] =>
+	submissions
+		.filter(handIn => handIn.phase === phase && handIn.id !== current.id)
+		.map(handIn => ({
+			at: handIn.createdAt.getTime(),
+			id: handIn.id,
+			label: handIn.createdAt > current.createdAt ? "resubmitted" : "handed in",
+		}))
 
 /** The badge tone for the same five states on the disputes screens. In review takes the sky the platform marks a held phase with, so it no longer reads as one with returned for changes, which keeps the orange that asks the maker to act. */
 export const DISPUTE_PHASE_STATUS_TONE: { [_ in PhaseStatus]: "danger" | "info" | "muted" | "success" | "warning" } = {

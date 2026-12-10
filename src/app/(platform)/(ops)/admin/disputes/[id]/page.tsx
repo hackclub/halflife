@@ -12,7 +12,12 @@ import { requirePermissionPage } from "@/lib/page-guards"
 import { hasPermission, Permission, Role } from "@/lib/permissions"
 import { listDisputes } from "@/lib/queries/admin-disputes"
 import { getSubmissionDetail } from "@/lib/queries/review"
-import { DISPUTE_PHASE_STATUS_TONE, disputePhaseStatusText, isProvisionalApproval } from "@/lib/review-state"
+import {
+	DISPUTE_PHASE_STATUS_TONE,
+	disputePhaseStatusText,
+	disputeResubmissions,
+	isProvisionalApproval,
+} from "@/lib/review-state"
 
 export const metadata: Metadata = {
 	title: "Dispute",
@@ -71,24 +76,8 @@ export default async function AdminDisputePage({ params }: Props) {
 	].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
 	// A provisional (T1) approval leaves the phase `in_review`, so naming it keeps the status below from reading as a hand-in still awaiting its first review.
 	const provisionalApproval = isProvisionalApproval(phaseStatus, reviewList)
-	// The phase's other hand-ins, marked where the maker handed each in, so a resubmission reads as the event it was between the reviews around it.
-	const resubmissions = [
-		...new Map(
-			detail.priorReviews
-				.filter(prior => prior.submission.phase === submission.phase && prior.submission.id !== submission.id)
-				.map(
-					prior =>
-						[
-							prior.submission.id,
-							{
-								at: prior.submission.createdAt.getTime(),
-								id: prior.submission.id,
-								label: prior.submission.createdAt > submission.createdAt ? "resubmitted" : "handed in",
-							},
-						] as const,
-				),
-		).values(),
-	]
+	// The phase's other hand-ins, marked where the maker handed each in, so a resubmission reads as the event it was between the reviews around it. From the submissions list, not the prior reviews: a resubmission still awaiting its first review has no review to derive it from, and hiding it made the disputed return look like the latest word while the phase sat in review on the new hand-in.
+	const resubmissions = disputeResubmissions(detail.submissions, submission.phase, submission)
 
 	// Staff-only comments grouped by the entry they pin to, for the thread to render under each one.
 	const internalComments: { [_: string]: DisputeInternalComment[] } = {}

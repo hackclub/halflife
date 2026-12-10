@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import {
+	type DisputeHandIn,
 	disputePhaseStatusText,
+	disputeResubmissions,
 	isProvisionalApproval,
 	type ProvisionalApprovalReview,
 	projectReviewState,
@@ -86,5 +88,37 @@ describe("disputePhaseStatusText", () => {
 		expect(disputePhaseStatusText("in_review", true)).toBe("in review · provisional (T1)")
 		expect(disputePhaseStatusText("in_review", false)).toBe("in review")
 		expect(disputePhaseStatusText("approved", true)).toBe("approved")
+	})
+})
+
+describe("disputeResubmissions", () => {
+	const current: DisputeHandIn = { createdAt: new Date("2026-11-22T17:32:00.000Z"), id: "ship-2", phase: "DESIGN" }
+
+	test("marks every other same-phase hand-in at its own time, later ones as resubmitted", () => {
+		const submissions: DisputeHandIn[] = [
+			{ createdAt: new Date("2026-10-19T00:00:00.000Z"), id: "ship-1", phase: "DESIGN" },
+			current,
+			{ createdAt: new Date("2026-11-22T23:30:00.000Z"), id: "ship-3", phase: "DESIGN" },
+			{ createdAt: new Date("2026-11-23T00:00:00.000Z"), id: "ship-4", phase: "BUILD" },
+		]
+		expect(disputeResubmissions(submissions, "DESIGN", current)).toEqual([
+			{ at: Date.parse("2026-10-19T00:00:00.000Z"), id: "ship-1", label: "handed in" },
+			{ at: Date.parse("2026-11-22T23:30:00.000Z"), id: "ship-3", label: "resubmitted" },
+		])
+	})
+
+	test("a hand-in still awaiting its first review is marked from the submissions list alone", () => {
+		const pendingResubmission: DisputeHandIn = {
+			createdAt: new Date("2026-11-22T23:30:00.000Z"),
+			id: "ship-3",
+			phase: "DESIGN",
+		}
+		expect(disputeResubmissions([current, pendingResubmission], "DESIGN", current)).toEqual([
+			{ at: pendingResubmission.createdAt.getTime(), id: "ship-3", label: "resubmitted" },
+		])
+	})
+
+	test("the disputed hand-in on its own leaves no markers", () => {
+		expect(disputeResubmissions([current], "DESIGN", current)).toEqual([])
 	})
 })
