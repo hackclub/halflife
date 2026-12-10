@@ -99,7 +99,7 @@ export default async function AdminHelpTicketsPage({
 		<section className="hl-stack">
 			<PageHeader
 				actions={
-					<div className="hl-row">
+					<div className="hl-tabs">
 						{FILTERS.map((item, index) => (
 							<Link
 								aria-current={item.id === filter || undefined}

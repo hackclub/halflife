@@ -146,7 +146,7 @@ export default async function AdminFulfillmentPage({ searchParams }: Props) {
 		<div className="hl-stack hl-page-wide">
 			<PageHeader
 				actions={
-					<div className="hl-row">
+					<div className="hl-tabs">
 						{TABS.map((item, index) => (
 							<Link
 								aria-current={item.id === tab || undefined}
