@@ -1696,8 +1696,11 @@
 		border: 2px solid var(--color-border);
 		border-radius: 999px;
 	}
+	/* A segment is a centred flex row, so the tab-key cap growing its padding and border on Alt cannot grow the line box and with it the pill's height. */
 	.hl-tabs .hl-chip {
 		position: relative;
+		display: inline-flex;
+		align-items: center;
 		white-space: nowrap;
 		background: transparent;
 		border: 0;
