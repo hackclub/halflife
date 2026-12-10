@@ -403,3 +403,13 @@ export const Theme = {
 } as const satisfies { [K in Members<"Theme">]: K }
 
 export type Theme = (typeof Theme)[keyof typeof Theme]
+
+export const TimelineCommentTargetKind = {
+	DECISION: "DECISION",
+	DISPUTE_MESSAGE: "DISPUTE_MESSAGE",
+	DISPUTE_NOTE: "DISPUTE_NOTE",
+	DISPUTE_OUTCOME: "DISPUTE_OUTCOME",
+	RESUBMISSION: "RESUBMISSION",
+} as const satisfies { [K in Members<"TimelineCommentTargetKind">]: K }
+
+export type TimelineCommentTargetKind = (typeof TimelineCommentTargetKind)[keyof typeof TimelineCommentTargetKind]
