@@ -126,9 +126,16 @@ describe("shopItemSchema / shopItemUpdateSchema", () => {
 		expect(shopItemUpdateSchema.safeParse({ grantCardMerchantIds: ["AAAPLASTIC"] }).success).toBe(false)
 	})
 
-	test("a merchant takes a name, a source note and any number of IDs", () => {
+	test("a merchant takes a name, a source note and any number of IDs, up to a generous bound", () => {
+		// 1,517 is Amazon's real Yellow Pages count, and the bound sits well above it.
 		const merchant = { merchantIds: Array.from({ length: 1517 }, (_, i) => `M${i}`), name: "Amazon" }
 		expect(grantCardMerchantSchema.safeParse(merchant).success).toBe(true)
+		expect(
+			grantCardMerchantSchema.safeParse({
+				...merchant,
+				merchantIds: Array.from({ length: 5001 }, (_, i) => `M${i}`),
+			}).success,
+		).toBe(false)
 		expect(grantCardMerchantSchema.safeParse({ name: "" }).success).toBe(false)
 		expect(grantCardMerchantSchema.safeParse({ ...merchant, merchantIds: [""] }).success).toBe(false)
 		expect(grantCardMerchantUpdateSchema.safeParse({ sourceNote: "yellow_pages" }).success).toBe(true)

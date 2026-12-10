@@ -43,6 +43,6 @@ export function cancelBlockedReason(order: {
 	if (order.status === ShopOrderStatus.FULFILLED) return "This order has been fulfilled."
 	if (order.fulfillmentStage === ShopFulfillmentStage.CANCELLED) return "This order is marked cancelled."
 	if (order.fulfillmentStage === ShopFulfillmentStage.SENT_FOR_DELIVERY)
-		return "This order has been sent for delivery. Ask staff if you need to cancel it."
-	return "Staff have already ordered this item. Ask staff if you need to cancel it."
+		return "This order has been sent for delivery. Ask staff if you need to change its delivery or cancel it."
+	return "Staff have already ordered this item. Ask staff if you need to change its delivery or cancel it."
 }

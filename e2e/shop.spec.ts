@@ -86,6 +86,51 @@ test("a participant can ask for a grant card instead of shipping", async ({ open
 	expect(await readBalance(user.id)).toBe(70)
 })
 
+test("a participant can switch an open order between shipping and a grant card on their orders page", async ({
+	openAs,
+}) => {
+	const { page, user } = await openAs({ coins: 130 })
+	await page.goto("/shop")
+
+	const item = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: itemName }) })
+	await expect(item).toBeVisible()
+	await item.hover()
+	const buy = item.getByRole("button", { name: "Buy" })
+	await waitForHydration(buy)
+	await buy.click()
+
+	const dialog = page.getByRole("dialog", { name: "How should we get this to you?" })
+	await expect(dialog).toBeVisible()
+	await dialog.getByText("Ship it to me", { exact: true }).click()
+	await dialog.getByText(/checked my mailing address/i).click()
+	await dialog.getByText(/Hack Club does not cover customs/i).click()
+	await dialog.getByText(/customs may cost more than the item itself/i).click()
+	const place = dialog.getByRole("button", { name: "Place order" })
+	await expect(place).toBeEnabled()
+	await place.click()
+	await expect(item.getByRole("button", { name: "Order another" })).toBeVisible({ timeout: 15_000 })
+	expect((await readShopOrders(user.id))[0]?.deliveryPreference).toBe("SHIP")
+
+	await page.goto("/shop/orders")
+	const grantCard = page.getByRole("button", { name: "Grant card" })
+	await expect(grantCard).toBeVisible()
+	await waitForHydration(grantCard)
+	await grantCard.click()
+
+	// The confirmation sits on the order itself, and the card flips to the new choice.
+	await expect(page.getByText(/will be paid as a grant card/)).toBeVisible({ timeout: 15_000 })
+	expect((await readShopOrders(user.id))[0]?.deliveryPreference).toBe("GRANT_CARD")
+	await expect(page.getByText("You asked for a grant card instead of shipping.")).toBeVisible()
+	await expect(grantCard).toHaveClass(/bg-violet-deep/)
+
+	const shipIt = page.getByRole("button", { name: "Ship it" })
+	await shipIt.click()
+	await expect(page.getByText(/will ship to your address/)).toBeVisible({ timeout: 15_000 })
+	expect((await readShopOrders(user.id))[0]?.deliveryPreference).toBe("SHIP")
+	await expect(page.getByText("You asked for this to be shipped to your Hack Club address.")).toBeVisible()
+	await expect(shipIt).toHaveClass(/bg-violet-deep/)
+})
+
 test("dismissing checkout places no order", async ({ openAs }) => {
 	const { page, user } = await openAs({ coins: 130 })
 	await page.goto("/shop")

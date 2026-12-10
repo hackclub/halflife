@@ -686,6 +686,8 @@ export async function getReviewDetail(
 		return url ? [url] : []
 	})
 	const cover = publicUrlFor(project.coverImageKey)
+	// A build's demo video rides on the hand-in itself, among the gallery's media like a session clip.
+	const demo = row.phase === Phase.BUILD ? publicUrlFor(row.demoVideoKey ?? null) : null
 
 	return {
 		bom,
@@ -713,7 +715,9 @@ export async function getReviewDetail(
 			hasTelescreen: maker.slackId !== null,
 			id: maker.id,
 			name: displayName(maker, "A maker"),
-			slackId: maker.slackId,
+			// The Slack id itself only travels with the roles that may see the email, as in the console's review
+			// detail; everyone else gets the `hasTelescreen` boolean and the server-side telescreen redirect.
+			slackId: viewer.seesEmail ? maker.slackId : null,
 			verificationStatus: viewer.seesRiskFlags ? maker.verificationStatus : null,
 		},
 		makerShips: (await toRows(makerSubmissions, viewer)).filter(other => other.id !== row.id),
@@ -773,7 +777,7 @@ export async function getReviewDetail(
 			fundingCapUsd: row.fundingCapUsd,
 			fundingDeclined: row.fundingDeclined,
 			id: row.id,
-			imageUrls: [...(cover ? [cover] : []), ...attachments],
+			imageUrls: [...(cover ? [cover] : []), ...(demo ? [demo] : []), ...attachments],
 			kind: row.phase === Phase.DESIGN ? "design" : "build",
 			notes: row.notes,
 			onTime: row.onTime,

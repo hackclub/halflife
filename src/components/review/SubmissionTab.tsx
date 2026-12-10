@@ -82,7 +82,13 @@ export function SubmissionTab({
 						<TelescreenTags telescreen={detail.telescreen} />
 						{detail.dispute && !detail.dispute.resolvedAt ? <StatusTag label="Disputed" status="flagged" /> : null}
 					</p>
-					{ship.notes ? <TypedText text={ship.notes} /> : null}
+					{ship.notes ? (
+						<div>
+							{/* A build's notes are the write-up it was handed in with instead of a demo video. */}
+							{ship.kind === "build" ? <p className="field__label">Why it does not work yet</p> : null}
+							<TypedText text={ship.notes} />
+						</div>
+					) : null}
 					{ship.extraNotes ? (
 						<div>
 							<p className="field__label">Maker&rsquo;s notes</p>

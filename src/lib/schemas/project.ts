@@ -37,6 +37,8 @@ export const submitSchema = z
 		attachmentKeys: z.array(z.string().max(500)).max(10).default([]),
 		/** What the maker says they changed since the review that returned this phase. The route requires it on a resubmission and drops it on a first hand-in. */
 		changesSinceLast: boundedText(4000).optional(),
+		/** The R2 key of the build's demo video, attached to the hand-in. Build only: a build that does not work yet hands in its write-up in `notes` instead. */
+		demoVideoKey: z.string().max(500).optional(),
 		/** The maker's optional notes for the reviewer about the project. */
 		extraNotes: boundedText(4000).optional(),
 		/**

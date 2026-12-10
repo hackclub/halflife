@@ -24,7 +24,7 @@ const CommentPageSchema = z.object({
 	items: z.array(CommentSchema),
 	nextCursor: z.string().nullable(),
 })
-const CommentMutationSchema = z.object({ comment: CommentSchema })
+const CommentMutationSchema = z.object({ comment: CommentSchema, commentCount: z.number() })
 
 interface Thread {
 	items: Comment[]
@@ -62,6 +62,9 @@ export function ReelComments({
 	const [sending, setSending] = useState(false)
 	const [sendError, setSendError] = useState<string | null>(null)
 	const list = useRef<HTMLOListElement>(null)
+	// Comments with a delete in flight: a second remove of the same comment would read the already-decremented
+	// count as its base and restore the wrong number on failure.
+	const removing = useRef(new Set<string>())
 
 	const reelId = reel?.id ?? null
 	// No entry yet reads as loading: the first fetch for a reel is started by the effect below, which must not set state before its await.
@@ -79,10 +82,15 @@ export function ReelComments({
 					await rpc.feed.listComments({ id, limit: PAGE, ...(cursor ? { cursor } : {}) }),
 				)
 				patchThread(id, prev => {
-					const had = cursor ? (prev?.items ?? []) : []
-					const seen = new Set(had.map(c => c.id))
+					const seen = new Set((prev?.items ?? []).map(c => c.id))
+					// A first page landing after a comment was sent mid-load must not discard it: comments sent
+					// locally that the page (fetched before they existed) does not carry stay at the top, newest
+					// first as they were prepended. Later pages append below whatever is already here.
+					const localNew = (prev?.items ?? []).filter(c => !page.items.some(p => p.id === c.id))
 					return {
-						items: [...had, ...page.items.filter(c => !seen.has(c.id))],
+						items: cursor
+							? [...(prev?.items ?? []), ...page.items.filter(c => !seen.has(c.id))]
+							: [...localNew, ...page.items],
 						nextCursor: page.nextCursor,
 						status: "ready",
 					}
@@ -131,14 +139,16 @@ export function ReelComments({
 		setSending(true)
 		setSendError(null)
 		try {
-			const { comment } = CommentMutationSchema.parse(await rpc.feed.createComment({ body, id: reel.id }))
+			const { comment, commentCount } = CommentMutationSchema.parse(await rpc.feed.createComment({ body, id: reel.id }))
 			// Newest first, so the new comment goes to the top of the thread, not the end of it.
 			patchThread(reel.id, prev => ({
 				items: [comment, ...(prev?.items ?? [])],
 				nextCursor: prev?.nextCursor ?? null,
 				status: "ready",
 			}))
-			onPatch(reel.id, { commentCount: reel.commentCount + 1 })
+			// The server's count, not this panel's captured one plus one: with the side panel and the sheet both
+			// mounted, each holds its own copy and increments from it would lose-update each other.
+			onPatch(reel.id, { commentCount })
 			setDraft("")
 			// The new comment is at the top of the thread; take the reader to it.
 			requestAnimationFrame(() => list.current?.firstElementChild?.scrollIntoView({ block: "nearest" }))
@@ -155,7 +165,8 @@ export function ReelComments({
 	}
 
 	async function remove(c: Comment) {
-		if (!reel) return
+		if (!reel || removing.current.has(c.id)) return
+		removing.current.add(c.id)
 		const { id } = reel
 		const count = reel.commentCount
 		// Gone at once; put back where it was if the server says no.
@@ -167,7 +178,9 @@ export function ReelComments({
 		})
 		onPatch(id, { commentCount: Math.max(0, count - 1) })
 		try {
-			await rpc.feed.deleteComment({ id: c.id })
+			// The server's count replaces the optimistic decrement once it lands, for the same reason as send.
+			const { commentCount } = await rpc.feed.deleteComment({ id: c.id })
+			onPatch(id, { commentCount })
 		} catch {
 			patchThread(id, prev => {
 				const items = [...(prev?.items ?? [])]
@@ -175,6 +188,8 @@ export function ReelComments({
 				return { items, nextCursor: prev?.nextCursor ?? null, status: "ready" }
 			})
 			onPatch(id, { commentCount: count })
+		} finally {
+			removing.current.delete(c.id)
 		}
 	}
 

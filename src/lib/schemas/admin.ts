@@ -118,6 +118,13 @@ export const printerAwardUpdateSchema = z
 /** A Stripe merchant network ID as HCB stores it: the Yellow Pages value, not the MCC. */
 const merchantIdSchema = z.string().trim().min(1).max(64)
 
+/**
+ * The most merchant IDs one list may carry. Generous because it has to be: a Yellow Pages merchant runs to
+ * roughly fifteen hundred network IDs (Amazon), and an item linked to one flattens all of them into its
+ * allowlist. Bounded because unbounded is a storage shape a scripted admin session could grow without limit.
+ */
+const MAX_MERCHANT_IDS = 5000
+
 /** How many cards one bulk send may create. Each is a separate HCB call, so a batch is kept small enough to finish in one request. */
 export const SHOP_GRANT_CARD_BATCH_MAX = 25
 
@@ -128,16 +135,17 @@ export const SHOP_GRANT_CARD_BATCH_MAX = 25
  */
 export const shopGrantCardBatchSchema = z
 	.object({
-		grantCardMerchantIds: z.array(merchantIdSchema).min(1, "This item has no merchant IDs yet"),
+		grantCardMerchantIds: z.array(merchantIdSchema).min(1, "This item has no merchant IDs yet").max(MAX_MERCHANT_IDS),
 		orderIds: z.array(z.string().trim().min(1).max(64)).min(1).max(SHOP_GRANT_CARD_BATCH_MAX),
 		shopItemId: z.string().trim().min(1).max(64),
 	})
 	.strict()
 
-/** A grant card merchant: a vendor, with every Stripe network ID it can be charged under. There is no cap on the IDs. */
+/** A grant card merchant: a vendor, with every Stripe network ID it can be charged under. */
+
 /** A merchant's fields with no defaults, so the create and update schemas can each decide what an absent field means. A default survives `.partial()`, which would blank the IDs and note of an edit that sent only `archived`. */
 const grantCardMerchantFields = Object.freeze({
-	merchantIds: z.array(merchantIdSchema),
+	merchantIds: z.array(merchantIdSchema).max(MAX_MERCHANT_IDS),
 	name: boundedText(120, 1),
 	sourceNote: z.string().trim().max(300),
 })
@@ -263,7 +271,7 @@ const shopItemFields = Object.freeze({
 	costUsd: z.number().min(0).max(100_000).nullable().optional(),
 	description: boundedText(2000, 1),
 	/** The IDs of the grant card merchants linked to the item, not the IDs themselves. */
-	grantCardMerchants: z.array(z.string().trim().min(1).max(64)),
+	grantCardMerchants: z.array(z.string().trim().min(1).max(64)).max(MAX_MERCHANT_IDS),
 	id: z
 		.string()
 		.trim()

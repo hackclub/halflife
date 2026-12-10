@@ -455,9 +455,10 @@ export async function purchase(
 			if (replay) return replay
 		}
 
-		// Re-checked inside the transaction: a flag set between the pre-check and the lock must still stop the purchase.
-		const freshBuyer = await tx.orm.public.User.whereUnique({ id: userId }).select("fraudFlagged").first()
-		if (freshBuyer?.fraudFlagged) throw new HttpError("FORBIDDEN", "Your account is under review. Reach out in Slack.")
+		// Re-checked inside the transaction, and the whole payout block rather than only the fraud flag: a
+		// suspension or ban landing between the gate and the lock must still stop the debit, exactly as a flag
+		// does, or the coins are trapped in an order nothing may ship or pay for until the penalty lifts.
+		await assertPayoutAllowed(tx, userId)
 
 		// Re-checked inside the transaction: the pre-check above ran against reads taken before the lock, so a shop-close or a qualification-revoke in between must not still complete. Read off the transaction so this sees a consistent snapshot.
 		await assertShopOpenFor(tx, userId)
@@ -622,14 +623,24 @@ export async function rejectOrder(orderId: string, adminId: string, reason: stri
 			)
 		await assertShopCardRefundable(tx, orderId)
 
+		// Claim the decision before refunding, conditionally on the stage it was read at: a fulfilment advance
+		// that commits first moves the stage, the claim then matches nothing, and the refund never happens. The
+		// reverse order (refund, then an unconditional update by id) let a race leave the buyer refunded with the
+		// goods in transit. A refund failure still rolls the claim back with the transaction.
+		const claimed = await tx.orm.public.ShopOrder.where({ id: orderId })
+			.where(row => row.status.in([ShopOrderStatus.PENDING, ShopOrderStatus.ON_HOLD]))
+			.where(row => row.fulfillmentStage.eq(ShopFulfillmentStage.UNFULFILLED))
+			.updateAndCount({
+				lastActorId: adminId,
+				rejectedAt: formatDbTimestamp(new Date()),
+				rejectionReason: reason,
+				status: ShopOrderStatus.REJECTED,
+			})
+		if (claimed !== 1) throw new HttpError("CONFLICT", "This order has already been decided")
+
 		await refundOrder(tx, order, adminId, reason)
 
-		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId }).updateAll({
-			lastActorId: adminId,
-			rejectedAt: formatDbTimestamp(new Date()),
-			rejectionReason: reason,
-			status: ShopOrderStatus.REJECTED,
-		})
+		const updated = await tx.orm.public.ShopOrder.whereUnique({ id: orderId }).first()
 		if (!updated) throw new HttpError("NOT_FOUND", "Order not found")
 		return updated
 	})
@@ -655,13 +666,17 @@ export async function cancelOrder(orderId: string, userId: string, reason: strin
 
 		await refundOrder(tx, order, userId, reason ?? "cancelled by the participant")
 
-		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId, status: order.status }).updateAll({
-			cancellationReason: reason,
-			cancelledAt: formatDbTimestamp(new Date()),
-			fulfillmentStage: ShopFulfillmentStage.CANCELLED,
-			lastActorId: userId,
-			status: ShopOrderStatus.CANCELLED,
-		})
+		// Conditional on the stage as read as well as the status, for the same reason `rejectOrder` claims on both:
+		// a fulfilment advance committing in between must not leave a cancelled-and-refunded order marked as sent.
+		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId, status: order.status })
+			.where(row => row.fulfillmentStage.eq(order.fulfillmentStage))
+			.updateAll({
+				cancellationReason: reason,
+				cancelledAt: formatDbTimestamp(new Date()),
+				fulfillmentStage: ShopFulfillmentStage.CANCELLED,
+				lastActorId: userId,
+				status: ShopOrderStatus.CANCELLED,
+			})
 		if (!updated) throw new HttpError("CONFLICT", "This order was decided by someone else")
 		return toShopOrderPublic(updated)
 	})
@@ -702,13 +717,16 @@ export async function changeDeliveryPreference(
 		if (deliveryPreference === ShopDeliveryPreference.GRANT_CARD && grantCardCents === null)
 			throw new HttpError("VALIDATION_FAILED", "This order has no coin value to put on a grant card. Ship it instead.")
 
-		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId, status: order.status }).updateAll({
-			deliveryPreference,
-			grantCardCents,
-			grantCardMerchantIds:
-				deliveryPreference === ShopDeliveryPreference.GRANT_CARD && item ? item.grantCardMerchantIds : [],
-			lastActorId: userId,
-		})
+		// Conditional on the stage as read as well as the status, for the same reason `cancelOrder` claims on both: a fulfilment advance committing in between must not leave a grant-card order physically ordered underneath it.
+		const [updated] = await tx.orm.public.ShopOrder.where({ id: orderId, status: order.status })
+			.where(row => row.fulfillmentStage.eq(order.fulfillmentStage))
+			.updateAll({
+				deliveryPreference,
+				grantCardCents,
+				grantCardMerchantIds:
+					deliveryPreference === ShopDeliveryPreference.GRANT_CARD && item ? item.grantCardMerchantIds : [],
+				lastActorId: userId,
+			})
 		if (!updated) throw new HttpError("CONFLICT", "This order was decided by someone else")
 		// Read back through the buyer's field list: the write returns every column, and the encrypted and staff-side ones are not the buyer's to see.
 		const fresh = await tx.orm.public.ShopOrder.whereUnique({ id: orderId })

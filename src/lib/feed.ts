@@ -1,5 +1,5 @@
 import "server-only"
-import { or } from "@prisma/orm-postgres/orm-client"
+import { and, or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { markReel } from "@/lib/analytics"
 import { avatarUrl } from "@/lib/avatar"
@@ -144,15 +144,24 @@ export async function getFeed(
 	opts: { cursor?: string; limit: number; timeZone?: string },
 ): Promise<FeedPage> {
 	const position = opts.cursor === undefined ? null : decodeCursor(opts.cursor)
-	const fetched = await (position?.at === undefined || position?.at === null
-		? feedOrdered()
-		: feedOrdered().cursor({
-				id: position.id,
-				publishedAt: position.at === null ? null : formatDbTimestamp(position.at),
-			})
-	)
-		.limit(opts.limit + 1)
-		.all()
+	// The rows after the cursor position, by filter rather than Prisma's row cursor: `publishedAt` is nullable
+	// (legacy reels have none, and they sort first in a descending list), and a position at a null `publishedAt`
+	// used to fall back to the first page, so the feed looped on page 1 forever and never reached the dated
+	// reels behind the nulls. After a null position come the rest of the nulls (by id) and then every dated
+	// reel; after a dated one, the older dated reels.
+	const ordered = feedOrdered()
+	const at = position?.at ?? null
+	const positioned = position
+		? at === null
+			? ordered.where(post => or(and(post.publishedAt.isNull(), post.id.lt(position.id)), post.publishedAt.isNotNull()))
+			: ordered.where(post =>
+					or(
+						post.publishedAt.lt(formatDbTimestamp(at)),
+						and(post.publishedAt.eq(formatDbTimestamp(at)), post.id.lt(position.id)),
+					),
+				)
+		: ordered
+	const fetched = await positioned.limit(opts.limit + 1).all()
 	const rows = fetched.map(withAuthor)
 	// The program day whose streak every author's cached run is read against; the same expiry every other surface uses.
 	const settings = await getProgramSettings()
@@ -477,16 +486,16 @@ export function addComment(postId: string, userId: string, body: string): Promis
 	})
 }
 
-/** Delete your own comment. Moderators use `hideComment` instead. */
-export async function deleteOwnComment(commentId: string, userId: string): Promise<void> {
-	await db.transaction(async tx => {
+/** Delete your own comment, returning the post's count after the decrement. Moderators use `hideComment` instead. */
+export function deleteOwnComment(commentId: string, userId: string): Promise<number> {
+	return db.transaction(async tx => {
 		// `hiddenAt: null` too: a moderator-hidden comment already had its decrement when it was hidden, so letting the owner delete it as well would take the count down a second time and could drive it negative.
 		const count = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId, userId })
 			.where(target => target.hiddenAt.isNull())
 			.updateAndCount({ deletedAt: formatDbTimestamp(new Date()) })
 		if (count === 0) throw new HttpError("NOT_FOUND", "Comment not found")
 		const comment = await tx.orm.public.PostComment.whereUnique({ id: commentId }).select("postId").firstOrThrow()
-		await bumpPostCount(tx, comment.postId, "commentCount", -count)
+		return bumpPostCount(tx, comment.postId, "commentCount", -count)
 	})
 }
 

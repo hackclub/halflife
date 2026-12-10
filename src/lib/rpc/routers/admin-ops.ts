@@ -3,6 +3,7 @@ import { z } from "zod"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { syncSubmissionToYsws } from "@/lib/airtable/sync"
 import { markSubmission } from "@/lib/analytics"
+import { rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { bomLockReason, listBom, MAX_BOM_ITEMS, syncBomToAirtable } from "@/lib/bom"
 import { readRepoBom } from "@/lib/bom-import"
@@ -121,6 +122,7 @@ export const adminOpsRouter = {
 				input.phase,
 				null,
 				[],
+				null,
 				false,
 				false,
 				false,
@@ -178,10 +180,22 @@ export const adminOpsRouter = {
 		outcomes: await sendLegacyShopDms(input.userIds, context.gate.user.id),
 	})),
 
-	/** Send the legacy-order DM to one Slack ID as a test. */
-	sendLegacyDmTest: fulfillOrders.input(legacyShopDmTestSchema).handler(async ({ context, input }) => ({
-		result: await sendLegacyShopTest(input.slackId, context.gate.user.id),
-	})),
+	/**
+	 * Send the legacy-order DM to one Slack ID as a test.
+	 *
+	 * Only to the caller's own linked Slack ID: FULFILL_ORDERS is the large, low-trust group, and a test that can
+	 * address anyone is a bot that DMs arbitrary workspace members on repeat. Rate-limited per caller as well.
+	 */
+	sendLegacyDmTest: fulfillOrders.input(legacyShopDmTestSchema).handler(async ({ context, input }) => {
+		if (rateLimitedInMemory(`legacy-dm-test:${context.gate.user.id}`, 5, 60_000))
+			throw new HttpError("RATE_LIMITED", "Slow down. Try again in a moment")
+
+		const actor = await db.orm.public.User.whereUnique({ id: context.gate.user.id }).select("slackId").first()
+		if (!actor?.slackId || actor.slackId !== input.slackId)
+			throw new HttpError("FORBIDDEN", "A test DM can only go to your own linked Slack ID")
+
+		return { result: await sendLegacyShopTest(input.slackId, context.gate.user.id) }
+	}),
 
 	/**
 	 * Replace a project's parts list with the `bom*.csv` in its repo, writing the snapshot audit row in the same transaction so the row exists exactly when the change does.
@@ -358,6 +372,14 @@ export const adminOpsRouter = {
 				)
 				.first()
 			if (!before) throw new HttpError("NOT_FOUND", "Project not found")
+
+			// The extension half of this edit is the same self-granted deadline `setWeekExtension` refuses.
+			if (
+				before.userId === context.gate.user.id
+				&& parsed.submissionExtensionUntil !== undefined
+				&& parsed.submissionExtensionUntil !== before.submissionExtensionUntil
+			)
+				throw new HttpError("FORBIDDEN", "You cannot extend your own project")
 
 			const data: {
 				starterProjectId?: string | null

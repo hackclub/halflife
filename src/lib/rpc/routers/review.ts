@@ -4,6 +4,8 @@ import { z } from "zod"
 import { getAirtableConfig } from "@/lib/airtable/client"
 import { markHeldApproval, mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor, reviewStatusForResult } from "@/lib/airtable/sync-labels"
+import { UNIFIED_EDITABLE } from "@/lib/airtable/unified-overrides"
+import { rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { ENTRY_TIER } from "@/lib/config/tiers"
 import { lockUserCredit } from "@/lib/currency"
@@ -72,7 +74,12 @@ const idInput = z.object({ id: cuid }).strict()
 const unifiedBodySchema = z
 	.object({
 		approve: z.boolean().default(false),
-		fields: z.record(z.string(), boundedText(20_000)).default({}),
+		// Key count capped at the columns the save can write: values are bounded, but an unbounded record would
+		// let one request carry thousands of 20,000-char cells past every other bound.
+		fields: z
+			.record(z.string(), boundedText(20_000))
+			.refine(fields => Object.keys(fields).length <= UNIFIED_EDITABLE.length, "Too many fields")
+			.default({}),
 		id: cuid,
 		screenshots: z.array(boundedText(2000)).max(20).default([]),
 	})
@@ -495,12 +502,21 @@ export const reviewRouter = {
 	 * The maker is told a reply exists, not the whole thread: the project page is the record. Replying does not close the dispute; a reviewer closes it or sends it back when they are done.
 	 */
 	replyToDispute: reviewWrite.input(disputeMessageSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
+		// The maker's side of this thread is rate-limited because every reply pings someone; the staff side pings the maker, so it carries the same limit.
+		if (rateLimitedInMemory(`dispute-message:${context.gate.user.id}`))
+			throw new HttpError("RATE_LIMITED", "Slow down. Try again in a moment")
+
 		const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: input.id })
-			.select("resolvedAt")
+			.select("resolvedAt", "userId")
 			.include("submission", sub => sub.select("phase", "themeProjectId"))
 			.first()
 		if (!dispute?.submission) throw new HttpError("NOT_FOUND", "Dispute not found")
 		if (dispute.resolvedAt) throw new HttpError("CONFLICT", "That dispute is already resolved")
+		// A "reviewer" reply on a dispute the caller filed about their own project would be ruling in their own favour
+		// with a staff voice, which close/send-back already refuse (`assertUninvolved`). The decider replying is the
+		// legitimate case this leaves alone: they are not the filer.
+		if (dispute.userId === context.gate.user.id)
+			throw new HttpError("FORBIDDEN", "You cannot reply as a reviewer to your own dispute")
 		const { submission } = dispute
 
 		const message = await db.orm.public.ReviewDisputeMessage.create({

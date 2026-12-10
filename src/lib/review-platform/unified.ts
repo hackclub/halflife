@@ -12,13 +12,14 @@ import {
 	isUnifiedFieldKey,
 	MAX_SCREENSHOTS,
 	parseUnifiedOverrides,
+	playableUrlMissing,
 	UNIFIED_EDITABLE,
 	type UnifiedFieldValues,
 	type UnifiedOverrides,
 	unifiedCell,
 } from "@/lib/airtable/unified-overrides"
 import { readUnifiedSubmitted, updateYswsRecord } from "@/lib/airtable/ysws"
-import { projectDisplayTitle } from "@/lib/config/program"
+import { BUILD_WRITEUP_MIN_CHARS, projectDisplayTitle } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
 import { Phase, PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
@@ -542,6 +543,8 @@ export async function getUnifiedReview(
 	const others = queue ? queue.filter(id => id !== review.id) : []
 	return {
 		airtableProblem: problem,
+		buildFailureWriteup:
+			submission.phase === Phase.BUILD && (submission.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS,
 		claimedHours: generated.claimedHours ?? 0,
 		designSentAt,
 		fields: UNIFIED_EDITABLE.map(key => ({
@@ -624,7 +627,7 @@ export async function saveUnifiedReview(
 		.include("reviewer", reviewer => reviewer.select("displayName", "name"))
 		.include("submission", handIn =>
 			handIn
-				.select("phase", "themeProjectId")
+				.select("notes", "phase", "themeProjectId")
 				.include("themeProject", owned => owned.select("buildStatus", "deletedAt", "designStatus", "userId")),
 		)
 		.first()
@@ -653,9 +656,6 @@ export async function saveUnifiedReview(
 	if (justification && !review.justification)
 		await db.orm.public.SubmissionReview.where({ id: review.id }).updateAll({ justification })
 
-	// Applying the approval is what moves the phase, pays the coins and the grant, and makes the row's own status `Approved`. A legacy approval paid at T1 returns null and is left alone.
-	const applied = input.approve ? await applyHeldApproval(review.id, adminId) : null
-
 	const generated = await generatedValues({
 		frozenApprovedHours: review.frozenApprovedHours,
 		justification,
@@ -679,7 +679,16 @@ export async function saveUnifiedReview(
 	if (!screenshots.every(isHttpUrl)) throw new HttpError("VALIDATION_FAILED", "Screenshots must be http(s) links")
 	if (input.approve && screenshots.length === 0)
 		throw new HttpError("VALIDATION_FAILED", "Pick at least one screenshot")
+	// A build's Playable URL is its demo video, which Unified requires. A build generated without one (a forced hand-in, an import) can still be sent once an admin adds the link here; a build handed in with a failure write-up instead of a video goes without one.
+	if (input.approve && playableUrlMissing(submission.phase, values.playableUrl, submission.notes))
+		throw new HttpError(
+			"VALIDATION_FAILED",
+			"Build approvals need a playable video URL: add the build's demo video link before sending it to Unified",
+		)
 	if (screenshots.join("\n") !== generated.screenshots.join("\n")) overrides.screenshots = screenshots
+
+	// Applying the approval is what moves the phase, pays the coins and the grant, and makes the row's own status `Approved`. It sits after the checks above, so a refused send leaves a held approval held rather than paid but unsent. A legacy approval paid at T1 returns null and is left alone.
+	const applied = input.approve ? await applyHeldApproval(review.id, adminId) : null
 
 	await db.orm.public.SubmissionReview.where({ id: review.id }).updateAll({
 		// Spread into a plain object, which is what the JSON column takes.
@@ -708,20 +717,6 @@ export async function saveUnifiedReview(
 			throw new HttpError("UNAVAILABLE", `Airtable refused the approval's status: ${mirrored.reason ?? "unknown"}`)
 	}
 
-	// The approval was applied by this save, so the maker's notice is due now. A retry finds it already applied and does not send it again.
-	if (applied)
-		await publishReviewDecision(
-			applied,
-			{
-				deflationReason: review.deflationReason,
-				feedback: review.feedback,
-				justification,
-				reason: review.reason,
-				reviewerEmail: review.reviewerEmail,
-			},
-			{ skipMirror: true },
-		)
-
 	const cells: { [_: string]: unknown } = {}
 	for (const key of UNIFIED_EDITABLE) cells[fieldKey(YSWS_SUBMISSION.fields[key])] = unifiedCell(key, values[key])
 	cells[fieldKey(YSWS_SUBMISSION.fields.screenshot)] = screenshots.map(url => ({ url }))
@@ -738,9 +733,31 @@ export async function saveUnifiedReview(
 	if (!written.ok)
 		throw new HttpError(
 			"UNAVAILABLE",
-			written.reason === "row_gone"
-				? "The Airtable row is gone. Retry the hand-in's sync from the project's admin page."
-				: `Airtable refused the write: ${written.reason}`,
+			// Say plainly when the approval already landed: the maker is paid and the phase approved, only this
+			// row write is outstanding, and the approval stays unstamped in this queue until a retry lands it.
+			// Without that sentence the error reads as "nothing happened" and a paid approval gets abandoned.
+			`${applied ? "The approval was applied and paid, but the Airtable row was not sent. Fix the row and retry this save – retrying completes the send without paying twice. " : ""}${
+				written.reason === "row_gone"
+					? "The Airtable row is gone. Retry the hand-in's sync from the project's admin page."
+					: `Airtable refused the write: ${written.reason}`
+			}`,
+		)
+
+	// The approval was applied by this save, so it is published now – after the row write above, so a refusal
+	// there leaves the approval unstamped and unpublished for a retry (which finds it already applied, writes
+	// the row, stamps it and sends the maker's notice through `notifyApprovalSentOn` below). Publishing first
+	// would tell Robert and the row's followers about a send that had not reached Airtable.
+	if (applied)
+		await publishReviewDecision(
+			applied,
+			{
+				deflationReason: review.deflationReason,
+				feedback: review.feedback,
+				justification,
+				reason: review.reason,
+				reviewerEmail: review.reviewerEmail,
+			},
+			{ skipMirror: true },
 		)
 
 	if (!input.approve) return { sent: false }

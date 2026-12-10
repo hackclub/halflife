@@ -160,9 +160,16 @@ export async function removeSubmissionFromYsws(
 	const recordId = await lastRecordId(themeProjectId, phase)
 	if (!recordId) return { deleted: false, skipped: "no_row", unifiedDeleted: [] }
 	const local = await deleteYswsRecord(recordId)
-	if (!local.unifiedRecordId) return { deleted: local.deleted, skipped: local.skipped, unifiedDeleted: [] }
+	// Only a local deletion that did not happen is a skip, and only then is the reason reported: carrying
+	// `skipped: undefined` (or the unified twin's skip, below) would suppress the `removed` tombstone for a row
+	// that is in fact gone, and the stale record id would keep being written to.
+	if (!local.deleted) return { deleted: false, skipped: local.skipped ?? "not_deleted", unifiedDeleted: [] }
+	if (!local.unifiedRecordId) return { deleted: true, unifiedDeleted: [] }
 	const unified = await deleteUnifiedRecords([local.unifiedRecordId])
-	return { deleted: local.deleted, skipped: unified.skipped, unifiedDeleted: unified.deleted }
+	// The local row is deleted either way, so the tombstone stands even when the twin could not be removed (the
+	// unified base is unconfigured, say): `lastRecordId` tracks the local row, and the leftover twin is a
+	// separate, visible-in-Airtable problem rather than a reason to keep pointing writers at a deleted row.
+	return { deleted: true, unifiedDeleted: unified.deleted }
 }
 
 /**

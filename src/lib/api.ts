@@ -253,6 +253,22 @@ async function readBodyWithCap(request: Request, maxBytes: number): Promise<Boun
 	return { body: new Uint8Array(Buffer.concat(chunks)).buffer }
 }
 
+/**
+ * The same capped read, for handlers that take a whole `Request` rather than parsing the body themselves
+ * (better-auth, oRPC): count bytes as they stream in and rebuild the request over the buffered body, or `null`
+ * when the body is over the cap. A declared `Content-Length` check alone is bypassable by chunked encoding,
+ * which omits the header, so the cap has to be enforced here, before the downstream handler buffers anything.
+ * Bodyless methods pass through untouched – a GET handed a body would not even construct.
+ */
+export async function cappedRequest(request: Request, maxBytes: number): Promise<Request | null> {
+	if (request.method === "GET" || request.method === "HEAD") return request
+	const read = await readBodyWithCap(request, maxBytes)
+	if (!read.body) return null
+	const headers = new Headers(request.headers)
+	headers.delete("content-length")
+	return new Request(request.url, { body: read.body, headers, method: request.method })
+}
+
 const invalid = () => fail("INVALID_BODY", "Expected a multipart form")
 
 /**

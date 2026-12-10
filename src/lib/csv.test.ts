@@ -55,6 +55,13 @@ describe("csvCell / csvRow", () => {
 		expect(csvCell(40)).toBe("40")
 	})
 
+	test("neutralises a leading formula character in a string cell", () => {
+		expect(csvCell("=HYPERLINK('x','y')")).toBe(`"'=HYPERLINK('x','y')"`)
+		expect(csvCell("+SUM(A1:A9)")).toBe("'+SUM(A1:A9)")
+		expect(csvCell("  @cmd")).toBe("'  @cmd")
+		expect(csvCell(-5)).toBe("-5")
+	})
+
 	test("quotes cells with commas, quotes or line breaks", () => {
 		expect(csvCell("a,b")).toBe('"a,b"')
 		expect(csvCell('say "hi"')).toBe('"say ""hi"""')

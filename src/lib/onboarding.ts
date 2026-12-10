@@ -64,7 +64,14 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 	// An existing project is the anchor: once the flow has made one, the theme cannot move under someone who finishes the questions the next day. With no project yet, the fallback is the theme of the current program week, so an onboarding started today is for the week it is actually happening in.
 	const [user, found] = await Promise.all([
 		db.orm.public.User.whereUnique({ id: userId })
-			.select("hardwareExperience", "onboardingCompletedAt", "onboardingStep", "trackingTutorialDismissedAt")
+			.select(
+				"bannedAt",
+				"hardwareExperience",
+				"onboardingCompletedAt",
+				"onboardingStep",
+				"suspendedUntil",
+				"trackingTutorialDismissedAt",
+			)
 			.firstOrThrow(),
 		db.orm.public.ThemeProject.where({ deletedAt: null, userId })
 			.where(candidate => candidate.theme.neq(Theme.WARMUP))
@@ -73,11 +80,19 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 			.first(),
 	])
 
+	// This read provisions the project for someone who has none yet, and provisioning includes the late-joiner
+	// windows below – deadline extensions are a write a suspended account must not be able to make by reading, so
+	// a penalized caller gets the project (the view needs one to render) but no windows. They are granted, missing
+	// ones only, on the first unpenalized read after the penalty lifts: the `found` branch below.
+	const penalized =
+		user.bannedAt !== null || (user.suspendedUntil !== null && parseDbTimestamp(user.suspendedUntil) > new Date())
+
 	let project: ReturnType<typeof pickProject>
 	let theme: Theme
 	if (found) {
 		project = pickProject(found)
 		;({ theme } = found)
+		if (!penalized) await grantLateJoinerWindows(userId, theme, await getProgramSettings(), { missingOnly: true })
 	} else {
 		const settings = await getProgramSettings()
 		theme = themeForCurrentWeek(settings.eventStartDate, settings.programTimezone)
@@ -85,7 +100,7 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 		// A late joiner is onboarded into the theme whose design week is happening now – which, after week five, is a
 		// design week that has already closed. Without a window they could never add the journal entries that prove
 		// the design work, so onboarding provisions one for each of the theme's weeks that has passed.
-		await grantLateJoinerWindows(userId, theme, settings)
+		if (!penalized) await grantLateJoinerWindows(userId, theme, settings, { missingOnly: false })
 	}
 
 	const reached = clampStep(user.onboardingStep)
@@ -129,6 +144,10 @@ async function grantLateJoinerWindows(
 	userId: string,
 	theme: Theme,
 	settings: Awaited<ReturnType<typeof getProgramSettings>>,
+	// `missingOnly` is the existing-project pass: it fills windows that were never granted (the project was
+	// provisioned while its maker was penalized) without re-granting one that has merely expired, which would
+	// hand a fresh fortnight to anyone who loads a page after theirs lapses.
+	options: { missingOnly: boolean },
 ): Promise<void> {
 	const now = new Date()
 	const until = new Date(now.getTime() + LATE_ONBOARDING_EXTENSION_DAYS * DAY_MS)
@@ -140,7 +159,7 @@ async function grantLateJoinerWindows(
 		const existing = await db.orm.public.WeekExtension.whereUnique({ userId, week })
 			.select("submissionExtensionUntil")
 			.first()
-		if (existing && parseDbTimestamp(existing.submissionExtensionUntil) > now) continue
+		if (existing && (options.missingOnly || parseDbTimestamp(existing.submissionExtensionUntil) > now)) continue
 		await db.orm.public.WeekExtension.upsert({
 			conflictOn: { userId, week },
 			create: { submissionExtensionUntil: formatDbTimestamp(until), userId, week },

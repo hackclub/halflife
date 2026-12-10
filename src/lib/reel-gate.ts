@@ -1,12 +1,12 @@
 import { isTruthy } from "@/lib/truthy"
 import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
-import { DESIGN_WEEKS } from "@/lib/config/program"
+import { DESIGN_WEEKS, submissionReelKey } from "@/lib/config/program"
 import { progressReelHours } from "@/lib/curriculum"
-import { Phase, PhaseStatus, PostStatus } from "@/lib/enums"
+import { Phase, PhaseStatus, PostStatus, type Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { statusFor } from "@/lib/phase"
-import db from "@/lib/prisma8"
+import db, { type DbOrTx } from "@/lib/prisma8"
 import { isWeekOpen } from "@/lib/program"
 
 /**
@@ -94,6 +94,29 @@ export async function getOwedReelKeys(userId: string): Promise<string[]> {
 		if (projectId && (await reelLockReason(userId, projectId, key)) === null) owed.push(key)
 
 	return owed.toSorted()
+}
+
+/**
+ * The object key of a build's demo video as the older hand-ins left it: the newest published closing reel posted under this project's build key, or null when there is none.
+ *
+ * Builds now attach their demo video to the hand-in itself (`PhaseSubmission.demoVideoKey`), so this is only the fallback for rows written before that – the unified row writer and the backfill that copies these keys onto their submissions. Only a published reel counts: a hidden or removed one is no longer evidence anyone can open, however live its bytes still are.
+ */
+export async function buildDemoObjectKey(
+	client: DbOrTx,
+	userId: string,
+	themeProjectId: string,
+	theme: Theme,
+): Promise<string | null> {
+	const reel = await client.orm.public.Post.where({
+		checkpointKey: submissionReelKey(themeProjectId, theme, Phase.BUILD),
+		deletedAt: null,
+		status: PostStatus.PUBLISHED,
+		userId,
+	})
+		.orderBy(post => post.createdAt.desc())
+		.select("objectKey")
+		.first()
+	return reel?.objectKey ?? null
 }
 
 /**

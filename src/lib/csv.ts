@@ -80,7 +80,12 @@ export function parseCsvRows(input: string): string[][] {
  * A parts link is a query string, and those are full of commas – unquoted, a link lets a seventh cell into the row and every spreadsheet mis-parses it.
  */
 export function csvCell(value: string | number): string {
-	const text = String(value)
+	let text = String(value)
+	// Formula injection: a string cell a spreadsheet would read as a formula gets a leading quote, which shows
+	// as nothing and makes the cell text. Maker-controlled names reach this writer (the BOM synced into their
+	// repo), and quoting alone does not stop a spreadsheet evaluating `=HYPERLINK(...)`. Numbers are exempt: a
+	// negative amount is data, not a formula, and stays numeric.
+	if (typeof value === "string" && /^\s*[=+\-@|]/.test(text)) text = `'${text}`
 	if (/[",\r\n]/.test(text)) return `"${text.replaceAll('"', '""')}"`
 	return text
 }

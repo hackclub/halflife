@@ -10,13 +10,14 @@ import { fieldKey, toFields, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { projectWeekLabel, reviewStatusFor } from "@/lib/airtable/sync-labels"
 import { overrideCells, parseUnifiedOverrides } from "@/lib/airtable/unified-overrides"
 import { projectUrl } from "@/lib/app-url"
-import { scheduledWeekFor } from "@/lib/config/program"
+import { BUILD_WRITEUP_MIN_CHARS, scheduledWeekFor } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
 import { HoursSource, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { buildDemoObjectKey } from "@/lib/reel-gate"
 import { findRepoFile } from "@/lib/repo-checks"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { parseDbTimestamp } from "@/lib/time"
@@ -57,18 +58,18 @@ export async function yswsFieldsFor(
 
 	const breakdown = await getHoursBreakdown(themeProjectId, phase)
 
-	// A design is judged from its repo; a build from the video of it working – the closing reel the submit sheet asks for, posted under this week's key.
+	// A design is judged from its repo; a build from the video of it working, attached to the latest hand-in. A build handed in with a write-up of why it does not work yet has no video to carry, and a build gets no repo fallback either way: the repo is already in its own column, and a Playable URL quietly pointing at it would send a build with no video to Unified looking complete. Hand-ins from before demo videos were attached left theirs as a closing reel, which is still read here until the backfill copies it onto the hand-in.
 	let playableUrl = project.githubRepo ?? ""
 	if (phase === Phase.BUILD) {
-		const demo = await db.orm.public.Post.where({
-			checkpointKey: `w${week}-reel-submission`,
-			deletedAt: null,
-			userId: project.userId,
-		})
-			.orderBy(post => post.createdAt.desc())
-			.select("objectKey")
+		const handIn = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
+			.orderBy(submission => submission.createdAt.desc())
+			.select("demoVideoKey", "notes")
 			.first()
-		playableUrl = publicUrlFor(demo?.objectKey ?? null) ?? playableUrl
+		const failureWriteup = (handIn?.notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
+		const demoKey =
+			handIn?.demoVideoKey
+			?? (failureWriteup ? null : await buildDemoObjectKey(db, project.userId, themeProjectId, project.theme))
+		playableUrl = publicUrlFor(demoKey) ?? ""
 	}
 
 	const lapseLinks = timelapseLinks(project.workSessions.flatMap(s => s.timelapses))

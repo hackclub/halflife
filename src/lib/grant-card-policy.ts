@@ -37,6 +37,18 @@ export function grantCardCapUsd(grantUsd: number | null, tier: number | null, we
 }
 
 /**
+ * What a returned card's unspent balance may pay as coins: the lower of the tier's grant and the approved grant,
+ * with no starter margin. The $33 starter cap exists only so the card itself can cover parts plus shipping; the
+ * coins-for-return rule counts the grant itself, so a starter returning a $33 card unspent is paid $30, and one
+ * approved at a $10 override is paid at most $10.
+ */
+export function grantReturnCapUsd(grantUsd: number | null, tier: number | null): number | null {
+	const tierUsd = tier === null ? undefined : getTier(tier)?.grantUsd
+	if (tierUsd === undefined) return null
+	return Math.min(grantUsd ?? 0, tierUsd)
+}
+
+/**
  * What a card grant pays: the BOM total in cents, tax and shipping included, never more than `capUsd`.
  *
  * The cap is the most a design can ever be granted: the tier's `grantUsd`, or the approved grant if that is lower. A cart over the cap is the maker's to cover, as the BOM editor says, so a card cannot be issued above it even when the parts list is bigger.

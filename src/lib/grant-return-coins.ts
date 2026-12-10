@@ -1,8 +1,7 @@
 import "server-only"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
-import { grantCardCapUsd } from "@/lib/grant-card-policy"
-import { isWeekOneStarter } from "@/lib/grant-card-preview"
+import { grantReturnCapUsd } from "@/lib/grant-card-policy"
 import { readCardGrantSpend } from "@/lib/hcb"
 import {
 	HCB_SYSTEM_USER_ID,
@@ -11,7 +10,7 @@ import {
 	type PendingReturn,
 	PRE_ACTIVATION_STATUS,
 } from "@/lib/hcb-buffer-topups"
-import db from "@/lib/prisma8"
+import db, { type DbOrTx } from "@/lib/prisma8"
 
 /**
  * Coins for a design whose grant card was handed back, or converted to a reimbursement.
@@ -23,6 +22,37 @@ import db from "@/lib/prisma8"
 export function grantReturnCoins(capUsd: number, spentCents: number): number {
 	const capCents = Math.round(capUsd * 100)
 	return Math.max(0, Math.floor((capCents - spentCents) / 100))
+}
+
+/**
+ * The entitlement re-decided on the transaction client, after the credit lock.
+ *
+ * Eligibility decided before the HCB spend reads goes stale in seconds of round trips: an admin un-approving the
+ * design in that window clears the tier and grant the outside read capped the coins at, and a mint that never
+ * re-reads would pay the full return on a design that is no longer approved – a payment re-approval never claws
+ * back, because design reconcile only touches the hours kinds. So the cap and target are recomputed here from the
+ * project as it now stands, and `null` – un-approved, declined, or nothing left to cap at – mints nothing.
+ */
+async function freshReturnTarget(
+	tx: DbOrTx,
+	themeProjectId: string,
+	spentCents: number,
+): Promise<{ capUsd: number; target: number } | null> {
+	const fresh = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+		.select("designStatus", "grantUsd", "tier")
+		.first()
+	if (!fresh || fresh.designStatus !== PhaseStatus.approved || (fresh.grantUsd ?? 0) <= 0) return null
+	const declined = await tx.orm.public.PhaseSubmission.where({
+		fundingDeclined: true,
+		phase: Phase.DESIGN,
+		themeProjectId,
+	})
+		.select("id")
+		.first()
+	if (declined) return null
+	const capUsd = grantReturnCapUsd(fresh.grantUsd, fresh.tier)
+	if (capUsd === null) return null
+	return { capUsd, target: grantReturnCoins(capUsd, spentCents) }
 }
 
 /**
@@ -173,7 +203,7 @@ export async function syncGrantReturnCoins(input: {
 			skip("HCB's status for this grant is not confirmed as a plain return, so it is not paid")
 			continue
 		}
-		const capUsd = grantCardCapUsd(project.grantUsd, project.tier, isWeekOneStarter(project.starterProjectId))
+		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
 		if (capUsd === null || (project.grantUsd ?? 0) <= 0) {
 			skip("No tier or approved grant to cap the coins at")
 			continue
@@ -226,10 +256,22 @@ export async function syncGrantReturnCoins(input: {
 		}
 		const { entry } = await db.transaction(async tx => {
 			await lockUserCredit(tx, userId)
+			const fresh = await freshReturnTarget(tx, project.id, spentCents)
+			if (!fresh) return { entry: null }
+			// A sibling issued since the outside read can still spend against the same cap.
+			const sibling = await tx.orm.public.HcbGrantCard.where({
+				phase: Phase.DESIGN,
+				status: HcbGrantCardStatus.ISSUED,
+				themeProjectId: project.id,
+			})
+				.where(card => card.supersededAt.isNull())
+				.select("id")
+				.first()
+			if (sibling) return { entry: null }
 			return reconcileGrant(tx, {
 				kind: LedgerKind.GRANT_RETURN_COINS,
-				note: `Unspent grant for ${project.title} paid as coins: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent`,
-				target,
+				note: `Unspent grant for ${project.title} paid as coins: $${fresh.capUsd} cap less $${(spentCents / 100).toFixed(2)} spent`,
+				target: fresh.target,
 				themeProjectId: project.id,
 				userId,
 			})
@@ -330,7 +372,7 @@ async function paySyncLegacyReturns(
 			)
 			continue
 		}
-		const capUsd = grantCardCapUsd(project.grantUsd, project.tier, isWeekOneStarter(project.starterProjectId))
+		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
 		if (capUsd === null || (project.grantUsd ?? 0) <= 0) {
 			skip("No tier or approved grant to cap the coins at")
 			continue
@@ -357,10 +399,12 @@ async function paySyncLegacyReturns(
 		const copiesText = copies.length === 1 ? "1 grant" : `${copies.length} grants`
 		const { entry } = await db.transaction(async tx => {
 			await lockUserCredit(tx, project.userId)
+			const fresh = await freshReturnTarget(tx, project.id, spentCents)
+			if (!fresh) return { entry: null }
 			return reconcileGrant(tx, {
 				kind: LedgerKind.GRANT_RETURN_COINS,
-				note: `Return coins for ${project.title} set to ${target}: $${capUsd} cap less $${(spentCents / 100).toFixed(2)} spent across ${copiesText} (${LEGACY_NOTE_MARK})`,
-				target,
+				note: `Return coins for ${project.title} set to ${fresh.target}: $${fresh.capUsd} cap less $${(spentCents / 100).toFixed(2)} spent across ${copiesText} (${LEGACY_NOTE_MARK})`,
+				target: fresh.target,
 				themeProjectId: project.id,
 				userId: project.userId,
 			})

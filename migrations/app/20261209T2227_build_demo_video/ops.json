@@ -1,0 +1,62 @@
+[
+  {
+    "id": "column.public.phase_submission.demoVideoKey",
+    "label": "Add column \"demoVideoKey\" to \"phase_submission\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "demoVideoKey",
+        "table": "phase_submission"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"demoVideoKey\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "phase_submission",
+          "demoVideoKey"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"demoVideoKey\" on \"phase_submission\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"demoVideoKey\"",
+        "sql": "ALTER TABLE \"public\".\"phase_submission\" ADD COLUMN \"demoVideoKey\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"demoVideoKey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "phase_submission",
+          "demoVideoKey"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"demoVideoKey\" on \"phase_submission\""
+        }
+      },
+      {
+        "description": "verify column \"demoVideoKey\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "phase_submission",
+          "demoVideoKey",
+          "text"
+        ]
+      }
+    ]
+  }
+]

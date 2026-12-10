@@ -62,6 +62,13 @@ export const ONBOARDING_CHECKPOINT_ID = "w1-onboard"
 export const MIN_PROJECT_DESCRIPTION_CHARS = 100
 
 /**
+ * How much a maker who says their build does not work yet has to write before they can hand it in without a demo video.
+ *
+ * The write-up stands in for the video, so it has to say why the project does not work and what the maker would change. Forty characters is one honest sentence; anything shorter is a shrug the reviewer cannot judge.
+ */
+export const BUILD_WRITEUP_MIN_CHARS = 40
+
+/**
  * Streaks.
  *
  * A day counts when the participant files a work session on that day in the program timezone, so the streak is derived from work rather than from logging in. Backdating an entry to the day it was worked does not extend the streak.
@@ -196,6 +203,16 @@ export function scheduleForWeek(week: number): { theme: ThemeDef; phase: Phase }
 export function scheduledWeekFor(theme: Theme, phase: Phase): number {
 	const def = getThemeDef(theme)
 	return phase === Phase.DESIGN ? def.designWeek : def.buildWeek
+}
+
+/**
+ * The checkpoint key a phase's closing reel is posted under in the submit sheet.
+ *
+ * A warm-up project has no scheduled week to name, so its key carries the project id instead, which also keeps a maker's several warm-ups from standing in for each other's hand-ins.
+ */
+export function submissionReelKey(themeProjectId: string, theme: Theme, phase: Phase): string {
+	if (theme === Theme.WARMUP) return `wu-${themeProjectId}-reel-submission`
+	return `w${scheduledWeekFor(theme, phase)}-reel-submission`
 }
 
 /**

@@ -369,7 +369,7 @@ export async function takeBackDecision(
 	const taken = await db.transaction(async tx => {
 		const submission = await tx.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 			.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
-			.include("themeProject", project => project.select("buildStatus", "designStatus", "id"))
+			.include("themeProject", project => project.select("buildStatus", "designStatus", "id", "userId"))
 			.first()
 		if (!submission?.themeProject) throw new HttpError("NOT_FOUND", "Submission not found")
 		const { phase, themeProjectId } = submission
@@ -378,6 +378,11 @@ export async function takeBackDecision(
 			throw new HttpError("CONFLICT", "This ship has no decision to take back")
 		if (standing.reviewerId !== reviewer.id && !anyReviewer)
 			throw new HttpError("FORBIDDEN", "Only the reviewer who decided can take it back")
+		// Own work is refused here, inside the transaction and before anything is unwound: `claimSubmission` after the
+		// commit also refuses it, but by then the reversal has already landed, so an admin changing their own decision
+		// would get the refusal and the reopen anyway – the override route's own-project block, bypassed.
+		if (submission.themeProject.userId === reviewer.id)
+			throw new HttpError("FORBIDDEN", "You cannot take back a decision on your own submission")
 		if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
 		const expected = STATUS_FOR_RESULT[submission.resolvedResult]
 		// A held approval (see `holdForT2` in lib/review-finalize) is still `in_review`: its reviewer can take it back before T2, and there is no credit or status to unwind.

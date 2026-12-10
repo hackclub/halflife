@@ -90,6 +90,11 @@ export async function bodies(): Promise<void> {
 		],
 		["submitPhase", submitSchema, { attachmentKeys: ["sessions/u/cart.png"], notes: "it works", phase: "DESIGN" }],
 		["submitPhase · no notes", submitSchema, { attachmentKeys: [], phase: "BUILD" }],
+		[
+			"submitPhase · demo video",
+			submitSchema,
+			{ attachmentKeys: [], demoVideoKey: "posts/u/demo.mp4", phase: "BUILD" },
+		],
 		// Declining is a plain flag like the partial agreement: absent means false, and strict mode still refuses unknown keys.
 		["submitPhase · declined funding", submitSchema, { fundingDeclined: true, phase: "DESIGN" }],
 		// The printer branch carries a machine and the two funding branches must not. The store sends `{ goal }` alone for those, so a schema that grew a required printer would break every one of them at once.

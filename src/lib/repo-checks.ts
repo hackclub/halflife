@@ -2,6 +2,7 @@ import "server-only"
 import { REPO_FILE_KINDS, type RepoFileKind, readmeBomTable, THEME_REPO_REQUIREMENTS } from "@/lib/config/repo-checks"
 import type { Theme } from "@/lib/enums"
 import { fileUrl, forgeByHostname, hostnameOf } from "@/lib/forge"
+import { isOwnHostUrl } from "@/lib/origin"
 import { containsOnshapeLink, isOnshapeLink } from "@/lib/repo"
 import {
 	readmeImageCount,
@@ -415,7 +416,9 @@ export async function readmeImageUrls(repoLink: string | null): Promise<string[]
 	const urls = readmeImageSources(snap.readme).flatMap(source => {
 		try {
 			const url = new URL(source.replace(/^\//, ""), raw)
-			return url.protocol === "https:" || url.protocol === "http:" ? [url.href] : []
+			// A README picture at our own host would be auto-loaded by the Unified screenshot picker in a
+			// reviewer's browser – a credentialed GET at a maker-chosen path, like the journal guard refuses.
+			return url.protocol === "https:" || url.protocol === "http:" ? (isOwnHostUrl(url.href) ? [] : [url.href]) : []
 		} catch {
 			return []
 		}

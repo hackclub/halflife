@@ -18,6 +18,7 @@
 		"backfill:declined-funding-coins": "bun --conditions=react-server scripts/backfill-declined-funding-coins.ts",
 		"backfill:zero-hours-coins": "bun --conditions=react-server scripts/backfill-zero-hours-coins.ts",
 		"build": "next build",
+		"build-demo:backfill": "bun --conditions=react-server scripts/backfill-build-demo-videos.ts",
 		"db:deploy": "prisma db migrate",
 		"db:generate": "prisma contract emit && bun scripts/generate-enums.ts && biome check --write src/lib/enums.ts",
 		"db:migrate": "prisma db migrate",
@@ -65,6 +66,7 @@
 		"uploads:backfill-urls": "bun --conditions=react-server scripts/backfill-upload-urls.ts",
 		"uploads:migrate-legacy": "bun scripts/migrate-legacy-uploads.ts",
 		"vendors:backfill-purchases": "bun --conditions=react-server scripts/backfill-vendor-purchases.ts",
+		"verify:build-demo": "bun --conditions=react-server scripts/verify-build-demo.ts",
 		"verify:contracts": "bun --conditions=react-server scripts/verify-contracts.ts",
 		"verify:feed": "bun --conditions=react-server scripts/verify-feed.ts",
 		"verify:forge-write": "bun --conditions=react-server scripts/verify-forge-write.ts",
@@ -79,6 +81,7 @@
 	},
 	"overrides": {
 		"@prisma/orm-toolchain": "8.0.0-rc.28",
+		"tar": "^8.0.0",
 		"zod": "^4.6.7"
 	},
 	"dependencies": {

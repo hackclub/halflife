@@ -77,11 +77,17 @@ async function advanceOrdersForPurchase(
 		if (!orderCanAdvance(order.status)) continue
 		const next = advancedStage(order.fulfillmentStage, target)
 		if (next === null) continue
-		await tx.orm.public.ShopOrder.where({ id: order.id }).update({
-			fulfillmentStage: next,
-			fulfillmentUpdatedAt: formatDbTimestamp(new Date()),
-			lastActorId: actorId,
-		})
+		// Conditional on the status and stage just read: an order decided (rejected, cancelled) since this read
+		// must not have its stage advanced underneath the decision – that is how a refunded order ends up marked
+		// as sent. A lost race advances nothing and records no change.
+		const moved = await tx.orm.public.ShopOrder.where({ id: order.id, status: order.status })
+			.where(row => row.fulfillmentStage.eq(order.fulfillmentStage))
+			.updateAndCount({
+				fulfillmentStage: next,
+				fulfillmentUpdatedAt: formatDbTimestamp(new Date()),
+				lastActorId: actorId,
+			})
+		if (moved !== 1) continue
 		changes.push({ after: next, before: order.fulfillmentStage, orderId: order.id })
 	}
 	return changes

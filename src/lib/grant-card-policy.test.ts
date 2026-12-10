@@ -6,6 +6,7 @@ import {
 	grantCardFingerprint,
 	grantCardInstructions,
 	grantCardPurpose,
+	grantReturnCapUsd,
 	merchantIdsEqual,
 	normalizeMerchantIds,
 	PRIZE_GRANT_CARD_PURPOSE,
@@ -41,6 +42,13 @@ describe("grant card policy", () => {
 
 	test("the starter cap applies only to Tier 1", () => {
 		expect(grantCardCapUsd(30, 2, true)).toBe(30)
+	})
+
+	test("return coins cap at the lower of tier and approved grant, starter margin excluded", () => {
+		expect(grantReturnCapUsd(30, 1)).toBe(30)
+		expect(grantReturnCapUsd(10, 1)).toBe(10)
+		expect(grantReturnCapUsd(65, 1)).toBe(30)
+		expect(grantReturnCapUsd(30, null)).toBeNull()
 	})
 
 	test("a project with no tier has no cap to hold it to", () => {

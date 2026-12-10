@@ -5,6 +5,7 @@ import {
 	projectDisplayTitle,
 	scheduledWeekFor,
 	scheduleForWeek,
+	submissionReelKey,
 	themeForDesignWeek,
 } from "@/lib/config/program"
 import { Phase, Theme } from "@/lib/enums"
@@ -41,5 +42,16 @@ describe("schedule", () => {
 		expect(scheduledWeekFor(Theme.PCB, Phase.BUILD)).toBe(6)
 		expect(themeForDesignWeek(1)).toBe(Theme.PCB)
 		expect(themeForDesignWeek(6)).toBeNull()
+	})
+
+	test("names a phase's closing reel by its scheduled week", () => {
+		expect(submissionReelKey("project-1", Theme.PCB, Phase.DESIGN)).toBe("w1-reel-submission")
+		expect(submissionReelKey("project-1", Theme.PCB, Phase.BUILD)).toBe("w6-reel-submission")
+		expect(submissionReelKey("project-1", Theme.BREADBOARD_COMPUTER, Phase.BUILD)).toBe("w10-reel-submission")
+	})
+
+	test("names a warm-up's closing reel by its project, for either phase", () => {
+		expect(submissionReelKey("project-1", Theme.WARMUP, Phase.DESIGN)).toBe("wu-project-1-reel-submission")
+		expect(submissionReelKey("project-1", Theme.WARMUP, Phase.BUILD)).toBe("wu-project-1-reel-submission")
 	})
 })

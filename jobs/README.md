@@ -29,6 +29,7 @@ Repeat per job with the cron from the table below. To change an existing job's s
 | `slack-review-summary` | `0 9 * * *` | public ingress |
 | `hcb-buffer-sync` | `20 * * * *` | cluster-internal |
 | `shop-grant-topup` | `35 * * * *` | cluster-internal |
+| `upload-sweep` | `47 * * * *` | cluster-internal |
 | `airtable-phone-backfill` | `30 6 * * *` | app step, runs in the image (`scripts/backfill-airtable-phone.ts --commit`) |
 
 ## Three things that decide whether this works
@@ -67,3 +68,7 @@ Do not wait for the first scheduled fire to discover a typo. Most routes accept 
 `jobs/steps/shop-grant-topup.json` tops live prize cards up to the coins their orders spent, and replaces their merchant locks when an item's list changes. It runs hourly at 35 past, UTC. It has no retries, because each run re-plans from HCB and a second run would only repeat what the first one decided.
 
 To check a change to what it would do, run the endpoint with `?dryRun=true` before the schedule picks it up. The dry run's plan is in the run logs, and it is long, so read the counts rather than the whole body.
+
+## `upload-sweep`
+
+`jobs/steps/upload-sweep.json` deletes bucket objects that were never confirmed (no `UploadedObject` record) and are past a day old, hourly at 47 past, UTC – a presigned PUT cannot be size- or type-bound, and `/confirm` is voluntary, so without this an unconfirmed object is served from the asset host indefinitely. It is capped at 200 deletions a run and reports the deferred remainder. Cluster-internal because a first pass lists every folder. The complementary half is an R2 lifecycle rule expiring unconfirmed prefixes, which lives in the bucket settings rather than this repo; the sweep is what bounds the exposure until that exists (and after it, as the belt to its braces).

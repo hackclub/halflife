@@ -6,13 +6,14 @@ import { partsFundingFor } from "@/lib/bom"
 import { fundingAgreementMissing } from "@/lib/bom-policy"
 import { usesStarterDefaultDescription } from "@/lib/config/onboarding"
 import { submitFloorFor } from "@/lib/config/printers"
-import { MIN_PROJECT_DESCRIPTION_CHARS, scheduledWeekFor } from "@/lib/config/program"
+import { BUILD_WRITEUP_MIN_CHARS, MIN_PROJECT_DESCRIPTION_CHARS, scheduledWeekFor } from "@/lib/config/program"
 import { firmwareWaiverCovers } from "@/lib/config/repo-checks"
 import { getTierOrThrow, projectTierId } from "@/lib/config/tiers"
 import { lockUserCredit } from "@/lib/currency"
 import { Phase, PhaseStatus, ReviewResult, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { getHoursBreakdown } from "@/lib/hours"
+import { lockKey } from "@/lib/locks"
 import { round2 } from "@/lib/money"
 import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -126,7 +127,7 @@ export interface SubmissionMakerNotes {
 	extraNotes?: string | null
 }
 
-/** Options for a submission made on someone else's behalf. `force` skips the programme's timing gates and the repo checks, and nothing else. */
+/** Options for a submission made on someone else's behalf. `force` skips the programme's timing gates, the repo checks and the build demo gate, and nothing else: an admin forcing a hand-in has no way to attach the maker's video, so T2 is where a forced build without one is stopped instead. */
 export interface SubmitOptions {
 	force?: boolean
 }
@@ -137,6 +138,7 @@ export async function submitPhase(
 	phase: Phase,
 	notes: string | null,
 	attachmentKeys: string[] = [],
+	demoVideoKey: string | null = null,
 	partialFundingAccepted = false,
 	fundingDeclined = false,
 	noMicrocontroller = false,
@@ -195,6 +197,22 @@ export async function submitPhase(
 			"Upload a photo or screenshot of the project as its cover before submitting this phase",
 		)
 
+	// A build is judged from the video of it working, attached to this hand-in – or, when the maker says it does not work yet, from their write-up in `notes` instead: why it does not work and what they would change. The submit sheet asks which it is and refuses to carry on without the matching evidence; this is that gate held by the server, so a hand-in that bypasses the sheet cannot reach review – or Unified – with nothing to judge it by. The write-up is the maker's own declaration that the build is not working, which is exactly the honest-failure path, so its presence is the evidence. A forced submit is exempt: an admin handing a phase in on a maker's behalf has no way to attach the maker's video.
+	const failureWriteup = (notes ?? "").trim().length >= BUILD_WRITEUP_MIN_CHARS
+	// Both at once is two contradictory stories for one build – a video of it working and a declaration that it
+	// does not work yet – and downstream reads the video first while classifying the hand-in as a no-video
+	// failure. Refuse rather than pick for the maker: the sheet sends one or the other.
+	if (phase === Phase.BUILD && !options.force && demoVideoKey && failureWriteup)
+		throw new HttpError(
+			"VALIDATION_FAILED",
+			"Send the demo video of it working or the write-up of why it does not work yet, not both.",
+		)
+	if (phase === Phase.BUILD && !options.force && !demoVideoKey && !failureWriteup)
+		throw new HttpError(
+			"UNPROCESSABLE",
+			"Attach a video of the project working before submitting this build, or write up why it does not work yet and what you would change.",
+		)
+
 	// Handing a week in is a checkpoint too; a deleted reel still owed holds it. A forced submit answers for it instead.
 	if (!options.force) await assertNoOwedReel(userId)
 
@@ -205,6 +223,13 @@ export async function submitPhase(
 	// And the object behind the key has to be a checked upload, not a name: the confirmation record is what an upload
 	// leaves behind after its bytes, size and type were verified.
 	await requireConfirmedUploads(userId, attachmentKeys, ["sessions", "covers"])
+
+	// The demo video is evidence like the carts: a design carries none, and a build's has to be the maker's own checked upload, never a name somebody typed or a stranger's key.
+	if (demoVideoKey && phase !== Phase.BUILD)
+		throw new HttpError("VALIDATION_FAILED", "A demo video is only handed in with a build")
+	if (demoVideoKey && !isOwnedKey(userId, demoVideoKey))
+		throw new HttpError("VALIDATION_FAILED", "Those uploads are not yours")
+	if (demoVideoKey) await requireConfirmedUploads(userId, [demoVideoKey], ["posts"])
 
 	const breakdown = await getHoursBreakdown(themeProjectId, phase)
 	// Counted in hours rather than in entries: a HACKATIME_TRACKED entry is a journal entry that claims no time of its own, so counting entries would let a phase be handed in with no countable work at all.
@@ -274,6 +299,15 @@ export async function submitPhase(
 	const scheduledWeek = scheduledWeekFor(project.theme, phase)
 
 	return db.transaction(async tx => {
+		// The locks every writer that must stop at the freeze takes, in the order they take them: journal entries
+		// take `journal:` then the credit lock, BOM writes the credit lock, a Hackatime link the link lock. Holding
+		// all three here serializes the flip against a write that re-checked its phase as a draft just before it:
+		// without them such a write inserts after the phase has flipped to `in_review`, past the freeze every
+		// other path enforces, and can move the hours and parts the hand-in is judged on.
+		await lockKey(tx, `journal:${userId}`)
+		await lockUserCredit(tx, userId)
+		await lockKey(tx, `hackatime-link:${userId}`)
+
 		// The gate is re-read on the transaction client: `getProgramSettings` caches the settings row for this request, so the pre-check above cannot see a submissions toggle, and a week can start or close between it and this write. Either would otherwise file a submission into a closed week.
 		const [accessSettings, accessUser, accessProject, accessWeekExt] = await Promise.all([
 			tx.orm.public.ProgramSettings.whereUnique({ id: "singleton" }).first(),
@@ -331,6 +365,7 @@ export async function submitPhase(
 		return tx.orm.public.PhaseSubmission.create({
 			attachmentKeys,
 			changesSinceLast,
+			demoVideoKey: phase === Phase.BUILD ? demoVideoKey : null,
 			extraNotes: makerNotes.extraNotes ?? null,
 			fundingCapUsd: agreedPartial ? funding.capUsd : null,
 			fundingDeclined: phase === Phase.DESIGN && fundingDeclined,

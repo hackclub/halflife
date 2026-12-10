@@ -323,6 +323,10 @@ export const adminUsersRouter = {
 		.handler(async ({ context, input }) => {
 			const { id, submissionExtensionUntil: until, week } = input
 
+			// An extension for yourself is a deadline you grant your own work; the same "admins are not exempt" rule
+			// that bars adjusting your own credit bars it, and another admin can grant it instead.
+			if (id === context.gate.user.id) throw new HttpError("FORBIDDEN", "You cannot grant yourself a week extension")
+
 			const user = await db.orm.public.User.whereUnique({ id }).select("id").first()
 			if (!user) throw new HttpError("NOT_FOUND", "User not found")
 
@@ -363,6 +367,15 @@ export const adminUsersRouter = {
 		.input(userFlagsSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
 			const { id, ...data } = input
+
+			// Clearing your own fraud flag lifts the payout hold on your own account, and extending your own
+			// submissions is granting yourself time: neither is an admin's to do for themselves, so both refuse on
+			// the actor. An email correction on your own row is left alone – it grants nothing.
+			if (
+				id === context.gate.user.id
+				&& (data.fraudFlagged !== undefined || data.submissionExtensionUntil !== undefined)
+			)
+				throw new HttpError("FORBIDDEN", "You cannot change your own fraud flag or submission extension")
 
 			const before = await db.orm.public.User.whereUnique({ id })
 				.select("email", "fraudFlagged", "submissionExtensionUntil")

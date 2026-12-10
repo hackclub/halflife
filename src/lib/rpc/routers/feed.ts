@@ -154,7 +154,10 @@ export const feedRouter = {
 			targetType: "PostComment",
 		})
 
-		return { comment: wireComment(comment) }
+		// The post's count as the server now holds it: the client patches from this rather than incrementing its
+		// own copy, which two mounted comment panels (or a slow first response) would lose-update.
+		const post = await db.orm.public.Post.whereUnique({ id: input.id }).select("commentCount").first()
+		return { comment: wireComment(comment), commentCount: post?.commentCount ?? 0 }
 	}),
 
 	/**
@@ -201,7 +204,7 @@ export const feedRouter = {
 
 	/** Delete one of your own comments. */
 	deleteComment: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
-		await deleteOwnComment(input.id, context.gate.user.id)
+		const commentCount = await deleteOwnComment(input.id, context.gate.user.id)
 
 		await logAudit({
 			action: AuditAction.USER_DELETE_COMMENT,
@@ -211,7 +214,7 @@ export const feedRouter = {
 			targetType: "PostComment",
 		})
 
-		return { deleted: true }
+		return { commentCount, deleted: true }
 	}),
 
 	/**

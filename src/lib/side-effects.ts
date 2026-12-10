@@ -38,8 +38,9 @@ export async function trackSideEffect<T>(
 ): Promise<T | null> {
 	try {
 		const result = await fn()
-		// A skipped write – sync disabled, the service unconfigured, the project gone – is not a completed side effect: a success audit row for work that never happened turns the retry jobs green and hides the outage.
-		const skipped = result !== null && typeof result === "object" && "skipped" in result
+		// A skipped write – sync disabled, the service unconfigured, the project gone – is not a completed side effect: a success audit row for work that never happened turns the retry jobs green and hides the outage. The reason has to be a string: results type `skipped?` and assign it unconditionally, so a completed write can carry `skipped: undefined`, and `"skipped" in result` alone would call that a skip – which is how an unsubmit's row deletion stopped leaving its `removed` tombstone.
+		const skipped =
+			result !== null && typeof result === "object" && "skipped" in result && typeof result.skipped === "string"
 		if (kind === "airtable" && !skipped) {
 			// A write that made or found an Airtable row reports its record id, and it is kept here: the YSWS table has no column of ours to find the row by later, so this is how a re-submission updates it and an unsubmit deletes it (lib/airtable/sync). A write that was skipped – sync turned off, Airtable not configured – logs no id, so it is retried later.
 			const recordId =

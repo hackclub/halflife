@@ -10,6 +10,7 @@ export type SyncKey =
 	| "airtable_rsvp"
 	| "airtable_loops"
 	| "claim_sweep"
+	| "upload_sweep"
 	| "printer_reconcile"
 	| "help_ticket_summary"
 	| "project_review_summary"

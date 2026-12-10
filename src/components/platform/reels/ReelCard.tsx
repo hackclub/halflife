@@ -66,16 +66,24 @@ export function pauseReels() {
  *
  * Explicit state, not a toggle: the input says which state you want, so a repeated call cannot double-count – the old REST route was a PUT for the same reason, and sending POST to it got a silent 405 that left the optimistic count standing until the next refresh.
  */
+/** Likes in flight, by reel: a second tap while one is out is dropped, not queued – the two explicit-set calls would race and the slower could win in the UI whatever the server settled. */
+const likesInFlight = new Set<string>()
+
 export function sendLike(reel: FeedItem, next: boolean, onPatch?: (id: string, patch: Partial<FeedItem>) => void) {
-	if (reel.likedByMe === next) return
+	if (reel.likedByMe === next || likesInFlight.has(reel.id)) return
+	likesInFlight.add(reel.id)
 	onPatch?.(reel.id, { likeCount: reel.likeCount + (next ? 1 : -1), likedByMe: next })
 	void (async () => {
 		try {
 			const payload = await rpc.feed.setLike({ id: reel.id, liked: next })
-			onPatch?.(reel.id, { likeCount: payload.likeCount })
+			// Both halves from the server: its count is the truth, and its `likedByMe` is the state it settled on.
+			onPatch?.(reel.id, { likeCount: payload.likeCount, likedByMe: payload.likedByMe })
 		} catch {
-			// Refused, or never arrived: put it back as it was.
+			// Refused, or never arrived: put it back as it was. Safe under the in-flight guard – nothing newer
+			// from this client can have overwritten the optimistic values it restores.
 			onPatch?.(reel.id, { likeCount: reel.likeCount, likedByMe: reel.likedByMe })
+		} finally {
+			likesInFlight.delete(reel.id)
 		}
 	})()
 }
