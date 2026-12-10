@@ -1850,19 +1850,19 @@
 	}
 	/* The comment count bubble at the left of an entry's meta row: a quiet pill that fills with its number when clicked open. */
 	.hl-comment-bubble {
+		display: inline-flex;
+		gap: 0.3rem;
 		align-items: center;
+		padding: 0.05rem 0.5rem;
+		margin-inline-end: 0.5rem;
+		font-size: 0.72rem;
+		font-weight: 700;
+		line-height: 1.4;
+		color: var(--color-ink-muted);
+		cursor: pointer;
 		background: transparent;
 		border: 1.5px solid currentColor;
 		border-radius: 999px;
-		color: var(--color-ink-muted);
-		cursor: pointer;
-		display: inline-flex;
-		font-size: 0.72rem;
-		font-weight: 700;
-		gap: 0.3rem;
-		line-height: 1.4;
-		margin-inline-end: 0.5rem;
-		padding: 0.05rem 0.5rem;
 	}
 	.hl-comment-bubble:hover {
 		color: var(--color-accent);
