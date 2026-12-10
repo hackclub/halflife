@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { saveHackatimeHours } from "@/components/review/api"
 import type { EntrySave } from "@/components/review/EntryReview"
 import { formatDuration, parseDuration } from "@/components/review/format"
@@ -20,11 +20,14 @@ export function HackatimeReview({
 	links,
 	mine,
 	onSaving,
+	renderCount,
 }: {
 	editable: boolean
 	links: readonly HackatimeLinkHours[]
 	mine: boolean
 	onSaving(id: string, state: EntrySave): void
+	/** On a standing approval, the re-pay journal's own count box in place of the autosaving one. */
+	renderCount?(link: HackatimeLinkHours): ReactNode
 }) {
 	if (links.length === 0) return null
 	return (
@@ -51,7 +54,9 @@ export function HackatimeReview({
 							: "No timelapse is filed under this Hackatime project, so nothing was taken off for time the journal also claims. "}
 						Check it against the journal: a coding entry claimed by hand is often the same time.
 					</p>
-					{editable ? (
+					{renderCount ? (
+						renderCount(link)
+					) : editable ? (
 						<fieldset className="review-lock" disabled={!mine}>
 							<HackatimeCount link={link} onSaving={onSaving} />
 						</fieldset>

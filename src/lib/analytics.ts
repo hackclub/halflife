@@ -45,7 +45,7 @@ export function isActiveDay(hours: number): boolean {
 	return roundHours(hours) >= ACTIVE_DAY_MIN_HOURS
 }
 
-async function quietly(label: string, fn: () => Promise<unknown>): Promise<void> {
+async function quietly<T>(label: string, fn: () => Promise<T>): Promise<void> {
 	try {
 		await fn()
 	} catch (err) {

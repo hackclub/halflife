@@ -48,7 +48,7 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 		if (!view && el.open) el.close()
 	}, [view])
 
-	async function run(task: () => Promise<unknown>, done?: () => void): Promise<void> {
+	async function run<T>(task: () => Promise<T>, done?: () => void): Promise<void> {
 		setErrors([])
 		setBusy(true)
 		try {

@@ -123,7 +123,7 @@ void mock.module("@/lib/notifications", () => ({
 
 const { closeDispute, returnDisputedPhaseForChanges } = await import("@/lib/disputes")
 
-async function capture(fn: () => Promise<unknown>): Promise<unknown> {
+async function capture<T>(fn: () => Promise<T>): Promise<unknown> {
 	try {
 		await fn()
 	} catch (err) {

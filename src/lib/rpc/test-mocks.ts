@@ -625,7 +625,7 @@ function installReviewMocks(): void {
 			},
 			escapeAirtableValue: (value: string) => value,
 			getAirtableConfig: () => null,
-			withRateLimitRetry: (_operation: string, fn: () => Promise<unknown>) => fn(),
+			withRateLimitRetry: <T>(_operation: string, fn: () => Promise<T>) => fn(),
 		}
 	})
 	void mock.module("@/lib/airtable/sync-labels", () => ({
@@ -745,7 +745,7 @@ export function orpcCode(err: unknown): string | undefined {
 }
 
 /** What a call threw, or null when it landed – the assertions below read better than nested try/catch. */
-export async function capture(call: () => Promise<unknown>): Promise<unknown> {
+export async function capture<T>(call: () => Promise<T>): Promise<unknown> {
 	try {
 		await call()
 		return null

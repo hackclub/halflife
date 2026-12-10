@@ -4,7 +4,7 @@ import type { useRouter } from "next/navigation"
 import { type Dispatch, type SetStateAction, useCallback, useRef } from "react"
 import type { StoreSnapshot } from "./queries/store"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
-import type { ProjectPatch } from "./store"
+import type { ProjectPatch } from "./store-types"
 import type { Project } from "./types"
 
 interface ProjectWritesOptions {

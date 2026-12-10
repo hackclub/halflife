@@ -4,8 +4,11 @@ import { IconArrowRight, IconCheck } from "@/components/platform/icons"
 import { Button } from "@/components/platform/ui"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import type { Checkpoint } from "@/lib/types"
+import { FilesStep } from "./FilesStep"
 import { Modal } from "./Modal"
-import { FilesStep, PartsStep, ReelStep, SubmitNotices } from "./SubmitSteps"
+import { PartsStep } from "./PartsStep"
+import { ReelStep } from "./ReelStep"
+import { SubmitNotices } from "./SubmitNotices"
 import { type SubmitSheet, useSubmitSheet } from "./submit-sheet"
 
 function SubmitFooter({ sheet }: { sheet: SubmitSheet }) {

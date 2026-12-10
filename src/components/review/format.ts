@@ -21,6 +21,11 @@ export function parseDuration(text: string): number | null {
 	return Math.round(Number(parts[1] ?? 0) * 60 + Number(parts[2] ?? 0)) * 60
 }
 
+/** A stored timestamp as the review screen stamps entries with it: medium date, short time. */
+export function formatDateTime(iso: string): string {
+	return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+}
+
 export const formatDollars = (amount: number): string => `$${amount.toFixed(2)}`
 
 export const formatHours = (hours: number): string => `${(Math.round(hours * 10) / 10).toFixed(1)}h`

@@ -87,7 +87,7 @@ async function rpcCall<T>(call: Promise<T>): Promise<T> {
 export const claim = (submissionId: string): Promise<{ expiresAt: string }> =>
 	rpcCall(rpc.review.claim({ id: submissionId }))
 
-export const release = (submissionId: string, keepalive = false): Promise<unknown> =>
+export const release = (submissionId: string, keepalive = false) =>
 	rpcCall((keepalive ? rpcKeepalive : rpc).review.releaseClaim({ id: submissionId }))
 
 /** Hand a claim back without caring whether it lands: leaving the screen or skipping must not stall on it, and the claim expires on its own anyway. */
@@ -99,10 +99,7 @@ export async function releaseQuietly(submissionId: string, keepalive = false): P
 	}
 }
 
-export const saveSessionHours = (
-	entry: { comments: string; hoursApproved: number; id: string },
-	keepalive = false,
-): Promise<unknown> =>
+export const saveSessionHours = (entry: { comments: string; hoursApproved: number; id: string }, keepalive = false) =>
 	rpcCall(
 		(keepalive ? rpcKeepalive : rpc).review.saveSessionHours({
 			decisions: [{ comments: entry.comments, hoursApproved: entry.hoursApproved, id: entry.id, kind: "session" }],
@@ -110,7 +107,7 @@ export const saveSessionHours = (
 	)
 
 /** A linked Hackatime project's counted hours, through the same route as an entry's. */
-export const saveHackatimeHours = (link: { hoursApproved: number; id: string }, keepalive = false): Promise<unknown> =>
+export const saveHackatimeHours = (link: { hoursApproved: number; id: string }, keepalive = false) =>
 	rpcCall(
 		(keepalive ? rpcKeepalive : rpc).review.saveSessionHours({
 			decisions: [{ hoursApproved: link.hoursApproved, id: link.id, kind: "hackatime" }],
@@ -138,7 +135,7 @@ export type DecisionBody = (
 	| { feedback: string; reason: string; result: "REJECTED" }
 ) & { takeBack?: true }
 
-export const decide = (submissionId: string, body: DecisionBody): Promise<unknown> =>
+export const decide = (submissionId: string, body: DecisionBody) =>
 	rpcCall(rpc.review.decide({ ...body, id: submissionId }))
 
 /** Re-deflate entries on your own approval, or its whole-project time, and re-pay it at the new total. */
@@ -146,33 +143,33 @@ export const adjustHours = (
 	submissionId: string,
 	entries: { comments: string; hoursApproved: number; id: string }[],
 	project?: { hours: number; note: string },
+	hackatime: { hoursApproved: number; id: string }[] = [],
 ): Promise<{ approvedHours: number; unrecovered: number }> =>
-	rpcCall(rpc.review.adjustHours({ entries, id: submissionId, project }))
+	rpcCall(rpc.review.adjustHours({ entries, hackatime, id: submissionId, project }))
 
 export const overrideDecision = (
 	projectId: string,
 	body: { action: "unapprove" | "reopen"; phase: "DESIGN" | "BUILD"; reason: string },
-): Promise<unknown> => rpcCall(rpc.review.overrideDecision({ ...body, id: projectId }))
+) => rpcCall(rpc.review.overrideDecision({ ...body, id: projectId }))
 
-export const replyToDispute = (disputeId: string, body: string): Promise<unknown> =>
+export const replyToDispute = (disputeId: string, body: string) =>
 	rpcCall(rpc.review.replyToDispute({ body, id: disputeId }))
 
-export const closeDispute = (disputeId: string, outcome?: "stood" | "superseded"): Promise<unknown> =>
+export const closeDispute = (disputeId: string, outcome?: "stood" | "superseded") =>
 	rpcCall(rpc.review.closeDispute({ id: disputeId, outcome }))
 
-export const sendDisputeBack = (disputeId: string): Promise<unknown> =>
-	rpcCall(rpc.review.sendDisputeBack({ id: disputeId }))
+export const sendDisputeBack = (disputeId: string) => rpcCall(rpc.review.sendDisputeBack({ id: disputeId }))
 
-export const returnDisputeForChanges = (disputeId: string, reason: string): Promise<unknown> =>
+export const returnDisputeForChanges = (disputeId: string, reason: string) =>
 	rpcCall(rpc.review.returnDisputeForChanges({ id: disputeId, reason }))
 
 export const addTimelineComment = (
 	targetKind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME",
 	targetId: string,
 	body: string,
-): Promise<unknown> => rpcCall(rpc.review.addTimelineComment({ body, targetId, targetKind }))
+) => rpcCall(rpc.review.addTimelineComment({ body, targetId, targetKind }))
 
-export const removeTimelineComment = (id: string): Promise<unknown> => rpcCall(rpc.review.removeTimelineComment({ id }))
+export const removeTimelineComment = (id: string) => rpcCall(rpc.review.removeTimelineComment({ id }))
 
 /** T2: save an approval's unified fields to its Airtable row, or approve it, which also sends it to the unified database. */
 export const saveUnified = (
@@ -188,29 +185,29 @@ export const addUnifiedNote = (body: {
 }): Promise<{ id: string }> => rpcCall(rpc.review.addUnifiedNote(body))
 
 /** T2: mark a note done, or open it again. */
-export const resolveUnifiedNote = (id: string, resolved: boolean): Promise<unknown> =>
+export const resolveUnifiedNote = (id: string, resolved: boolean) =>
 	rpcCall(rpc.review.resolveUnifiedNote({ id, resolved }))
 
 /** T2: delete a note you wrote. */
-export const deleteUnifiedNote = (id: string): Promise<unknown> => rpcCall(rpc.review.deleteUnifiedNote({ id }))
+export const deleteUnifiedNote = (id: string) => rpcCall(rpc.review.deleteUnifiedNote({ id }))
 
 /** A note for other reviewers, or a flag on the project, written from this ship (see "Flags & notes"). Online only: it is not part of what a decision needs, so the offline outbox does not carry it. */
 export const addReviewNote = (body: { body: string; flag: boolean; submissionId: string }): Promise<{ id: string }> =>
 	rpcCall(rpc.review.addNote(body))
 
 /** Removes a note, or clears a flag. */
-export const removeReviewNote = (id: string): Promise<unknown> => rpcCall(rpc.review.removeNote({ id }))
+export const removeReviewNote = (id: string) => rpcCall(rpc.review.removeNote({ id }))
 
 export type RobertActionBody =
 	| { action: "send" }
 	| { action: "outcome"; reason?: string; status: "approved" | "rejected" }
 
 /** Send a project to Robert, or record our outcome in it once its fraud review has passed. */
-export const robertAction = (submissionId: string, body: RobertActionBody): Promise<unknown> =>
+export const robertAction = (submissionId: string, body: RobertActionBody) =>
 	rpcCall(rpc.review.robertAction({ ...body, id: submissionId }))
 
 export type SporkActionBody = { action: "run" } | { action: "verdict"; verdict: "real" | "false_flag" | null }
 
 /** Screen a repo with Spork again, or mark its flag real or false (null clears the mark). */
-export const sporkAction = (submissionId: string, body: SporkActionBody): Promise<unknown> =>
+export const sporkAction = (submissionId: string, body: SporkActionBody) =>
 	rpcCall(rpc.review.sporkAction({ ...body, id: submissionId }))

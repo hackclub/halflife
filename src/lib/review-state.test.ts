@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import {
+	approvalStage,
+	type DisputeHandIn,
 	disputePhaseStatusText,
+	disputeResubmissions,
 	isProvisionalApproval,
 	type ProvisionalApprovalReview,
 	projectReviewState,
@@ -81,10 +84,68 @@ describe("isProvisionalApproval", () => {
 	})
 })
 
+describe("approvalStage", () => {
+	const held: ProvisionalApprovalReview = {
+		invalidated: false,
+		pass: "FINAL",
+		result: "APPROVED",
+		reviewerId: "reviewer-1",
+		unifiedApprovedAt: null,
+	}
+
+	test("a final website approval is T1 until its T2 stamp, then T2", () => {
+		expect(approvalStage(held)).toBe("T1")
+		expect(approvalStage({ ...held, unifiedApprovedAt: "2026-12-10T00:00:00.000Z" })).toBe("T2")
+	})
+
+	test("an overturned approval keeps the stage it reached", () => {
+		expect(approvalStage({ ...held, invalidated: true })).toBe("T1")
+	})
+
+	test("returns, rejections, first-pass and reviewer-less approvals have no stage", () => {
+		expect(approvalStage({ ...held, result: "RETURNED" })).toBeNull()
+		expect(approvalStage({ ...held, result: "REJECTED" })).toBeNull()
+		expect(approvalStage({ ...held, pass: "FIRST" })).toBeNull()
+		expect(approvalStage({ ...held, reviewerId: null })).toBeNull()
+	})
+})
+
 describe("disputePhaseStatusText", () => {
-	test("names a provisional approval beside the in review it hides behind", () => {
-		expect(disputePhaseStatusText("in_review", true)).toBe("in review · provisional (T1)")
+	test("names a T1 approval beside the in review it hides behind", () => {
+		expect(disputePhaseStatusText("in_review", true)).toBe("in review · T1 approval")
 		expect(disputePhaseStatusText("in_review", false)).toBe("in review")
 		expect(disputePhaseStatusText("approved", true)).toBe("approved")
+	})
+})
+
+describe("disputeResubmissions", () => {
+	const current: DisputeHandIn = { createdAt: new Date("2026-11-22T17:32:00.000Z"), id: "ship-2", phase: "DESIGN" }
+
+	test("marks every other same-phase hand-in at its own time, later ones as resubmitted", () => {
+		const submissions: DisputeHandIn[] = [
+			{ createdAt: new Date("2026-10-19T00:00:00.000Z"), id: "ship-1", phase: "DESIGN" },
+			current,
+			{ createdAt: new Date("2026-11-22T23:30:00.000Z"), id: "ship-3", phase: "DESIGN" },
+			{ createdAt: new Date("2026-11-23T00:00:00.000Z"), id: "ship-4", phase: "BUILD" },
+		]
+		expect(disputeResubmissions(submissions, "DESIGN", current)).toEqual([
+			{ at: Date.parse("2026-10-19T00:00:00.000Z"), id: "ship-1", label: "handed in" },
+			{ at: Date.parse("2026-11-22T23:30:00.000Z"), id: "ship-3", label: "resubmitted" },
+		])
+	})
+
+	test("a hand-in still awaiting its first review is marked from the submissions list alone", () => {
+		const pendingResubmission: DisputeHandIn = {
+			createdAt: new Date("2026-11-22T23:30:00.000Z"),
+			id: "ship-3",
+			phase: "DESIGN",
+		}
+		expect(disputeResubmissions([current, pendingResubmission], "DESIGN", current)).toEqual([
+			{ at: pendingResubmission.createdAt.getTime(), id: "ship-3", label: "resubmitted" },
+		])
+	})
+
+	test("the disputed hand-in on its own leaves no markers", () => {
+		expect(disputeResubmissions([current], "DESIGN", current)).toEqual([])
 	})
 })

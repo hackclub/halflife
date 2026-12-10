@@ -2,7 +2,7 @@
 
 import { useCallback } from "react"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "./rpc/client"
-import type { PostReelResult } from "./store"
+import type { PostReelResult } from "./store-types"
 import type { StoreWrites, WriteContext } from "./store-writes-shared"
 import type { CheckpointState } from "./trail"
 
