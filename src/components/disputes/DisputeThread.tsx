@@ -178,7 +178,7 @@ export function DisputeThread({
 	const personLabel = (id: string | null | undefined, name: string, image?: string | null): ReactNode => {
 		const avatar =
 			id && (viewer === "reviewer" || id === dispute.makerId) ? (
-				<Avatar className="mr-1.5 h-5 w-5 text-[0.65rem]" image={image ?? null} name={name} />
+				<Avatar className="mr-1.5 h-5 w-5 text-[0.65rem]" image={image ?? null} name={name} shape="tile" />
 			) : null
 		if (viewer !== "reviewer" || !id)
 			return (
@@ -239,13 +239,52 @@ export function DisputeThread({
 			? personLabel(dispute.resolvedById, dispute.resolvedByName, dispute.resolvedByImage)
 			: "a reviewer"
 
-	// Staff-only comments under one entry, and the little form for adding one. Only rendered when the caller passed comments at all (reviewer surfaces), so the maker's page can never show them.
-	function renderComments(target: {
+	type CommentTarget = {
 		id: string
 		kind: "DECISION" | "RESUBMISSION" | "DISPUTE_MESSAGE" | "DISPUTE_NOTE" | "DISPUTE_OUTCOME"
-	}): ReactNode {
+	}
+
+	// The bubble at the left of an entry's meta row: a speech bubble with the comment count, expanding the comments below when clicked.
+	function commentButton(target: CommentTarget): ReactNode {
 		if (internalComments === undefined) return null
 		const key = `${target.kind}:${target.id}`
+		const expanded = commentOpen === key
+		const count = internalComments[key]?.length ?? 0
+		return (
+			<button
+				aria-expanded={expanded}
+				aria-label={`Internal comments (${count})`}
+				className="hl-comment-bubble"
+				onClick={() => {
+					setCommentOpen(expanded ? null : key)
+					setCommentDraft("")
+				}}
+				title="Internal comments"
+				type="button"
+			>
+				<svg
+					aria-hidden="true"
+					fill="none"
+					height="12"
+					stroke="currentColor"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					strokeWidth="2"
+					viewBox="0 0 24 24"
+					width="12"
+				>
+					<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+				</svg>
+				<span>{count}</span>
+			</button>
+		)
+	}
+
+	// Staff-only comments under one entry, expanded by its bubble, and the little form for adding one. Only rendered when the caller passed comments at all (reviewer surfaces), so the maker's page can never show them.
+	function renderComments(target: CommentTarget): ReactNode {
+		if (internalComments === undefined) return null
+		const key = `${target.kind}:${target.id}`
+		if (commentOpen !== key) return null
 		const comments = internalComments[key] ?? []
 		return (
 			<>
@@ -275,7 +314,7 @@ export function DisputeThread({
 						<p className={skin.body}>{comment.body}</p>
 					</div>
 				))}
-				{commentOpen === key ? (
+				{
 					<div className={skin.form}>
 						<textarea
 							aria-label="Internal comment"
@@ -321,18 +360,7 @@ export function DisputeThread({
 							</button>
 						</div>
 					</div>
-				) : (
-					<button
-						className={`${skin.meta} underline`}
-						onClick={() => {
-							setCommentOpen(key)
-							setCommentDraft("")
-						}}
-						type="button"
-					>
-						{comments.length ? `Internal comments (${comments.length})` : "Add internal comment"}
-					</button>
-				)}
+				}
 			</>
 		)
 	}
@@ -423,6 +451,14 @@ export function DisputeThread({
 								: part.fromReviewer
 									? "reviewer"
 									: "maker"
+					const target =
+						part.kind === "review"
+							? { id: part.id, kind: "DECISION" as const }
+							: part.kind === "resubmitted"
+								? { id: part.id, kind: "RESUBMISSION" as const }
+								: part.id === "note"
+									? { id: dispute.id, kind: "DISPUTE_NOTE" as const }
+									: { id: part.id, kind: "DISPUTE_MESSAGE" as const }
 					const item = (
 						<li
 							className={skin.item}
@@ -433,6 +469,7 @@ export function DisputeThread({
 						>
 							<span className={`${skin.meta} flex items-center justify-between gap-4`}>
 								<span className="flex flex-wrap items-center">
+									{commentButton(target)}
 									{actorLabel(part)}
 									{part.kind === "review" && part.disputed ? " (the disputed review)" : null}
 									{part.kind === "review" && part.invalidated ? " (invalidated)" : null}
@@ -446,15 +483,7 @@ export function DisputeThread({
 							) : (
 								<p className={skin.body}>{part.body}</p>
 							)}
-							{renderComments(
-								part.kind === "review"
-									? { id: part.id, kind: "DECISION" }
-									: part.kind === "resubmitted"
-										? { id: part.id, kind: "RESUBMISSION" }
-										: part.id === "note"
-											? { id: dispute.id, kind: "DISPUTE_NOTE" }
-											: { id: part.id, kind: "DISPUTE_MESSAGE" },
-							)}
+							{renderComments(target)}
 						</li>
 					)
 					// A silence of over a week gets a rule through the list saying how long it was, so the resubmission after it reads as after a gap, not as the next breath.
@@ -484,7 +513,8 @@ export function DisputeThread({
 					) : null}
 					<div className={skin.item} data-dispute-message={surface === "console" ? "outcome" : undefined}>
 						<span className={`${skin.meta} flex items-center justify-between gap-4`}>
-							<span>
+							<span className="flex flex-wrap items-center">
+								{commentButton({ id: dispute.id, kind: "DISPUTE_OUTCOME" })}
 								{dispute.outcome === "upheld" ? (
 									<>{resolverLabel} sent this back for a fresh review</>
 								) : dispute.outcome === "returned" ? (
