@@ -74,16 +74,6 @@ export default async function AdminDisputePage({ params }: Props) {
 			<PageHeader
 				actions={
 					<div className="hl-row">
-						{isAdmin ? (
-							<>
-								<Link className="hl-btn" href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>
-									Open project in admin panel
-								</Link>
-								<Link className="hl-btn" href={`/admin/users/${project.userId}`}>
-									Open user in admin panel
-								</Link>
-							</>
-						) : null}
 						{earlier ? (
 							<Link className="hl-btn" href={`/admin/disputes/${earlier.submissionId}`}>
 								← Earlier in queue
@@ -115,13 +105,27 @@ export default async function AdminDisputePage({ params }: Props) {
 					<tr>
 						<td>Project</td>
 						<td>
-							<Link href={`/projects/${project.id}`}>{project.title || detail.themeLabel}</Link>
+							<Link className="hl-entity-name" href={`/projects/${project.id}`}>
+								{project.title || detail.themeLabel}
+							</Link>
+							{isAdmin ? (
+								<div className="hl-entity-links">
+									<Link href={`/admin/projects?q=${encodeURIComponent(project.id)}`}>Admin panel</Link>
+								</div>
+							) : null}
 						</td>
 					</tr>
 					<tr>
 						<td>Participant</td>
 						<td>
-							<Link href={`/u/${project.userId}`}>{participant}</Link>
+							<Link className="hl-entity-name" href={`/u/${project.userId}`}>
+								{participant}
+							</Link>
+							{isAdmin ? (
+								<div className="hl-entity-links">
+									<Link href={`/admin/users/${project.userId}`}>Admin panel</Link>
+								</div>
+							) : null}
 						</td>
 					</tr>
 					<tr>

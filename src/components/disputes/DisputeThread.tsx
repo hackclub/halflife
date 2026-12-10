@@ -132,14 +132,20 @@ export function DisputeThread({
 
 	// A reviewer reading the thread sees who wrote each reviewer message; the maker never does, so the name is only ever read here. On a reviewer surface the name links to that reviewer's profile.
 	const reviewerLink = (id: string | null | undefined, name: string): ReactNode =>
-		viewer === "reviewer" && id ? <Link href={`/u/${id}`}>{name}</Link> : name
+		viewer === "reviewer" && id ? (
+			<Link className="hl-reviewer-link" href={`/u/${id}`}>
+				{name}
+			</Link>
+		) : (
+			name
+		)
 
 	const actorLabel = (part: ThreadPart): ReactNode => {
 		if (part.kind === "review") {
 			const name = viewer === "reviewer" ? (part.reviewerName ?? "A reviewer") : "A reviewer"
 			return (
 				<>
-					{reviewerLink(part.reviewerId, name)} ·{" "}
+					{reviewerLink(part.reviewerId, name)}{" "}
 					{surface === "console" ? (
 						<Badge tone={REVIEW_RESULT_TONE[part.result]}>{REVIEW_RESULT_TEXT[part.result]}</Badge>
 					) : (
@@ -242,11 +248,19 @@ export function DisputeThread({
 					const kind =
 						part.kind === "review" ? `decision-${part.result.toLowerCase()}` : part.fromReviewer ? "reviewer" : "maker"
 					return (
-						<li className={skin.item} data-dispute-message={surface === "console" ? kind : undefined} key={part.id}>
-							<span className={skin.meta}>
-								{actorLabel(part)} · {fmtDateTime(part.at)}
-								{part.kind === "review" && part.disputed ? " · the disputed review" : null}
-								{part.kind === "review" && part.invalidated ? " · invalidated" : null}
+						<li
+							className={skin.item}
+							data-dispute-message={surface === "console" ? kind : undefined}
+							data-disputed={surface === "console" && part.kind === "review" && part.disputed ? true : undefined}
+							key={part.id}
+						>
+							<span className={`${skin.meta} flex items-baseline justify-between gap-4`}>
+								<span>
+									{actorLabel(part)}
+									{part.kind === "review" && part.disputed ? " (the disputed review)" : null}
+									{part.kind === "review" && part.invalidated ? " (invalidated)" : null}
+								</span>
+								<span>{fmtDateTime(part.at)}</span>
 							</span>
 							{part.kind === "review" && !part.body.trim() ? (
 								<p className={skin.meta}>No written feedback was recorded for this review.</p>
