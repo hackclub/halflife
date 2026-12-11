@@ -4,6 +4,7 @@ import { z } from "zod"
 import { bomData, bomLockReason, listBom, MAX_BOM_ITEMS, syncBomToAirtable } from "@/lib/bom"
 import { readRepoBom } from "@/lib/bom-import"
 import { lockUserCredit } from "@/lib/currency"
+import type { PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { dollars, round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
@@ -34,6 +35,19 @@ function ownProject(userId: string, id: string) {
 		.first()
 }
 
+/** Submissions open, design deadline ahead, phase not frozen – the three gates every BOM write shares. */
+async function assertBomOpen(
+	userId: string,
+	id: string,
+	project: { buildStatus: PhaseStatus; designStatus: PhaseStatus },
+): Promise<void> {
+	const access = await getSubmissionAccess(userId, id)
+	if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
+	await assertDesignOpen()
+	const locked = bomLockReason(project)
+	if (locked) throw new HttpError("PHASE_LOCKED", locked)
+}
+
 /**
  * The line, only if it belongs to one of the caller's projects – looked up through the project so someone else's item id reads as not found.
  */
@@ -45,11 +59,7 @@ async function guardBomItem(userId: string, id: string, itemId: string) {
 		.first()
 	if (!item?.themeProject) throw new HttpError("NOT_FOUND", "Part not found")
 
-	const access = await getSubmissionAccess(userId, id)
-	if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
-	await assertDesignOpen()
-	const locked = bomLockReason(item.themeProject)
-	if (locked) throw new HttpError("PHASE_LOCKED", locked)
+	await assertBomOpen(userId, id, item.themeProject)
 	return item
 }
 
@@ -57,11 +67,7 @@ async function assertBomWritable(userId: string, id: string) {
 	const project = await ownProject(userId, id)
 	if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
-	const access = await getSubmissionAccess(userId, id)
-	if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
-	await assertDesignOpen()
-	const locked = bomLockReason(project)
-	if (locked) throw new HttpError("PHASE_LOCKED", locked)
+	await assertBomOpen(userId, id, project)
 	return project
 }
 

@@ -2,6 +2,7 @@ import { z } from "zod"
 import { HttpError } from "@/lib/errors"
 import { hasPermission, hasRole, Permission, Role } from "@/lib/permissions"
 import db from "@/lib/prisma8"
+import { loadReviewableProject } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { cuid } from "@/lib/schemas/common"
@@ -21,14 +22,7 @@ export const reviewNotesRouter = {
 	addNote: reviewWrite.input(reviewNoteSchema).handler(async ({ context, input }) => {
 		const { body, flag, submissionId } = input
 
-		const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
-			.select("id")
-			.include("themeProject", proj => proj.select("deletedAt", "id", "userId"))
-			.first()
-		const project = submission?.themeProject
-		// The same null the review screen gives a reviewer's own work, which does not confirm the ship exists.
-		if (!project || project.deletedAt || project.userId === context.gate.user.id)
-			throw new HttpError("NOT_FOUND", "Ship not found")
+		const project = await loadReviewableProject(submissionId, context.gate.user.id)
 
 		if (flag) {
 			const standing = await db.orm.public.ReviewNote.where({ clearedAt: null, flag: true, themeProjectId: project.id })
@@ -43,7 +37,7 @@ export const reviewNotesRouter = {
 			flag,
 			makerId: project.userId,
 			// Every note is about the project. The ship is kept only as a record of where it was written.
-			submissionId: flag ? null : submission.id,
+			submissionId: flag ? null : submissionId,
 			themeProjectId: project.id,
 		})
 

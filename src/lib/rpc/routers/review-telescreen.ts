@@ -3,7 +3,7 @@ import { z } from "zod"
 import { displayName } from "@/lib/display-name"
 import { HttpError } from "@/lib/errors"
 import { hasRole, Permission, Role } from "@/lib/permissions"
-import db from "@/lib/prisma8"
+import { loadReviewableProject } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { cuid } from "@/lib/schemas/common"
 import {
@@ -44,13 +44,7 @@ export const reviewTelescreenRouter = {
 		.input(z.object({ id: cuid }).strict().and(robertBodySchema))
 		.handler(async ({ context, input }) => {
 			const { id, ...body } = input
-			const submission = await db.orm.public.PhaseSubmission.whereUnique({ id })
-				.select("themeProjectId")
-				.include("themeProject", proj => proj.select("deletedAt", "id", "userId"))
-				.first()
-			const project = submission?.themeProject
-			if (!project || project.deletedAt || project.userId === context.gate.user.id)
-				throw new HttpError("NOT_FOUND", "Ship not found")
+			const project = await loadReviewableProject(id, context.gate.user.id)
 			if (!isRobertConfigured()) throw new HttpError("NOT_CONFIGURED", "Robert isn't set up. Add ROBERT_API_KEY first.")
 
 			try {
@@ -77,13 +71,7 @@ export const reviewTelescreenRouter = {
 		.input(z.object({ id: cuid }).strict().and(sporkBodySchema))
 		.handler(async ({ context, input }) => {
 			const { id, ...body } = input
-			const submission = await db.orm.public.PhaseSubmission.whereUnique({ id })
-				.select("themeProjectId")
-				.include("themeProject", proj => proj.select("deletedAt", "id", "userId"))
-				.first()
-			const project = submission?.themeProject
-			if (!project || project.deletedAt || project.userId === context.gate.user.id)
-				throw new HttpError("NOT_FOUND", "Ship not found")
+			const project = await loadReviewableProject(id, context.gate.user.id)
 
 			if (body.action === "verdict") {
 				await setSporkVerdict(project.id, body.verdict, displayName(context.gate.user, "Reviewer"))

@@ -1,4 +1,3 @@
-import { rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { lockKey } from "@/lib/locks"
@@ -6,6 +5,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { maybeAutoHideReportedContent } from "@/lib/report-takedown"
 import { REPORT_TARGET_LABELS } from "@/lib/reports"
+import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { createReportSchema } from "@/lib/schemas/report"
 
@@ -19,8 +19,7 @@ export const reportsRouter = {
 	create: writeProcedure.input(createReportSchema).handler(async ({ context, input }) => {
 		const { details, reason, target, targetId } = input
 
-		if (rateLimitedInMemory(`report:${context.gate.user.id}`, 10, 60_000))
-			throw new HttpError("RATE_LIMITED", "Slow down a second, then try again.")
+		assertNotRateLimited(`report:${context.gate.user.id}`, "Slow down a second, then try again.")
 
 		const label = REPORT_TARGET_LABELS[target].toLowerCase()
 

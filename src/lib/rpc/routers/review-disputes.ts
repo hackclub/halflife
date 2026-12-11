@@ -1,12 +1,12 @@
 import { after } from "next/server"
 import { z } from "zod"
-import { rateLimitedInMemory } from "@/lib/api"
 import { closeDispute, returnDisputedPhaseForChanges, sendDisputedPhaseBack } from "@/lib/disputes"
 import { ReviewDisputeOutcome } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { notifyDisputeReply } from "@/lib/notifications"
 import { hasRole, Permission, Role } from "@/lib/permissions"
 import db from "@/lib/prisma8"
+import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
@@ -70,8 +70,7 @@ export const reviewDisputesRouter = {
 	 */
 	replyToDispute: reviewWrite.input(disputeMessageSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		// The maker's side of this thread is rate-limited because every reply pings someone; the staff side pings the maker, so it carries the same limit.
-		if (rateLimitedInMemory(`dispute-message:${context.gate.user.id}`))
-			throw new HttpError("RATE_LIMITED", "Slow down. Try again in a moment")
+		assertNotRateLimited(`dispute-message:${context.gate.user.id}`)
 
 		const dispute = await db.orm.public.ReviewDispute.whereUnique({ id: input.id })
 			.select("resolvedAt", "userId")
