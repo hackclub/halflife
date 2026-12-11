@@ -56,7 +56,9 @@ export default function DxfViewer({ file, source }: ViewerProps) {
         if (disposed) return
         url = URL.createObjectURL(new Blob([bytes], { type: 'application/dxf' }))
         instance = new Viewer(container, {
-          clearColor: new THREE.Color(0x071d1a),
+          // dxf-viewer bundles a second copy of three's types, so the checker
+          // sees our Color and theirs as distinct classes. Cast at the bridge.
+          clearColor: new THREE.Color(0x071d1a) as never,
           autoResize: true,
           colorCorrection: true,
           retainParsedDxf: true,
@@ -120,7 +122,7 @@ export default function DxfViewer({ file, source }: ViewerProps) {
     const instance = viewer.current
     const canvas = instance?.GetCanvas()
     if (!instance || !canvas) return null
-    const projected = new THREE.Vector3(p.x, p.y, 0).project(instance.GetCamera())
+    const projected = new THREE.Vector3(p.x, p.y, 0).project(instance.GetCamera() as never)
     return { x: ((projected.x + 1) / 2) * canvas.clientWidth, y: ((1 - projected.y) / 2) * canvas.clientHeight }
   }
 
