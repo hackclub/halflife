@@ -1,8 +1,15 @@
 import "server-only"
 import { isActiveDay } from "@/lib/analytics"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
-import { HoursSource, type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
-import { emptyRecordings, type LinkRow, recordingsByOwner, rollUpHours, type SessionRow } from "@/lib/hours"
+import { type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
+import {
+	emptyRecordings,
+	journalHoursOf,
+	type LinkRow,
+	recordingsByOwner,
+	rollUpHours,
+	type SessionRow,
+} from "@/lib/hours"
 import { round1 } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
@@ -232,7 +239,7 @@ export async function getDailyActivity(): Promise<DayActivity[]> {
 		}
 		row.devlogs += 1
 		row.users.add(s.themeProject.userId)
-		if (s.hoursSource !== HoursSource.HACKATIME_TRACKED) row.hours += s.hoursApproved ?? s.hoursClaimed
+		row.hours += journalHoursOf(s)
 	}
 
 	const days = [...byDay.keys()].toSorted()
@@ -353,7 +360,7 @@ export async function getDailyActivityByGoal(): Promise<GoalDayActivity[]> {
 		}
 		// The person counts as active for their goal whatever the entry's source, but only a journal entry carries journal hours – a HACKATIME_TRACKED one arrives through the link, the same exclusion `getDailyActivity` makes.
 		row.users.add(s.themeProject.userId)
-		if (s.hoursSource !== HoursSource.HACKATIME_TRACKED) row.hours += s.hoursApproved ?? s.hoursClaimed
+		row.hours += journalHoursOf(s)
 	}
 
 	const days = [...byDay.keys()].toSorted()

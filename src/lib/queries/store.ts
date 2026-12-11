@@ -15,7 +15,7 @@ import { getBalances } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
 import { HardwareExperience, HoursSource, type ParticipantGoal, Phase, PhaseStatus, Role, Theme } from "@/lib/enums"
 import { designFundingStates } from "@/lib/funding-state-queries"
-import { makerRecordings, rollUpHours } from "@/lib/hours"
+import { countsTowardJournalHours, finiteHours, makerRecordings, rollUpHours } from "@/lib/hours"
 import { round2 } from "@/lib/money"
 import { canAccessAdmin, getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
@@ -455,10 +455,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		const frozen = phase === Phase.DESIGN ? project.designApprovedHours : project.approvedHours
 		const { effectiveHours, hackatimeOverlapUnknown } = rollUpHours(phaseSessions, phaseLinks, frozen, recordings)
 		// A HACKATIME_TRACKED entry contributes zero to `effectiveHours`, so it must contribute zero here too, or the subtraction double-counts it.
-		const entryHours = phaseSessions.reduce(
-			(n, s) => n + (s.hoursSource === HoursSource.HACKATIME_TRACKED ? 0 : minutesOf(s) / 60),
-			0,
-		)
+		const entryHours = phaseSessions.reduce((n, s) => n + (countsTowardJournalHours(s) ? minutesOf(s) / 60 : 0), 0)
 		const offBook = Math.max(0, round2(effectiveHours - entryHours))
 		if (week !== undefined) offBookHours[week] = offBook
 		// Collected rather than warned about here: this snapshot feeds the trail and every project page, and the thing a participant needs to know is on the week total they are reading, not in a log.
@@ -612,5 +609,5 @@ interface SessionRow {
 
 /** What a reviewer accepted, falling back to what was claimed. */
 function minutesOf(session: SessionRow): number {
-	return Math.round((session.hoursApproved ?? session.hoursClaimed) * 60)
+	return Math.round(finiteHours(session.hoursApproved ?? session.hoursClaimed) * 60)
 }

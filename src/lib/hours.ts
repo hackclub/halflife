@@ -1,5 +1,5 @@
 import "server-only"
-import { HoursSource, Phase } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { fetchProjectSeconds, phaseWeekWindow } from "@/lib/hackatime"
 import {
 	capSubtraction,
@@ -13,13 +13,21 @@ import {
 	type RecordingsCoverage,
 	timelapseWindow,
 } from "@/lib/hours-overlap"
+import { countsTowardJournalHours, finiteHours, journalHoursOf } from "@/lib/hours-rollup"
 import { type LapseTimelapse, listMyTimelapses } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 export type { CoinSplit, LinkRow, SessionRow } from "@/lib/hours-rollup"
-export { buildCoinsFor, designCoinsFor, rollUpHours } from "@/lib/hours-rollup"
+export {
+	buildCoinsFor,
+	countsTowardJournalHours,
+	designCoinsFor,
+	finiteHours,
+	journalHoursOf,
+	rollUpHours,
+} from "@/lib/hours-rollup"
 
 /** One linked Hackatime project's time in a breakdown. */
 export interface HackatimeLinkHours {
@@ -109,10 +117,10 @@ export async function getHoursBreakdown(
 	let timelapseSeconds = 0
 	for (const s of sessions) {
 		// A tracked entry contributes no journal time, and its timelapses must not land in a coverage ratio whose denominator excludes them either.
-		if (s.hoursSource === HoursSource.HACKATIME_TRACKED) continue
+		if (!countsTowardJournalHours(s)) continue
 		for (const t of s.timelapses) timelapseSeconds += t.coveredSeconds ?? 0
-		journalHours += s.hoursApproved ?? s.hoursClaimed
-		journalHoursClaimed += s.hoursClaimed
+		journalHours += journalHoursOf(s)
+		journalHoursClaimed += finiteHours(s.hoursClaimed)
 	}
 
 	let hackatimeHours = 0

@@ -3,10 +3,10 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import { type BomLine, bomLockReason, listBom } from "@/lib/bom"
 import { THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { HoursSource, Phase, PhaseStatus, PostStatus, type ReviewResult } from "@/lib/enums"
+import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewResult } from "@/lib/enums"
 import type { FundingState } from "@/lib/funding-state"
 import { designFundingStates } from "@/lib/funding-state-queries"
-import { makerRecordings, rollUpHours } from "@/lib/hours"
+import { countsTowardJournalHours, finiteHours, journalHoursOf, makerRecordings, rollUpHours } from "@/lib/hours"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
@@ -356,8 +356,8 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 			// What the maker claimed, before any reviewer cut: journal entries at their claimed hours (a HACKATIME_TRACKED entry claims nothing – its time arrives through the link) plus linked Hackatime time at its cached total. The frozen total below already folds in every reviewer cut, so the gap between the two is the deflation.
 			const claimedHours = round2(
 				project.workSessions
-					.filter(s => s.phase === phase && s.hoursSource !== HoursSource.HACKATIME_TRACKED)
-					.reduce((n, s) => n + s.hoursClaimed, 0)
+					.filter(s => s.phase === phase && countsTowardJournalHours(s))
+					.reduce((n, s) => n + finiteHours(s.hoursClaimed), 0)
 					+ project.hackatimeLinks
 						.filter(l => l.phase === phase)
 						.reduce((n, l) => n + (l.cachedSeconds ?? 0) / 3600, 0),
@@ -366,8 +366,8 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 			// Entry-level cuts so far, before any final override: a session or link a reviewer put explicit hours on. A HACKATIME_TRACKED entry claims nothing, so it cannot be cut either.
 			const entryDeflatedHours = round2(
 				project.workSessions
-					.filter(s => s.phase === phase && s.hoursSource !== HoursSource.HACKATIME_TRACKED && s.hoursApproved !== null)
-					.reduce((n, s) => n + (s.hoursClaimed - (s.hoursApproved ?? s.hoursClaimed)), 0)
+					.filter(s => s.phase === phase && countsTowardJournalHours(s) && s.hoursApproved !== null)
+					.reduce((n, s) => n + (finiteHours(s.hoursClaimed) - journalHoursOf(s)), 0)
 					+ project.hackatimeLinks
 						.filter(l => l.phase === phase && l.hoursApproved !== null)
 						.reduce((n, l) => n + ((l.cachedSeconds ?? 0) / 3600 - (l.hoursApproved ?? 0)), 0),

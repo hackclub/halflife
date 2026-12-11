@@ -22,7 +22,8 @@ import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { projectUrl } from "@/lib/app-url"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { projectDisplayTitle, scheduledWeekFor } from "@/lib/config/program"
-import { HoursSource, Phase } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
+import { countsTowardJournalHours, finiteHours } from "@/lib/hours"
 import { round2 } from "@/lib/money"
 import type { DecryptedAddress } from "@/lib/pii"
 import db from "@/lib/prisma8"
@@ -123,9 +124,9 @@ async function approvalAlternateTracking(themeProjectId: string, phase: Phase, r
 	const sessions = await db.orm.public.WorkSession.where({ deletedAt: null, phase, themeProjectId })
 		.select("hoursClaimed", "hoursSource")
 		.all()
-	const manual = sessions.filter(s => s.hoursSource !== HoursSource.HACKATIME_TRACKED)
+	const manual = sessions.filter(s => countsTowardJournalHours(s))
 	return alternateTrackingJustification({
-		claimedHours: row.selfReportedHours ?? round2(manual.reduce((sum, s) => sum + s.hoursClaimed, 0)),
+		claimedHours: row.selfReportedHours ?? round2(manual.reduce((sum, s) => sum + finiteHours(s.hoursClaimed), 0)),
 		entryCount: manual.length,
 	})
 }

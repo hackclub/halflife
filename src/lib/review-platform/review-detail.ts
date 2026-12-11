@@ -6,8 +6,8 @@ import { listBom } from "@/lib/bom"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { displayName } from "@/lib/display-name"
-import { HoursSource, Phase, PhaseStatus, TimelineCommentTargetKind } from "@/lib/enums"
-import { getHoursBreakdown } from "@/lib/hours"
+import { Phase, PhaseStatus, TimelineCommentTargetKind } from "@/lib/enums"
+import { countsTowardJournalHours, getHoursBreakdown } from "@/lib/hours"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -255,7 +255,7 @@ export async function getReviewDetail(
 			approvedSeconds: session.hoursApproved === null ? null : Math.round(session.hoursApproved * 3600),
 			bodyHtml: renderReviewMarkdown(session.content ?? ""),
 			// A Hackatime-tracked entry's time arrives through its link, so it counts for nothing here and is shown as evidence only.
-			countsHours: session.hoursSource !== HoursSource.HACKATIME_TRACKED,
+			countsHours: countsTowardJournalHours(session),
 			date: session.effectiveDate ?? row.createdAt.slice(0, 10),
 			id: session.id,
 			imageUrls: images,
