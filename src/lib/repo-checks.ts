@@ -281,7 +281,7 @@ export async function checkRepo(
 						status: "pass",
 					}
 				: {
-						detail: `Recommended, not required: add a Markdown table with one row per part or material and columns for quantity, unit price and a buying link. The README needs at least ${bomTable.minRows} row${bomTable.minRows === 1 ? "" : "s"} to count.`,
+						detail: `Recommended, not required: add a Markdown table with one row per part or material, a column headed Part, Component, Item, Description, Material, Product, or Name, and a column headed Price, Cost, Link, URL, Supplier, Vendor, Total, or Amount. The README needs at least ${bomTable.minRows} row${bomTable.minRows === 1 ? "" : "s"} to count.`,
 						key: "readme_bom",
 						label: "No BOM table in the README",
 						link: { href: README_GUIDE_URL, label: "What goes in a README" },

@@ -182,9 +182,10 @@ export function firmwareWaiverCovers(theme: Theme, blocking: readonly { key: str
 /**
  * The columns that make a README table a BOM a reviewer can price.
  *
- * A part-like column alone is a parts list; a price, cost, link or supplier column is what turns it into a BOM the funding can be checked against. Quantity is useful but a table with only `Part | Qty` still leaves the reviewer with no price to check, so it does not count on its own.
+ * A part-like column alone is a parts list; a price, cost, link, or supplier column is what turns it into a BOM the funding can be checked against. Quantity is useful but a table with only `Part | Qty` still leaves the reviewer with no price to check, so it does not count on its own.
+ * `Name` counts as the part column too. A one-row materials table is naturally headed `Name | Qty | Price`, and rejecting it told a maker with a BOM that they had none. `Qty` does not count on its own, so a table of bare quantities and prices with no column naming what they are for still is not a BOM.
  */
-const BOM_PART_COLUMN = /\b(?:part|component|item|description|material|product)\b/
+const BOM_PART_COLUMN = /\b(?:part|component|item|description|material|product|name)\b/
 const BOM_PRICE_COLUMN = /\b(?:price|cost|link|url|supplier|vendor|total|amount)\b/
 
 /**
@@ -216,7 +217,7 @@ function isBomHeader(cells: readonly string[]): boolean {
 /**
  * The BOM table in a README, or null when there is none.
  *
- * A table is a header row, a separator row, then at least `minimumRows` data rows. The header has to name a part-like column and a price-like column, so a pinout, a controls table or a specs table does not count. Fenced code is ignored: a CSV pasted into a code block is not a rendered table, and neither is a screenshot of one – the reviewer prices the project from the table they can read.
+ * A table is a header row, a separator row, then at least `minimumRows` data rows. The header has to name a part-like column and a price-like column, so a pinout, a controls table, or a specs table does not count. Fenced code is ignored: a CSV pasted into a code block is not a rendered table, and neither is a screenshot of one – the reviewer prices the project from the table they can read.
  *
  * Both Markdown and HTML tables are accepted, because the README may be written either way.
  */

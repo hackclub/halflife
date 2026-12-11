@@ -237,6 +237,14 @@ export async function checkRepoFiles(): Promise<void> {
 			readmeBomTable("| Material | Cost |\n| --- | --- |\n| PLA | $20 |", 1)?.rows === 1,
 		)
 		check(
+			"repo-checks · a README BOM table headed Name passes",
+			readmeBomTable("| Name | Qty | Price |\n| --- | --- | --- |\n| printing costs | 1 | $1.03 |", 1)?.rows === 1,
+		)
+		check(
+			"repo-checks · quantity and price without a part column does not count",
+			readmeBomTable("| Qty | Price |\n| --- | --- |\n| 1 | $1.03 |", 1) === null,
+		)
+		check(
 			"repo-checks · an HTML BOM table passes",
 			readmeBomTable("<table><tr><th>Part</th><th>Price</th></tr><tr><td>PCB</td><td>$2</td></tr></table>", 1)?.rows
 				=== 1,
