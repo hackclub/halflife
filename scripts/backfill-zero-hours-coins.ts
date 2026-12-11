@@ -5,13 +5,7 @@ import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult, Theme } from 
 import { buildCoinsFor, designCoinsFor } from "../src/lib/hours"
 import { round2 } from "../src/lib/money"
 import db from "../src/lib/prisma8"
-
-async function ledgerTotal(themeProjectId: string, userId: string, kinds: LedgerKind[]): Promise<number> {
-	const { total } = await db.orm.public.LedgerEntry.where({ themeProjectId, userId })
-		.where(entry => entry.kind.in(kinds))
-		.aggregate(sum => ({ total: sum.sum("amount") }))
-	return total ?? 0
-}
+import { fundedHoursForFrozen, latestLiveApproval, ledgerTotal } from "./lib/approved-coins"
 
 /**
  * Pay the coins that approvals recorded with a zero approved-hours override never earned.
@@ -114,10 +108,7 @@ async function main() {
 		const status = phase === Phase.DESIGN ? project.designStatus : project.buildStatus
 		if (status !== PhaseStatus.approved) continue
 
-		const live = submission.reviews
-			.filter(review => !review.invalidated && review.result === ReviewResult.APPROVED)
-			.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
-			.at(-1)
+		const live = latestLiveApproval(submission.reviews)
 		if (!live) continue
 
 		// The fingerprint. A non-zero override, or no override at all, is not this bug.
@@ -150,7 +141,7 @@ async function main() {
 			// These approvals recorded no grant, so the tier's funded block is empty and every
 			// approved hour pays – the same rule the programme applies to declined funding.
 			const grantUsd = live.frozenGrantUsd ?? project.grantUsd ?? 0
-			const fundedHours = live.frozenFundingHours ?? (grantUsd > 0 ? tier.fundingHours : 0)
+			const fundedHours = fundedHoursForFrozen(live.frozenFundingHours, grantUsd, tier.fundingHours)
 			const { banked, spendable: hoursCoins } = designCoinsFor(tier.id, frozenHours, { fundedHours })
 			spendable = hoursCoins
 			targets.push(

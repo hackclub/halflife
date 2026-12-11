@@ -3,6 +3,7 @@ import { lockUserCredit, reconcileGrant } from "../src/lib/currency"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult } from "../src/lib/enums"
 import { designCoinsFor } from "../src/lib/hours"
 import db from "../src/lib/prisma8"
+import { fundedHoursForFrozen, latestLiveApproval, ledgerTotal } from "./lib/approved-coins"
 
 /**
  * Pay the coins that approved designs with declined parts funding never earned.
@@ -59,10 +60,7 @@ async function main() {
 		if (!project || submission.resolvedResult !== ReviewResult.APPROVED) continue
 		if (project.designStatus !== PhaseStatus.approved || seen.has(project.id)) continue
 
-		const live = submission.reviews
-			.filter(review => !review.invalidated && review.result === ReviewResult.APPROVED)
-			.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
-			.at(-1)
+		const live = latestLiveApproval(submission.reviews)
 		if (!live || live.frozenApprovedHours === null) continue
 
 		const tier = getTier(live.frozenTier ?? project.tier ?? 0)
@@ -71,21 +69,11 @@ async function main() {
 
 		// The funded block is whatever the grant bought at the time. Declining normally bought nothing, so every approved hour should have paid; an explicit reviewer override bought the tier's block, and that payout was already correct.
 		const grantUsd = live.frozenGrantUsd ?? project.grantUsd ?? 0
-		const fundedHours = grantUsd > 0 ? tier.fundingHours : 0
+		const fundedHours = fundedHoursForFrozen(null, grantUsd, tier.fundingHours)
 		const target = designCoinsFor(tier.id, live.frozenApprovedHours, { fundedHours }).spendable
 
-		const banked =
-			(
-				await db.orm.public.LedgerEntry.where({ themeProjectId: project.id, userId: project.userId })
-					.where(entry => entry.kind.in([LedgerKind.DESIGN_BANKED_HOURS]))
-					.aggregate(sum => ({ total: sum.sum("amount") }))
-			).total ?? 0
-		const excess =
-			(
-				await db.orm.public.LedgerEntry.where({ themeProjectId: project.id, userId: project.userId })
-					.where(entry => entry.kind.in([LedgerKind.DESIGN_EXCESS_HOURS]))
-					.aggregate(sum => ({ total: sum.sum("amount") }))
-			).total ?? 0
+		const banked = await ledgerTotal(project.id, project.userId, [LedgerKind.DESIGN_BANKED_HOURS])
+		const excess = await ledgerTotal(project.id, project.userId, [LedgerKind.DESIGN_EXCESS_HOURS])
 
 		payouts.push({
 			banked,
