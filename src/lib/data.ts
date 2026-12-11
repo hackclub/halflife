@@ -332,7 +332,7 @@ export const DOCS: DocArticle[] = [
 			{
 				heading: "The format",
 				paragraphs: [
-					"Hori, thirty to sixty seconds, filmed on whatever you have. Say what it is in the first five seconds. Show the thing, not your face. One idea per reel.",
+					"Vertical, thirty to sixty seconds, filmed on whatever you have. Say what it is in the first five seconds. Show the thing, not your face. One idea per reel.",
 				],
 			},
 			{
