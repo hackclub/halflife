@@ -10,6 +10,7 @@ import type { BomLine } from "@/lib/bom-schema"
 import { cx } from "@/lib/cx"
 import { formatUsd, round2 } from "@/lib/money"
 import { rpc, rpcErrorCode, rpcErrorData, rpcErrorMessage } from "@/lib/rpc/client"
+import { isSafeUrl } from "@/lib/safe-url"
 import { isRecord } from "@/lib/unknown"
 import { BomImportDialog } from "./BomImportDialog"
 import { BomLineForm } from "./BomLineForm"
@@ -58,7 +59,8 @@ function BomLineRow({
 				{formatUsd(line.quantity * line.unitCostUsd)}
 			</td>
 			<td className="hand px-3 py-2.5 text-navy-soft">
-				{line.link ? (
+				{/* A link a browser may be sent to only when it really is one: the field is free text, so anything else (a script scheme, a bare domain) renders as plain vendor text. */}
+				{isSafeUrl(line.link) ? (
 					<a
 						className="underline decoration-line-strong underline-offset-4 hover:text-navy hover:decoration-violet"
 						href={line.link}

@@ -5,6 +5,7 @@
  */
 
 import type { ReactNode } from "react"
+import { isSafeUrl } from "@/lib/safe-url"
 import { isTruthy } from "@/lib/truthy"
 
 export function PageHead({
@@ -122,15 +123,7 @@ export function TierTag({ requested = false, tier }: { requested?: boolean; tier
 	)
 }
 
-export function isSafeUrl(url: string | null | undefined): url is string {
-	if (!url) return false
-	try {
-		const parsed = new URL(url)
-		return parsed.protocol === "http:" || parsed.protocol === "https:"
-	} catch {
-		return false
-	}
-}
+export { isSafeUrl } from "@/lib/safe-url"
 
 export function SafeLink({
 	children,
