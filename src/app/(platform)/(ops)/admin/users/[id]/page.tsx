@@ -1,10 +1,8 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 import { notFound } from "next/navigation"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { CopyEmail } from "@/app/components/admin/CopyEmail"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { UserTimeline } from "@/app/components/admin/UserTimeline"
 import { CreditGrantForm } from "@/app/components/forms/CreditGrantForm"
 import { EmailForm } from "@/app/components/forms/EmailForm"
@@ -53,6 +51,10 @@ type Tab =
 	| "roles"
 
 /** The account's panels, in the order the page shows them. A tab is the only panel on the page, so switching one changes what is read rather than where the reader has scrolled to. */
+/** One profile tab's href: History is the bare profile path. */
+const userTabHref = (userId: string, tab: Tab) =>
+	tab === "history" ? `/admin/users/${userId}` : `/admin/users/${userId}?tab=${tab}`
+
 const TABS: { id: Tab; label: string }[] = [
 	{ id: "history", label: "History" },
 	{ id: "email", label: "Email" },
@@ -158,20 +160,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 				actions={
 					<div className="hl-row">
 						{user.fraudFlagged ? <Badge tone="danger">flagged</Badge> : null}
-						<div className="hl-tabs">
-							{tabs.map((item, index) => (
-								<Link
-									aria-current={item.id === tab || undefined}
-									aria-keyshortcuts={tabHotkeyShortcut(index)}
-									className="hl-chip"
-									href={item.id === "history" ? `/admin/users/${id}` : `/admin/users/${id}?tab=${item.id}`}
-									key={item.id}
-								>
-									{item.label}
-									<TabHotkey index={index} />
-								</Link>
-							))}
-						</div>
+						<AdminTabs current={tab} hrefFor={item => userTabHref(id, item.id)} items={tabs} />
 					</div>
 				}
 				compact
@@ -190,10 +179,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 				}
 				title={displayName(user, user.email)}
 			/>
-			<TabKeys
-				current={tab === "history" ? `/admin/users/${id}` : `/admin/users/${id}?tab=${tab}`}
-				hrefs={tabs.map(item => (item.id === "history" ? `/admin/users/${id}` : `/admin/users/${id}?tab=${item.id}`))}
-			/>
+			<TabKeys current={userTabHref(id, tab)} hrefs={tabHrefs(tabs, item => userTabHref(id, item.id))} />
 
 			{/* The nickname is what every surface shows; this is the one place staff need the whole name, because the payout and shipping rows split it. */}
 			{user.name && user.name !== displayName(user) ? <p className="hl-hint">Full name on file: {user.name}</p> : null}

@@ -1,8 +1,7 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { Badge, EmptyState, PageHeader, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { fmtInt } from "@/lib/numbers"
@@ -95,33 +94,20 @@ export default async function AdminHelpTicketsPage({
 		<section className="hl-stack">
 			<PageHeader
 				actions={
-					<div className="hl-tabs">
-						{FILTERS.map((item, index) => (
-							<Link
-								aria-current={item.id === filter || undefined}
-								aria-keyshortcuts={tabHotkeyShortcut(index)}
-								className="hl-chip"
-								href={filterHref(item.id)}
-								key={item.id}
-							>
-								{item.label}{" "}
-								<span className="hl-count">
-									{item.id === "open"
-										? counts.open
-										: item.id === "closed"
-											? counts.closed
-											: counts.open + counts.closed}
-								</span>
-								<TabHotkey index={index} />
-							</Link>
-						))}
-					</div>
+					<AdminTabs
+						countFor={item =>
+							item.id === "open" ? counts.open : item.id === "closed" ? counts.closed : counts.open + counts.closed
+						}
+						current={filter}
+						hrefFor={item => filterHref(item.id)}
+						items={FILTERS}
+					/>
 				}
 				compact
 				subtitle="Questions from #half-life-help. Open tickets are still waiting on a helper; closed ones were answered in Slack."
 				title="Help tickets"
 			/>
-			<TabKeys current={filterHref(filter)} hrefs={FILTERS.map(item => filterHref(item.id))} />
+			<TabKeys current={filterHref(filter)} hrefs={tabHrefs(FILTERS, item => filterHref(item.id))} />
 
 			<Panel title={`${active.label} help tickets · ${fmtInt(shown)}`}>
 				{tickets.length === 0 ? (

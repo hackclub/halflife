@@ -1,9 +1,8 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { ReportDecisionButtons } from "@/app/components/admin/ModerationButtons"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { Badge, EmptyState, PageHeader, Panel } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
@@ -40,6 +39,9 @@ function statusTone(status: ReportStatus): "success" | "warning" | "danger" | "m
 }
 
 type Filter = "open" | "resolved" | "dismissed" | "all"
+
+/** The reports queue's href for a filter tab: the open queue is the bare path. */
+const reportHref = (filter: Filter): Route => (filter === "open" ? "/admin/reports" : `/admin/reports?status=${filter}`)
 
 const FILTERS: { id: Filter; label: string; status: ReportStatusFilter }[] = [
 	{ id: "open", label: "Open", status: "OPEN" },
@@ -83,23 +85,12 @@ export default async function AdminReportsPage({
 		<section className="hl-stack">
 			<PageHeader
 				actions={
-					<div className="hl-tabs">
-						{FILTERS.map((f, index) => (
-							<Link
-								aria-current={f.id === filter || undefined}
-								aria-keyshortcuts={tabHotkeyShortcut(index)}
-								className="hl-chip"
-								href={f.id === "open" ? "/admin/reports" : `/admin/reports?status=${f.id}`}
-								key={f.id}
-							>
-								{f.label}{" "}
-								<span className="hl-count">
-									{f.status === "ALL" ? counts.OPEN + counts.RESOLVED + counts.DISMISSED : counts[f.status]}
-								</span>
-								<TabHotkey index={index} />
-							</Link>
-						))}
-					</div>
+					<AdminTabs
+						countFor={f => (f.status === "ALL" ? counts.OPEN + counts.RESOLVED + counts.DISMISSED : counts[f.status])}
+						current={filter}
+						hrefFor={f => reportHref(f.id)}
+						items={FILTERS}
+					/>
 				}
 				compact
 				subtitle={
@@ -109,10 +100,7 @@ export default async function AdminReportsPage({
 				}
 				title="Reports"
 			/>
-			<TabKeys
-				current={filter === "open" ? "/admin/reports" : `/admin/reports?status=${filter}`}
-				hrefs={FILTERS.map(f => (f.id === "open" ? "/admin/reports" : `/admin/reports?status=${f.id}`))}
-			/>
+			<TabKeys current={reportHref(filter)} hrefs={tabHrefs(FILTERS, f => reportHref(f.id))} />
 
 			{/* A queue on the left and the chosen report on the right, so a decision is made beside the thing it is about rather than in a row of buttons. */}
 			<div className="hl-split">

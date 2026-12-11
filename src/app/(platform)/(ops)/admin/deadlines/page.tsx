@@ -1,8 +1,7 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { Badge, type BadgeTone, Button, EmptyState, PageHeader, Panel, Select, Stat, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { formatRemaining, remainingTone } from "@/lib/deadline-remaining"
@@ -89,26 +88,18 @@ export default async function AdminDeadlinesPage({ searchParams }: Props) {
 		<div className="hl-stack">
 			<PageHeader
 				actions={
-					<div className="hl-tabs">
-						{TABS.map((item, index) => (
-							<Link
-								aria-current={item.id === tab || undefined}
-								aria-keyshortcuts={tabHotkeyShortcut(index)}
-								className="hl-chip"
-								href={tabHref(item.id)}
-								key={item.id}
-							>
-								{item.label} <span className="hl-count">{item.id === "active" ? summary.active : summary.expired}</span>
-								<TabHotkey index={index} />
-							</Link>
-						))}
-					</div>
+					<AdminTabs
+						countFor={item => (item.id === "active" ? summary.active : summary.expired)}
+						current={tab}
+						hrefFor={item => tabHref(item.id)}
+						items={TABS}
+					/>
 				}
 				compact
 				subtitle="Every extension on record – who has extra time, when it runs out, and which ones have already run out."
 				title="Deadlines"
 			/>
-			<TabKeys current={tabHref(tab)} hrefs={TABS.map(item => tabHref(item.id))} />
+			<TabKeys current={tabHref(tab)} hrefs={tabHrefs(TABS, item => tabHref(item.id))} />
 
 			<div className="hl-row">
 				<Stat label="Active user extensions" value={summary.activeUser} />

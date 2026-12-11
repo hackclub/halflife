@@ -1,8 +1,7 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { AirtableImportForm } from "@/app/components/forms/AirtableImportForm"
 import { CsvProjectsImport } from "@/app/components/forms/CsvProjectsImport"
 import { ProgramSettingsForm } from "@/app/components/forms/ProgramSettingsForm"
@@ -55,22 +54,7 @@ export default async function AdminProgramPage({ searchParams }: Props) {
 	return (
 		<div className="hl-stack">
 			<PageHeader
-				actions={
-					<div className="hl-tabs">
-						{TABS.map((item, index) => (
-							<Link
-								aria-current={item.id === tab || undefined}
-								aria-keyshortcuts={tabHotkeyShortcut(index)}
-								className="hl-chip"
-								href={tabHref(item.id)}
-								key={item.id}
-							>
-								{item.label}
-								<TabHotkey index={index} />
-							</Link>
-						))}
-					</div>
-				}
+				actions={<AdminTabs current={tab} hrefFor={item => tabHref(item.id)} items={TABS} />}
 				compact
 				subtitle={
 					week < 1
@@ -81,7 +65,7 @@ export default async function AdminProgramPage({ searchParams }: Props) {
 				}
 				title="Program settings"
 			/>
-			<TabKeys current={tabHref(tab)} hrefs={TABS.map(item => tabHref(item.id))} />
+			<TabKeys current={tabHref(tab)} hrefs={tabHrefs(TABS, item => tabHref(item.id))} />
 
 			{tab === "season" ? <SeasonTab /> : null}
 			{tab === "imports" ? <ImportsTab /> : null}

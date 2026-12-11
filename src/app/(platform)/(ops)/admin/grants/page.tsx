@@ -1,9 +1,8 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { ExcludedGrantList } from "@/app/components/admin/ExcludedGrantList"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { ExportGrantCardsCsvForm } from "@/app/components/forms/ExportGrantCardsCsvForm"
 import { HcbConnectForm } from "@/app/components/forms/HcbConnectForm"
 import { IssueGrantCardsForm } from "@/app/components/forms/IssueGrantCardsForm"
@@ -130,7 +129,6 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 	const batchChoiceMissing =
 		issuedFilters.batchId !== undefined && !issuedBatches.some(option => option.id === issuedFilters.batchId)
 
-	const hrefs = TABS.map(item => tabHref(item.id))
 	// Cards an admin's un-approval left with the maker. Nothing else reminds anyone they are out.
 	const keptCount = cardCounts.unapproved
 	const counts: { [_ in GrantTab]?: number } = {
@@ -144,32 +142,13 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 		<div className="hl-stack hl-page-wide">
 			<PageHeader
 				actions={
-					<div className="hl-tabs">
-						{TABS.map((item, index) => (
-							<Link
-								aria-current={item.id === tab || undefined}
-								aria-keyshortcuts={tabHotkeyShortcut(index)}
-								className="hl-chip"
-								href={tabHref(item.id)}
-								key={item.id}
-							>
-								{item.label}
-								{counts[item.id] === undefined ? null : (
-									<>
-										{" "}
-										<span className="hl-count">{counts[item.id]}</span>
-									</>
-								)}
-								<TabHotkey index={index} />
-							</Link>
-						))}
-					</div>
+					<AdminTabs countFor={item => counts[item.id]} current={tab} hrefFor={item => tabHref(item.id)} items={TABS} />
 				}
 				compact
 				subtitle="Issue HCB card grants for approved designs. The amount is each project's BOM total."
 				title="Grant cards"
 			/>
-			<TabKeys current={tabHref(tab)} hrefs={hrefs} />
+			<TabKeys current={tabHref(tab)} hrefs={tabHrefs(TABS, item => tabHref(item.id))} />
 
 			<div className="hl-row">
 				<Stat label="Ready to issue" value={preview.eligible.length} />
