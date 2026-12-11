@@ -34,6 +34,8 @@ export const BomPayloadSchema = z.object({
 	taxShippingUsd: z.number().optional(),
 })
 
+export type BomPayload = z.infer<typeof BomPayloadSchema>
+
 export interface Draft {
 	link: string
 	name: string
