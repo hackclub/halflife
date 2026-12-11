@@ -27,8 +27,9 @@ export function useCheckpointWrites({
 				void (async () => {
 					try {
 						await rpc.projects.submit({ id: route.projectId, phase: route.phase })
-					} catch {
-						// Swallowed on purpose, as the old send() swallowed: the checkpoint was patched optimistically, and the refresh reloads the server's version either way.
+					} catch (err) {
+						// Swallowed on purpose, as the old send() swallowed: the checkpoint was patched optimistically, and the refresh reloads the server's version either way. Log it so a diverged optimistic patch is at least visible in the console.
+						console.error("[checkpoint] submit write failed; refresh will reload server state:", err)
 					} finally {
 						router.refresh()
 					}

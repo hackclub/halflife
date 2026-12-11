@@ -371,7 +371,9 @@ async function createGrant(attempt: PaymentAttempt, context: ProcessContext): Pr
 		if (wrongAmount || !responseEmail || responseEmail !== owner.email.trim().toLowerCase()) {
 			// The money has moved. Cancel it if HCB will let us, and never let this look like a clean issue. The grant id
 			// stays in the reason so a cancel HCB refused is still findable after the page is reloaded.
-			await cancelCardGrant(grant.id).catch(() => undefined)
+			await cancelCardGrant(grant.id).catch(err =>
+				console.error(`[grant-card] cancel of mis-issued grant ${grant.id} failed:`, err),
+			)
 			const reason = wrongAmount
 				? `HCB issued grant ${grant.id} for ${formatUsd(grant.amountCents / 100)} instead of ${formatUsd(attempt.amountCents / 100)}. Check it on HCB before retrying`
 				: `HCB reported a different owner for grant ${grant.id}. Cancel it on HCB and check before retrying`

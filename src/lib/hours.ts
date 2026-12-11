@@ -401,8 +401,9 @@ export async function refreshOverlap(themeProjectId: string, phase: Phase): Prom
 		// The week is read once for the phase, however many links it covers.
 		const week = phaseWeekWindow(project.theme, phase, project.userId, themeProjectId)
 		for (const link of links) await warmLink(link, hackatimeUserId, () => week, recordings.windows)
-	} catch {
-		// A cache warm that failed is the same as one that never ran.
+	} catch (err) {
+		// A cache warm that failed is the same as one that never ran, but say so in the log.
+		console.error("[hours] cache warm failed:", err)
 	}
 }
 
