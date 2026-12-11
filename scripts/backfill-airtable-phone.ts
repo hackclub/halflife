@@ -182,7 +182,11 @@ async function main() {
 		return
 	}
 
-	const { failed, gone: rowGone, updated } = await applyCellUpdates(
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
 		updates.map(update => ({
 			fields: { [key]: update.phone },
 			label: `${update.phase}  ${update.title} (${update.recordId})`,
