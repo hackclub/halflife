@@ -220,6 +220,160 @@ function reelItem(p: ProjectPostRow): TimelineItem {
 	}
 }
 
+/** The project's timeline: entries and reels, with each hand-in as its submitted and reviewed moments, newest first. */
+function buildTimeline(project: {
+	buildReviewComments: string | null
+	designReviewComments: string | null
+	posts: readonly ProjectPostRow[]
+	submissions: readonly {
+		createdAt: Date
+		id: string
+		phase: Phase
+		resolvedAt: Date | null
+		resolvedResult: ReviewResult | null
+	}[]
+	workSessions: readonly ProjectSessionRow[]
+}): TimelineItem[] {
+	const timeline: TimelineItem[] = [...project.workSessions.map(sessionItem), ...project.posts.map(reelItem)]
+
+	// A resolved submission is two moments – handed in, then decided – and the gap between them is part of the story. Only the latest decision per phase has comments on the project row, so older ones are shown without them.
+	const latestResolved = new Map<Phase, string>()
+	for (const sub of [...project.submissions].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+		timeline.push({ at: sub.createdAt.getTime(), id: `${sub.id}-in`, kind: "submitted", phase: sub.phase })
+		if (sub.resolvedAt && sub.resolvedResult) latestResolved.set(sub.phase, sub.id)
+	}
+	for (const sub of project.submissions) {
+		if (!sub.resolvedAt || !sub.resolvedResult) continue
+		const latest = latestResolved.get(sub.phase) === sub.id
+		timeline.push({
+			at: sub.resolvedAt.getTime(),
+			comments: latest
+				? sub.phase === Phase.DESIGN
+					? project.designReviewComments
+					: project.buildReviewComments
+				: null,
+			id: `${sub.id}-out`,
+			kind: "reviewed",
+			phase: sub.phase,
+			result: sub.resolvedResult,
+		})
+	}
+
+	return timeline.toSorted((a, b) => b.at - a.at || b.id.localeCompare(a.id))
+}
+
+/**
+ * The phase handed in and waiting for a reviewer, which can be taken back.
+ *
+ * The build is the later hand-in, so when both are in review it is the one to withdraw: withdrawing the design under a build in review leaves a build the design-first rule refuses. Only a phase with an open hand-in can be withdrawn: one whose approval is held for T2 has a resolved submission, and its decision is not the maker's to take back.
+ */
+function withdrawablePhase(project: {
+	buildStatus: PhaseStatus
+	designStatus: PhaseStatus
+	submissions: readonly { phase: Phase; resolvedAt: Date | null }[]
+}): Phase | null {
+	const hasOpenSubmission = (phase: Phase): boolean =>
+		project.submissions.some(submission => submission.phase === phase && submission.resolvedAt === null)
+	return project.buildStatus === PhaseStatus.in_review && hasOpenSubmission(Phase.BUILD)
+		? Phase.BUILD
+		: project.designStatus === PhaseStatus.in_review && hasOpenSubmission(Phase.DESIGN)
+			? Phase.DESIGN
+			: null
+}
+
+/** One phase's review state for the block above the repo checks: claimed vs approved hours, submission budget, and any dispute on the latest decision. */
+function phaseReviewFor(
+	project: {
+		approvedHours: number | null
+		buildReviewComments: string | null
+		buildReviewedAt: Date | null
+		buildStatus: PhaseStatus
+		designApprovedHours: number | null
+		designReviewComments: string | null
+		designReviewedAt: Date | null
+		designStatus: PhaseStatus
+		hackatimeLinks: readonly { cachedSeconds: number | null; hoursApproved: number | null; phase: Phase }[]
+		submissions: readonly {
+			createdAt: Date
+			id: string
+			dispute: {
+				createdAt: Date
+				id: string
+				messages: readonly { body: string; createdAt: Date; fromReviewer: boolean; id: string }[]
+				note: string
+				outcome: PhaseDispute["outcome"]
+				resolvedAt: Date | null
+				resolvedById: string | null
+			} | null
+			phase: Phase
+		}[]
+		workSessions: readonly ProjectSessionRow[]
+	},
+	phase: Phase,
+	designFunding: FundingState | null,
+	userId: string,
+): PhaseReview {
+	const isDesign = phase === Phase.DESIGN
+	const budget = submissionBudget(project.submissions, phase)
+	const latest = project.submissions
+		.filter(s => s.phase === phase)
+		.reduce<Date | null>((at, s) => (!at || s.createdAt > at ? s.createdAt : at), null)
+	const disputed = project.submissions
+		.filter(s => s.phase === phase && Boolean(s.dispute))
+		.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.dispute
+	// What the maker claimed, before any reviewer cut: journal entries at their claimed hours (a HACKATIME_TRACKED entry claims nothing – its time arrives through the link) plus linked Hackatime time at its cached total. The frozen total below already folds in every reviewer cut, so the gap between the two is the deflation.
+	const claimedHours = round2(
+		project.workSessions
+			.filter(s => s.phase === phase && countsTowardJournalHours(s))
+			.reduce((n, s) => n + finiteHours(s.hoursClaimed), 0)
+			+ project.hackatimeLinks.filter(l => l.phase === phase).reduce((n, l) => n + (l.cachedSeconds ?? 0) / 3600, 0),
+	)
+	const approvedHours = isDesign ? (project.designApprovedHours ?? null) : (project.approvedHours ?? null)
+	// Entry-level cuts so far, before any final override: a session or link a reviewer put explicit hours on. A HACKATIME_TRACKED entry claims nothing, so it cannot be cut either.
+	const entryDeflatedHours = round2(
+		project.workSessions
+			.filter(s => s.phase === phase && countsTowardJournalHours(s) && s.hoursApproved !== null)
+			.reduce((n, s) => n + (finiteHours(s.hoursClaimed) - journalHoursOf(s)), 0)
+			+ project.hackatimeLinks
+				.filter(l => l.phase === phase && l.hoursApproved !== null)
+				.reduce((n, l) => n + ((l.cachedSeconds ?? 0) / 3600 - (l.hoursApproved ?? 0)), 0),
+	)
+	return {
+		approvedHours,
+		claimedHours,
+		comments: isDesign ? project.designReviewComments : project.buildReviewComments,
+		dispute: disputed
+			? {
+					at: disputed.createdAt.getTime(),
+					id: disputed.id,
+					makerId: userId,
+					makerImage: null,
+					makerName: null,
+					messages: disputed.messages.map(m => ({
+						at: m.createdAt.getTime(),
+						body: m.body,
+						fromReviewer: m.fromReviewer,
+						id: m.id,
+					})),
+					note: disputed.note,
+					outcome: disputed.outcome,
+					resolvedAt: disputed.resolvedAt?.getTime() ?? null,
+					resolvedById: disputed.resolvedById ?? null,
+					resolvedByImage: null,
+					resolvedByName: null,
+				}
+			: null,
+		entryDeflatedHours,
+		fundingState: isDesign ? designFunding : null,
+		phase,
+		reviewedAt: (isDesign ? project.designReviewedAt : project.buildReviewedAt)?.getTime() ?? null,
+		status: isDesign ? project.designStatus : project.buildStatus,
+		submissionLimit: budget.limit,
+		submissionsUsed: budget.used,
+		submittedAt: latest?.getTime() ?? null,
+	}
+}
+
 export async function getProjectPage(userId: string, id: string): Promise<ProjectPageData | null> {
 	const fetched = await db.orm.public.ThemeProject.where({ deletedAt: null, id, userId })
 		.select(
@@ -303,110 +457,13 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		),
 	}
 
-	const timeline: TimelineItem[] = [...project.workSessions.map(sessionItem), ...project.posts.map(reelItem)]
-
-	// A resolved submission is two moments – handed in, then decided – and the gap between them is part of the story. Only the latest decision per phase has comments on the project row, so older ones are shown without them.
-	const latestResolved = new Map<Phase, string>()
-	for (const sub of [...project.submissions].toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
-		timeline.push({ at: sub.createdAt.getTime(), id: `${sub.id}-in`, kind: "submitted", phase: sub.phase })
-		if (sub.resolvedAt && sub.resolvedResult) latestResolved.set(sub.phase, sub.id)
-	}
-	for (const sub of project.submissions) {
-		if (!sub.resolvedAt || !sub.resolvedResult) continue
-		const latest = latestResolved.get(sub.phase) === sub.id
-		timeline.push({
-			at: sub.resolvedAt.getTime(),
-			comments: latest
-				? sub.phase === Phase.DESIGN
-					? project.designReviewComments
-					: project.buildReviewComments
-				: null,
-			id: `${sub.id}-out`,
-			kind: "reviewed",
-			phase: sub.phase,
-			result: sub.resolvedResult,
-		})
-	}
-
-	const orderedTimeline = timeline.toSorted((a, b) => b.at - a.at || b.id.localeCompare(a.id))
-
-	// The build is the later hand-in, so when both are in review it is the one to withdraw: withdrawing the design under a build in review leaves a build the design-first rule refuses. Only a phase with an open hand-in can be withdrawn: one whose approval is held for T2 has a resolved submission, and its decision is not the maker's to take back.
-	const hasOpenSubmission = (phase: Phase): boolean =>
-		project.submissions.some(submission => submission.phase === phase && submission.resolvedAt === null)
-	const inReview =
-		project.buildStatus === PhaseStatus.in_review && hasOpenSubmission(Phase.BUILD)
-			? Phase.BUILD
-			: project.designStatus === PhaseStatus.in_review && hasOpenSubmission(Phase.DESIGN)
-				? Phase.DESIGN
-				: null
+	const inReview = withdrawablePhase(project)
 
 	const designFunding = (await designFundingStates([project])).get(project.id) ?? null
 
 	// Both phases, in order, but only the ones that have left draft – a fresh project's page should not carry a "not started" row for each week.
 	const phases: PhaseReview[] = ([Phase.DESIGN, Phase.BUILD] as const)
-		.map(phase => {
-			const isDesign = phase === Phase.DESIGN
-			const budget = submissionBudget(project.submissions, phase)
-			const latest = project.submissions
-				.filter(s => s.phase === phase)
-				.reduce<Date | null>((at, s) => (!at || s.createdAt > at ? s.createdAt : at), null)
-			const disputed = project.submissions
-				.filter(s => s.phase === phase && Boolean(s.dispute))
-				.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.dispute
-			// What the maker claimed, before any reviewer cut: journal entries at their claimed hours (a HACKATIME_TRACKED entry claims nothing – its time arrives through the link) plus linked Hackatime time at its cached total. The frozen total below already folds in every reviewer cut, so the gap between the two is the deflation.
-			const claimedHours = round2(
-				project.workSessions
-					.filter(s => s.phase === phase && countsTowardJournalHours(s))
-					.reduce((n, s) => n + finiteHours(s.hoursClaimed), 0)
-					+ project.hackatimeLinks
-						.filter(l => l.phase === phase)
-						.reduce((n, l) => n + (l.cachedSeconds ?? 0) / 3600, 0),
-			)
-			const approvedHours = isDesign ? (project.designApprovedHours ?? null) : (project.approvedHours ?? null)
-			// Entry-level cuts so far, before any final override: a session or link a reviewer put explicit hours on. A HACKATIME_TRACKED entry claims nothing, so it cannot be cut either.
-			const entryDeflatedHours = round2(
-				project.workSessions
-					.filter(s => s.phase === phase && countsTowardJournalHours(s) && s.hoursApproved !== null)
-					.reduce((n, s) => n + (finiteHours(s.hoursClaimed) - journalHoursOf(s)), 0)
-					+ project.hackatimeLinks
-						.filter(l => l.phase === phase && l.hoursApproved !== null)
-						.reduce((n, l) => n + ((l.cachedSeconds ?? 0) / 3600 - (l.hoursApproved ?? 0)), 0),
-			)
-			return {
-				approvedHours,
-				claimedHours,
-				comments: isDesign ? project.designReviewComments : project.buildReviewComments,
-				dispute: disputed
-					? {
-							at: disputed.createdAt.getTime(),
-							id: disputed.id,
-							makerId: userId,
-							makerImage: null,
-							makerName: null,
-							messages: disputed.messages.map(m => ({
-								at: m.createdAt.getTime(),
-								body: m.body,
-								fromReviewer: m.fromReviewer,
-								id: m.id,
-							})),
-							note: disputed.note,
-							outcome: disputed.outcome,
-							resolvedAt: disputed.resolvedAt?.getTime() ?? null,
-							resolvedById: disputed.resolvedById ?? null,
-							resolvedByImage: null,
-							resolvedByName: null,
-						}
-					: null,
-				entryDeflatedHours,
-				fundingState: isDesign ? designFunding : null,
-				phase,
-				reviewedAt: (isDesign ? project.designReviewedAt : project.buildReviewedAt)?.getTime() ?? null,
-				status: isDesign ? project.designStatus : project.buildStatus,
-				submissionLimit: budget.limit,
-				submissionsUsed: budget.used,
-				submittedAt: latest?.getTime() ?? null,
-			}
-		})
+		.map(phase => phaseReviewFor(project, phase, designFunding, userId))
 		.filter(p => p.status !== PhaseStatus.draft || p.submittedAt !== null)
 
 	return {
@@ -429,7 +486,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		inReview,
 		phases,
 		repoSync: await getRepoSyncState(project.id, userId),
-		timeline: orderedTimeline,
+		timeline: buildTimeline(project),
 	}
 }
 
