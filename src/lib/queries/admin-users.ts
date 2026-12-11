@@ -9,7 +9,12 @@ import { HttpError } from "@/lib/errors"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import { getPrinterQualification, type PrinterQualification } from "@/lib/printer"
 import db from "@/lib/prisma8"
-import { disputeResolverNames, type ProjectDirectoryDispute, projectDisputesOf } from "@/lib/queries/admin-projects"
+import {
+	disputeResolverNames,
+	type ProjectDirectoryDispute,
+	projectDisputesOf,
+	redactDisputeAuthorSlackIds,
+} from "@/lib/queries/admin-projects"
 import { withFields } from "@/lib/rows"
 import { containsPattern } from "@/lib/text"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -350,6 +355,8 @@ export async function getUserDetail(
 					buildCoins: null,
 					designBankedCoins: null,
 					designSpendableCoins: null,
+					// Dispute authors are other people: their Slack IDs are contact details too, not part of this profile's.
+					disputes: redactDisputeAuthorSlackIds(project.disputes),
 					grantUsd: null,
 				})),
 				verificationStatus: null,

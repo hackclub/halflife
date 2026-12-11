@@ -169,6 +169,21 @@ export const projectDisputesOf = (
 		]
 	})
 
+/**
+ * Blank dispute authors' Slack IDs for a caller with no PII clearance.
+ *
+ * The thread still names its authors, but the contact identifier does not ride along in the payload: both redaction branches (the user detail and this list) blank the owner's email/Slack and must do the same for every message author, or a VIEW_USERS caller who may not see contact details gets them all anyway. Avatars are resolved from the ID server-side before this point, so nothing visual changes.
+ */
+export function redactDisputeAuthorSlackIds(disputes: ProjectDirectoryDispute[]): ProjectDirectoryDispute[] {
+	return disputes.map(dispute => ({
+		...dispute,
+		messages: dispute.messages.map(message => ({
+			...message,
+			author: message.author ? { ...message.author, slackId: null } : null,
+		})),
+	}))
+}
+
 export async function listProjects(
 	opts: ProjectFilters & { cursor?: string; limit: number },
 	flags?: { includePii?: boolean },
@@ -324,7 +339,12 @@ export async function listProjects(
 	return {
 		items: includePii
 			? items
-			: items.map(row => Object.assign(row, { user: Object.assign(row.user, { email: "", slackId: null }) })),
+			: items.map(row =>
+					Object.assign(row, {
+						disputes: redactDisputeAuthorSlackIds(row.disputes),
+						user: Object.assign(row.user, { email: "", slackId: null }),
+					}),
+				),
 		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.updatedAt, id: last.id }) : null,
 	}
 }
