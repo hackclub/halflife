@@ -10,6 +10,7 @@ import { LOOPS_FIELDS } from "../src/lib/airtable/loops"
 import { RSVP_TABLE_ID } from "../src/lib/airtable/schema"
 import { HoursSource } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { listTableCells } from "./lib/airtable-backfill"
 
 /**
  * Audit the `Loops - halfLifeLastEntryAt` column against the devlog rule.
@@ -32,21 +33,11 @@ async function main() {
 	}
 
 	// Every Signups row carrying a timestamp, plus the keys the join needs.
-	const withTimestamp: AirtableRecord[] = []
 	const want = [LOOPS_FIELDS.email, LOOPS_FIELDS.userId, LOOPS_FIELDS.lastEntryAt]
-	const fieldsQs = want.map(f => `fields%5B%5D=${encodeURIComponent(f)}`).join("&")
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listSignups", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(RSVP_TABLE_ID)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const r of page.records) if (r.fields[LOOPS_FIELDS.lastEntryAt]) withTimestamp.push(r)
-		;({ offset } = page)
-	} while (offset)
+	const cells = await listTableCells(config, RSVP_TABLE_ID, want, "listSignups")
+	const withTimestamp: AirtableRecord[] = [...cells]
+		.filter(([, fields]) => fields[LOOPS_FIELDS.lastEntryAt])
+		.map(([id, fields]) => ({ fields, id }))
 	console.log(`Signups rows with a lastEntryAt: ${withTimestamp.length}`)
 
 	// The people who genuinely have an entry: a written devlog or a timelapse.

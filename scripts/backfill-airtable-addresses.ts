@@ -1,13 +1,7 @@
 import "../src/lib/auth"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import {
-	type AirtableConfig,
-	AirtableListSchema,
-	airtableFetch,
-	getAirtableConfig,
-	withRateLimitRetry,
-} from "../src/lib/airtable/client"
+import { type AirtableConfig, getAirtableConfig } from "../src/lib/airtable/client"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
 import { parseUnifiedOverrides } from "../src/lib/airtable/unified-overrides"
 import { type Phase, ReviewResult } from "../src/lib/enums"
@@ -15,7 +9,13 @@ import { PULL_PII, syncHcaProfile } from "../src/lib/hca-profile"
 import { decryptUserPII, isPiiConfigured } from "../src/lib/pii"
 import db from "../src/lib/prisma8"
 import { phaseSchema } from "../src/lib/schemas/common"
-import { applyCellUpdates, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
+import {
+	applyCellUpdates,
+	listYswsCells,
+	runBackfill,
+	syncedSubmissionRecords,
+	textCell,
+} from "./lib/airtable-backfill"
 
 /**
  * Fill blank address and name fields on `YSWS Project Submission` rows from the maker's current details.
@@ -115,10 +115,6 @@ interface MissingReport {
 	stillBlank: AddressKey[]
 	title: string
 	userId: string
-}
-
-function textCell(value: unknown): string {
-	return typeof value === "string" ? value.trim() : ""
 }
 
 function blankAddressFields(row: CurrentRow): AddressKey[] {
@@ -264,32 +260,19 @@ async function currentRows(
 	config: AirtableConfig,
 	keys: { [_ in FieldKey]: string },
 ): Promise<Map<string, CurrentRow>> {
-	const qs = Object.values(keys)
-		.map(key => `fields%5B%5D=${encodeURIComponent(key)}`)
-		.join("&")
+	const rows = await listYswsCells(config, Object.values(keys), "listYswsAddresses")
 	const byId = new Map<string, CurrentRow>()
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsAddresses", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${qs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const record of page.records)
-			byId.set(record.id, {
-				addressLine1: textCell(record.fields[keys.addressLine1]),
-				addressLine2: textCell(record.fields[keys.addressLine2]),
-				city: textCell(record.fields[keys.city]),
-				country: textCell(record.fields[keys.country]),
-				firstName: textCell(record.fields[keys.firstName]),
-				lastName: textCell(record.fields[keys.lastName]),
-				state: textCell(record.fields[keys.state]),
-				zip: textCell(record.fields[keys.zip]),
-			})
-		;({ offset } = page)
-	} while (offset)
+	for (const [id, fields] of rows)
+		byId.set(id, {
+			addressLine1: textCell(fields[keys.addressLine1]),
+			addressLine2: textCell(fields[keys.addressLine2]),
+			city: textCell(fields[keys.city]),
+			country: textCell(fields[keys.country]),
+			firstName: textCell(fields[keys.firstName]),
+			lastName: textCell(fields[keys.lastName]),
+			state: textCell(fields[keys.state]),
+			zip: textCell(fields[keys.zip]),
+		})
 	return byId
 }
 

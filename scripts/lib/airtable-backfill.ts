@@ -49,7 +49,7 @@ export async function listTableCells(
 }
 
 /** Every YSWS submission row's given cells. The common case, with the table named for the caller. */
-export async function listYswsCells(
+export function listYswsCells(
 	config: AirtableConfig,
 	keys: readonly string[],
 	label: string,

@@ -2,6 +2,7 @@ import { z } from "zod"
 import { AirtableListSchema, airtableFetch, getAirtableConfig, withRateLimitRetry } from "../src/lib/airtable/client"
 import { existingColumns } from "../src/lib/airtable/field-probe"
 import { LOOPS_REVIEW_OVERRIDE, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
+import { listYswsCells, runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Fill the two `Loops - Override - …` columns with each row's own project and week before the email-tools poller starts forwarding them.
@@ -23,7 +24,6 @@ const BATCH = 10
 
 const RowSchema = z.object({ fields: z.record(z.string(), z.unknown()), id: z.string() })
 type Row = z.infer<typeof RowSchema>
-const RowListSchema = AirtableListSchema.extend({ records: z.array(RowSchema) })
 
 async function main() {
 	const config = getAirtableConfig()
@@ -44,21 +44,8 @@ async function main() {
 	const sourceName = YSWS_SUBMISSION.fields.projectName.name
 	const sourceWeek = YSWS_SUBMISSION.fields.projectWeek.name
 	const readFields = [sourceName, sourceWeek, ...Object.values(LOOPS_REVIEW_OVERRIDE)]
-	const fieldsQs = readFields.map(field => `fields%5B%5D=${encodeURIComponent(field)}`).join("&")
-
-	const rows: Row[] = []
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsOverrides", () =>
-			airtableFetch(
-				RowListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		rows.push(...page.records)
-		;({ offset } = page)
-	} while (offset)
+	const cells = await listYswsCells(config, readFields, "listYswsOverrides")
+	const rows: Row[] = [...cells].map(([id, fields]) => ({ fields, id }))
 
 	const updates: { fields: { [_: string]: unknown }; id: string }[] = []
 	for (const row of rows) {
@@ -98,9 +85,4 @@ async function main() {
 	console.log(`updated: ${written}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-}
+await runBackfill(main)
