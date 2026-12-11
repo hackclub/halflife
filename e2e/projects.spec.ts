@@ -1,6 +1,7 @@
 import { sessionCookie } from "./auth"
 import { seedApprovedProject, seedProject, seedUser } from "./db"
 import { expect, test } from "./fixtures"
+import { waitForHydration } from "./hydration"
 
 /**
  * The grant-card purpose links to here, so a maker or anyone they forward it to must always land on the project –
@@ -28,14 +29,18 @@ test("a staff maker opens their own project in the admin directory from its page
 	const maker = await seedUser({ onboarding: "complete", role: "ADMIN", verified: true })
 	const projectId = await seedApprovedProject(maker.id)
 
+	// Wide enough for the shell's three columns: at the default viewport the link sits in the clipped span.
 	const context = await browser.newContext({
 		baseURL,
 		storageState: { cookies: [sessionCookie(maker.token)], origins: [] },
+		viewport: { height: 900, width: 1600 },
 	})
 	const page = await context.newPage()
 	await page.goto(`/projects/${projectId}`)
+	await expect(page.getByRole("heading", { name: "E2E payout" })).toBeVisible({ timeout: 15_000 })
 	const link = page.getByRole("link", { name: "Admin panel" })
-	await expect(link).toHaveAttribute("href", `/admin/projects?q=${projectId}`)
+	await expect(link).toHaveAttribute("href", `/admin/projects?q=${projectId}&unstarted=1`)
+	await waitForHydration(link)
 	await link.click()
 	await expect(page.getByRole("row").filter({ hasText: "E2E payout" })).toBeVisible({ timeout: 15_000 })
 	await context.close()
@@ -50,7 +55,7 @@ test("a stranger opening the same link sees the public page, not No such project
 	await expect(stranger.page.getByRole("heading", { name: "E2E payout" })).toBeVisible({ timeout: 15_000 })
 	// Staff reading someone else's project are one click from the row that manages it, filtered to this project alone.
 	const link = stranger.page.getByRole("link", { name: "Admin panel" })
-	await expect(link).toHaveAttribute("href", `/admin/projects?q=${projectId}`)
+	await expect(link).toHaveAttribute("href", `/admin/projects?q=${projectId}&unstarted=1`)
 })
 
 test("a participant reading someone else's project is not offered the admin directory", async ({ openAs }) => {
