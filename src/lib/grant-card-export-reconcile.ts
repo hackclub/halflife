@@ -1,6 +1,7 @@
 import { HcbGrantCardStatus, Phase } from "@/lib/enums"
 import { GRANT_CARD_PURPOSE } from "@/lib/grant-card-policy"
 import type { HcbCardGrantSummary } from "@/lib/hcb"
+import { bareGrantId } from "@/lib/hcb-grant-url"
 import { formatDbTimestamp } from "@/lib/time"
 
 /**
@@ -40,9 +41,6 @@ export function isHalfLifePurpose(purpose: string): boolean {
 
 const normalEmail = (email: string | null): string | null => email?.trim().toLowerCase() ?? null
 
-/** HCB lists card grants as `cdg_…`, while the site stores the bare hashid. Compare on the bare one. */
-const bareId = (id: string): string => id.replace(/^cdg_/, "")
-
 /**
  * `rows` are the live export rows; `grants` are every card grant the organisation holds, as HCB lists them; `claimed` are the bare HCB ids Half Life already tracks through its own API cards, which a CSV row cannot be; `returnedGrantIds` are the bare ids of canceled grants HCB returned the balance of, which paid and are evidence all the same. A grant's amount here is its original amount, so the caller takes buffer top-ups off first.
  *
@@ -55,8 +53,8 @@ export function reconcileExportRows(
 	returnedGrantIds: ReadonlySet<string> = new Set(),
 ): ExportReconciliation {
 	const evidence = (grant: HcbCardGrantSummary): boolean =>
-		grant.status?.toLowerCase() !== "canceled" || returnedGrantIds.has(bareId(grant.id))
-	const live = grants.filter(grant => evidence(grant) && !claimed.has(bareId(grant.id)))
+		grant.status?.toLowerCase() !== "canceled" || returnedGrantIds.has(bareGrantId(grant.id))
+	const live = grants.filter(grant => evidence(grant) && !claimed.has(bareGrantId(grant.id)))
 	const groups = new Map<string, { amountCents: number; email: string; rows: ExportRowForReconcile[] }>()
 	for (const row of rows) {
 		const email = normalEmail(row.email) ?? ""
@@ -72,7 +70,7 @@ export function reconcileExportRows(
 	// amount), so without this the same grant could confirm two rows with the same maker and different amounts.
 	const used = new Set<string>()
 	const available = (grant: HcbCardGrantSummary): boolean =>
-		evidence(grant) && !claimed.has(bareId(grant.id)) && !used.has(bareId(grant.id))
+		evidence(grant) && !claimed.has(bareGrantId(grant.id)) && !used.has(bareGrantId(grant.id))
 	for (const group of groups.values()) {
 		const sameAmount = live.filter(grant => available(grant) && grant.amountCents === group.amountCents)
 		const hidden = sameAmount.some(grant => grant.email === null || grant.purpose === null)
@@ -81,7 +79,7 @@ export function reconcileExportRows(
 		// would report a payment as surplus.
 		const mineById = new Map<string, HcbCardGrantSummary>()
 		for (const grant of sameAmount) {
-			const id = bareId(grant.id)
+			const id = bareGrantId(grant.id)
 			if (mineById.has(id)) continue
 			if (normalEmail(grant.email) !== group.email) continue
 			if (!isHalfLifePurpose(grant.purpose ?? "")) continue
@@ -125,7 +123,7 @@ export function reconcileExportRows(
 			"HCB holds a card grant for this maker and amount",
 			mine.slice(0, group.rows.length).map(grant => grant.id),
 		)
-		for (const grant of mine.slice(0, group.rows.length)) used.add(bareId(grant.id))
+		for (const grant of mine.slice(0, group.rows.length)) used.add(bareGrantId(grant.id))
 		surplus.push(...mine.slice(group.rows.length))
 	}
 	return { surplus, verdicts }

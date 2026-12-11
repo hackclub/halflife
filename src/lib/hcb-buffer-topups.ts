@@ -7,8 +7,11 @@ import {
 	listCardGrantDisbursements,
 	listOrganizationCardGrants,
 } from "@/lib/hcb"
+import { bareGrantId } from "@/lib/hcb-grant-url"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp } from "@/lib/time"
+
+export { bareGrantId } from "@/lib/hcb-grant-url"
 
 /**
  * Buffer top-ups: money added by hand on HCB straight into an existing card grant, outside Half Life.
@@ -183,9 +186,6 @@ export interface ReturnSeen {
 	returnedBy: ReturnedBy
 	senderId: string | null
 }
-
-/** HCB's card grant ids carry a `cdg_` prefix; the top-up table stores the bare hashid. Compare on the bare one. */
-export const bareGrantId = (id: string): string => id.replace(/^cdg_/, "")
 
 /** The identity of one HCB disbursement, so a re-run cannot record it twice. */
 export function bufferTopUpKey(grantId: string, disbursement: GrantDisbursement, index = 0): string {

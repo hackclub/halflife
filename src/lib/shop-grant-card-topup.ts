@@ -16,7 +16,7 @@ import {
 	updateCardGrantMerchantLock,
 	verifiesGrantOwner,
 } from "@/lib/hcb"
-import { bareGrantId } from "@/lib/hcb-buffer-topups"
+import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
@@ -124,11 +124,6 @@ interface Actor {
 	email: string | null
 	id: string
 }
-
-/**
- * The id HCB addresses a card grant by. The spend, owner and top-up calls all take the full `cdg_…` public id, as the HCB spec gives it. The bare hashid returned 404 on the owner read in production.
- */
-const fullGrantId = (hashid: string): string => `cdg_${hashid}`
 
 /** Every attempt still in flight: no outcome recorded. Each one blocks its card until it is settled, by a read back or by a person. */
 function inFlightTopUps() {
