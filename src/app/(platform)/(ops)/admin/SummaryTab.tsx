@@ -9,8 +9,7 @@ import { getAdminCounters, getDailyActiveUsers } from "@/lib/queries/admin-analy
 import { countOpenDisputes } from "@/lib/queries/admin-disputes"
 import { countContentReports } from "@/lib/queries/admin-moderation"
 import { getProjectReviewStatuses, getReviewerStats } from "@/lib/queries/admin-reviews"
-import { countHelpTickets } from "@/lib/queries/admin-tickets"
-import { DAY_MS } from "@/lib/time"
+import { countRecentHelpTickets } from "@/lib/queries/admin-tickets"
 
 /** An NPS keeps its sign, so a positive score reads as positive rather than as an unsigned count. */
 const fmtNps = (score: number | null) => (score === null ? "-" : score > 0 ? `+${score}` : String(score))
@@ -43,7 +42,7 @@ export async function SummaryTab() {
 		getReviewerStats(),
 		countContentReports(),
 		countOpenDisputes(),
-		countHelpTickets(new Date(Date.now() - 7 * DAY_MS)),
+		countRecentHelpTickets(),
 	])
 
 	return (

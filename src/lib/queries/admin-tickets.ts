@@ -2,7 +2,7 @@ import "server-only"
 import { displayName } from "@/lib/display-name"
 import { encodeCursor, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
-import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
+import { DAY_MS, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /** Which tickets a list shows: still waiting, answered, or both. */
 export type HelpTicketState = "all" | "closed" | "open"
@@ -106,6 +106,11 @@ export async function listHelpTickets(
  * How many tickets are open and how many are closed, for the tickets page's filter chips and the overview counter.
  * `since`, when given, counts only tickets opened at or after it, in both states: the overview passes seven days ago, so its open figure is the recent backlog rather than every ticket ever left open, while the tickets page passes nothing and its chips keep matching the lists they head.
  */
+/** The overview counter: tickets from the last seven days, in both states. */
+export function countRecentHelpTickets(): Promise<{ closed: number; open: number }> {
+	return countHelpTickets(new Date(Date.now() - 7 * DAY_MS))
+}
+
 export async function countHelpTickets(since?: Date): Promise<{ closed: number; open: number }> {
 	const sinceText = since ? formatDbTimestamp(since) : null
 	let openTickets = db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNull())
