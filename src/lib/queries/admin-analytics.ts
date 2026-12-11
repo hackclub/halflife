@@ -231,7 +231,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
  * The distinct people behind each day come along too, because the totals and the per-user reading are the same rows and re-reading them for a second chart would be the same query twice. A person is counted once however many devlogs they wrote, so it is people rather than entries.
  */
 /** Every live session with the superset of columns the three daily charts read, loaded once per request: the charts are cut from the same rows, so loading them separately was the same full read three times. */
-const loadDailySessions = cache(async () =>
+const loadDailySessions = cache(() =>
 	db.orm.public.WorkSession.where({ deletedAt: null })
 		.where(session => session.themeProject.some(project => project.deletedAt.isNull()))
 		.select("createdAt", "effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id")

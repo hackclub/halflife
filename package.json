@@ -43,6 +43,8 @@
 		"import:dump": "bun --env-file=import/.env import/dump.ts",
 		"import:stasis": "bun --env-file=import/.env --env-file=.env import/stasis.ts",
 		"lapse:backfill-projects": "bun --conditions=react-server scripts/backfill-lapse-projects.ts",
+		"lint": "oxlint; biome check",
+		"lint:fix": "oxlint --fix; biome check --fix",
 		"lint2": "oxlint; biome check",
 		"lint2:fix": "oxlint --fix; biome check --fix",
 		"loops:backfill": "bun --conditions=react-server scripts/backfill-loops.ts",
