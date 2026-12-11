@@ -14,7 +14,8 @@ import { MAX_CLIP_REF_LENGTH, MAX_SESSION_TIMELAPSES } from "@/lib/schemas/sessi
 
 const listInput = z
 	.object({
-		cursor: z.string().min(1).optional(),
+		// An opaque upstream cursor, bounded so a junk value cannot be forwarded unbounded to Lapse.
+		cursor: z.string().min(1).max(2048).optional(),
 		forSession: z.string().min(1).max(64).optional(),
 	})
 	.strict()
