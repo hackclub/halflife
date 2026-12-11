@@ -11,7 +11,6 @@ import {
 	isForeignWrite,
 	requireActiveSession,
 	requirePermission,
-	requireRole,
 	requireSession,
 	requireWritePermission,
 	requireWriteRole,
@@ -89,9 +88,6 @@ const convertErrors = base.middleware(async ({ next }) => {
 	}
 })
 
-/** A procedure any caller may run, signed in or not. */
-export const publicProcedure = base.use(convertErrors)
-
 /** A procedure any signed-in participant may call. */
 export const sessionProcedure = base.use(convertErrors).use(gateMiddleware(requireSession))
 
@@ -106,11 +102,6 @@ export function permissionProcedure(permission: Permission) {
 /** A procedure that needs the named staff permission, while their penalty state allows acting. */
 export function writePermissionProcedure(permission: Permission) {
 	return base.use(convertErrors).use(gateMiddleware(() => requireWritePermission(permission)))
-}
-
-/** A procedure that needs one of the named roles. */
-export function roleProcedure(role: Role) {
-	return base.use(convertErrors).use(gateMiddleware(() => requireRole(role)))
 }
 
 /** A procedure that needs the named role, while the caller's penalty state allows acting. */

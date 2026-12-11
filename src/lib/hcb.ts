@@ -171,23 +171,6 @@ async function hcbFetch(path: string, init: RequestInit & { timeoutMs?: number }
 	}
 }
 
-/** A bare hashid, or a grant link on HCB (or the configured base). */
-export function parseGrantHashid(input: string): string | null {
-	const value = input.trim()
-	if (!value) return null
-	if (/^[A-Za-z0-9]{4,32}$/.test(value)) return value
-
-	let url: URL
-	try {
-		url = new URL(value)
-	} catch {
-		return null
-	}
-	const allowed = new URL(base()).hostname
-	if (url.hostname !== allowed && !url.hostname.endsWith(".hackclub.com")) return null
-	return /\/grants\/([A-Za-z0-9]{4,32})/.exec(url.pathname)?.[1] ?? null
-}
-
 /**
  * Whether a grant's card is checked against the maker before it is paid.
  *

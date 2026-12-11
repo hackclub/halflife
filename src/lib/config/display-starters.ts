@@ -158,8 +158,6 @@ export const DISPLAY_STARTERS = Object.freeze([
 	},
 ] as const satisfies readonly DisplayStarter[])
 
-export type DisplaySlug = (typeof DISPLAY_STARTERS)[number]["slug"]
-
 export const getDisplayStarter = (slug: string): DisplayStarter | undefined =>
 	DISPLAY_STARTERS.find(d => d.slug === slug)
 

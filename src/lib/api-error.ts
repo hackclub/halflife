@@ -1,6 +1,6 @@
 // oxlint-disable eslint/max-classes-per-file -- the two errors are the one distinction a caller makes: the server refused, or its answer was unusable. Splitting them would put a one-line class in its own file for no reader's benefit.
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: the same reason as the oxlint directive above. The two error classes are the one distinction a caller makes, and splitting them would put a one-line class in its own file.
-import { z } from "zod"
+import type { z } from "zod"
 import { messageOf } from "@/lib/errors"
 import { isRecord } from "@/lib/unknown"
 
@@ -67,13 +67,6 @@ export class ApiResponseShapeError extends Error {
 		this.name = "ApiResponseShapeError"
 	}
 }
-
-/**
- * A success body the caller does not read.
- *
- * The read is still worth doing: it is what turns a refusal into the server's sentence, and what tells a proxy's HTML page or an empty body from a real answer. Only the payload itself is discarded.
- */
-export const ignoredBody = z.unknown()
 
 /**
  * Fetch and read one JSON answer, refusing with the server's own words.

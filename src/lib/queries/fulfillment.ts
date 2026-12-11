@@ -91,39 +91,6 @@ export interface FulfillmentOrderRow {
 	user: { id: string; name: string | null }
 }
 
-/** One row as it comes out of the database, before the sheet's own arithmetic. Timestamps are Dates, parsed from the PostgreSQL text Prisma 8 returns. */
-export interface FulfillmentOrderModel {
-	cancellationReason: string | null
-	cancelledAt: string | null
-	deliveryPreference: Models.public_ShopOrder["deliveryPreference"]
-	fulfilledAt: string | null
-	fulfillmentMethod: Models.public_ShopOrder["fulfillmentMethod"]
-	fulfillmentStage: Models.public_ShopOrder["fulfillmentStage"]
-	grantCardCents: Models.public_ShopOrder["grantCardCents"]
-	grantCardMerchantIds: readonly string[]
-	grantCards: {
-		amountCents: number
-		error: string | null
-		grantCardMerchantIds: readonly string[]
-		hcbCardGrantId: string | null
-		id: string
-		status: Models.public_HcbShopGrantCard["status"]
-	}[]
-	holdReason: string | null
-	id: string
-	itemNameSnapshot: string
-	orderNumber: number
-	placedAt: Date
-	quantity: number
-	rejectionReason: string | null
-	shopItem: { costUsd: number | null; id: string }
-	status: Models.public_ShopOrder["status"]
-	trackingCarrier: string | null
-	trackingNumber: string | null
-	unitCostUsd: number | null
-	user: { displayName: string | null; encryptedAddressCountry: string | null; id: string; name: string | null }
-}
-
 /**
  * Orders for the fulfilment sheet, with each buyer's country.
  *
