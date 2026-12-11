@@ -2,7 +2,7 @@
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: the same reason as the oxlint directive above. The two error classes are the one distinction a caller makes, and splitting them would put a one-line class in its own file.
 import type { z } from "zod"
 import { messageOf } from "@/lib/errors"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 /**
  * The message out of an API error body.
@@ -76,7 +76,7 @@ export class ApiResponseShapeError extends Error {
  * `fallback` is only for a refusal with no body of the app's envelope; the status is appended, as `refusalMessage` does. A caller that needs the parsed payload of a success rather than a schema's output should read it with `errorMessage` itself – this returns the schema's output.
  */
 export async function readJson<S extends z.ZodType>(res: Response, schema: S, fallback: string): Promise<z.output<S>> {
-	const payload: unknown = await res.json().catch(() => null)
+	const payload: unknown = await jsonOrNull(res)
 	if (!res.ok)
 		throw new ApiRequestError(
 			res.status,

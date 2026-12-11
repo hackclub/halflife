@@ -9,7 +9,7 @@ import {
 	secretsMatch,
 } from "@/lib/hcb-oauth"
 import { Permission } from "@/lib/permissions"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 // A browser redirect from HCB that writes the credential, so it must run per request.
 export const dynamic = "force-dynamic"
@@ -166,7 +166,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 		method: "POST",
 		signal: AbortSignal.timeout(15_000),
 	})
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	const record = isRecord(data) ? data : {}
 	const reason = typeof record.error === "string" ? record.error : `HTTP ${res.status}`
 	const reasonDetail =

@@ -5,7 +5,7 @@ import type { Forge } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet, MAX_FORGE_FILE_BYTES } from "@/lib/github"
 import { capReadme } from "@/lib/repo-readme"
 import type { RepoRef } from "@/lib/repo-ref"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 /** The forge listings and file bodies this file reads. Parsed, not asserted, so a moved field fails here rather than as an empty file list. */
 const TreeBody = z.object({
@@ -326,7 +326,7 @@ export async function readRepoFileAt(ref: RepoRef, path: string): Promise<string
 		maxBytes: MAX_FORGE_FILE_BYTES * 2,
 	})
 	if (!res.ok) return null
-	const body: unknown = await res.json().catch(() => null)
+	const body: unknown = await jsonOrNull(res)
 	// GitHub omits `content` for files over a megabyte and sets `encoding` to `none`; a BOM CSV is never one, so that is just unreadable.
 	if (!isRecord(body) || typeof body.content !== "string" || body.encoding !== "base64") return null
 	return Buffer.from(body.content, "base64").toString("utf8")

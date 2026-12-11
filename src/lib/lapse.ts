@@ -5,6 +5,7 @@ import { LAPSE_API_BASE } from "@/lib/lapse-config"
 import { oauthAccessToken } from "@/lib/oauth-token"
 import db from "@/lib/prisma8"
 import { parseDbTimestamp } from "@/lib/time"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * Lapse – where every timelapse is recorded.
@@ -119,7 +120,7 @@ async function call<T>(
 	}
 
 	if (res.status === 401 || res.status === 403) throw notLinked()
-	const parsed = envelopeOf(schema).safeParse(await res.json().catch(() => null))
+	const parsed = envelopeOf(schema).safeParse(await jsonOrNull(res))
 	if (!parsed.success) {
 		// A 200 whose body we cannot read is drift in Lapse's own response, not the user's problem to diagnose: log it here and say so plainly instead of reporting the status, which was 200.
 		console.error(`[lapse] unreadable ${path} response (HTTP ${res.status}):`, parsed.error)

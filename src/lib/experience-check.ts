@@ -9,6 +9,7 @@ import { ForgeUnavailableError, forgeGet } from "@/lib/github"
 import db from "@/lib/prisma8"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { parseDbTimestamp } from "@/lib/time"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * Fabricate's `ExperienceCheckService`, on Half Life's data: reads the maker's other public GitHub repos, picks the ones that look like hardware from cheap signals, and asks Claude to summarise their earlier hardware work. Evidence for a reviewer, never a decision.
@@ -209,7 +210,7 @@ interface Project {
 async function gh<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
 	const res = await forgeGet(FORGES.github, path)
 	if (!res.ok) return null
-	const parsed = schema.safeParse(await res.json().catch(() => null))
+	const parsed = schema.safeParse(await jsonOrNull(res))
 	return parsed.success ? parsed.data : null
 }
 
@@ -218,7 +219,7 @@ async function gh<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
  */
 async function currentRepoName(name: string): Promise<string | null> {
 	const res = await forgeGet(FORGES.github, `repos/${name}`)
-	const body: unknown = await res.json().catch(() => null)
+	const body: unknown = await jsonOrNull(res)
 	// A route that follows redirects answers with the repo itself; one that doesn't passes on the 301, whose body names the repo's id.
 	const moved = res.status === 301 ? z.object({ url: z.string() }).safeParse(body) : null
 	if (moved?.success) {

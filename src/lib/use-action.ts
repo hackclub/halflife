@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { type Dispatch, type SetStateAction, useCallback, useState } from "react"
 import type { z } from "zod"
 import { errorMessage } from "@/lib/api-error"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * One place for the "POST some JSON, show the server's complaint if it refused" loop that every form on the staff side was writing out by hand.
@@ -44,7 +45,7 @@ export async function sendJson(url: string, options: SendOptions = {}): Promise<
 	}
 
 	// A proxy or a crash can answer with HTML or nothing, so the body is allowed to be unparseable rather than treated as a bug here.
-	const payload: unknown = await res.json().catch(() => null)
+	const payload: unknown = await jsonOrNull(res)
 
 	if (!res.ok) return { message: errorMessage(payload, `Request failed (${res.status})`), ok: false }
 

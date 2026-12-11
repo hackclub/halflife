@@ -1,6 +1,7 @@
 import crypto from "node:crypto"
 import { z } from "zod"
 import { readBoundedText } from "@/lib/api"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * Slack Web API + request verification.
@@ -81,7 +82,7 @@ async function callSlackApi<S extends z.ZodType<SlackEnvelope>>(
 		signal: AbortSignal.timeout(10_000),
 	})
 
-	const parsed = schema.safeParse(await res.json().catch(() => null))
+	const parsed = schema.safeParse(await jsonOrNull(res))
 	if (!parsed.success) throw new Error(`Slack ${method} failed: an unreadable answer (HTTP ${res.status})`)
 	const { data } = parsed
 	if (!res.ok || !data.ok) {
@@ -211,7 +212,7 @@ async function callSlackApiGet<S extends z.ZodType<SlackEnvelope>>(
 		signal: AbortSignal.timeout(10_000),
 	})
 
-	const parsed = schema.safeParse(await res.json().catch(() => null))
+	const parsed = schema.safeParse(await jsonOrNull(res))
 	if (!parsed.success) throw new Error(`Slack ${method} failed: an unreadable answer (HTTP ${res.status})`)
 	const { data } = parsed
 	if (!res.ok || !data.ok) console.error(`Slack API ${method} failed: ${slackErrorDetail(data, res.status)}`)

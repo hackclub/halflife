@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { z } from "zod"
 import { Button, Callout } from "@/app/components/ui"
 import { SHOP_CSV_COLUMNS, SHOP_CSV_MAX_ROWS, SHOP_CSV_TEMPLATE, type ShopCsvProblem } from "@/lib/shop-csv"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * Add many shop items from a spreadsheet export.
@@ -43,7 +44,7 @@ export function ShopItemImport() {
 				headers: { "Content-Type": "application/json" },
 				method: "POST",
 			})
-			const parsed = ShopImportResponseSchema.safeParse(await res.json().catch(() => null))
+			const parsed = ShopImportResponseSchema.safeParse(await jsonOrNull(res))
 			if (!res.ok) {
 				setError((parsed.success ? parsed.data.error?.message : undefined) ?? `Import failed (${res.status})`)
 				setProblems((parsed.success ? parsed.data.error?.details?.problems : undefined) ?? [])

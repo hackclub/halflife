@@ -6,7 +6,7 @@ import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { LapseTimelapseSchema } from "@/lib/lapse-timelapses"
 import { MAX_SESSION_CONTENT } from "@/lib/schemas/session"
 import type { Project, Week } from "@/lib/types"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 import { uploadFile } from "@/lib/use-handoff"
 
 /* ================================================================== *
@@ -191,7 +191,7 @@ export async function storeImage(source: ImageSource): Promise<{ url: string | n
 		headers: { "content-type": "application/json" },
 		method: "POST",
 	})
-	const payload: unknown = await res.json().catch(() => null)
+	const payload: unknown = await jsonOrNull(res)
 	if (!res.ok) throw new Error(errorMessage(payload, `That image did not upload (${res.status})`))
 	return { url: isRecord(payload) && typeof payload.url === "string" ? payload.url : null }
 }

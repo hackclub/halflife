@@ -4,7 +4,7 @@ import { HttpError } from "@/lib/errors"
 import { normalizeMerchantIds } from "@/lib/grant-card-policy"
 import { readStoredRefreshToken, storeRefreshToken } from "@/lib/hcb-credential"
 import type { HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 export type { CardGrantExpectation, HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
 export { CARD_GRANT_SKEW_MS, purposeMatches, reconcileCardGrantIssue } from "@/lib/hcb-reconcile"
@@ -239,7 +239,7 @@ export async function readCardGrantOwner(grantHashid: string): Promise<CardGrant
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
-	const parsed = CardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = CardGrantBody.safeParse(await jsonOrNull(res))
 	return { email: readOwnerEmail(parsed.success ? parsed.data.user : null) }
 }
 
@@ -264,7 +264,7 @@ export async function readCardGrantOwnership(grantHashid: string): Promise<CardG
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
-	const parsed = CardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = CardGrantBody.safeParse(await jsonOrNull(res))
 	if (!parsed.success) return { addresseeEmail: null, ownerId: null }
 	return {
 		addresseeEmail: readOwnerEmail({ email: parsed.data.email }),
@@ -294,7 +294,7 @@ export async function readCardGrantSpend(grantHashid: string): Promise<CardGrant
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	const grant = isRecord(data) ? data : {}
 	const amountCents = typeof grant.amount_cents === "number" ? grant.amount_cents : null
 	const balanceCents = typeof grant.balance_cents === "number" ? grant.balance_cents : null
@@ -303,7 +303,7 @@ export async function readCardGrantSpend(grantHashid: string): Promise<CardGrant
 
 	const cardRes = await hcbFetch(`/api/v4/cards/${encodeURIComponent(cardId)}?expand=total_spent_cents`)
 	if (!cardRes.ok) return { amountCents, balanceCents, cardId, spentCents: null }
-	const card: unknown = await cardRes.json().catch(() => null)
+	const card: unknown = await jsonOrNull(cardRes)
 	const spentCents = isRecord(card) && typeof card.total_spent_cents === "number" ? card.total_spent_cents : null
 	return { amountCents, balanceCents, cardId, spentCents }
 }
@@ -354,7 +354,7 @@ export async function listCardGrantDisbursements(grantHashid: string): Promise<G
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
 
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	const raw = isRecord(data) ? data.disbursements : null
 	if (!Array.isArray(raw)) return { kind: "unreadable" }
 
@@ -454,7 +454,7 @@ export async function listOrganizationCardGrants(): Promise<HcbCardGrantList> {
 		throw new HttpError("INTERNAL", `HCB refused to list card grants (${res.status})`, { detail: body.slice(0, 300) })
 	}
 
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	if (!Array.isArray(data)) return { kind: "unreadable" }
 
 	const rows: HcbCardGrantSummary[] = []
@@ -524,7 +524,7 @@ export async function createCardGrant(input: CreateCardGrantInput): Promise<HcbC
 		})
 	}
 
-	const parsed = ListedCardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = ListedCardGrantBody.safeParse(await jsonOrNull(res))
 	if (!parsed.success)
 		throw new HttpError("INTERNAL", "HCB returned a card grant Half Life could not read", {
 			detail: z.treeifyError(parsed.error),
@@ -542,7 +542,7 @@ export async function readOrganizationBalanceCents(): Promise<number> {
 		})
 	}
 
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	if (!isRecord(data) || typeof data.balance_cents !== "number")
 		throw new HttpError("INTERNAL", "HCB did not say the organisation's balance")
 	return data.balance_cents
@@ -588,7 +588,7 @@ async function patchCardGrant(
 			hcbStatus: res.status,
 		})
 	}
-	const parsed = ListedCardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = ListedCardGrantBody.safeParse(await jsonOrNull(res))
 	if (!parsed.success)
 		throw new HttpError("INTERNAL", "HCB returned a card grant Half Life could not read", {
 			detail: z.treeifyError(parsed.error),
