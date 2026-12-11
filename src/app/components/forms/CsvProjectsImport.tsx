@@ -1,10 +1,10 @@
 "use client"
-import { useRouter } from "next/navigation"
 import { useRef, useState } from "react"
 import { z } from "zod"
 import { Button, Callout } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
 import { rpc, rpcErrorCode, rpcErrorData, rpcErrorMessage } from "@/lib/rpc/client"
+import { type SendResult, useAction } from "@/lib/use-action"
 
 const CsvOutcomeSchema = z.object({
 	email: z.string(),
@@ -49,13 +49,13 @@ interface CsvSummary {
  * Like the Airtable importer it says what each row became and what it could not, so a half-failed file is visible rather than swallowed – and it is safe to re-run, since rows filed already are reported instead of duplicated.
  */
 export function CsvProjectsImport() {
-	const router = useRouter()
 	const picker = useRef<HTMLInputElement>(null)
 	const [file, setFile] = useState<File | null>(null)
-	const [busy, setBusy] = useState(false)
-	const [error, setError] = useState<string | null>(null)
-	const [problems, setProblems] = useState<{ line: number; message: string }[]>([])
+	const { busy, error, errorDetails, run: runAction, setError } = useAction()
 	const [summary, setSummary] = useState<CsvSummary | null>(null)
+	// The refusal's per-line problems, read off the action's details while its error is showing.
+	const parsedProblems = error === null ? null : CsvProblemsSchema.safeParse(errorDetails)
+	const problems = parsedProblems?.success ? parsedProblems.data.problems : []
 
 	const { confirm, dialog } = useConfirm()
 
@@ -70,34 +70,36 @@ export function CsvProjectsImport() {
 		)
 			return
 
-		setBusy(true)
-		setError(null)
-		setProblems([])
 		setSummary(null)
-		try {
-			const parsed = CsvImportResponseSchema.safeParse(await rpc.admin.importProjectsCsv({ csv: await file.text() }))
-			if (!parsed.success) {
-				setError("The server's answer was not in the expected shape")
-				return
-			}
-			setSummary({
-				alreadyImported: parsed.data.alreadyImported ?? 0,
-				failed: parsed.data.failed ?? 0,
-				imported: parsed.data.imported ?? 0,
-				outcomes: parsed.data.outcomes ?? [],
-				read: parsed.data.read ?? 0,
-			})
-			setFile(null)
-			router.refresh()
-		} catch (err) {
-			if (rpcErrorCode(err)) {
-				setError(rpcErrorMessage(err, "Import failed"))
-				const parsedProblems = CsvProblemsSchema.safeParse(rpcErrorData(err))
-				setProblems(parsedProblems.success ? parsedProblems.data.problems : [])
-			} else setError("Could not reach the server")
-		} finally {
-			setBusy(false)
-		}
+		await runAction(
+			"import",
+			async (): Promise<SendResult<CsvSummary>> => {
+				try {
+					const parsed = CsvImportResponseSchema.safeParse(
+						await rpc.admin.importProjectsCsv({ csv: await file.text() }),
+					)
+					if (!parsed.success) return { message: "The server's answer was not in the expected shape", ok: false }
+					return {
+						data: {
+							alreadyImported: parsed.data.alreadyImported ?? 0,
+							failed: parsed.data.failed ?? 0,
+							imported: parsed.data.imported ?? 0,
+							outcomes: parsed.data.outcomes ?? [],
+							read: parsed.data.read ?? 0,
+						},
+						ok: true,
+					}
+				} catch (err) {
+					if (rpcErrorCode(err))
+						return { details: rpcErrorData(err), message: rpcErrorMessage(err, "Import failed"), ok: false }
+					return { message: "Could not reach the server", ok: false }
+				}
+			},
+			data => {
+				setSummary(data)
+				setFile(null)
+			},
+		)
 	}
 
 	const failures = summary?.outcomes.filter(o => o.status === "failed") ?? []
@@ -146,13 +148,12 @@ export function CsvProjectsImport() {
 						setFile(e.target.files?.[0] ?? null)
 						setSummary(null)
 						setError(null)
-						setProblems([])
 					}}
 					ref={picker}
 					type="file"
 				/>
-				<Button disabled={busy || !file} onClick={() => void run()} variant="primary">
-					{busy ? "Importing… (this can take a while)" : "Import projects from CSV"}
+				<Button disabled={busy !== null || !file} onClick={() => void run()} variant="primary">
+					{busy === null ? "Import projects from CSV" : "Importing… (this can take a while)"}
 				</Button>
 			</div>
 		</div>

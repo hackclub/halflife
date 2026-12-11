@@ -1,6 +1,5 @@
 "use client"
 
-import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, Field, Select, TextArea, TextInput } from "@/app/components/ui"
 import { cx } from "@/lib/cx"
@@ -8,6 +7,7 @@ import { formatShortDate, toLocalInput } from "@/lib/deadline"
 import { type CalendarEvent, EVENT_COLOURS, type EventColour, eventColour, HUDDLE_URL } from "@/lib/events"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { addWeeksInZone, DAY_MS } from "@/lib/time"
+import { type SendResult, useAction } from "@/lib/use-action"
 
 const WEEK_MS = 7 * DAY_MS
 /** The label for a series, so "the weekly call" reads as one thing on the list. */
@@ -40,7 +40,6 @@ export function EventForm({
 	/** The zone the server adds a series in, so the preview lands on the same dates it will write. */
 	programTimezone: string
 }) {
-	const router = useRouter()
 	const [title, setTitle] = useState(editing?.title ?? "")
 	const [colour, setColour] = useState<EventColour>(editing?.colour ?? EVENT_COLOURS[0].id)
 	const [description, setDescription] = useState(editing?.description ?? "")
@@ -48,49 +47,49 @@ export function EventForm({
 	const [endsAt, setEndsAt] = useState(editing?.endsAt ? toLocalInput(new Date(editing.endsAt)) : "")
 	const [published, setPublished] = useState(editing?.published ?? true)
 	const [repeatWeeks, setRepeatWeeks] = useState(1)
-	const [busy, setBusy] = useState(false)
-	const [error, setError] = useState<string | null>(null)
+	const { busy, error, run } = useAction()
 
 	async function submit(e: React.SubmitEvent) {
 		e.preventDefault()
-		setBusy(true)
-		setError(null)
-
-		try {
-			// Only meaningful on a create; the update schema has no such field and `.strict()` would refuse the whole body for carrying one.
-			if (editing)
-				await rpc.admin.updateEvent({
-					colour,
-					description: description || null,
-					endsAt: endsAt ? new Date(endsAt).toISOString() : null,
-					id: editing.id,
-					published,
-					startsAt: startsAt ? new Date(startsAt).toISOString() : null,
-					title,
-				})
-			else
-				await rpc.admin.createEvent({
-					colour,
-					description: description || null,
-					endsAt: endsAt ? new Date(endsAt).toISOString() : null,
-					published,
-					repeatWeeks,
-					startsAt: startsAt ? new Date(startsAt).toISOString() : null,
-					title,
-				})
-			onDone()
-			router.refresh()
-		} catch (err) {
-			setError(
-				rpcErrorCode(err)
-					? rpcErrorMessage(err, "Request failed")
-					: err instanceof Error
-						? err.message
-						: "Could not reach the server",
-			)
-		} finally {
-			setBusy(false)
-		}
+		await run(
+			"save",
+			async (): Promise<SendResult<null>> => {
+				try {
+					// Only meaningful on a create; the update schema has no such field and `.strict()` would refuse the whole body for carrying one.
+					if (editing)
+						await rpc.admin.updateEvent({
+							colour,
+							description: description || null,
+							endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+							id: editing.id,
+							published,
+							startsAt: startsAt ? new Date(startsAt).toISOString() : null,
+							title,
+						})
+					else
+						await rpc.admin.createEvent({
+							colour,
+							description: description || null,
+							endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+							published,
+							repeatWeeks,
+							startsAt: startsAt ? new Date(startsAt).toISOString() : null,
+							title,
+						})
+					return { data: null, ok: true }
+				} catch (err) {
+					return {
+						message: rpcErrorCode(err)
+							? rpcErrorMessage(err, "Request failed")
+							: err instanceof Error
+								? err.message
+								: "Could not reach the server",
+						ok: false,
+					}
+				}
+			},
+			() => onDone(),
+		)
 	}
 
 	const series = editing ? seriesLabel(events, editing) : null
@@ -177,10 +176,10 @@ export function EventForm({
 			)}
 
 			<div className="hl-row">
-				<Button disabled={busy || missing} type="submit" variant="primary">
-					{busy ? "Saving…" : editing ? "Save this event" : "Add to the calendar"}
+				<Button disabled={busy !== null || missing} type="submit" variant="primary">
+					{busy === null ? (editing ? "Save this event" : "Add to the calendar") : "Saving…"}
 				</Button>
-				<Button disabled={busy} onClick={onDone} type="button">
+				<Button disabled={busy !== null} onClick={onDone} type="button">
 					{editing ? "Cancel" : "Clear"}
 				</Button>
 				<span className="hl-hint" style={{ margin: 0 }}>
