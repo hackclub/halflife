@@ -402,6 +402,16 @@ export const adminUsersRouter = {
 				if (taken) throw new HttpError("CONFLICT", "Another user already has that email address")
 			}
 
+			// The update and its audits land together, so a flags change can never commit unaudited (a fraud flag, above all).
+			const { ip, userAgent } = await requestInfo()
+			const auditBase = {
+				actorEmail: context.gate.user.email,
+				actorId: context.gate.user.id,
+				ip,
+				targetId: id,
+				targetType: "User",
+				userAgent,
+			}
 			let updated: {
 				email: string
 				emailVerified: boolean
@@ -410,66 +420,60 @@ export const adminUsersRouter = {
 				submissionExtensionUntil: string | null
 			}
 			try {
-				const row = await db.orm.public.User.where({ id })
-					.select("email", "emailVerified", "fraudFlagged", "id", "submissionExtensionUntil")
-					.update({
-						...(data.fraudFlagged === undefined ? {} : { fraudFlagged: data.fraudFlagged }),
-						...(data.submissionExtensionUntil === undefined
-							? {}
-							: {
-									submissionExtensionUntil: data.submissionExtensionUntil
-										? formatDbTimestamp(data.submissionExtensionUntil)
-										: null,
-								}),
-						...(data.email === undefined ? {} : { email: data.email }),
-						...(emailChanged ? { emailVerified: false } : {}),
-					})
-				if (!row) throw new HttpError("NOT_FOUND", "User not found")
-				updated = {
-					...row,
-					submissionExtensionUntil: row.submissionExtensionUntil
-						? parseDbTimestamp(row.submissionExtensionUntil).toISOString()
-						: null,
-				}
+				updated = await db.transaction(async tx => {
+					const row = await tx.orm.public.User.where({ id })
+						.select("email", "emailVerified", "fraudFlagged", "id", "submissionExtensionUntil")
+						.update({
+							...(data.fraudFlagged === undefined ? {} : { fraudFlagged: data.fraudFlagged }),
+							...(data.submissionExtensionUntil === undefined
+								? {}
+								: {
+										submissionExtensionUntil: data.submissionExtensionUntil
+											? formatDbTimestamp(data.submissionExtensionUntil)
+											: null,
+									}),
+							...(data.email === undefined ? {} : { email: data.email }),
+							...(emailChanged ? { emailVerified: false } : {}),
+						})
+					if (!row) throw new HttpError("NOT_FOUND", "User not found")
+
+					if (data.fraudFlagged !== undefined && data.fraudFlagged !== before.fraudFlagged)
+						await logAuditTx(tx, {
+							action: data.fraudFlagged ? AuditAction.ADMIN_FLAG_FRAUD : AuditAction.ADMIN_UNFLAG_FRAUD,
+							...auditBase,
+							metadata: { after: data.fraudFlagged, before: before.fraudFlagged },
+						})
+
+					if (emailChanged)
+						await logAuditTx(tx, {
+							action: AuditAction.ADMIN_CHANGE_EMAIL,
+							...auditBase,
+							metadata: { after: data.email ?? null, before: before.email, emailVerified: false },
+						})
+
+					if (data.submissionExtensionUntil !== undefined)
+						await logAuditTx(tx, {
+							action: AuditAction.ADMIN_GRANT_EXTENSION,
+							...auditBase,
+							metadata: {
+								after: data.submissionExtensionUntil?.toISOString() ?? null,
+								before: before.submissionExtensionUntil
+									? parseDbTimestamp(before.submissionExtensionUntil).toISOString()
+									: null,
+							},
+						})
+
+					return {
+						...row,
+						submissionExtensionUntil: row.submissionExtensionUntil
+							? parseDbTimestamp(row.submissionExtensionUntil).toISOString()
+							: null,
+					}
+				})
 			} catch (err) {
 				if (isUniqueViolation(err)) throw new HttpError("CONFLICT", "Another user already has that email address")
 				throw err
 			}
-
-			if (data.fraudFlagged !== undefined && data.fraudFlagged !== before.fraudFlagged)
-				await logAudit({
-					action: data.fraudFlagged ? AuditAction.ADMIN_FLAG_FRAUD : AuditAction.ADMIN_UNFLAG_FRAUD,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: { after: data.fraudFlagged, before: before.fraudFlagged },
-					targetId: id,
-					targetType: "User",
-				})
-
-			if (emailChanged)
-				await logAudit({
-					action: AuditAction.ADMIN_CHANGE_EMAIL,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: { after: data.email ?? null, before: before.email, emailVerified: false },
-					targetId: id,
-					targetType: "User",
-				})
-
-			if (data.submissionExtensionUntil !== undefined)
-				await logAudit({
-					action: AuditAction.ADMIN_GRANT_EXTENSION,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: {
-						after: data.submissionExtensionUntil?.toISOString() ?? null,
-						before: before.submissionExtensionUntil
-							? parseDbTimestamp(before.submissionExtensionUntil).toISOString()
-							: null,
-					},
-					targetId: id,
-					targetType: "User",
-				})
 
 			return { user: updated }
 		}),
