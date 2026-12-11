@@ -1,11 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { formatDuration, formatHours, isVideoUrl, parseDuration, secondsToHours } from "@/components/review/format"
+import { EntryBody, EntryLapses, EntryTime } from "@/components/review/EntryParts"
+import { formatDuration, formatHours, parseDuration, secondsToHours } from "@/components/review/format"
 import { useDraft } from "@/components/review/hooks"
-import { ImageGallery } from "@/components/review/ImageGallery"
-import { useMediaSrc, useReviewRuntime } from "@/components/review/runtime"
-import { TimelapsePlayer } from "@/components/review/TimelapsePlayer"
+import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewEntry } from "@/lib/review-platform/types"
@@ -252,7 +251,6 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 
 /** Every timelapse in the phase in one grid, each labelled with the entry it belongs to. */
 export function ProjectLapses({ entries }: { entries: readonly ReviewEntry[] }) {
-	const mediaSrc = useMediaSrc()
 	const lapses = entries.flatMap(entry => entry.timelapseUrls.map(url => ({ entry, url })))
 	if (lapses.length === 0) return <p className="field__hint">No timelapses linked.</p>
 	return (
@@ -265,12 +263,7 @@ export function ProjectLapses({ entries }: { entries: readonly ReviewEntry[] }) 
 							{entry.title.trim() ? ` ${entry.date} ·` : ""} {formatDuration(entry.secondsSpent)} reported
 						</span>
 					</p>
-					{isVideoUrl(url) ? (
-						// biome-ignore lint/a11y/useMediaCaption: a participant upload, and there is no caption file to point a track at.
-						<video className="entry__lapse-video" controls playsInline preload="none" src={mediaSrc(url)} />
-					) : (
-						<TimelapsePlayer defaultOpen playable url={url} />
-					)}
+					<EntryLapses urls={[url]} />
 				</div>
 			))}
 		</div>
@@ -284,25 +277,13 @@ export function CompactEntry({ entry }: { entry: ReviewEntry }) {
 	return (
 		<div id={`review-entry-${entry.id}`}>
 			<Paper
-				actions={
-					<span className="entry__time">
-						{formatDuration(entry.secondsSpent)}
-						{entry.approvedSeconds !== null && entry.approvedSeconds !== entry.secondsSpent ? (
-							<span className="entry__date"> → {formatDuration(entry.approvedSeconds)} counted</span>
-						) : null}
-					</span>
-				}
+				actions={<EntryTime entry={entry} />}
 				className="entry--compact"
 				meta={title ? entry.date : null}
 				title={title || entry.date}
 				variant="tight"
 			>
-				{entry.bodyHtml ? (
-					<div className="user-md" dangerouslySetInnerHTML={{ __html: entry.bodyHtml }} />
-				) : (
-					<p className="field__hint">No write-up.</p>
-				)}
-				<ImageGallery urls={entry.imageUrls} />
+				<EntryBody entry={entry} />
 				<p className="field__hint">{lapses ? `${lapses} timelapse${lapses === 1 ? "" : "s"} above` : "No timelapse"}</p>
 				{entry.reviewerNote ? <p className="field__hint">Note: {entry.reviewerNote}</p> : null}
 			</Paper>
