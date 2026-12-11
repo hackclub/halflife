@@ -17,7 +17,7 @@ import {
 } from "@/lib/queries/admin-tickets"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
-import { DAY_MS } from "@/lib/time"
+import { formatAgoMs } from "@/lib/time"
 
 export const metadata: Metadata = {
 	title: "Help tickets",
@@ -32,13 +32,6 @@ const FILTERS: { id: Filter; label: string }[] = [
 	{ id: "closed", label: "Closed" },
 	{ id: "all", label: "All" },
 ]
-
-/** A wait in the coarsest unit that still reads: minutes, hours, then days. */
-const ago = (ms: number): string => {
-	if (ms < 60 * 60 * 1000) return `${Math.max(0, Math.round(ms / 60_000))}m`
-	if (ms < DAY_MS) return `${(ms / (60 * 60 * 1000)).toFixed(1)}h`
-	return `${(ms / DAY_MS).toFixed(1)}d`
-}
 
 const filterHref = (filter: Filter, cursor?: string): Route => {
 	const params = new URLSearchParams()
@@ -163,7 +156,9 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 				<PersonCell person={ticket.author} slackId={ticket.authorSlackId} />
 			</td>
 			<td className="hl-mono">{formatUtcDateTime(ticket.createdAt)}</td>
-			{filter === "open" ? <td className="hl-mono">{ago(now.getTime() - ticket.createdAt.getTime())} ago</td> : null}
+			{filter === "open" ? (
+				<td className="hl-mono">{formatAgoMs(now.getTime() - ticket.createdAt.getTime())} ago</td>
+			) : null}
 			{filter === "closed" ? (
 				<>
 					<td className="hl-mono">{ticket.resolvedAt ? formatUtcDateTime(ticket.resolvedAt) : "-"}</td>
@@ -171,7 +166,7 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 						{ticket.closedBySlackId ? <PersonCell person={ticket.closedBy} slackId={ticket.closedBySlackId} /> : "-"}
 					</td>
 					<td className="hl-mono">
-						{ticket.resolvedAt ? ago(ticket.resolvedAt.getTime() - ticket.createdAt.getTime()) : "-"}
+						{ticket.resolvedAt ? formatAgoMs(ticket.resolvedAt.getTime() - ticket.createdAt.getTime()) : "-"}
 					</td>
 				</>
 			) : null}

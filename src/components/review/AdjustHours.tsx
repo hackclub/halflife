@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { formatDuration, formatHours, parseDuration } from "@/components/review/format"
+import { formatDuration, formatHours, parseDuration, secondsToHours } from "@/components/review/format"
 import { HackatimeReview } from "@/components/review/HackatimeReview"
 import { JournalEntryView } from "@/components/review/JournalEntryView"
 import { useReviewRuntime } from "@/components/review/runtime"
@@ -83,13 +83,13 @@ export function AdjustableJournal({
 					const edit = edits[entry.id] ?? { note: "", time: "" }
 					// An empty box counts what was claimed, as on the pending screen.
 					const seconds = typedSeconds(edit.time) ?? entry.secondsSpent
-					return { comments: edit.note, hoursApproved: Math.round((seconds / 3600) * 1000) / 1000, id: entry.id }
+					return { comments: edit.note, hoursApproved: secondsToHours(seconds), id: entry.id }
 				}),
 				undefined,
 				pendingLinks.map(link => {
 					// An empty box counts the computed time again.
 					const seconds = typedSeconds(linkEdits[link.id] ?? "") ?? link.claimedSeconds
-					return { hoursApproved: Math.round((seconds / 3600) * 1000) / 1000, id: link.id }
+					return { hoursApproved: secondsToHours(seconds), id: link.id }
 				}),
 			)
 			setEdits({})

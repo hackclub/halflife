@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { secondsToHours } from "@/components/review/format"
 import { useDraft } from "@/components/review/hooks"
 import { useHoursJustification, useProjectDeflation } from "@/components/review/ProjectDeflation"
 import { projectNoteText } from "@/components/review/ReviewNotes"
@@ -75,7 +76,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 	const hoursValue = projectDeflation.on
 		? projectDeflation.seconds === null
 			? null
-			: Math.round((projectDeflation.seconds / 3600) * 1000) / 1000
+			: secondsToHours(projectDeflation.seconds)
 		: hoursOverride.trim() === ""
 			? null
 			: Number(hoursOverride)

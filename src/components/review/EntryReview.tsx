@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { formatDuration, parseDuration } from "@/components/review/format"
+import { formatDuration, parseDuration, secondsToHours } from "@/components/review/format"
 import { useAutosave } from "@/components/review/hooks"
 import { useReviewRuntime } from "@/components/review/runtime"
 import type { ReviewEntry } from "@/lib/review-platform/types"
@@ -26,7 +26,7 @@ export function EntryReview({ entry, onSaving }: { entry: ReviewEntry; onSaving(
 		// An empty box means "count what was claimed" – the console has no way to clear an approval, so it saves the claim itself.
 		const seconds = value.approved === "" ? entry.secondsSpent : Number(value.approved)
 		await runtime.saveSessionHours(
-			{ comments: value.note, hoursApproved: Math.round((seconds / 3600) * 1000) / 1000, id: entry.id },
+			{ comments: value.note, hoursApproved: secondsToHours(seconds), id: entry.id },
 			keepalive,
 		)
 		runtime.refresh()

@@ -24,7 +24,7 @@ import { type DisputeReviewer, type DisputeRow, type DisputeState, listDisputes 
 import { requestTime } from "@/lib/request-time"
 import { DISPUTE_PHASE_STATUS_TEXT, disputePhaseStatusBadgeTone, disputePhaseStatusText } from "@/lib/review-state"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
-import { DAY_MS } from "@/lib/time"
+import { formatAgoMs } from "@/lib/time"
 
 export const metadata: Metadata = {
 	title: "Disputes",
@@ -59,13 +59,6 @@ const STATE_LABEL: { [_ in DisputeState]: string } = {
 const PHASE_LABEL: { [_ in Phase]: string } = {
 	BUILD: "Build",
 	DESIGN: "Design",
-}
-
-/** A wait in the coarsest unit that still reads: minutes, hours, then days. */
-const ago = (ms: number): string => {
-	if (ms < 60 * 60 * 1000) return `${Math.max(0, Math.round(ms / 60_000))}m`
-	if (ms < DAY_MS) return `${(ms / (60 * 60 * 1000)).toFixed(1)}h`
-	return `${(ms / DAY_MS).toFixed(1)}d`
 }
 
 /** A moment from a URL parameter, or undefined when the parameter is missing or is not a date. */
@@ -177,7 +170,10 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 			<div className="hl-row">
 				<Stat label="Open" value={fmtInt(summary.open)} />
 				<Stat label="Awaiting you" value={fmtInt(summary.awaitingStaff)} />
-				<Stat label="Longest waiting" value={summary.oldestAwaitingMs === null ? "-" : ago(summary.oldestAwaitingMs)} />
+				<Stat
+					label="Longest waiting"
+					value={summary.oldestAwaitingMs === null ? "-" : formatAgoMs(summary.oldestAwaitingMs)}
+				/>
 				<Stat label="Closed, last 7 days" value={fmtInt(summary.closedThisWeek)} />
 			</div>
 
@@ -351,7 +347,7 @@ export default async function AdminDisputesPage({ searchParams }: Props) {
 											href={queueHref({ activityBefore: row.lastActivityAt.toISOString() })}
 											title="Show only disputes last touched before this one"
 										>
-											{ago(now.getTime() - row.lastActivityAt.getTime())} ago
+											{formatAgoMs(now.getTime() - row.lastActivityAt.getTime())} ago
 											<div className="hl-hint">
 												{fmtInt(row.messageCount)} {row.messageCount === 1 ? "reply" : "replies"}
 											</div>

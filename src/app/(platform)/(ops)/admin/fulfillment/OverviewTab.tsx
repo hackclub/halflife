@@ -8,17 +8,7 @@ import { DELIVERY_LABELS, STAGE_LABELS } from "@/lib/fulfillment"
 import { type FulfillmentOverview, OVERVIEW_AGE_WINDOWS, TURNAROUND_DAYS } from "@/lib/fulfillment-overview"
 import { formatUsd } from "@/lib/money"
 import { fmtInt } from "@/lib/numbers"
-import { DAY_MS } from "@/lib/time"
-
-const HOUR_MS = 60 * 60 * 1000
-
-/** A wait in the coarsest unit that still reads: minutes, hours, then days. */
-const fmtDuration = (ms: number | null): string => {
-	if (ms === null) return "—"
-	if (ms < HOUR_MS) return `${Math.max(0, Math.round(ms / 60_000))}m`
-	if (ms < DAY_MS) return `${(ms / HOUR_MS).toFixed(1)}h`
-	return `${(ms / DAY_MS).toFixed(1)}d`
-}
+import { DAY_MS, formatAgoMs } from "@/lib/time"
 
 /** The fulfilment sheet with these filters and no others, so every figure can link to the orders it counts. */
 const sheetHref = (filters: { [_: string]: string | undefined }): Route => {
@@ -82,7 +72,7 @@ export function FulfillmentOverviewTab({ overview }: Readonly<{ overview: Fulfil
 					className="text-current no-underline"
 					href={sheetHref({ from: shiftDay(today, -(TURNAROUND_DAYS - 1)), status: "FULFILLED" })}
 				>
-					<Stat label="Median to fulfil, 30 days" value={fmtDuration(overview.medianFulfilMs)} />
+					<Stat label="Median to fulfil, 30 days" value={formatAgoMs(overview.medianFulfilMs)} />
 				</Link>
 			</div>
 

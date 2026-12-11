@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { formatDuration, formatHours, isVideoUrl, parseDuration } from "@/components/review/format"
+import { formatDuration, formatHours, isVideoUrl, parseDuration, secondsToHours } from "@/components/review/format"
 import { useDraft } from "@/components/review/hooks"
 import { ImageGallery } from "@/components/review/ImageGallery"
 import { useMediaSrc, useReviewRuntime } from "@/components/review/runtime"
@@ -202,7 +202,7 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 		setMessage(null)
 		try {
 			const outcome = await runtime.adjustHours(detail.ship.id, [], {
-				hours: Math.round((seconds / 3600) * 1000) / 1000,
+				hours: secondsToHours(seconds),
 				note: note.trim(),
 			})
 			setMessage({
