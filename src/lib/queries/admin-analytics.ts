@@ -3,14 +3,8 @@ import { cache } from "react"
 import { isActiveDay } from "@/lib/analytics"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
 import { type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
-import {
-	emptyRecordings,
-	journalHoursOf,
-	type LinkRow,
-	recordingsByOwner,
-	rollUpHours,
-	type SessionRow,
-} from "@/lib/hours"
+import { emptyRecordings, type LinkRow, recordingsByOwner, rollUpHours, type SessionRow } from "@/lib/hours"
+import { journalHoursOf } from "@/lib/hours-rollup"
 import { round1 } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
