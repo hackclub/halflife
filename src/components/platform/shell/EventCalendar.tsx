@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { IconChevronLeft, IconChevronRight } from "@/components/platform/icons"
 import { Modal, ModalTitle } from "@/components/platform/modals/Modal"
-import { useClock } from "@/lib/browser-state"
+import { useClock, useNow } from "@/lib/browser-state"
 import { cx } from "@/lib/cx"
 import {
 	type CalendarEvent,
@@ -376,11 +376,8 @@ function EventBlock({
 
 /** The "now" line across today's column, so a live call reads as live on the grid too. Hidden when now is off the grid. */
 function TodayLine({ startHour, gridHeight, timeZone }: { startHour: number; gridHeight: number; timeZone: string }) {
-	const [now, setNow] = useState(() => new Date())
-	useEffect(() => {
-		const timer = setInterval(() => setNow(new Date()), 60_000)
-		return () => clearInterval(timer)
-	}, [])
+	const now = useNow(60_000)
+	if (now === null) return null
 	const top = ((minutesInDay(now, timeZone) - startHour * 60) / 60) * HOUR_PX
 	if (top < 0 || top > gridHeight) return null
 	return (

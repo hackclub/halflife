@@ -1,8 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+
 import { IconCamera, IconPencil, IconWarning } from "@/components/platform/icons"
+import { useNow } from "@/lib/browser-state"
 import { MIN_PROJECT_DESCRIPTION_CHARS } from "@/lib/config/program"
 import { cx } from "@/lib/cx"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
@@ -24,15 +25,11 @@ function timeLeft(ms: number): string {
 /** A banner for the last hours before the week locks, when there are any left to warn about. */
 function ClosingNotice({ weekId }: { weekId: number }) {
 	const { weekClosesAtMs } = useStore()
-	const [now, setNow] = useState(() => Date.now())
-	// The clock ticks on its own, so the notice clears itself when the last hour runs out without the maker having to reload.
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), 60_000)
-		return () => clearInterval(timer)
-	}, [])
+	// The clock ticks on its own, so the notice clears itself when the last hour runs out without the maker having to reload. Until it lands (server render, first paint) there is nothing to warn with yet.
+	const nowDate = useNow(60_000)
 	const closes = weekClosesAtMs(weekId)
-	if (closes === null) return null
-	const left = closes - now
+	if (closes === null || nowDate === null) return null
+	const left = closes - nowDate.getTime()
 	if (left <= 0 || left > CLOSING_SOON_MS) return null
 	return (
 		<SubmitNotice
