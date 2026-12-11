@@ -322,6 +322,30 @@ export function spentCentsFromSpend(spend: CardGrantSpend | null | undefined): n
 	)
 }
 
+/**
+ * What a card has spent, for the cancel paths: the figure already recorded on the row when there is one (a retry reuses it), else a fresh read from HCB. Null when HCB cannot say, which both callers refuse on rather than cancelling blind.
+ *
+ * The caller persists a fresh figure before cancelling, on its own table: HCB cannot be un-cancelled, so recording first means a failure between the two steps leaves the spend known.
+ */
+export async function readSpendBeforeCancel(
+	knownSpentCents: number | null,
+	hcbCardGrantId: string,
+): Promise<number | null> {
+	return knownSpentCents ?? spentCentsFromSpend(await readCardGrantSpend(hcbCardGrantId))
+}
+
+/**
+ * The post-cancel spend re-read: spend can land between the pre-cancel read and HCB executing the cancel, and the recorded figure is what reissue and refund netting trust, so the larger of the two stands. An unreadable re-read keeps the pre-cancel figure rather than failing a cancel that has already happened.
+ */
+export async function rereadSpendAfterCancel(hcbCardGrantId: string, spentCents: number): Promise<number> {
+	try {
+		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(hcbCardGrantId))
+		return afterCancel === null ? spentCents : Math.max(spentCents, afterCancel)
+	} catch {
+		return spentCents
+	}
+}
+
 export interface GrantDisbursement {
 	/** Every HCB disbursement carries an amount; a row without one is not trusted. */
 	amountCents: number

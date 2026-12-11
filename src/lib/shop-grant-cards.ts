@@ -4,17 +4,16 @@ import { lockUserCredit } from "@/lib/currency"
 import { HcbGrantCardStatus, ShopOrderStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { merchantIdsEqual, normalizeMerchantIds } from "@/lib/grant-card-policy"
-import { ABANDONED_CARD_ATTEMPT_MS, claimedGrantIds } from "@/lib/grant-card-state"
+import { ABANDONED_CARD_ATTEMPT_MS, reconcileAttemptAgainstList } from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import {
 	cancelCardGrant,
 	createCardGrant,
 	isHcbConfigured,
 	listOrganizationCardGrants,
-	readCardGrantSpend,
 	readOrganizationBalanceCents,
-	reconcileCardGrantIssue,
-	spentCentsFromSpend,
+	readSpendBeforeCancel,
+	rereadSpendAfterCancel,
 } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
 import { lockKey } from "@/lib/locks"
@@ -361,19 +360,15 @@ async function handleCreateFailure(
 		return toOutcome({ ...claimed, error: reason, status: HcbGrantCardStatus.AMBIGUOUS })
 	}
 	const purpose = claimed.purpose ?? expectedPurpose
-	const reconciled = reconcileCardGrantIssue(
-		list,
-		{
-			amountCents: claimed.amountCents,
-			attemptedAt: parseDbTimestamp(claimed.claimedAt ?? claimed.createdAt),
-			email: claimed.email,
-			merchantIds: claimed.grantCardMerchantIds,
-			purpose,
-		},
-		await claimedGrantIds(),
-	)
+	const reconciled = await reconcileAttemptAgainstList(list, {
+		amountCents: claimed.amountCents,
+		attemptedAt: parseDbTimestamp(claimed.claimedAt ?? claimed.createdAt),
+		email: claimed.email,
+		merchantIds: claimed.grantCardMerchantIds,
+		purpose,
+	})
 	if (reconciled.kind === "landed") {
-		const grant = list.kind === "listed" ? list.rows.find(row => row.id === reconciled.grantId) : undefined
+		const { grant } = reconciled
 		if (grant) {
 			await markIssued(claimed, claimed.shopOrderId, grant, purpose, admin, request)
 			return toOutcome({ ...claimed, hcbCardGrantId: grant.id, status: HcbGrantCardStatus.ISSUED })
@@ -416,20 +411,15 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
 			? await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("itemNameSnapshot").first()
 			: null
 	const purpose = row.purpose ?? shopGrantCardPurpose(order?.itemNameSnapshot ?? "")
-	const list = await listOrganizationCardGrants()
-	const reconciled = reconcileCardGrantIssue(
-		list,
-		{
-			amountCents: row.amountCents,
-			attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
-			email: row.email,
-			merchantIds: row.grantCardMerchantIds,
-			purpose,
-		},
-		await claimedGrantIds(),
-	)
+	const reconciled = await reconcileAttemptAgainstList(await listOrganizationCardGrants(), {
+		amountCents: row.amountCents,
+		attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
+		email: row.email,
+		merchantIds: row.grantCardMerchantIds,
+		purpose,
+	})
 	if (reconciled.kind === "landed") {
-		const grant = list.kind === "listed" ? list.rows.find(candidate => candidate.id === reconciled.grantId) : undefined
+		const { grant } = reconciled
 		if (!grant) throw new HttpError("CONFLICT", "HCB named a grant Half Life could not read")
 		const { ip, userAgent } = await requestInfo()
 		await markIssued(row, row.shopOrderId, grant, purpose, admin, { ip, userAgent })
@@ -465,8 +455,7 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 	// refund guard needs it to decide whether the order is safe to refund.
 	// Recorded before HCB is called, and reused by a retry: the card cannot be un-cancelled, so a failure between the two steps must still leave the spend known.
 	const knownSpent = row.spentCents
-	const spend = knownSpent === null ? await readCardGrantSpend(row.hcbCardGrantId) : null
-	let spentCents = knownSpent ?? spentCentsFromSpend(spend)
+	let spentCents = await readSpendBeforeCancel(knownSpent, row.hcbCardGrantId)
 	if (spentCents === null)
 		throw new HttpError(
 			"CONFLICT",
@@ -483,12 +472,7 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 	// guard trusts: re-read now that the card is cancelled and keep the larger figure, so that in-between spend
 	// cannot reopen the order for a full refund. An unreadable re-read keeps the pre-read rather than failing a
 	// cancel that has already happened.
-	try {
-		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(row.hcbCardGrantId))
-		if (afterCancel !== null) spentCents = Math.max(spentCents, afterCancel)
-	} catch {
-		// The pre-cancel figure stands.
-	}
+	spentCents = await rereadSpendAfterCancel(row.hcbCardGrantId, spentCents)
 	const { ip, userAgent } = await requestInfo()
 	const { userId } = await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("userId").firstOrThrow()
 	await db.transaction(async tx => {

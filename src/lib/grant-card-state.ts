@@ -3,7 +3,9 @@ import { AuditAction, logAudit, logAuditTx } from "@/lib/audit"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { isWeekOneStarter } from "@/lib/grant-card-preview"
+import { type HcbCardGrantSummary, type listOrganizationCardGrants, reconcileCardGrantIssue } from "@/lib/hcb"
 import { bareGrantId } from "@/lib/hcb-buffer-topups"
+import type { CardGrantExpectation } from "@/lib/hcb-reconcile"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { STARTER_TIER_ID } from "@/lib/starter-funding"
 import { writeStarterFundingGiven } from "@/lib/starter-funding-sheet"
@@ -163,6 +165,21 @@ export async function claimedGrantIds(): Promise<Set<string>> {
 	for (const topUp of await db.orm.public.HcbGrantTopUp.where({}).select("grantHashid").all())
 		if (topUp.grantHashid) claimed.add(bareGrantId(topUp.grantHashid))
 	return claimed
+}
+
+/**
+ * Re-read one lost-response attempt against the organisation's grant list, excluding every grant already claimed.
+ *
+ * The one spelling of list → reconcile → find the landed grant: the project-card reconcile, the shop-card reconcile and the shop create-failure path all answer landed/absent/ambiguous from here, differing only in how they mark the row afterwards. A landed grant HCB named but the list no longer carries comes back `grant: undefined`; what that means (refuse, or treat as unreadable) stays the caller's call.
+ */
+export async function reconcileAttemptAgainstList(
+	list: Awaited<ReturnType<typeof listOrganizationCardGrants>>,
+	expected: CardGrantExpectation,
+): Promise<{ kind: "landed"; grant: HcbCardGrantSummary | undefined } | { kind: "absent" } | { kind: "ambiguous" }> {
+	const reconciled = reconcileCardGrantIssue(list, expected, await claimedGrantIds())
+	if (reconciled.kind !== "landed") return reconciled
+	const grant = list.kind === "listed" ? list.rows.find(candidate => candidate.id === reconciled.grantId) : undefined
+	return { grant, kind: "landed" }
 }
 
 export function toOutcome(
