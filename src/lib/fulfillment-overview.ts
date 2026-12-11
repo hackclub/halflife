@@ -1,4 +1,5 @@
 import { ShopDeliveryPreference, ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
+import { median } from "@/lib/numbers"
 import { calendarDay, calendarDayNumber, DAY_MS, eachDayBetween } from "@/lib/time"
 
 /** The order fields the overview reads, parsed from the database. Orders are the fulfilment sheet's set: rejected ones are left out before this runs. */
@@ -106,14 +107,6 @@ const deliverySplit = (orders: readonly OverviewOrder[], choice: ShopDeliveryPre
 		fulfilled: chosen.filter(order => order.status === ShopOrderStatus.FULFILLED).length,
 		open: chosen.filter(isOpen).length,
 	}
-}
-
-/** The middle value, or null for none. */
-function median(values: number[]): number | null {
-	if (values.length === 0) return null
-	const sorted = values.toSorted((a, b) => a - b)
-	const mid = Math.floor(sorted.length / 2)
-	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 }
 
 /**

@@ -2,6 +2,7 @@ import "server-only"
 import { REVIEW_GOAL, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
+import { median } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
 import { ANONYMOUS_ARI, SYSTEM_ARI } from "@/lib/site/review-store"
@@ -44,14 +45,6 @@ async function loadReviewers(ids: string[]): Promise<Map<string, Reviewer>> {
 /** A reviewer is shown by their Slack name, falling back to their site name when Slack has none for them. */
 function reviewerName(user: Reviewer | undefined): string | null {
 	return user?.slackName || displayName(user)
-}
-
-/** The middle value, or null for none. */
-function median(values: number[]): number | null {
-	if (values.length === 0) return null
-	const sorted = values.toSorted((a, b) => a - b)
-	const mid = Math.floor(sorted.length / 2)
-	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 }
 
 export interface QueuePhaseMetrics {
