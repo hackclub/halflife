@@ -1,20 +1,19 @@
 import "../src/lib/auth"
-import {
-	type AirtableConfig,
-	AirtableListSchema,
-	airtableFetch,
-	getAirtableConfig,
-	withRateLimitRetry,
-} from "../src/lib/airtable/client"
+import { type AirtableConfig, getAirtableConfig } from "../src/lib/airtable/client"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, type Phase } from "../src/lib/enums"
+import type { Phase } from "../src/lib/enums"
 import { fetchHcaIdentity } from "../src/lib/hca-profile"
 import { oauthAccessToken } from "../src/lib/oauth-token"
 import { decryptUserPII } from "../src/lib/pii"
 import db from "../src/lib/prisma8"
 import { phaseSchema } from "../src/lib/schemas/common"
+import {
+	applyCellUpdates,
+	listYswsCells,
+	runBackfill,
+	syncedSubmissionRecords,
+	textCell,
+} from "./lib/airtable-backfill"
 
 /**
  * Fill the blank `Phone Number` cell on `YSWS Project Submission` rows with the maker's phone number from Hack Club Auth.
@@ -57,26 +56,10 @@ interface PhoneLookup {
 	reason: string
 }
 
-function textCell(value: unknown): string {
-	return typeof value === "string" ? value.trim() : ""
-}
-
 /** The phone cell of every submission row, keyed by record id. A row missing from the result has been deleted in Airtable. */
 async function phoneCells(config: AirtableConfig, key: string): Promise<Map<string, string>> {
-	const byId = new Map<string, string>()
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsPhones", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&fields%5B%5D=${encodeURIComponent(key)}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const record of page.records) byId.set(record.id, textCell(record.fields[key]))
-		;({ offset } = page)
-	} while (offset)
-	return byId
+	const rows = await listYswsCells(config, [key], "listYswsPhones")
+	return new Map([...rows].map(([id, fields]) => [id, textCell(fields[key])]))
 }
 
 /** The phone number HCA holds for this maker, or the reason there is none. Never throws: one maker's failure must not stop the rest. */
@@ -116,12 +99,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 	const cells = await phoneCells(config, key)
 
 	const ownerByProject = new Map(projects.map(project => [project.id, project.userId]))
@@ -204,29 +182,14 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const update of updates) {
-		const written = await updateYswsRecord(update.recordId, { [key]: update.phone })
-		if (written.ok) updated++
-		else if (written.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${update.phase}  ${update.title} (${update.recordId}) failed: ${written.reason}`)
-		}
-	}
+	const { failed, gone: rowGone, updated } = await applyCellUpdates(
+		updates.map(update => ({
+			fields: { [key]: update.phone },
+			label: `${update.phase}  ${update.title} (${update.recordId})`,
+			recordId: update.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
-
-// `lib/auth` leaves a handle open (the OAuth client), so the work finishes and the process then never exits. The database is closed; end the script explicitly so a scheduled job step does not sit there until its timeout.
-process.exit(process.exitCode ?? 0)
+await runBackfill(main)
