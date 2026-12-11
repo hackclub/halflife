@@ -25,7 +25,7 @@ const NO_DISPUTES: ProjectOpenDispute[] = []
  * Someone else's project: what it is, and the story of it, and nothing to edit. The owner's page reads the trail's store for its name and weeks; this one cannot – the store only holds the viewer's own projects – so everything on it comes from the server in `data`.
  *
  * A reviewer gets one addition: when a dispute is open, a way back to the console page where its thread is answered. The page cannot carry the thread itself, and a reviewer arrives here from the dispute notice to read the project before replying.
- * A staff viewer gets a second one whether or not a dispute is open: a quiet link to this project's row in the console directory, beside the back link.
+ * A staff viewer gets a second one whether or not a dispute is open: a quiet link to this project's row in the console directory, floated to the right-hand end of the back link's row.
  */
 export function PublicProjectDetail({
 	data,
@@ -47,8 +47,7 @@ export function PublicProjectDetail({
 
 	return (
 		<div className="mx-auto w-full max-w-240 px-4 pt-6 pb-10 sm:px-8">
-			{/* Beside the back link, not opposite it: the status rail's goal card overlaps the content's top-right corner at xl widths. */}
-			<div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+			<div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
 				<ProjectBackLink href="/explore" label="Explore" />
 				{canViewAdminProjects && <ProjectAdminLink projectId={data.id} />}
 			</div>
