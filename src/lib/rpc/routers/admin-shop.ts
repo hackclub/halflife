@@ -67,17 +67,23 @@ export const adminShopRouter = {
 		if (existing) throw new HttpError("CONFLICT", "An item with that id already exists")
 
 		const { grantCardMerchants, ...fields } = input
-		const item = await db.transaction(async tx => {
-			const created = await tx.orm.public.ShopItem.create({
-				...fields,
-				costUsd: dollars(fields.costUsd ?? null),
-				description: sanitize(fields.description),
-				imageUrl: fields.imageUrl ?? null,
-				name: sanitize(fields.name),
+		// The existence check above is a courtesy for the common case; the unique constraint is the race-proof one, so its violation reads as the same conflict instead of a 500.
+		const item = await db
+			.transaction(async tx => {
+				const created = await tx.orm.public.ShopItem.create({
+					...fields,
+					costUsd: dollars(fields.costUsd ?? null),
+					description: sanitize(fields.description),
+					imageUrl: fields.imageUrl ?? null,
+					name: sanitize(fields.name),
+				})
+				await setItemMerchants(tx, created.id, grantCardMerchants)
+				return tx.orm.public.ShopItem.whereUnique({ id: created.id }).first()
 			})
-			await setItemMerchants(tx, created.id, grantCardMerchants)
-			return tx.orm.public.ShopItem.whereUnique({ id: created.id }).first()
-		})
+			.catch((err: unknown) => {
+				if (isUniqueViolation(err)) throw new HttpError("CONFLICT", "An item with that id already exists")
+				throw err
+			})
 		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
 
 		await logAudit({
@@ -119,7 +125,10 @@ export const adminShopRouter = {
 		const existing = await db.orm.public.ShopRegion.whereUnique({ id: input.id }).select("id").first()
 		if (existing) throw new HttpError("CONFLICT", "A region with that id already exists")
 
-		const region = await db.orm.public.ShopRegion.create({ ...input })
+		const region = await db.orm.public.ShopRegion.create({ ...input }).catch((err: unknown) => {
+			if (isUniqueViolation(err)) throw new HttpError("CONFLICT", "A region with that id already exists")
+			throw err
+		})
 
 		await logAudit({
 			action: AuditAction.ADMIN_CREATE_SHOP_REGION,

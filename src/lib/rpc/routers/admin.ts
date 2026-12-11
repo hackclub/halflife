@@ -213,21 +213,26 @@ export const adminUsersRouter = {
 				.first()
 			if (existing) throw new HttpError("CONFLICT", "That user already holds this role")
 
+			// The grant and its audit land together: an audit written after the commit can be lost to a failure in between, leaving a role nobody can show was given (and a retry that only reports it already held).
+			const { ip, userAgent } = await requestInfo()
 			try {
-				await db.orm.public.UserRole.create({ grantedBy: context.gate.user.id, role: input.role, userId: input.id })
+				await db.transaction(async tx => {
+					await tx.orm.public.UserRole.create({ grantedBy: context.gate.user.id, role: input.role, userId: input.id })
+					await logAuditTx(tx, {
+						action: AuditAction.ADMIN_GRANT_ROLE,
+						actorEmail: context.gate.user.email,
+						actorId: context.gate.user.id,
+						ip,
+						metadata: { role: input.role },
+						targetId: input.id,
+						targetType: "User",
+						userAgent,
+					})
+				})
 			} catch (err) {
 				if (isUniqueViolation(err)) throw new HttpError("CONFLICT", "That user already holds this role")
 				throw err
 			}
-
-			await logAudit({
-				action: AuditAction.ADMIN_GRANT_ROLE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
-				metadata: { role: input.role },
-				targetId: input.id,
-				targetType: "User",
-			})
 
 			return { ok: true }
 		}),
@@ -288,6 +293,7 @@ export const adminUsersRouter = {
 	revokeRole: writePermissionProcedure(Permission.MANAGE_ROLES)
 		.input(roleChangeSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
+			const { ip, userAgent } = await requestInfo()
 			await db.transaction(async tx => {
 				if (input.role === Role.ADMIN) {
 					await lockKey(tx, "admin-roles")
@@ -300,16 +306,20 @@ export const adminUsersRouter = {
 					}
 				}
 
-				await tx.orm.public.UserRole.where({ role: input.role, userId: input.id }).deleteAndCount()
-			})
+				// A revoke that deleted nothing is a refusal, not a success: the caller is told the role was never held rather than writing an audit for a removal that did not happen.
+				const deleted = await tx.orm.public.UserRole.where({ role: input.role, userId: input.id }).deleteAndCount()
+				if (deleted === 0) throw new HttpError("NOT_FOUND", "That user does not hold this role")
 
-			await logAudit({
-				action: AuditAction.ADMIN_REVOKE_ROLE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
-				metadata: { role: input.role },
-				targetId: input.id,
-				targetType: "User",
+				await logAuditTx(tx, {
+					action: AuditAction.ADMIN_REVOKE_ROLE,
+					actorEmail: context.gate.user.email,
+					actorId: context.gate.user.id,
+					ip,
+					metadata: { role: input.role },
+					targetId: input.id,
+					targetType: "User",
+					userAgent,
+				})
 			})
 
 			return { ok: true }
