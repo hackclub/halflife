@@ -1,7 +1,6 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { z } from "zod"
-import { mirrorDisputeToYsws } from "@/lib/airtable/dispute-sync"
 import { rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { participantProjectTitle, projectDisplayTitle, scheduledWeekFor } from "@/lib/config/program"
@@ -14,7 +13,7 @@ import { warmLinkOverlap } from "@/lib/hours"
 import { lockKey } from "@/lib/locks"
 import { notifyStaffDispute } from "@/lib/notifications"
 import { EDITABLE_PHASE_STATUSES, statusFor } from "@/lib/phase"
-import db, { isUniqueViolation } from "@/lib/prisma8"
+import db from "@/lib/prisma8"
 import { assertWeekStarted, getSubmissionAccess, isPhaseDecided, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { disableRepoSync, enableRepoSync, getRepoSyncState, runProjectSync } from "@/lib/repo-sync"
@@ -26,9 +25,9 @@ import { disputeSchema, hackatimeLinkSchema, repoSyncSettingsSchema } from "@/li
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 /**
- * The maker's collaborations on a project: disputing a review, linking Hackatime hours, and the repo sync that mirrors journal and parts list into the maker's repo.
+ * The maker's collaborations on a project: replying to a dispute on a review, linking Hackatime hours, and the repo sync that mirrors journal and parts list into the maker's repo.
  *
- * The transactional guards are the routes' own, moved verbatim: phase re-reads inside the credit/advisory locks, conditional writes, the dispute's unique-submission guard, and the sync's inline `scheduleRepoSync` (not deferred – the link must land before the response, as the route awaited it).
+ * The transactional guards are the routes' own, moved verbatim: phase re-reads inside the credit/advisory locks, conditional writes, and the sync's inline `scheduleRepoSync` (not deferred – the link must land before the response, as the route awaited it).
  *
  * The maker's dispute reply is rate-limited in-procedure as the route was (every reply pings staff). Repo-sync's POST audits both branches; the forced PUT sync deliberately does not.
  */
@@ -42,76 +41,15 @@ const hackatimeProjectsQuery = z
 
 export const projectCollabsRouter = {
 	/**
-	 * A maker asking for a second look at a review.
-	 *
-	 * It changes no state: the phase stays returned or rejected. It records the maker's own words against the submission and puts it in front of staff, so a decision is never silently overridden by a button – and, because `ReviewDispute.submissionId` is unique, neither is the queue flooded.
+	 * Sunset: new disputes are refused, so this throws before any project lookup or write.
+	 * Existing disputes are untouched: makers can still reply to them below and reviewers still close or send them back from the review console.
+	 * The procedure stays, rather than being deleted, so a client still showing the old form gets this refusal instead of a missing-route error; delete it once no client can reach it.
 	 */
-	disputeReview: writeProcedure.input(disputeSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const { phase } = input
-		const note = sanitize(input.note)
-
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		})
-			.select("id", "theme", "title")
-			.first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
-
-		const submissionId = await db.transaction(async tx => {
-			const fresh = await tx.orm.public.ThemeProject.where({
-				deletedAt: null,
-				id: input.id,
-				userId: context.gate.user.id,
-			})
-				.select("buildStatus", "designStatus")
-				.first()
-			if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
-
-			const status = statusFor(fresh, phase)
-			if (status !== "update_requested" && status !== "rejected")
-				throw new HttpError("CONFLICT", "Only a review that asked for changes or rejected the work can be disputed")
-
-			const submission = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId: input.id })
-				.where(s => s.resolvedAt.isNotNull())
-				.orderBy(s => s.resolvedAt.desc())
-				.select("id")
-				.first()
-			if (!submission) throw new HttpError("NOT_FOUND", "There is no decided submission to dispute")
-
-			try {
-				await tx.orm.public.ReviewDispute.create({ note, submissionId: submission.id, userId: context.gate.user.id })
-			} catch (err) {
-				if (isUniqueViolation(err))
-					throw new HttpError("CONFLICT", "You have already asked for a second look at this review")
-				throw err
-			}
-
-			return submission.id
-		})
-
-		await logAudit({
-			action: AuditAction.USER_DISPUTE_REVIEW,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
-			metadata: { phase, submissionId },
-			targetId: input.id,
-			targetType: "ThemeProject",
-		})
-
-		await mirrorDisputeToYsws(input.id, phase)
-
-		await notifyStaffDispute({
-			note,
-			participant: context.gate.user.name ?? context.gate.user.email,
-			phase,
-			submissionId,
-			themeProjectId: input.id,
-			title: projectDisplayTitle(project),
-		})
-
-		return { disputed: true }
+	disputeReview: writeProcedure.input(disputeSchema.extend({ id: cuid })).handler(() => {
+		throw new HttpError(
+			"DISPUTES_CLOSED",
+			"Disputes are closed. If you think a review is wrong, ask a reviewer in Slack.",
+		)
 	}),
 
 	/** The repo sync state, plus the repos the caller can push to on each linked forge. */

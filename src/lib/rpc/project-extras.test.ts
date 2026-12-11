@@ -141,30 +141,14 @@ describe("bom", () => {
 })
 
 describe("maker dispute", () => {
-	test("disputeReview records the dispute, audits, mirrors and notifies", async () => {
-		if (dbState.projectFull) dbState.projectFull.designStatus = "update_requested"
-		expect(
-			await client.projects.disputeReview({ id: "project-1", note: "please re-look at this", phase: "DESIGN" }),
-		).toEqual({ disputed: true })
-		expect(auditState.entries.map(e => e.action)).toEqual(["USER_DISPUTE_REVIEW"])
-		expect(projectsState.notifyCalls).toContain("staff")
-	})
-
-	test("disputeReview refuses a phase that was not decided against the maker", async () => {
+	test("disputeReview refuses new disputes because the system is sunset", async () => {
 		const err = await capture(() =>
 			client.projects.disputeReview({ id: "project-1", note: "please re-look at this", phase: "DESIGN" }),
 		)
-		expect(orpcCode(err)).toBe("CONFLICT")
-	})
-
-	test("a second dispute on the same decision is the unique-violation conflict", async () => {
-		if (dbState.projectFull) dbState.projectFull.designStatus = "update_requested"
-		projectsState.disputeDuplicate = true
-		const err = await capture(() =>
-			client.projects.disputeReview({ id: "project-1", note: "please re-look at this", phase: "DESIGN" }),
-		)
-		expect(orpcCode(err)).toBe("CONFLICT")
-		expect(err instanceof Error ? err.message : "").toContain("already asked for a second look")
+		expect(orpcCode(err)).toBe("DISPUTES_CLOSED")
+		expect(err instanceof Error ? err.message : "").toContain("Disputes are closed")
+		expect(auditState.entries).toHaveLength(0)
+		expect(projectsState.notifyCalls).toHaveLength(0)
 	})
 
 	test("replyToDispute records the reply, including after close; the rate limit refuses", async () => {
