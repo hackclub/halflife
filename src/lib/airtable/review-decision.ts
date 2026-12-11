@@ -556,5 +556,5 @@ async function recordMirrorFailure(
 		metadata: { error: detail, kind: "review_decision", partial, phase, status },
 		targetId: themeProjectId,
 		targetType: "ThemeProject",
-	}).catch(() => undefined)
+	})
 }
