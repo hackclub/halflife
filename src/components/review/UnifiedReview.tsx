@@ -249,7 +249,13 @@ function UnifiedReviewInner({
 					</div>
 				</div>
 			) : null}
-			<T2HandInTabs opened={opened} review={review} tab={tab} viewer={reviewViewer} />
+			<T2HandInTabs
+				opened={opened}
+				review={review}
+				submissionId={detail.submissionId}
+				tab={tab}
+				viewer={reviewViewer}
+			/>
 			<form
 				className="unified"
 				hidden={tab !== "record"}
