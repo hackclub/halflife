@@ -30,7 +30,7 @@ export const REQUIRED: readonly Layout[] = Object.freeze([
 	{ key: "codeUrl", section: "project", span: 2 },
 	{ key: "playableUrl", section: "project", span: 2 },
 	{ key: "overrideHoursSpent", section: "project" },
-	{ key: "description", rows: 2, section: "project", span: 3 },
+	{ key: "description", rows: 6, section: "project", span: 3 },
 	{ key: "overrideHoursSpentJustification", rows: 4, span: 4 },
 ])
 

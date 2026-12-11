@@ -404,6 +404,12 @@ function nonForgeWarn(host: string): RepoCheck {
 /**
  * The images the repo's README embeds, as absolute http(s) links. A relative path is read from the repo's default branch, as the forge renders it. None when the repo can't be read.
  */
+/** A README picture linked as a file's web page (`github.com/…/blob/…`, GitLab's `/-/blob/`) points at its raw bytes instead, since the page itself is HTML and shows as a broken image. */
+const rawFileUrl = (source: string): string =>
+	source
+		.replace(/^https?:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|raw)\/(.+)$/i, "https://raw.githubusercontent.com/$1/$2")
+		.replace(/^(https?:\/\/gitlab\.com\/.+?)\/-\/blob\//i, "$1/-/raw/")
+
 export async function readmeImageUrls(repoLink: string | null): Promise<string[]> {
 	const ref = repoRefFromLink(repoLink)
 	if (!ref) return []
@@ -415,7 +421,7 @@ export async function readmeImageUrls(repoLink: string | null): Promise<string[]
 			: `https://raw.githubusercontent.com/${ref.ownerPath}/${ref.repo}/HEAD/`
 	const urls = readmeImageSources(snap.readme).flatMap(source => {
 		try {
-			const url = new URL(source.replace(/^\//, ""), raw)
+			const url = new URL(rawFileUrl(source.replace(/^\//, "")), raw)
 			// A README picture at our own host would be auto-loaded by the Unified screenshot picker in a
 			// reviewer's browser – a credentialed GET at a maker-chosen path, like the journal guard refuses.
 			return url.protocol === "https:" || url.protocol === "http:" ? (isOwnHostUrl(url.href) ? [] : [url.href]) : []
