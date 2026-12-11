@@ -127,7 +127,8 @@ export function ProjectDetail({
 
 	return (
 		<div className="mx-auto w-full max-w-240 px-4 pt-6 pb-10 sm:px-8">
-			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+			{/* Beside the back link, not opposite it: the status rail's goal card overlaps the content's top-right corner at xl widths. */}
+			<div className="flex flex-wrap items-center gap-x-5 gap-y-2">
 				<ProjectBackLink href="/projects" label="All projects" />
 				{canViewAdminProjects && <ProjectAdminLink projectId={project.id} />}
 			</div>

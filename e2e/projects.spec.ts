@@ -29,11 +29,9 @@ test("a staff maker opens their own project in the admin directory from its page
 	const maker = await seedUser({ onboarding: "complete", role: "ADMIN", verified: true })
 	const projectId = await seedApprovedProject(maker.id)
 
-	// Wide enough for the shell's three columns: at the default viewport the link sits in the clipped span.
 	const context = await browser.newContext({
 		baseURL,
 		storageState: { cookies: [sessionCookie(maker.token)], origins: [] },
-		viewport: { height: 900, width: 1600 },
 	})
 	const page = await context.newPage()
 	await page.goto(`/projects/${projectId}`)
