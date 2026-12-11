@@ -14,6 +14,7 @@ import {
 	unifiedCell,
 } from "@/lib/airtable/unified-overrides"
 import { updateYswsRecord } from "@/lib/airtable/ysws"
+import { supersedeOpenDisputesOnApproval } from "@/lib/disputes"
 import { PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { notifyApprovalSentOn } from "@/lib/notifications"
@@ -206,6 +207,9 @@ export async function saveUnifiedReview(
 			},
 			{ skipMirror: true },
 		)
+
+	// This phase is approved now (applied above, or already standing on a legacy approval), so a dispute still open on it questions a decision that no longer stands: T2 closes it as superseded by the system, after the row write that publishes the approval and before the stamp below, so a refusal earlier in this save leaves the dispute for the retry that completes the send.
+	if (input.approve) await supersedeOpenDisputesOnApproval(submission.themeProjectId, submission.phase)
 
 	if (!input.approve) return { sent: false }
 	const stamped = await db.orm.public.SubmissionReview.where({ id: review.id })
