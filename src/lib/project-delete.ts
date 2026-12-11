@@ -2,6 +2,7 @@ import "server-only"
 import { Phase, PhaseStatus } from "@/lib/enums"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { SUBMISSION_LIMIT, submissionBudget } from "@/lib/resubmissions"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { parseDbTimestamp } from "@/lib/time"
 
 /**
@@ -33,7 +34,7 @@ export async function deleteBlockReason(
 	if (project.designStatus === PhaseStatus.approved || project.buildStatus === PhaseStatus.approved)
 		return "An approved project can't be deleted"
 	if (project.designStatus === PhaseStatus.rejected || project.buildStatus === PhaseStatus.rejected)
-		return "A rejected project can't be deleted. Ask a reviewer in Slack if you think the decision was wrong"
+		return `A rejected project can't be deleted. If you think the decision was wrong, open a ticket in #half-life-help: ${HELP_CHANNEL_URL}`
 	if (project.grantEmittedAt) return "A funded project can't be deleted"
 
 	// The three submissions a phase is given are counted per project row, so a soft delete and a new project would hand back a fresh three and put the old rejections out of a reviewer's sight. A project whose phase has spent its budget stays.

@@ -1,5 +1,6 @@
 import { UNCOUNTED_SUBMISSION_IDS } from "@/lib/config/uncounted-submissions"
 import type { Phase } from "@/lib/enums"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 
 /**
  * How many times one phase may be submitted in all: the first hand-in and the two that follow a review.
@@ -19,7 +20,7 @@ export const RESUBMISSION_LIMIT = SUBMISSION_LIMIT - 1
 export const RESUBMISSIONS_COUNTED_FROM = Date.parse("2026-10-27T20:55:00.000Z")
 
 /** The refusal, in the maker's terms. Shared so the route, the sheet and the project page say the same thing. */
-export const SUBMISSION_LIMIT_MESSAGE = `You've used all ${SUBMISSION_LIMIT} submissions for this phase. If you think this decision is wrong, dispute it on the project page or ask a reviewer in Slack.`
+export const SUBMISSION_LIMIT_MESSAGE = `You've used all ${SUBMISSION_LIMIT} submissions for this phase. If you think this decision is wrong, open a ticket in #half-life-help: ${HELP_CHANNEL_URL}`
 
 /** The fields every hand-in carries that the limit reads. Structural, so a submission row or a store row can be passed as-is. */
 export interface ResubmissionStamp {

@@ -8,6 +8,7 @@ import { FUNDING_STATE_TEXT, fundingChipTone } from "@/lib/funding-state"
 import { fmtDate, fmtHours } from "@/lib/projects"
 import type { ProjectPageData } from "@/lib/queries/project-page"
 import { REVIEW_STATUS_DOT, REVIEW_STATUS_TEXT, reviewChipTone } from "@/lib/review-state"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { useStoreUi } from "@/lib/store"
 
 /** Where each phase stands with review, above the repo checks. */
@@ -176,8 +177,16 @@ export function ReviewState({
 									)}
 									{p.status === "update_requested" && remaining === 0 && (
 										<p className="text-[0.88rem] font-semibold leading-snug text-coral-deep">
-											All {p.submissionLimit} submissions are used. If you think this review is wrong, ask a reviewer in
-											Slack.
+											All {p.submissionLimit} submissions are used. If you think this review is wrong, open a ticket in{" "}
+											<a
+												className="underline decoration-dashed underline-offset-4"
+												href={HELP_CHANNEL_URL}
+												rel="noopener noreferrer"
+												target="_blank"
+											>
+												#half-life-help
+											</a>
+											.
 										</p>
 									)}
 								</div>

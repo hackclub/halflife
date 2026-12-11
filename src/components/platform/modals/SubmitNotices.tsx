@@ -6,6 +6,7 @@ import { IconCamera, IconPencil, IconWarning } from "@/components/platform/icons
 import { MIN_PROJECT_DESCRIPTION_CHARS } from "@/lib/config/program"
 import { cx } from "@/lib/cx"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { useStore } from "@/lib/store"
 import { SubmitNotice } from "./submit-parts"
 import type { SubmitSheet } from "./submit-sheet"
@@ -93,11 +94,24 @@ export function SubmitNotices({ sheet }: { sheet: SubmitSheet }) {
 					}
 					tone={outOfSubmissions ? "coral" : "gold"}
 				>
-					{outOfSubmissions
-						? "It stays returned for now. Dispute the review or ask a reviewer in Slack; you cannot submit it again. "
-						: submissionsLeft === 1
-							? "This is your last one. If it comes back needing changes again, you cannot submit it. "
-							: `${submissionsLeft - 1} left after this one. `}
+					{outOfSubmissions ? (
+						<>
+							It stays returned for now. If you think this review is wrong, open a ticket in{" "}
+							<a
+								className="text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
+								href={HELP_CHANNEL_URL}
+								rel="noopener noreferrer"
+								target="_blank"
+							>
+								#half-life-help
+							</a>
+							{"; you cannot submit it again. "}
+						</>
+					) : submissionsLeft === 1 ? (
+						"This is your last one. If it comes back needing changes again, you cannot submit it. "
+					) : (
+						`${submissionsLeft - 1} left after this one. `
+					)}
 					{project && (
 						<ProjectLink label="Go to project page" onClick={() => sheet.closeSheet()} projectId={project.id} />
 					)}

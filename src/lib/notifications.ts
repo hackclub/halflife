@@ -8,6 +8,7 @@ import { safeSrc } from "@/lib/markdown"
 import db from "@/lib/prisma8"
 import { formatProgramDate, getProgramSettings } from "@/lib/program"
 import { SUBMISSION_LIMIT, submissionBudget } from "@/lib/resubmissions"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { trackSideEffect } from "@/lib/side-effects"
 import { postMessage, sendDM } from "@/lib/slack"
 import { escapeLikePattern } from "@/lib/text"
@@ -54,7 +55,7 @@ function headline(
 				// The half that makes it actionable. What the status now permits is more work rather than less, and without this line the message reads as a verdict while the trail's own wording does the explaining somewhere a maker may never look. A return has just granted a week, so the date is worth more than "until it closes": it is the one thing the maker will come back to.
 				next:
 					submissionsLeft === 0
-						? `You've used all ${SUBMISSION_LIMIT} submissions for this phase, so you cannot submit it again. If you think the decision is wrong, dispute it on the project page or ask a reviewer in Slack.`
+						? `You've used all ${SUBMISSION_LIMIT} submissions for this phase, so you cannot submit it again. If you think the decision is wrong, open a ticket in #half-life-help: ${HELP_CHANNEL_URL}`
 						: resubmitBy
 							? `Fix it and submit it again from the project page. You have until ${resubmitBy} to resubmit.`
 							: "Fix it and submit it again from the project page. Your week still takes submissions until it closes.",

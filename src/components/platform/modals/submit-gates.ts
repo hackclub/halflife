@@ -1,6 +1,7 @@
 import { BUILD_WRITEUP_SECTION_MIN_CHARS } from "@/lib/config/program"
 import { fmtHours } from "@/lib/numbers"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 
 /** Everything the sheet's Next button and its explanation read. */
 export interface SubmitGates {
@@ -111,7 +112,7 @@ export function nextBlocker(gates: SubmitGates): string | null {
 	} = gates
 	if (step === 1) return null
 	if (outOfSubmissions)
-		return `All ${SUBMISSION_LIMIT} submissions for this phase are used. Dispute the review or ask a reviewer in Slack.`
+		return `All ${SUBMISSION_LIMIT} submissions for this phase are used. If you think this review is wrong, open a ticket in #half-life-help: ${HELP_CHANNEL_URL}`
 	if (step === total && resubmitting && !changesSinceLast.trim())
 		return "Say what you changed since the last submission before resubmitting."
 	if (step === total && !acknowledgementsComplete) return "Tick every acknowledgement above before submitting."

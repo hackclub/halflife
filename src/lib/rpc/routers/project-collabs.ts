@@ -17,6 +17,7 @@ import db from "@/lib/prisma8"
 import { assertWeekStarted, getSubmissionAccess, isPhaseDecided, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { disableRepoSync, enableRepoSync, getRepoSyncState, runProjectSync } from "@/lib/repo-sync"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
@@ -48,7 +49,7 @@ export const projectCollabsRouter = {
 	disputeReview: writeProcedure.input(disputeSchema.extend({ id: cuid })).handler(() => {
 		throw new HttpError(
 			"DISPUTES_CLOSED",
-			"Disputes are closed. If you think a review is wrong, ask a reviewer in Slack.",
+			`Disputes are closed. If you think a review is wrong, open a ticket in #half-life-help: ${HELP_CHANNEL_URL}`,
 		)
 	}),
 
