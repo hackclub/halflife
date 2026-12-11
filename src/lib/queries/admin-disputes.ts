@@ -1,4 +1,5 @@
 import "server-only"
+import { and } from "@prisma/orm-postgres/orm-client"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName, isEmailLike } from "@/lib/display-name"
 import { Phase, type PhaseStatus, ReviewPass, ReviewResult } from "@/lib/enums"
@@ -161,11 +162,20 @@ export async function listDisputes(filters: DisputeFilters, now: Date = new Date
 	)
 	const finalReviewsByPhase = new Map<string, (LatestFinalReview & ProvisionalApprovalReview)[]>()
 	if (projectIds.size > 0) {
+		// Scoped to this queue's projects and live ones in the database: reading every FINAL review ever made and filtering here would load the table to use a page of it.
 		const heldReviews = await db.orm.public.SubmissionReview.where({
 			invalidated: false,
 			pass: ReviewPass.FINAL,
 		})
 			.where(review => review.reviewerId.isNotNull())
+			.where(review =>
+				review.submission.some(submission =>
+					and(
+						submission.themeProjectId.in([...projectIds]),
+						submission.themeProject.some(project => project.deletedAt.isNull()),
+					),
+				),
+			)
 			.select("createdAt", "invalidated", "pass", "result", "reviewerId", "unifiedApprovedAt")
 			.include("submission", submission =>
 				submission.select("phase", "themeProjectId").include("themeProject", project => project.select("deletedAt")),
