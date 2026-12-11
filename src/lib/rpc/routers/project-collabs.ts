@@ -117,22 +117,7 @@ export const projectCollabsRouter = {
 					"That Hackatime project is already linked to this phase of this project. Unlink it there first, or link a different Hackatime project.",
 				)
 
-			// The other phase may carry the same tracked project, but only when the two links count separate weeks: each caches its own window's seconds, and overlapping windows would pay the shared seconds in both phases. A phase with no window cannot be scoped apart at all, which is the same refusal.
-			const otherPhase = input.phase === Phase.DESIGN ? Phase.BUILD : Phase.DESIGN
-			const otherPhaseLink = await db.orm.public.HackatimeLink.where({
-				hackatimeProject: input.hackatimeProject,
-				phase: otherPhase,
-				themeProjectId: input.id,
-			}).first()
 			const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.id)
-			if (otherPhaseLink) {
-				const otherWindow = await phaseWeekWindow(project.theme, otherPhase, context.gate.user.id, input.id)
-				if (!window || !otherWindow || windowsOverlap(window, otherWindow))
-					throw new HttpError(
-						"CONFLICT",
-						"That Hackatime project is already linked to the other phase of this project, and the two phases' hours cannot be scoped to separate weeks, so the same tracked time would count twice. Unlink it there first, or link a different Hackatime project.",
-					)
-			}
 
 			const other = await db.orm.public.HackatimeLink.where({ hackatimeProject: input.hackatimeProject })
 				.where(attachment =>
@@ -184,6 +169,23 @@ export const projectCollabsRouter = {
 						"CONFLICT",
 						"That Hackatime project was just linked to this phase of this project. Unlink it there first, or link a different Hackatime project.",
 					)
+
+				// The other phase may carry the same tracked project, but only when the two links count separate weeks: each caches its own window's seconds, and overlapping windows would pay the shared seconds in both phases. A phase with no window cannot be scoped apart at all, which is the same refusal. Checked under the lock, like the duplicate above: two concurrent links of one tracked project to DESIGN and BUILD would both pass an unlocked check and both commit.
+				const otherPhase = input.phase === Phase.DESIGN ? Phase.BUILD : Phase.DESIGN
+				const otherPhaseLink = await tx.orm.public.HackatimeLink.where({
+					hackatimeProject: input.hackatimeProject,
+					phase: otherPhase,
+					themeProjectId: input.id,
+				}).first()
+				if (otherPhaseLink) {
+					const currentWindow = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.id)
+					const otherWindow = await phaseWeekWindow(project.theme, otherPhase, context.gate.user.id, input.id)
+					if (!currentWindow || !otherWindow || windowsOverlap(currentWindow, otherWindow))
+						throw new HttpError(
+							"CONFLICT",
+							"That Hackatime project was just linked to the other phase of this project, and the two phases' hours cannot be scoped to separate weeks, so the same tracked time would count twice. Unlink it there first, or link a different Hackatime project.",
+						)
+				}
 
 				const clash = await tx.orm.public.HackatimeLink.where({ hackatimeProject: input.hackatimeProject })
 					.where(row =>
