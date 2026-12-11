@@ -15,6 +15,7 @@ import {
 	readPublicReelLink,
 } from "@/lib/public-reels"
 import { rpc, rpcErrorCode, rpcErrorData, rpcErrorMessage } from "@/lib/rpc/client"
+import { useCopyState } from "@/lib/use-copy"
 import { Modal, ModalTitle } from "./Modal"
 import { usePublicReelReferral } from "./public-reel-referral"
 
@@ -62,17 +63,8 @@ export function PublicReelModal({
 	const [saving, setSaving] = useState(false)
 	const [saveError, setSaveError] = useState<string | null>(null)
 	const referral = usePublicReelReferral(step)
-	const [copied, setCopied] = useState<"link" | "caption" | null>(null)
-
-	async function copy(text: string, which: "link" | "caption") {
-		try {
-			await navigator.clipboard.writeText(text)
-			setCopied(which)
-			window.setTimeout(() => setCopied(c => (c === which ? null : c)), 2000)
-		} catch {
-			// Clipboard refused: the text is on screen and selectable.
-		}
-	}
+	// Clipboard refusal needs no branch here: the text is on screen and selectable either way.
+	const { copy, copiedKey } = useCopyState(2000)
 
 	const filled = PUBLIC_REEL_PLATFORMS.filter(p => values[p].trim())
 
@@ -239,11 +231,11 @@ export function PublicReelModal({
 					)}
 					{referral.state === "ready" && (
 						<Button onClick={() => void copy(referral.link, "link")} size="sm" variant="outline">
-							{copied === "link" ? "Copied!" : "Copy link"}
+							{copiedKey === "link" ? "Copied!" : "Copy link"}
 						</Button>
 					)}
 					<Button onClick={() => void copy(captionLine, "caption")} size="sm" variant="outline">
-						{copied === "caption" ? "Copied!" : referral.state === "ready" ? "Copy link + hashtag" : "Copy hashtag"}
+						{copiedKey === "caption" ? "Copied!" : referral.state === "ready" ? "Copy link + hashtag" : "Copy hashtag"}
 					</Button>
 				</div>
 				{videoUrl && (
