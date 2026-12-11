@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { DisputeThread } from "@/components/disputes/DisputeThread"
 import { textWithImages } from "@/components/platform/Markdown"
 import { Button, Chip, Panel } from "@/components/platform/ui"
@@ -10,7 +9,6 @@ import { fmtDate, fmtHours } from "@/lib/projects"
 import type { ProjectPageData } from "@/lib/queries/project-page"
 import { REVIEW_STATUS_DOT, REVIEW_STATUS_TEXT, reviewChipTone } from "@/lib/review-state"
 import { useStoreUi } from "@/lib/store"
-import { DisputeForm } from "./DisputeForm"
 
 /** Where each phase stands with review, above the repo checks. */
 export function PhaseHours({ phase }: { phase: ProjectPageData["phases"][number] }) {
@@ -119,7 +117,6 @@ export function ReviewState({
 	hasCover: boolean
 }) {
 	const { setOpenCheckpoint } = useStoreUi()
-	const [disputing, setDisputing] = useState<"DESIGN" | "BUILD" | null>(null)
 
 	return (
 		<Panel className="bg-paper px-5 py-5 sm:px-6" radius={20} tone="line">
@@ -179,19 +176,11 @@ export function ReviewState({
 									)}
 									{p.status === "update_requested" && remaining === 0 && (
 										<p className="text-[0.88rem] font-semibold leading-snug text-coral-deep">
-											All {p.submissionLimit} submissions are used. Dispute this review or ask a reviewer in Slack.
+											All {p.submissionLimit} submissions are used. If you think this review is wrong, ask a reviewer in
+											Slack.
 										</p>
 									)}
-									{!p.dispute && (
-										<Button onClick={() => setDisputing(p.phase)} size="sm" variant="outline">
-											This review is incorrect
-										</Button>
-									)}
 								</div>
-							)}
-
-							{disputing === p.phase && (
-								<DisputeForm onClose={() => setDisputing(null)} phase={p.phase} projectId={projectId} />
 							)}
 						</li>
 					)
