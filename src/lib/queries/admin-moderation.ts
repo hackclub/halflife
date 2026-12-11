@@ -39,22 +39,27 @@ export async function listRecentPostsForModeration(limit = 25): Promise<Moderate
 		.include("themeProject", project => project.select("id", "title"))
 		.include("user", user => user.select("displayName", "email", "id", "name"))
 		.all()
-	return rows.map(post => {
-		// The foreign key is required, so a missing user is a data-integrity error rather than a row to render without an author.
-		if (!post.user) throw new Error(`post ${post.id} has no author`)
-		return {
-			autoHiddenAt: parseNullableTimestamp(post.autoHiddenAt),
-			autoHideReportCount: post.autoHideReportCount,
-			caption: post.caption,
-			createdAt: parseDbTimestamp(post.createdAt),
-			hiddenAt: parseNullableTimestamp(post.hiddenAt),
-			hiddenReason: post.hiddenReason,
-			id: post.id,
-			kind: post.kind,
-			publishedAt: parseNullableTimestamp(post.publishedAt),
-			themeProject: post.themeProject,
-			user: post.user,
+	// An orphaned row is skipped and logged rather than failing the whole moderation list: the list is how staff would find the corruption, so it must still load.
+	return rows.flatMap(post => {
+		if (!post.user) {
+			console.error(`[moderation] post ${post.id} has no author; skipped`)
+			return []
 		}
+		return [
+			{
+				autoHiddenAt: parseNullableTimestamp(post.autoHiddenAt),
+				autoHideReportCount: post.autoHideReportCount,
+				caption: post.caption,
+				createdAt: parseDbTimestamp(post.createdAt),
+				hiddenAt: parseNullableTimestamp(post.hiddenAt),
+				hiddenReason: post.hiddenReason,
+				id: post.id,
+				kind: post.kind,
+				publishedAt: parseNullableTimestamp(post.publishedAt),
+				themeProject: post.themeProject,
+				user: post.user,
+			},
+		]
 	})
 }
 
@@ -83,20 +88,28 @@ export async function listRecentCommentsForModeration(limit = 25): Promise<Moder
 		.include("post", post => post.select("caption", "id"))
 		.include("user", user => user.select("displayName", "email", "id", "name"))
 		.all()
-	return rows.map(comment => {
-		if (!comment.post) throw new Error(`comment ${comment.id} has no post`)
-		if (!comment.user) throw new Error(`comment ${comment.id} has no author`)
-		return {
-			autoHiddenAt: parseNullableTimestamp(comment.autoHiddenAt),
-			autoHideReportCount: comment.autoHideReportCount,
-			body: comment.body,
-			createdAt: parseDbTimestamp(comment.createdAt),
-			hiddenAt: parseNullableTimestamp(comment.hiddenAt),
-			hiddenReason: comment.hiddenReason,
-			id: comment.id,
-			post: comment.post,
-			user: comment.user,
+	return rows.flatMap(comment => {
+		if (!comment.post) {
+			console.error(`[moderation] comment ${comment.id} has no post; skipped`)
+			return []
 		}
+		if (!comment.user) {
+			console.error(`[moderation] comment ${comment.id} has no author; skipped`)
+			return []
+		}
+		return [
+			{
+				autoHiddenAt: parseNullableTimestamp(comment.autoHiddenAt),
+				autoHideReportCount: comment.autoHideReportCount,
+				body: comment.body,
+				createdAt: parseDbTimestamp(comment.createdAt),
+				hiddenAt: parseNullableTimestamp(comment.hiddenAt),
+				hiddenReason: comment.hiddenReason,
+				id: comment.id,
+				post: comment.post,
+				user: comment.user,
+			},
+		]
 	})
 }
 
@@ -121,18 +134,23 @@ export async function listRecentPublicReels(limit = 100): Promise<PublicReelRow[
 		.include("themeProject", project => project.select("id", "title"))
 		.include("user", user => user.select("displayName", "id", "name"))
 		.all()
-	return rows.map(reel => {
-		if (!reel.user) throw new Error(`public reel ${reel.id} has no user`)
-		return {
-			email: reel.email,
-			id: reel.id,
-			platform: reel.platform,
-			post: reel.post,
-			postedAt: parseDbTimestamp(reel.postedAt),
-			themeProject: reel.themeProject,
-			url: reel.url,
-			user: reel.user,
+	return rows.flatMap(reel => {
+		if (!reel.user) {
+			console.error(`[moderation] public reel ${reel.id} has no user; skipped`)
+			return []
 		}
+		return [
+			{
+				email: reel.email,
+				id: reel.id,
+				platform: reel.platform,
+				post: reel.post,
+				postedAt: parseDbTimestamp(reel.postedAt),
+				themeProject: reel.themeProject,
+				url: reel.url,
+				user: reel.user,
+			},
+		]
 	})
 }
 

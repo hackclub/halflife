@@ -167,34 +167,42 @@ export async function listFulfillmentOrders(
 		.include("shopItem", item => item.select("costUsd", "id"))
 		.include("user", user => user.select("displayName", "encryptedAddressCountry", "id", "name"))
 		.all()
-	const models = rows.slice(0, opts.limit).map(row => {
-		if (!row.shopItem) throw new Error(`order ${row.id} has no item`)
-		if (!row.user) throw new Error(`order ${row.id} has no buyer`)
-		return {
-			cancellationReason: row.cancellationReason,
-			cancelledAt: row.cancelledAt,
-			deliveryPreference: row.deliveryPreference,
-			fulfilledAt: row.fulfilledAt,
-			fulfillmentMethod: row.fulfillmentMethod,
-			fulfillmentStage: row.fulfillmentStage,
-			// What a card for this order would pay now: its coins, a dollar a coin. The stored cost is not what the buyer paid.
-			grantCardCents: shopCardTargetCents(row.totalCredits),
-			grantCardMerchantIds: row.grantCardMerchantIds,
-			grantCards: row.grantCards,
-			holdReason: row.holdReason,
-			id: row.id,
-			itemNameSnapshot: row.itemNameSnapshot,
-			orderNumber: row.orderNumber,
-			placedAt: parseDbTimestamp(row.placedAt),
-			quantity: row.quantity,
-			rejectionReason: row.rejectionReason,
-			shopItem: row.shopItem,
-			status: row.status,
-			trackingCarrier: row.trackingCarrier,
-			trackingNumber: row.trackingNumber,
-			unitCostUsd: row.unitCostUsd,
-			user: row.user,
+	const models = rows.slice(0, opts.limit).flatMap(row => {
+		if (!row.shopItem) {
+			console.error(`[fulfillment] order ${row.id} has no item; skipped`)
+			return []
 		}
+		if (!row.user) {
+			console.error(`[fulfillment] order ${row.id} has no buyer; skipped`)
+			return []
+		}
+		return [
+			{
+				cancellationReason: row.cancellationReason,
+				cancelledAt: row.cancelledAt,
+				deliveryPreference: row.deliveryPreference,
+				fulfilledAt: row.fulfilledAt,
+				fulfillmentMethod: row.fulfillmentMethod,
+				fulfillmentStage: row.fulfillmentStage,
+				// What a card for this order would pay now: its coins, a dollar a coin. The stored cost is not what the buyer paid.
+				grantCardCents: shopCardTargetCents(row.totalCredits),
+				grantCardMerchantIds: row.grantCardMerchantIds,
+				grantCards: row.grantCards,
+				holdReason: row.holdReason,
+				id: row.id,
+				itemNameSnapshot: row.itemNameSnapshot,
+				orderNumber: row.orderNumber,
+				placedAt: parseDbTimestamp(row.placedAt),
+				quantity: row.quantity,
+				rejectionReason: row.rejectionReason,
+				shopItem: row.shopItem,
+				status: row.status,
+				trackingCarrier: row.trackingCarrier,
+				trackingNumber: row.trackingNumber,
+				unitCostUsd: row.unitCostUsd,
+				user: row.user,
+			},
+		]
 	})
 	const last = models.at(-1)
 

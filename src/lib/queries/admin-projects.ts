@@ -299,40 +299,45 @@ export async function listProjects(
 		)
 		.all()
 	const resolverNames = await disputeResolverNames(rows.flatMap(row => row.submissions))
-	const items = rows.slice(0, opts.limit).map(row => {
-		// The foreign key is required, so a missing owner is a data-integrity error rather than a row to render without one.
-		if (!row.user) throw new Error(`project ${row.id} has no owner`)
-		return {
-			buildStatus: row.buildStatus,
-			designStatus: row.designStatus,
-			disputes: projectDisputesOf(row.submissions, resolverNames, {
-				id: row.user.id,
-				image: avatarUrl(row.user),
-				name: displayName(row.user),
-			}),
-			githubRepo: row.githubRepo,
-			grantSent: row.hcbGrantTopUps.length > 0,
-			grantUsd: row.grantUsd,
-			id: row.id,
-			latestSubmissionId: row.submissions.at(-1)?.id ?? null,
-			requestedTier: row.requestedTier,
-			starterProjectId: row.starterProjectId,
-			submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),
-			theme: row.theme,
-			tier: row.tier,
-			title: row.title,
-			updatedAt: parseDbTimestamp(row.updatedAt),
-			user: {
-				displayName: row.user.displayName,
-				email: row.user.email,
-				id: row.user.id,
-				image: row.user.image,
-				name: row.user.name,
-				slackId: row.user.slackId,
-				submissionExtensionUntil: parseNullableTimestamp(row.user.submissionExtensionUntil),
-			},
-			workSessions: row.workSessions,
+	const items = rows.slice(0, opts.limit).flatMap(row => {
+		// An orphaned project is skipped and logged rather than failing the whole directory.
+		if (!row.user) {
+			console.error(`[admin-projects] project ${row.id} has no owner; skipped`)
+			return []
 		}
+		return [
+			{
+				buildStatus: row.buildStatus,
+				designStatus: row.designStatus,
+				disputes: projectDisputesOf(row.submissions, resolverNames, {
+					id: row.user.id,
+					image: avatarUrl(row.user),
+					name: displayName(row.user),
+				}),
+				githubRepo: row.githubRepo,
+				grantSent: row.hcbGrantTopUps.length > 0,
+				grantUsd: row.grantUsd,
+				id: row.id,
+				latestSubmissionId: row.submissions.at(-1)?.id ?? null,
+				requestedTier: row.requestedTier,
+				starterProjectId: row.starterProjectId,
+				submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),
+				theme: row.theme,
+				tier: row.tier,
+				title: row.title,
+				updatedAt: parseDbTimestamp(row.updatedAt),
+				user: {
+					displayName: row.user.displayName,
+					email: row.user.email,
+					id: row.user.id,
+					image: row.user.image,
+					name: row.user.name,
+					slackId: row.user.slackId,
+					submissionExtensionUntil: parseNullableTimestamp(row.user.submissionExtensionUntil),
+				},
+				workSessions: row.workSessions,
+			},
+		]
 	})
 	const last = items.at(-1)
 	// The same rule as the user directory: the owner's contact details leave the server for ADMIN/AUDITOR only. A REVIEWER/FULFILLER gets names and roles, with no email or Slack id to scrape.

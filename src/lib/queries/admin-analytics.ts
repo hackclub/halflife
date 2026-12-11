@@ -23,8 +23,11 @@ export async function getAdminCounters(): Promise<{
 	participants: number
 	shipped: number
 }> {
-	// One open hand-in per project and phase: the same count the review queue shows, so the figure on this page and the queue cannot disagree.
-	const open = await db.orm.public.PhaseSubmission.where({ resolvedAt: null }).select("phase", "themeProjectId").all()
+	// One open hand-in per project and phase: the same count the review queue shows, so the figure on this page and the queue cannot disagree. Deleted projects are excluded, as the queue excludes them.
+	const open = await db.orm.public.PhaseSubmission.where({ resolvedAt: null })
+		.where(submission => submission.themeProject.some(project => project.deletedAt.isNull()))
+		.select("phase", "themeProjectId")
+		.all()
 	const pendingReviews = new Set(open.map(submission => `${submission.themeProjectId}:${submission.phase}`)).size
 
 	const [pendingOrders, participants, shipped] = await Promise.all([
@@ -80,17 +83,24 @@ async function loadRegionInputs() {
 			.all(),
 		recordingsByOwner(db, null),
 	])
+	// Orphaned rows are skipped and logged: one hard-deleted project must not fail every region figure on the page.
 	return {
-		links: links.map(link => {
+		links: links.flatMap(link => {
 			const { themeProject } = link
-			if (!themeProject) throw new Error(`hackatime link ${link.id} has no project`)
-			return withFields(link, { themeProject })
+			if (!themeProject) {
+				console.error(`[admin-analytics] hackatime link ${link.id} has no project; skipped`)
+				return []
+			}
+			return [withFields(link, { themeProject })]
 		}),
 		recordings,
-		sessions: sessions.map(session => {
+		sessions: sessions.flatMap(session => {
 			const { themeProject } = session
-			if (!themeProject) throw new Error(`session ${session.id} has no project`)
-			return withFields(session, { themeProject })
+			if (!themeProject) {
+				console.error(`[admin-analytics] session ${session.id} has no project; skipped`)
+				return []
+			}
+			return [withFields(session, { themeProject })]
 		}),
 		users,
 	}
@@ -229,7 +239,11 @@ export async function getDailyActivity(): Promise<DayActivity[]> {
 
 	const byDay = new Map<string, { devlogs: number; hours: number; users: Set<string> }>()
 	for (const s of sessions) {
-		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
+		// An orphaned session (its project hard-deleted elsewhere) is skipped and logged rather than failing the whole dashboard.
+		if (!s.themeProject) {
+			console.error(`[admin-analytics] session ${s.id} has no project; skipped`)
+			continue
+		}
 		const day = s.effectiveDate
 		if (!day || !DAY.test(day)) continue
 		let row = byDay.get(day)
@@ -290,7 +304,11 @@ export async function getDailyActiveUsers(): Promise<{ days: ActiveDay[]; today:
 	// day → (user → that person's hours that day), so the threshold is applied to a whole day rather than one entry.
 	const totals = new Map<string, Map<string, number>>()
 	for (const s of sessions) {
-		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
+		// An orphaned session (its project hard-deleted elsewhere) is skipped and logged rather than failing the whole dashboard.
+		if (!s.themeProject) {
+			console.error(`[admin-analytics] session ${s.id} has no project; skipped`)
+			continue
+		}
 		const day = s.effectiveDate ?? effectiveDateFor(parseDbTimestamp(s.createdAt), programTimezone)
 		let users = totals.get(day)
 		if (!users) {
@@ -343,8 +361,15 @@ export async function getDailyActivityByGoal(): Promise<GoalDayActivity[]> {
 
 	const byDay = new Map<string, Map<ParticipantGoal, { hours: number; users: Set<string> }>>()
 	for (const s of sessions) {
-		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
-		if (!s.themeProject.user) throw new Error(`session ${s.id} has no author`)
+		// An orphaned session (its project hard-deleted elsewhere) is skipped and logged rather than failing the whole dashboard.
+		if (!s.themeProject) {
+			console.error(`[admin-analytics] session ${s.id} has no project; skipped`)
+			continue
+		}
+		if (!s.themeProject.user) {
+			console.error(`[admin-analytics] session ${s.id} has no author; skipped`)
+			continue
+		}
 		const day = s.effectiveDate
 		const goal = s.themeProject.user.participantGoal
 		if (!day || !DAY.test(day) || !goal) continue
