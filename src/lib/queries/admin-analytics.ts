@@ -1,4 +1,5 @@
 import "server-only"
+import { cache } from "react"
 import { isActiveDay } from "@/lib/analytics"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
 import { type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
@@ -69,7 +70,7 @@ export interface CountryStat {
  *
  * `cachedOverlap` and every maker's recordings are read even though this file is a report rather than a ledger, because `rollUpHours` is what decides whether a sitting is counted once or twice and it can only answer from those. Reading the cache without them is how this panel came to report the same hours twice: the seconds were fresh and the overlap was never measured, so there was nothing to subtract against.
  */
-async function loadRegionInputs() {
+const loadRegionInputs = cache(async () => {
 	const [users, sessions, links, recordings] = await Promise.all([
 		db.orm.public.User.select("id", "timezone").all(),
 		db.orm.public.WorkSession.where({ deletedAt: null })
@@ -104,7 +105,7 @@ async function loadRegionInputs() {
 		}),
 		users,
 	}
-}
+})
 
 type RegionInputs = Awaited<ReturnType<typeof loadRegionInputs>>
 
@@ -229,13 +230,20 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
  *
  * The distinct people behind each day come along too, because the totals and the per-user reading are the same rows and re-reading them for a second chart would be the same query twice. A person is counted once however many devlogs they wrote, so it is people rather than entries.
  */
-export async function getDailyActivity(): Promise<DayActivity[]> {
-	const sessions = await db.orm.public.WorkSession.where({ deletedAt: null })
+/** Every live session with the superset of columns the three daily charts read, loaded once per request: the charts are cut from the same rows, so loading them separately was the same full read three times. */
+const loadDailySessions = cache(async () =>
+	db.orm.public.WorkSession.where({ deletedAt: null })
 		.where(session => session.themeProject.some(project => project.deletedAt.isNull()))
-		.select("effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id")
+		.select("createdAt", "effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id")
 		// A session belongs to the project, not the person, so the user is reached through it.
-		.include("themeProject", project => project.select("userId"))
-		.all()
+		.include("themeProject", project =>
+			project.select("userId").include("user", user => user.select("participantGoal")),
+		)
+		.all(),
+)
+
+export async function getDailyActivity(): Promise<DayActivity[]> {
+	const sessions = await loadDailySessions()
 
 	const byDay = new Map<string, { devlogs: number; hours: number; users: Set<string> }>()
 	for (const s of sessions) {
@@ -294,12 +302,7 @@ export async function getDailyActiveUsers(): Promise<{ days: ActiveDay[]; today:
 	const { programTimezone } = await getProgramSettings()
 	const today = effectiveDateFor(new Date(), programTimezone)
 
-	const sessions = await db.orm.public.WorkSession.where({ deletedAt: null })
-		.where(session => session.themeProject.some(project => project.deletedAt.isNull()))
-		.select("createdAt", "effectiveDate", "hoursClaimed", "id")
-		// A session belongs to the project, not the person, so the user is reached through it.
-		.include("themeProject", project => project.select("userId"))
-		.all()
+	const sessions = await loadDailySessions()
 
 	// day → (user → that person's hours that day), so the threshold is applied to a whole day rather than one entry.
 	const totals = new Map<string, Map<string, number>>()
@@ -351,13 +354,7 @@ export interface GoalDayActivity {
  * A maker who has not answered the prompt yet belongs to no line. The question is held open until it is answered, but it is asked after the first checkpoint, so the earliest days are largely people who had not been asked; reading an empty start as "nobody was working towards anything" would be reading the prompt's timing rather than the work.
  */
 export async function getDailyActivityByGoal(): Promise<GoalDayActivity[]> {
-	const sessions = await db.orm.public.WorkSession.where({ deletedAt: null })
-		.where(session => session.themeProject.some(project => project.deletedAt.isNull()))
-		.select("effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id")
-		.include("themeProject", project =>
-			project.select("userId").include("user", user => user.select("participantGoal")),
-		)
-		.all()
+	const sessions = await loadDailySessions()
 
 	const byDay = new Map<string, Map<ParticipantGoal, { hours: number; users: Set<string> }>>()
 	for (const s of sessions) {
