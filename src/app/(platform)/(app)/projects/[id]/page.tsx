@@ -15,6 +15,8 @@ export const metadata: Metadata = {
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
 	const { user, roles } = await requireSessionPage()
 	const { id } = await params
+	// Either view of the project links on to its row in the staff console's project directory, which itself requires VIEW_USERS – so that permission, held by every staff role and no participant, decides whether the link is offered.
+	const canViewAdminProjects = hasPermission(roles, Permission.VIEW_USERS)
 	// Null for someone else's project or a deleted one. Someone else's still opens, read-only and cut to what is public – that is where Explore's "See more" goes. A deleted one gets the client's "no such project".
 	const data = await getProjectPage(user.id, id)
 	if (!data) {
@@ -24,8 +26,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 			const openDisputes = hasPermission(roles, Permission.REVIEW_SUBMISSIONS)
 				? await getOpenDisputesForProject(id)
 				: []
-			return <PublicProjectDetail data={shared} openDisputes={openDisputes} />
+			return (
+				<PublicProjectDetail canViewAdminProjects={canViewAdminProjects} data={shared} openDisputes={openDisputes} />
+			)
 		}
 	}
-	return <ProjectDetail data={data} id={id} />
+	return <ProjectDetail canViewAdminProjects={canViewAdminProjects} data={data} id={id} />
 }

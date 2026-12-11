@@ -18,7 +18,7 @@ import { DecisionNotice } from "./DecisionNotice"
 import { DeleteProject } from "./DeleteProject"
 import { HackatimeLinks } from "./HackatimeLinks"
 import { ProjectDetails } from "./ProjectDetails"
-import { CoverImage, ProjectBackLink, ProjectFacts, ProjectSection } from "./ProjectHeaderParts"
+import { CoverImage, ProjectAdminLink, ProjectBackLink, ProjectFacts, ProjectSection } from "./ProjectHeaderParts"
 import { ReviewState, SubmissionBudgetPanel } from "./ReviewState"
 import { Timeline } from "./Timeline"
 import { WarmupWork } from "./WarmupWork"
@@ -61,7 +61,16 @@ function StarterGuide({ project }: { project: Project }) {
 	)
 }
 
-export function ProjectDetail({ id, data }: { id: string; data: ProjectPageData | null }) {
+export function ProjectDetail({
+	id,
+	data,
+	canViewAdminProjects = false,
+}: {
+	id: string
+	data: ProjectPageData | null
+	/** Whether the viewer may open this project in the staff console – the page checks `VIEW_USERS`, the permission the directory itself requires. */
+	canViewAdminProjects?: boolean
+}) {
 	const {
 		projects,
 		weekOf,
@@ -118,7 +127,10 @@ export function ProjectDetail({ id, data }: { id: string; data: ProjectPageData 
 
 	return (
 		<div className="mx-auto w-full max-w-240 px-4 pt-6 pb-10 sm:px-8">
-			<ProjectBackLink href="/projects" label="All projects" />
+			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				<ProjectBackLink href="/projects" label="All projects" />
+				{canViewAdminProjects && <ProjectAdminLink projectId={project.id} />}
+			</div>
 
 			{/* ---------- what a decision asks for, first ---------- */}
 			<DecisionNotice
