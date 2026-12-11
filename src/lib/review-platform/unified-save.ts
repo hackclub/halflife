@@ -1,4 +1,5 @@
 import "server-only"
+import { after } from "next/server"
 import { getAirtableConfig } from "@/lib/airtable/client"
 import { columnExists } from "@/lib/airtable/field-probe"
 import { syncReviewDecisionToYsws } from "@/lib/airtable/review-decision"
@@ -193,24 +194,27 @@ export async function saveUnifiedReview(
 	// The approval was applied by this save, so it is published now – after the row write above, so a refusal
 	// there leaves the approval unstamped and unpublished for a retry (which finds it already applied, writes
 	// the row, stamps it and sends the maker's notice through `notifyApprovalSentOn` below). Publishing first
-	// would tell Robert and the row's followers about a send that had not reached Airtable.
+	// would tell Robert and the row's followers about a send that had not reached Airtable. It and the maker's
+	// notice run after the response, as T1's decisions do: the Robert resend is slow and the admin need not wait.
 	if (applied)
-		await publishReviewDecision(
-			applied,
-			{
-				deflationReason: review.deflationReason,
-				feedback: review.feedback,
-				justification,
-				reason: review.reason,
-				reviewerEmail: review.reviewerEmail,
-			},
-			{ skipMirror: true },
+		after(() =>
+			publishReviewDecision(
+				applied,
+				{
+					deflationReason: review.deflationReason,
+					feedback: review.feedback,
+					justification,
+					reason: review.reason,
+					reviewerEmail: review.reviewerEmail,
+				},
+				{ skipMirror: true },
+			),
 		)
 
 	if (!input.approve) return { sent: false }
 	const stamped = await db.orm.public.SubmissionReview.where({ id: review.id })
 		.where(row => row.unifiedApprovedAt.isNull())
 		.updateAndCount({ unifiedApprovedAt: formatDbTimestamp(new Date()), unifiedApprovedById: adminId })
-	if (stamped > 0) await notifyApprovalSentOn([review.id])
+	if (stamped > 0) after(() => notifyApprovalSentOn([review.id]))
 	return { sent: true }
 }
