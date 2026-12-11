@@ -132,7 +132,10 @@ export const lapseRouter = {
 		const ownIds = ids.filter(id => ownExternalIds.has(id))
 		let verified: Awaited<ReturnType<typeof verifyOwnTimelapsesById>>
 		try {
-			verified = ownIds.length > 0 ? await verifyOwnTimelapsesById(context.gate.user.id, ownIds) : new Map<string, LapseTimelapse>()
+			verified =
+				ownIds.length > 0
+					? await verifyOwnTimelapsesById(context.gate.user.id, ownIds)
+					: new Map<string, LapseTimelapse>()
 		} catch (err) {
 			console.error("[lapse] resolve verification failed; claimed clips pinned:", err)
 			verified = new Map<string, LapseTimelapse>()

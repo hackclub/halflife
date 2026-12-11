@@ -106,7 +106,7 @@ export default function WeekCountdown() {
 						))}
 					</div>
 				) : null}
-				{words !== null ? <p className="sr-only">{words}</p> : null}
+				{words === null ? null : <p className="sr-only">{words}</p>}
 			</div>
 		</div>
 	)
