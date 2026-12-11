@@ -2,13 +2,12 @@ import "../src/lib/auth"
 import { writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { AirtableListSchema, airtableFetch, getAirtableConfig, withRateLimitRetry } from "../src/lib/airtable/client"
+import { getAirtableConfig } from "../src/lib/airtable/client"
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, Phase } from "../src/lib/enums"
+import { Phase } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { applyCellUpdates, listYswsCells, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Fill `Half Life project ID` on the submission rows written before the column existed.
@@ -67,28 +66,12 @@ async function listRows(
 	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
 	keys: { email: string; idKey: string; projectName: string; stage: string },
 ): Promise<AirtableRow[]> {
-	const rows: AirtableRow[] = []
-	const fieldsQs = [keys.email, keys.idKey, keys.projectName, keys.stage]
-		.map(k => `fields%5B%5D=${encodeURIComponent(k)}`)
-		.join("&")
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsHalfLifeId", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const r of page.records)
-			rows.push({
-				id: r.id,
-				key: keyFor(text(r.fields[keys.email]), text(r.fields[keys.projectName]), text(r.fields[keys.stage])),
-				projectId: text(r.fields[keys.idKey]),
-			})
-		;({ offset } = page)
-	} while (offset)
-	return rows
+	const rows = await listYswsCells(config, [keys.email, keys.idKey, keys.projectName, keys.stage], "listYswsHalfLifeId")
+	return [...rows].map(([id, fields]) => ({
+		id,
+		key: keyFor(text(fields[keys.email]), text(fields[keys.projectName]), text(fields[keys.stage])),
+		projectId: text(fields[keys.idKey]),
+	}))
 }
 
 async function main() {
@@ -144,12 +127,7 @@ async function main() {
 		})
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projectIds))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const auditRecords = recordIdsFromSyncEvents(events)
+	const auditRecords = await syncedSubmissionRecords(projectIds)
 
 	const rows = await listRows(config, { email: emailKey, idKey, projectName: projectNameKey, stage: stageKey })
 	const rowById = new Map(rows.map(r => [r.id, r]))
@@ -304,26 +282,18 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const w of writes) {
-		const result = await updateYswsRecord(w.recordId, { [idKey]: w.projectId })
-		if (result.ok) updated++
-		else if (result.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${w.phase}  ${w.title} (${w.recordId}) failed: ${result.reason}`)
-		}
-	}
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
+		writes.map(w => ({
+			fields: { [idKey]: w.projectId },
+			label: `${w.phase}  ${w.title} (${w.recordId})`,
+			recordId: w.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

@@ -1,11 +1,5 @@
 import "../src/lib/auth"
-import {
-	AirtableListSchema,
-	type AirtableRecord,
-	airtableFetch,
-	getAirtableConfig,
-	withRateLimitRetry,
-} from "../src/lib/airtable/client"
+import { type AirtableRecord, getAirtableConfig } from "../src/lib/airtable/client"
 import { columnExists } from "../src/lib/airtable/field-probe"
 import {
 	alternateTrackingJustification,
@@ -14,14 +8,13 @@ import {
 	timelapseLinks,
 } from "../src/lib/airtable/justification"
 import { type FieldDef, fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { reviewStatusFor, reviewStatusForResult } from "../src/lib/airtable/sync-labels"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, HoursSource, Phase, type ReviewResult } from "../src/lib/enums"
+import { HoursSource, Phase, type ReviewResult } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { getProgramSettings } from "../src/lib/program"
 import { withFields } from "../src/lib/rows"
 import { parseDbTimestamp } from "../src/lib/time"
+import { applyCellUpdates, listYswsCells, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Fill the `Justification - …` columns on the submission rows that are missing them.
@@ -81,26 +74,17 @@ interface StandingReview {
 async function currentRows(
 	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
 ): Promise<Map<string, RowSnapshot>> {
+	const rows = await listYswsCells(
+		config,
+		Object.values(COLUMNS).map(field => field.name),
+		"listYswsJustification",
+	)
 	const byId = new Map<string, RowSnapshot>()
-	const fieldsQs = Object.values(COLUMNS)
-		.map(field => `fields%5B%5D=${encodeURIComponent(field.name)}`)
-		.join("&")
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsJustification", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const record of page.records) {
-			const cells = new Map<string, string>()
-			for (const [key, field] of Object.entries(COLUMNS)) cells.set(key, cell(record, field))
-			byId.set(record.id, { cells })
-		}
-		;({ offset } = page)
-	} while (offset)
+	for (const [id, fields] of rows) {
+		const cells = new Map<string, string>()
+		for (const [key, field] of Object.entries(COLUMNS)) cells.set(key, cell({ fields, id }, field))
+		byId.set(id, { cells })
+	}
 	return byId
 }
 async function main() {
@@ -146,12 +130,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 	const settings = await getProgramSettings()
 
 	// The decision that still holds per phase, for the reviewer's own explanation when the alternate method is the only one there is.
@@ -266,26 +245,18 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const update of updates) {
-		const result = await updateYswsRecord(update.recordId, update.fields)
-		if (result.ok) updated++
-		else if (result.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${update.phase}  ${update.title} (${update.recordId}) failed: ${result.reason}`)
-		}
-	}
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
+		updates.map(update => ({
+			fields: update.fields,
+			label: `${update.phase}  ${update.title} (${update.recordId})`,
+			recordId: update.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

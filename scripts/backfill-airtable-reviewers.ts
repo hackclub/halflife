@@ -3,11 +3,10 @@ import { getAirtableConfig } from "../src/lib/airtable/client"
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { currentReviewColumns } from "../src/lib/airtable/review-columns"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { reviewStatusFor, reviewStatusForResult } from "../src/lib/airtable/sync-labels"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, Phase, ReviewResult } from "../src/lib/enums"
+import { Phase, ReviewResult } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { applyCellUpdates, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Fill the `T1 Reviewer` and `T2 Reviewer` columns on submission rows written before the live sync did.
@@ -63,12 +62,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 
 	// Newest first, so the first review seen for a phase is the decision that stands.
 	const reviews = await db.orm.public.SubmissionReview.where({ invalidated: false })
@@ -146,26 +140,18 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const target of updates) {
-		const written = await updateYswsRecord(target.recordId, target.cells)
-		if (written.ok) updated++
-		else if (written.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${target.phase}  ${target.title} (${target.recordId}) failed: ${written.reason}`)
-		}
-	}
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
+		updates.map(target => ({
+			fields: target.cells,
+			label: `${target.phase}  ${target.title} (${target.recordId})`,
+			recordId: target.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

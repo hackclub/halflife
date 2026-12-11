@@ -1,12 +1,11 @@
 import "../src/lib/auth"
-import { AirtableListSchema, airtableFetch, getAirtableConfig, withRateLimitRetry } from "../src/lib/airtable/client"
+import { getAirtableConfig } from "../src/lib/airtable/client"
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { RESEARCH_TIME_STATEMENT, withResearchStatement } from "../src/lib/airtable/research-statement"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, Phase } from "../src/lib/enums"
+import { Phase } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { applyCellUpdates, listYswsCells, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Add the research-time statement to `Justification - Additional Justification` on the submission rows written before it was added.
@@ -30,21 +29,10 @@ async function currentCells(
 	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
 	fieldName: string,
 ): Promise<Map<string, string>> {
+	const fallbackKey = YSWS_SUBMISSION.fields.additionalJustification.id
+	const rows = await listYswsCells(config, [...new Set([fieldName, fallbackKey])], "listYswsResearchStatement")
 	const byId = new Map<string, string>()
-	const fieldsQs = `fields%5B%5D=${encodeURIComponent(fieldName)}`
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsResearchStatement", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const r of page.records)
-			byId.set(r.id, text(r.fields[fieldName] ?? r.fields[YSWS_SUBMISSION.fields.additionalJustification.id]))
-		;({ offset } = page)
-	} while (offset)
+	for (const [id, fields] of rows) byId.set(id, text(fields[fieldName] ?? fields[fallbackKey]))
 	return byId
 }
 
@@ -71,12 +59,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 
 	const targets: { phase: Phase; recordId: string; title: string }[] = []
 	let withoutRow = 0
@@ -125,26 +108,18 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const update of updates) {
-		const result = await updateYswsRecord(update.recordId, { [key]: update.cell })
-		if (result.ok) updated++
-		else if (result.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${update.phase}  ${update.title} (${update.recordId}) failed: ${result.reason}`)
-		}
-	}
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
+		updates.map(update => ({
+			fields: { [key]: update.cell },
+			label: `${update.phase}  ${update.title} (${update.recordId})`,
+			recordId: update.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)
