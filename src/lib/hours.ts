@@ -491,15 +491,19 @@ async function warmLink(
 		// Recorded, never used to decide anything. The next run tries again, and until it succeeds the reading is flagged as unchecked rather than quietly believed.
 		await db.orm.public.HackatimeLink.where({ id: link.id })
 			.update({ overlapFetchError: measured.error })
-			.catch(() => undefined)
+			.catch(err => console.error(`[hours] recording overlap fetch error for link ${link.id} failed:`, err))
 		return "failed"
 	}
-	await db.orm.public.HackatimeLink.where({ id: link.id })
-		.update({
+	try {
+		await db.orm.public.HackatimeLink.where({ id: link.id }).update({
 			cachedOverlap: { windows: measured.windows },
 			overlapFetchError: null,
 			overlapFetchedAt: formatDbTimestamp(new Date()),
 		})
-		.catch(() => undefined)
+	} catch (err) {
+		// The cache write is the warming: reporting "warmed" for a write that failed would count a cold cache as warm.
+		console.error(`[hours] writing overlap cache for link ${link.id} failed:`, err)
+		return "failed"
+	}
 	return "warmed"
 }

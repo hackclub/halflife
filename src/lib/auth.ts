@@ -252,7 +252,7 @@ export const auth = betterAuth({
 
 					await db.orm.public.User.where({ id: user.id })
 						.update({ joinedProgramAt: formatDbTimestamp(new Date()) })
-						.catch(() => {})
+						.catch(err => console.error("[auth] joinedProgramAt write failed:", err))
 
 					// Buffered, never a synchronous Airtable call: a signup must not fail because a third party is rate-limiting us.
 					if (user.email)
