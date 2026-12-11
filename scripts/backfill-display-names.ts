@@ -9,7 +9,7 @@ import db from "../src/lib/prisma8"
  *
  * Paced, because it is two HCA calls per person in the program. Safe to run again: it starts from the rows still missing a display name.
  *
- * Run with `bun run hca:backfill-display-names`.
+ * Dry run by default (prints how many accounts would be asked); pass `--commit` to write. Run with `bun run hca:backfill-display-names` for the count, or `bun scripts/backfill-display-names.ts --commit` to fill them.
  */
 const PACE_MS = 250
 
@@ -21,6 +21,10 @@ async function main() {
 		.all()
 	if (users.length === 0) {
 		console.log("every account with an HCA identity already has a display name")
+		return
+	}
+	if (!process.argv.includes("--commit")) {
+		console.log(`dry run: ${users.length} account(s) missing a display name would be asked (pass --commit to write)`)
 		return
 	}
 
