@@ -94,6 +94,7 @@ export const reviewDecisionsRouter = {
 
 		const message = sanitize(body.feedback ?? "")
 		let feedback = message
+		let takenBack = false
 		// Changing a decision is one step for the reviewer: the old one is taken back only here, on the way to the new one, so a ship never sits back in the queue with its coins gone and no word why. The maker is told what the new decision replaces, and the reviewer's message is the reason.
 		if ("takeBack" in body && body.takeBack) {
 			if (!message.trim()) throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
@@ -102,6 +103,7 @@ export const reviewDecisionsRouter = {
 				context.gate.user,
 				hasPermission(context.gate.roles, Permission.OVERRIDE_DECISIONS),
 			)
+			takenBack = true
 			feedback = `${replacedNote(taken.phase, taken.takenBack, body.result)}\n\n${message}`
 		}
 		// The reviewer's internal note, which is the console's equivalent of Ari's "Justification notes".
@@ -145,9 +147,17 @@ export const reviewDecisionsRouter = {
 			outcome = await finalizeReview(decision)
 		} catch (err) {
 			// A build approval made before its design is approved is kept, and applied when the design is.
-			if (!isDesignNotApproved(err)) throw err
-			await deferBuildApproval(decision, published)
-			return { deferred: true }
+			if (isDesignNotApproved(err)) {
+				await deferBuildApproval(decision, published)
+				return { deferred: true }
+			}
+			// The take-back already committed (coins unwound, submission reopened), so a failed finalize here would strand the ship in the queue with its old decision gone. Finalize is one transaction, so a failure rolled back cleanly and one retry is safe; a deterministic refusal simply refuses again.
+			if (!takenBack) throw err
+			console.error(
+				`[review] replacing the decision on ${id} failed after its take-back; retrying the new decision once:`,
+				err,
+			)
+			outcome = await finalizeReview(decision)
 		}
 
 		// After the response: moving the row and telling the maker must not hold up the reviewer, and a Slack or Airtable outage must not fail a decision that has already committed. A held approval tells nobody yet: its row reads `T1 Approved`, and T2 sends the row and its notice when an admin applies it.
@@ -182,7 +192,40 @@ export const reviewDecisionsRouter = {
 			})
 		else await reopenPhase(id, phase, context.gate.user.id, context.gate.user.email, note, { grantExtension: true })
 
-		// After the response: the reversal has already committed, and a Slack or Airtable outage must not fail an admin's action.
+		// Cancelled after the un-approval commits, not before: a cancel that went through ahead of an un-approval that then refused would leave an approved design with no grant, and the card batch would pay it again. Every card is attempted and failures collected, so one refusal neither strands the cards after it nor skips the terms cleanup below.
+		const grantFailures: { cardId: string; why: string }[] = []
+		if (grant === "cancel") {
+			const cards = await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId: id })
+				.where(card => card.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]))
+				.select("id")
+				.all()
+			for (const card of cards)
+				try {
+					await cancelGrantCard(card.id, context.gate.user)
+				} catch (err) {
+					grantFailures.push({
+						cardId: card.id,
+						why: err instanceof HttpError ? err.message : "HCB did not answer",
+					})
+				}
+
+			// Only once every grant is actually gone do its terms stop holding the next approval: clearing them while a card still lives would let a re-approval issue fresh money beside money the maker still holds. Spend that did happen keeps the mark, and the next card is netted against it. Conditional on the design still being un-approved, so a re-approval in the meantime keeps its own terms.
+			if (grantFailures.length === 0) {
+				const cancelled = await db.orm.public.HcbGrantCard.where({
+					phase: Phase.DESIGN,
+					status: HcbGrantCardStatus.CANCELED,
+					themeProjectId: id,
+				})
+					.select("spentCents")
+					.all()
+				const spent = cancelled.some(card => (card.spentCents ?? 0) > 0)
+				await db.orm.public.ThemeProject.where({ id })
+					.where(row => row.designStatus.neq(PhaseStatus.approved))
+					.updateAll({ grantUsd: null, tier: null, ...(spent ? {} : { grantEmittedAt: null }) })
+			}
+		}
+
+		// After the response: the reversal has already committed, and a Slack or Airtable outage must not fail an admin's action. Registered after the cancels and unconditionally, so the row and the maker hear about the reversal that committed even when a grant cancel failed; the admin is told about the failure below.
 		after(async () => {
 			// Both actions leave the phase on "needs changes", so the row follows it there rather than keeping the decision that was just undone – and the note goes with that decision, so it is replaced by the admin's reason. The reviewer's justification is cleared with it.
 			await mirrorReviewDecision(
@@ -203,35 +246,12 @@ export const reviewDecisionsRouter = {
 			})
 		})
 
-		// Cancelled after the un-approval commits, not before: a cancel that went through ahead of an un-approval that then refused would leave an approved design with no grant, and the card batch would pay it again. This way a failed cancel leaves the grant kept, which the admin is told.
-		if (grant === "cancel") {
-			const cards = await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId: id })
-				.where(card => card.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]))
-				.select("id")
-				.all()
-			for (const card of cards)
-				try {
-					await cancelGrantCard(card.id, context.gate.user)
-				} catch (err) {
-					const why = err instanceof HttpError ? err.message : "HCB did not answer"
-					throw new HttpError(
-						"CONFLICT",
-						`The design was un-approved and its coins taken back, but the grant could not be cancelled, so the maker still has it: ${why}. Cancel it on the Grant cards page`,
-					)
-				}
-
-			// The grant is gone, so its terms no longer hold the next approval, and a project that spent nothing of it is not funded any more (which is what lets it be deleted). Spend that did happen keeps the mark, and the next card is netted against it. Conditional on the design still being un-approved, so a re-approval in the meantime keeps its own terms.
-			const cancelled = await db.orm.public.HcbGrantCard.where({
-				phase: Phase.DESIGN,
-				status: HcbGrantCardStatus.CANCELED,
-				themeProjectId: id,
-			})
-				.select("spentCents")
-				.all()
-			const spent = cancelled.some(card => (card.spentCents ?? 0) > 0)
-			await db.orm.public.ThemeProject.where({ id })
-				.where(row => row.designStatus.neq(PhaseStatus.approved))
-				.updateAll({ grantUsd: null, tier: null, ...(spent ? {} : { grantEmittedAt: null }) })
+		if (grantFailures.length > 0) {
+			const [first] = grantFailures
+			throw new HttpError(
+				"CONFLICT",
+				`The design was un-approved and its coins taken back, but ${grantFailures.length} grant(s) could not be cancelled (${grantFailures.map(f => f.cardId).join(", ")}), so the maker still has them: ${first?.why ?? "HCB did not answer"}. Cancel them on the Grant cards page`,
+			)
 		}
 
 		return { ok: true }
