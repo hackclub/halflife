@@ -139,9 +139,15 @@ export function positionWhere<TWhere extends object>(
 			OR: [{ [order.column]: null, id: { [after]: position.id } }, ...(dated ? [dated] : [])],
 		}
 	}
+	// Ascending puts nulls last, so every null-leading row follows a dated position too; descending puts them first, so a dated position has already passed them.
+	const nullsAfter = order.direction === "asc" ? [{ [order.column]: null }] : []
 	return {
 		...base,
-		OR: [{ [order.column]: { [after]: position.at } }, { [order.column]: position.at, id: { [after]: position.id } }],
+		OR: [
+			{ [order.column]: { [after]: position.at } },
+			{ [order.column]: position.at, id: { [after]: position.id } },
+			...nullsAfter,
+		],
 	}
 }
 
