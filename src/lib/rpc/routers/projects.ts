@@ -254,8 +254,20 @@ export const projectsRouter = {
 				}
 		})
 
-		for (const { weekNumber } of weeks) await recomputeWeek(context.gate.user.id, weekNumber)
-		await recomputeActiveDays(context.gate.user.id)
+		// Deferred: the delete is committed, so a recompute failure must not answer 500 for it (a retry would only meet NOT_FOUND).
+		after(async () => {
+			for (const { weekNumber } of weeks)
+				try {
+					await recomputeWeek(context.gate.user.id, weekNumber)
+				} catch (err) {
+					console.error(`[delete] recompute week ${weekNumber} failed:`, err)
+				}
+			try {
+				await recomputeActiveDays(context.gate.user.id)
+			} catch (err) {
+				console.error("[delete] recompute active days failed:", err)
+			}
+		})
 
 		return { ok: true }
 	}),

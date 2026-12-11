@@ -238,8 +238,15 @@ export const projectSessionsRouter = {
 			targetType: "WorkSession",
 		})
 
-		await recomputeWeek(context.gate.user.id, session.weekNumber)
-		await recomputeActiveDays(context.gate.user.id)
+		// Deferred: the session is committed, so a recompute failure must not answer 500 for a write that landed (a retry would mint a second entry). The streak already recomputed in-transaction above; the week and active-day rollups converge on the next write or hourly refresh.
+		after(async () => {
+			try {
+				await recomputeWeek(context.gate.user.id, session.weekNumber)
+				await recomputeActiveDays(context.gate.user.id)
+			} catch (err) {
+				console.error("[session] post-create recompute failed:", err)
+			}
+		})
 
 		after(() => scheduleRepoSync(input.id))
 		if (timelapses.length > 0) after(() => refreshOverlap(input.id, input.phase))
@@ -355,9 +362,16 @@ export const projectSessionsRouter = {
 				targetType: "WorkSession",
 			})
 
-			if (data.hoursClaimed !== undefined || data.hoursSource !== undefined || data.timelapses !== undefined)
-				await recomputeWeek(context.gate.user.id, session.weekNumber)
-			if (data.hoursClaimed !== undefined || movingDay) await recomputeActiveDays(context.gate.user.id)
+			// Deferred like create's: the edit is committed, so a recompute failure is a logged side effect, not a 500 that invites a confusing retry.
+			after(async () => {
+				try {
+					if (data.hoursClaimed !== undefined || data.hoursSource !== undefined || data.timelapses !== undefined)
+						await recomputeWeek(context.gate.user.id, session.weekNumber)
+					if (data.hoursClaimed !== undefined || movingDay) await recomputeActiveDays(context.gate.user.id)
+				} catch (err) {
+					console.error("[session] post-update recompute failed:", err)
+				}
+			})
 
 			if (want !== null) after(() => refreshOverlap(id, session.phase))
 			after(() => scheduleRepoSync(id))
