@@ -97,9 +97,8 @@ export function ReelCommentsPanel({
 					)}
 					onClick={onSheetClose}
 				/>
-				{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is conditional, and aria-modal is only ever rendered alongside it. */}
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: the role is conditional on the open state, and the key handler only traps Tab inside the dialog. */}
-				{/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the role is conditional on the open state */}
+				{/* oxlint-disable jsx-a11y/no-static-element-interactions -- the role is conditional on the open state */}
+				{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole lint/a11y/noStaticElementInteractions: the role is conditional, aria-modal is only ever rendered alongside it, and the key handler only traps Tab inside the dialog. */}
 				<div
 					aria-label="Comments"
 					aria-modal={sheetOpen ? true : undefined}
@@ -129,6 +128,7 @@ export function ReelCommentsPanel({
 						/>
 					)}
 				</div>
+				{/* oxlint-enable jsx-a11y/no-static-element-interactions */}
 			</div>
 		</>
 	)
