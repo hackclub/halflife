@@ -1,4 +1,5 @@
 import { resolveSignupRow } from "../src/lib/airtable/loops"
+import { createChecker } from "./lib/verify"
 
 /**
  * How the Loops sync finds the Signups row for a person.
@@ -8,14 +9,8 @@ import { resolveSignupRow } from "../src/lib/airtable/loops"
  * No network and no database, so this runs anywhere and needs no credentials. Run with `bun run verify:loops`.
  */
 
-let failures = 0
-function check(label: string, actual: unknown, expected: unknown) {
-	const pass = JSON.stringify(actual) === JSON.stringify(expected)
-	if (!pass) failures++
-	console.log(
-		`${pass ? "PASS" : "FAIL"}  ${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-	)
-}
+const checker = createChecker()
+const { check } = checker
 
 const row = (id: string, fields: { [_: string]: unknown } = {}) => ({ fields, id })
 const person = (id: string, email: string) => ({ email, id })
@@ -123,8 +118,10 @@ function main() {
 		null,
 	)
 
-	console.log(failures === 0 ? "\nAll Loops join checks passed." : `\n${failures} check(s) failed.`)
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll Loops join checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exit(checker.failureCount() === 0 ? 0 : 1)
 }
 
 main()

@@ -1,6 +1,7 @@
 import { PostKind, PostStatus, Role, Theme } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { createChecker } from "./lib/verify"
 
 /**
  * End-to-end check of the Doomscroller.
@@ -16,14 +17,11 @@ import { formatDbTimestamp } from "../src/lib/time"
  * Run with `bun run verify:feed` against a scratch database.
  */
 
-let failures = 0
-function check(label: string, actual: unknown, expected: unknown) {
-	const pass = JSON.stringify(actual) === JSON.stringify(expected)
-	if (!pass) failures++
-	console.log(
-		`${pass ? "PASS" : "FAIL"}  ${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-	)
-}
+const checker = createChecker()
+const { check } = checker
+
+/** Scratch fixture users, deleted in the finally below even when a check throws. */
+const scratchUserIds: string[] = []
 
 async function refused<T>(label: string, fn: () => Promise<T>): Promise<void> {
 	let threw = false
@@ -47,10 +45,12 @@ async function main() {
 		email: `reel-author-${stamp}@example.test`,
 		name: "Author",
 	})
+	scratchUserIds.push(author.id)
 	const viewer = await db.orm.public.User.create({
 		email: `reel-viewer-${stamp}@example.test`,
 		name: "Viewer",
 	})
+	scratchUserIds.push(viewer.id)
 	const project = await db.orm.public.ThemeProject.create({
 		theme: Theme.PCB,
 		title: "Reel project",
@@ -177,6 +177,7 @@ async function main() {
 
 	// ── The feed itself ────────────────────────────────────────────────────────
 	const staff = await db.orm.public.User.create({ email: `hq-${stamp}@example.test`, name: "HQ" })
+	scratchUserIds.push(staff.id)
 	const announcement = await createPost({
 		canManageFeed: true,
 		caption: "Week 1 starts now",
@@ -254,16 +255,22 @@ async function main() {
 	check("deletion is soft", stillThere.status, PostStatus.REMOVED)
 	check("and stamped", stillThere.deletedAt !== null, true)
 
-	await db.orm.public.User.where(user => user.id.in([author.id, viewer.id, staff.id])).deleteAndCount()
-
-	console.log(failures === 0 ? "\nAll feed checks passed." : `\n${failures} check(s) failed.`)
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll feed checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
 try {
 	await main()
 } catch (err) {
 	console.error(err)
+	process.exitCode = 1
+} finally {
+	// Scratch fixtures are deleted even when a check threw mid-run, reverse order so dependents go first.
+	for (const id of scratchUserIds.toReversed())
+		await db.orm.public.User.where({ id })
+			.delete()
+			.catch(() => undefined)
 	await db.close()
-	process.exit(1)
 }

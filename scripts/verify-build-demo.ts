@@ -2,6 +2,7 @@ import { Phase, PhaseStatus, Theme } from "../src/lib/enums"
 import { HttpError } from "../src/lib/errors"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { createChecker } from "./lib/verify"
 
 /**
  * End-to-end check of the build hand-in gate in `submitPhase`.
@@ -16,14 +17,11 @@ import { formatDbTimestamp } from "../src/lib/time"
  * Run with `bun run verify:build-demo` against a scratch database. Fixture users are deleted at the end.
  */
 
-let failures = 0
-function check(label: string, actual: unknown, expected: unknown) {
-	const pass = JSON.stringify(actual) === JSON.stringify(expected)
-	if (!pass) failures++
-	console.log(
-		`${pass ? "PASS" : "FAIL"}  ${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-	)
-}
+const checker = createChecker()
+const { check } = checker
+
+/** Scratch fixture users, deleted in the finally below even when a check throws. */
+const scratchUserIds: string[] = []
 
 const DEMO_MESSAGE = "Attach a video of the project working before submitting this build"
 const WHAT_BROKE =
@@ -48,7 +46,6 @@ async function main() {
 	const { ensureThemeProject } = await import("../src/lib/provisioning")
 
 	const stamp = Date.now()
-	const users: string[] = []
 
 	async function fixture(label: string) {
 		const user = await db.orm.public.User.create({
@@ -57,7 +54,7 @@ async function main() {
 			name: `Build Demo ${label}`,
 			verificationStatus: "verified",
 		})
-		users.push(user.id)
+		scratchUserIds.push(user.id)
 		const project = await ensureThemeProject(user.id, Theme.PCB)
 		await db.orm.public.ThemeProject.where({ id: project.id }).update({
 			coverImageKey: `covers/${user.id}/cover.png`,
@@ -204,16 +201,22 @@ async function main() {
 	console.log(`  (design hand-in said: ${designOutcome})`)
 	check("a design carrying a demo video is refused", designOutcome.includes("only handed in with a build"), true)
 
-	for (const id of users) await db.orm.public.User.where({ id }).delete()
-	console.log(failures === 0 ? "\nAll build demo checks passed." : `\n${failures} check(s) failed.`)
-	await db.close()
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll build demo checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
 try {
 	await main()
 } catch (err) {
 	console.error(err)
+	process.exitCode = 1
+} finally {
+	// Scratch fixtures are deleted even when a check threw mid-run, reverse order so dependents go first.
+	for (const id of scratchUserIds.toReversed())
+		await db.orm.public.User.where({ id })
+			.delete()
+			.catch(() => undefined)
 	await db.close()
-	process.exit(1)
 }

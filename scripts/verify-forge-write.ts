@@ -3,6 +3,7 @@ import { HttpError } from "../src/lib/errors"
 import { FORGES } from "../src/lib/forge"
 import { commitFiles, defaultBranchOf } from "../src/lib/forge-write"
 import type { RepoRef } from "../src/lib/repo-ref"
+import { createChecker } from "./lib/verify"
 
 /**
  * The write path's retry and status classification.
@@ -14,11 +15,8 @@ import type { RepoRef } from "../src/lib/repo-ref"
  * Run with `bun --conditions=react-server scripts/verify-forge-write.ts`.
  */
 
-let failures = 0
-function check(label: string, ok: boolean, detail = "") {
-	if (!ok) failures++
-	console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok || !detail ? "" : `: ${detail}`}`)
-}
+const checker = createChecker()
+const { checkTrue: check } = checker
 
 const forge = FORGES.github
 const creds = { accessToken: "token", forge, login: "maker" }
@@ -246,8 +244,10 @@ async function main() {
 		)
 	}
 
-	console.log(failures === 0 ? "\nAll forge-write checks passed" : `\n${failures} check(s) failed`)
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll forge-write checks passed" : `\n${checker.failureCount()} check(s) failed`,
+	)
+	process.exit(checker.failureCount() === 0 ? 0 : 1)
 }
 
 await main()

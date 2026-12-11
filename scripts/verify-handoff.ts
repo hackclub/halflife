@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { createChecker } from "./lib/verify"
 
 /**
  * End-to-end check of the phone handoff.
@@ -22,14 +23,11 @@ import { formatDbTimestamp } from "../src/lib/time"
  * Run with `bun run verify:handoff` against a scratch database.
  */
 
-let failures = 0
-function check(label: string, actual: unknown, expected: unknown) {
-	const pass = JSON.stringify(actual) === JSON.stringify(expected)
-	if (!pass) failures++
-	console.log(
-		`${pass ? "PASS" : "FAIL"}  ${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-	)
-}
+const checker = createChecker()
+const { check } = checker
+
+/** Scratch fixture users, deleted in the finally below even when a check throws. */
+const scratchUserIds: string[] = []
 
 async function refused<T>(label: string, fn: () => Promise<T>): Promise<void> {
 	let threw = false
@@ -73,10 +71,12 @@ async function main() {
 	}
 
 	const owner = await db.orm.public.User.create({ email: `handoff-owner-${stamp}@example.test`, name: "Owner" })
+	scratchUserIds.push(owner.id)
 	const stranger = await db.orm.public.User.create({
 		email: `handoff-stranger-${stamp}@example.test`,
 		name: "Stranger",
 	})
+	scratchUserIds.push(stranger.id)
 
 	// ── The token is never stored ──────────────────────────────────────────────
 	const handoff = await createHandoff(owner.id)
@@ -189,16 +189,22 @@ async function main() {
 	await deleteObject(directResult.objectKey)
 	console.log(`      (cleaned up ${directResult.objectKey})`)
 
-	await db.orm.public.User.where(user => user.id.in([owner.id, stranger.id])).deleteAndCount()
-
-	console.log(failures === 0 ? "\nAll handoff checks passed." : `\n${failures} check(s) failed.`)
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll handoff checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
 try {
 	await main()
 } catch (err) {
 	console.error(err)
+	process.exitCode = 1
+} finally {
+	// Scratch fixtures are deleted even when a check threw mid-run, reverse order so dependents go first.
+	for (const id of scratchUserIds.toReversed())
+		await db.orm.public.User.where({ id })
+			.delete()
+			.catch(() => undefined)
 	await db.close()
-	process.exit(1)
 }
