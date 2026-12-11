@@ -83,8 +83,9 @@ export async function scheduleRepoSync(themeProjectId: string): Promise<void> {
  * `force` is the first write of an enable: it ignores the "is the sync on" gate, because at that instant it is not on yet – it is the commit that decides whether it can be. Everything else cooperates with the gate.
  */
 export async function runProjectSync(themeProjectId: string, manual: boolean, force = false): Promise<WrittenFile[]> {
-	// Wait out another run on the same project rather than racing it for the ref.
-	if (inFlight.has(themeProjectId)) await waitForFree(themeProjectId)
+	// Wait out another run on the same project rather than racing it for the ref. One that will not finish is refused outright: falling through would add this marker to a set that already holds it and run a second commit against the same ref, and either run's finally would then clear the marker under the other.
+	if (inFlight.has(themeProjectId) && !(await waitForFree(themeProjectId)))
+		throw new HttpError("CONFLICT", "A repo sync is already running for this project; try again once it finishes")
 
 	inFlight.add(themeProjectId)
 	let written: WrittenFile[] = []
@@ -137,10 +138,12 @@ async function claimQueued(themeProjectId: string): Promise<Date | null> {
 	return claimed > 0 ? queuedAt : null
 }
 
-async function waitForFree(themeProjectId: string): Promise<void> {
+/** Wait for the in-flight run to finish, up to the deadline. True when the project is free, false when the deadline passed with it still running. */
+async function waitForFree(themeProjectId: string): Promise<boolean> {
 	const deadline = Date.now() + QUEUE_MAX_WAIT_MS
 	await sleep(SYNC_DEBOUNCE_MS)
 	while (inFlight.has(themeProjectId) && Date.now() < deadline) await sleep(QUEUE_POLL_MS)
+	return !inFlight.has(themeProjectId)
 }
 
 /** One commit: read the project, render its files, write them. */
