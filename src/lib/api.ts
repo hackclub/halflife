@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
+import { readBoundedBody } from "@/lib/bounded-body"
 import { describeDatabaseError, describeUnreachableDatabase, isDatabaseUnreachable } from "@/lib/db-error"
 import { API_ERROR_STATUS, type ApiErrorCode, HttpError } from "@/lib/errors"
 import { rateLimited } from "@/lib/rate-limit"
@@ -48,12 +49,12 @@ export async function parseBody<S extends z.ZodType>(
 	schema: S,
 	maxBytes: number = MAX_JSON_BODY_BYTES,
 ): Promise<Parsed<z.output<S>>> {
-	const read = await readBodyWithCap(request, maxBytes)
+	const read = await readBoundedBody(request, maxBytes)
 	if (!read.body)
 		return {
 			error: fail(
 				"INVALID_BODY",
-				read.reason === "TOO_LARGE" ? "Request body is too large" : "Request body must be valid JSON",
+				read.reason === "too-large" ? "Request body is too large" : "Request body must be valid JSON",
 			),
 		}
 
@@ -219,40 +220,6 @@ export async function parseUploadForm(
 	}
 }
 
-type BoundedBody = { body: ArrayBuffer; reason?: never } | { body?: never; reason: "TOO_LARGE" | "UNREADABLE" }
-
-/**
- * Read a request body into memory without letting the caller decide how much memory that spends.
- *
- * Content-Length is checked first (cheap, and what a normal client sends), then the stream is counted as it is read, so a chunked body cannot skip the check by omitting the header. Shared by the upload and webhook readers below, so the two cannot disagree about what the cap means.
- */
-async function readBodyWithCap(request: Request, maxBytes: number): Promise<BoundedBody> {
-	const declared = Number(request.headers.get("content-length") ?? "")
-	if (Number.isFinite(declared) && declared > maxBytes) return { reason: "TOO_LARGE" }
-
-	const { body } = request
-	if (!body) return { body: new ArrayBuffer(0) }
-
-	const reader = body.getReader()
-	const chunks: Uint8Array[] = []
-	let total = 0
-	try {
-		while (true) {
-			const { done, value } = await reader.read()
-			if (done) break
-			total += value.byteLength
-			if (total > maxBytes) {
-				await reader.cancel().catch(() => undefined)
-				return { reason: "TOO_LARGE" }
-			}
-			chunks.push(value)
-		}
-	} catch {
-		return { reason: "UNREADABLE" }
-	}
-	return { body: new Uint8Array(Buffer.concat(chunks)).buffer }
-}
-
 /**
  * The same capped read, for handlers that take a whole `Request` rather than parsing the body themselves
  * (better-auth, oRPC): count bytes as they stream in and rebuild the request over the buffered body, or `null`
@@ -262,7 +229,7 @@ async function readBodyWithCap(request: Request, maxBytes: number): Promise<Boun
  */
 export async function cappedRequest(request: Request, maxBytes: number): Promise<Request | null> {
 	if (request.method === "GET" || request.method === "HEAD") return request
-	const read = await readBodyWithCap(request, maxBytes)
+	const read = await readBoundedBody(request, maxBytes)
 	if (!read.body) return null
 	const headers = new Headers(request.headers)
 	headers.delete("content-length")
@@ -280,8 +247,8 @@ async function bufferUploadForm(request: Request, maxFileBytes: number): Promise
 	const cap = maxFileBytes + MULTIPART_OVERHEAD_BYTES
 	const tooLarge = () => fail("VALIDATION_FAILED", `That upload is larger than ${maxFileBytes} bytes`)
 
-	const read = await readBodyWithCap(request, cap)
-	if (!read.body) return { error: read.reason === "TOO_LARGE" ? tooLarge() : invalid() }
+	const read = await readBoundedBody(request, cap)
+	if (!read.body) return { error: read.reason === "too-large" ? tooLarge() : invalid() }
 
 	// Rebuild a request so the runtime's multipart parser does the parsing rather than hand-rolling boundaries.
 	const headers = new Headers(request.headers)
@@ -316,7 +283,7 @@ export async function readBoundedText(
 	request: Request,
 	maxBytes: number = MAX_WEBHOOK_BODY_BYTES,
 ): Promise<string | null> {
-	const read = await readBodyWithCap(request, maxBytes)
+	const read = await readBoundedBody(request, maxBytes)
 	return read.body ? new TextDecoder().decode(read.body) : null
 }
 

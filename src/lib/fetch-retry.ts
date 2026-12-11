@@ -1,4 +1,5 @@
 import "server-only"
+import { readBoundedBody } from "@/lib/bounded-body"
 import { sleep } from "@/lib/concurrency"
 import { isRecord } from "@/lib/unknown"
 
@@ -54,32 +55,9 @@ function unreachable(err: unknown): boolean {
  * lying-length response from a misbehaving endpoint.
  */
 async function boundedBody(res: Response): Promise<ArrayBuffer | null> {
-	const declared = Number(res.headers.get("content-length") ?? "")
-	if (Number.isFinite(declared) && declared > MAX_BODY_CHARS) {
-		await res.body?.cancel().catch(() => undefined)
-		return null
-	}
-	if (!res.body) return new ArrayBuffer(0)
-
-	const reader = res.body.getReader()
-	const chunks: Uint8Array[] = []
-	let total = 0
-	try {
-		while (true) {
-			const { done, value } = await reader.read()
-			if (done) break
-			total += value.byteLength
-			if (total > MAX_BODY_CHARS) {
-				await reader.cancel().catch(() => undefined)
-				return null
-			}
-			chunks.push(value)
-		}
-	} catch {
-		await reader.cancel().catch(() => undefined)
-		throw new Error("response body could not be read")
-	}
-	return new Uint8Array(Buffer.concat(chunks)).buffer
+	const read = await readBoundedBody(res, MAX_BODY_CHARS)
+	if (read.reason === "unreadable") throw new Error("response body could not be read")
+	return read.body ?? null
 }
 
 /**

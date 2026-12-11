@@ -1,4 +1,5 @@
 import "server-only"
+import { readBoundedBody } from "@/lib/bounded-body"
 import { createSlot, sleep } from "@/lib/concurrency"
 import type { Forge } from "@/lib/forge"
 
@@ -46,34 +47,6 @@ const MAX_FORGE_BODY_BYTES = 16 * 1024 * 1024
 
 /** What a repo file read may carry. GitHub itself stops returning `content` past a megabyte, so the GitLab path has to refuse the same files to behave the same way. */
 export const MAX_FORGE_FILE_BYTES = 1024 * 1024
-
-type CappedBody = { body: ArrayBuffer; reason?: never } | { body?: never; reason: "too-large" | "unreadable" }
-
-/** Read a response body without letting the forge decide how much memory it costs. */
-async function readCappedBody(res: Response, maxBytes: number): Promise<CappedBody> {
-	const declared = Number(res.headers.get("content-length") ?? "")
-	if (Number.isFinite(declared) && declared > maxBytes) return { reason: "too-large" }
-	if (!res.body) return { body: new ArrayBuffer(0) }
-
-	const reader = res.body.getReader()
-	const chunks: Uint8Array[] = []
-	let total = 0
-	try {
-		while (true) {
-			const { done, value } = await reader.read()
-			if (done) break
-			total += value.byteLength
-			if (total > maxBytes) {
-				await reader.cancel().catch(() => undefined)
-				return { reason: "too-large" }
-			}
-			chunks.push(value)
-		}
-	} catch {
-		return { reason: "unreadable" }
-	}
-	return { body: new Uint8Array(Buffer.concat(chunks)).buffer }
-}
 
 /** How a forge being unreachable reads to whoever asked. */
 export class ForgeUnavailableError extends Error {
@@ -160,7 +133,7 @@ async function via(forge: Forge, route: Route, path: string, maxBytes = MAX_FORG
 		try {
 			const raw = await fetch(url, { cache: "no-store", headers, signal: AbortSignal.timeout(TIMEOUT_MS[route]) })
 			// Read the body here, inside the same timeout and the same retry. The timeout covers the download as well as the headers, so a slow file list used to abort mid-read in the caller – outside every catch – and surface as a 500. Buffered, a slow body is just a slow attempt.
-			const read = await readCappedBody(raw, maxBytes)
+			const read = await readBoundedBody(raw, maxBytes)
 			if (read.reason === "unreadable") throw new Error("The forge answer could not be read")
 			// Too large is the forge's answer, not a transient failure: retrying would just download it again. A 413 is what every caller already handles as "unreadable".
 			if (read.reason === "too-large") res = new Response(null, { status: 413, statusText: "Payload Too Large" })
