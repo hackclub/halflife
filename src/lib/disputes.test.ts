@@ -14,12 +14,16 @@ const state = {
 	decidedByDecider: false,
 	disputeUserId: "maker-1",
 	latestId: undefined as string | undefined,
+	mirrors: 0,
 	notices: [] as unknown[],
+	openDisputes: [] as { id: string }[],
 	phaseStatus: "in_review",
+	updateResult: 1,
 	updates: [] as unknown[],
 }
 
 interface FakeChain {
+	all(): Promise<{ id: string }[]>
 	first(): Promise<unknown>
 	include(): FakeChain
 	orderBy(): FakeChain
@@ -31,6 +35,7 @@ interface FakeChain {
 function fakeChain(first: (included: boolean) => unknown): FakeChain {
 	let included = false
 	const chain: FakeChain = {
+		all: () => Promise.resolve(state.openDisputes),
 		first: () => Promise.resolve(first(included)),
 		include: () => {
 			included = true
@@ -42,7 +47,7 @@ function fakeChain(first: (included: boolean) => unknown): FakeChain {
 			state.closed++
 			state.closedOutcome = values?.outcome ?? null
 			state.updates.push(values ?? {})
-			return Promise.resolve(1)
+			return Promise.resolve(state.updateResult)
 		},
 		where: () => chain,
 	}
@@ -102,7 +107,10 @@ void mock.module("@/lib/audit", () => ({
 }))
 
 void mock.module("@/lib/airtable/dispute-sync", () => ({
-	mirrorDisputeToYsws: () => Promise.resolve(),
+	mirrorDisputeToYsws: () => {
+		state.mirrors++
+		return Promise.resolve()
+	},
 }))
 
 void mock.module("@/lib/airtable/review-decision", () => ({
@@ -121,7 +129,7 @@ void mock.module("@/lib/notifications", () => ({
 	},
 }))
 
-const { closeDispute, returnDisputedPhaseForChanges } = await import("@/lib/disputes")
+const { closeDispute, returnDisputedPhaseForChanges, supersedeOpenDisputesOnApproval } = await import("@/lib/disputes")
 
 async function capture<T>(fn: () => Promise<T>): Promise<unknown> {
 	try {
@@ -143,9 +151,12 @@ beforeEach(() => {
 	state.decidedByDecider = false
 	state.disputeUserId = "maker-1"
 	state.latestId = undefined
+	state.mirrors = 0
 	state.notices = []
+	state.openDisputes = []
 	state.phaseStatus = "in_review"
 	state.updates = []
+	state.updateResult = 1
 })
 
 afterAll(() => {
@@ -259,5 +270,39 @@ describe("returnDisputedPhaseForChanges", () => {
 		expect(err?.code).toBe("FORBIDDEN")
 		expect(err?.message).toBe("You cannot settle a dispute about your own decision")
 		expect(state.updates).toHaveLength(0)
+	})
+})
+
+describe("supersedeOpenDisputesOnApproval", () => {
+	test("closes every open dispute on the approved phase as superseded, by the system", async () => {
+		state.phaseStatus = "approved"
+		state.openDisputes = [{ id: "dispute-1" }, { id: "dispute-2" }]
+		expect(await supersedeOpenDisputesOnApproval("project-1", "DESIGN")).toBe(2)
+		expect(state.closed).toBe(2)
+		expect(state.closedOutcome).toBe("superseded")
+		expect(state.updates[0]).toMatchObject({ outcome: "superseded", resolvedById: null })
+		expect(state.audits).toHaveLength(2)
+		expect(state.audits[0]).toMatchObject({
+			actorId: null,
+			metadata: { automatic: true, outcome: "superseded", phase: "DESIGN" },
+		})
+		expect(state.mirrors).toBe(1)
+	})
+
+	test("does nothing while the phase is not approved", async () => {
+		state.openDisputes = [{ id: "dispute-1" }]
+		expect(await supersedeOpenDisputesOnApproval("project-1", "DESIGN")).toBe(0)
+		expect(state.closed).toBe(0)
+		expect(state.audits).toHaveLength(0)
+		expect(state.mirrors).toBe(0)
+	})
+
+	test("skips a dispute settled meanwhile instead of failing", async () => {
+		state.phaseStatus = "approved"
+		state.openDisputes = [{ id: "dispute-1" }]
+		state.updateResult = 0
+		expect(await supersedeOpenDisputesOnApproval("project-1", "DESIGN")).toBe(0)
+		expect(state.audits).toHaveLength(0)
+		expect(state.mirrors).toBe(0)
 	})
 })

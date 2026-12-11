@@ -13,6 +13,8 @@ export const API_ERROR_STATUS = {
 	// 409 – well-formed and permitted, but the world is in the wrong state. This is the code the UI branches on most.
 	CONFLICT: 409,
 	DESIGN_NOT_APPROVED: 409,
+	/** New disputes are sunset: existing ones stay resolvable, but none can be opened. */
+	DISPUTES_CLOSED: 409,
 	FORBIDDEN: 403,
 	HACKATIME_NOT_LINKED: 422,
 	HACKATIME_OVERLAP_UNKNOWN: 422,

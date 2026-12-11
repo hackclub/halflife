@@ -100,6 +100,48 @@ export async function closeDispute(
 }
 
 /**
+ * T2 approved this phase, so every dispute still open on it is about a decision that no longer stands: close each one as superseded, by the system (a null resolver, which the audit trail reads as "system"), never by the admin who sent the approval on.
+ * Scoped to this phase: a dispute on the other phase still questions a decision that stands, so it stays open for a reviewer.
+ * Conditional closes, so a retried T2 save finds none left open and a dispute settled meanwhile is skipped rather than erroring the send.
+ */
+export async function supersedeOpenDisputesOnApproval(themeProjectId: string, phase: Phase): Promise<number> {
+	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+		.select("buildStatus", "designStatus")
+		.first()
+	if (!project) return 0
+	const status = phase === Phase.DESIGN ? project.designStatus : project.buildStatus
+	if (status !== PhaseStatus.approved) return 0
+
+	const open = await db.orm.public.ReviewDispute.where({ resolvedAt: null })
+		.where(dispute => dispute.resolvedAt.isNull())
+		.where(dispute => dispute.submission.some(sub => and(sub.themeProjectId.eq(themeProjectId), sub.phase.eq(phase))))
+		.select("id")
+		.all()
+
+	let superseded = 0
+	for (const dispute of open) {
+		const closed = await db.orm.public.ReviewDispute.where({ id: dispute.id })
+			.where(row => row.resolvedAt.isNull())
+			.updateAndCount({
+				outcome: ReviewDisputeOutcome.superseded,
+				resolvedAt: formatDbTimestamp(new Date()),
+				resolvedById: null,
+			})
+		if (closed === 0) continue
+		superseded++
+		await logAudit({
+			action: AuditAction.ADMIN_RESOLVE_DISPUTE,
+			actorId: null,
+			metadata: { automatic: true, outcome: ReviewDisputeOutcome.superseded, phase },
+			targetId: dispute.id,
+			targetType: "ReviewDispute",
+		})
+	}
+	if (superseded > 0) await mirrorDisputeToYsws(themeProjectId, phase)
+	return superseded
+}
+
+/**
  * Agree with a dispute and send the hand-in back for a fresh review.
  *
  * The phase returns to review, the reviews behind the disputed decision are invalidated, and the hand-in is back in the review queue for a fresh decision. Only the state change and its audit row are awaited; the Airtable mirror and the send are best-effort after it, because the phase is already back in review and a mirror or send that fails is written to the audit log (`AIRTABLE_SYNC_FAILURE` or `NOTIFICATION_FAILURE`) rather than retried.

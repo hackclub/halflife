@@ -4,6 +4,7 @@ import { IconWarning } from "@/components/platform/icons"
 import { textWithImages } from "@/components/platform/Markdown"
 import { Button, Panel } from "@/components/platform/ui"
 import type { ProjectPageData } from "@/lib/queries/project-page"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { useStoreUi } from "@/lib/store"
 import { PhaseHours, SubmissionMeter } from "./ReviewState"
 
@@ -56,8 +57,16 @@ export function DecisionNotice({
 									</p>
 								) : (
 									<p className="hand mt-1.5 text-[0.9rem] leading-relaxed text-navy-soft">
-										no reason was recorded with this decision. If that looks wrong, dispute it from the Review section
-										below.
+										no reason was recorded with this decision. If that looks wrong, open a ticket in{" "}
+										<a
+											className="underline decoration-dashed underline-offset-4"
+											href={HELP_CHANNEL_URL}
+											rel="noopener noreferrer"
+											target="_blank"
+										>
+											#half-life-help
+										</a>
+										.
 									</p>
 								)}
 								<div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-white/60 px-3.5 py-2.5">
@@ -85,8 +94,17 @@ export function DecisionNotice({
 									</div>
 								) : (
 									<p className="mt-3 rounded-xl bg-white/60 px-3.5 py-3 text-[0.9rem] leading-relaxed text-navy">
-										You&apos;ve used all {p.submissionLimit} submissions for this phase. It stays returned for now:
-										dispute the review below if you think it is wrong, or ask a reviewer in Slack.
+										You&apos;ve used all {p.submissionLimit} submissions for this phase. It stays returned for now: if
+										you think this decision is wrong, open a ticket in{" "}
+										<a
+											className="underline decoration-dashed underline-offset-4"
+											href={HELP_CHANNEL_URL}
+											rel="noopener noreferrer"
+											target="_blank"
+										>
+											#half-life-help
+										</a>
+										.
 									</p>
 								)}
 							</div>
@@ -116,8 +134,16 @@ export function DecisionNotice({
 								</p>
 							)}
 							<p className="mt-2 text-[0.88rem] leading-relaxed text-navy-soft">
-								A rejected phase cannot be resubmitted. If you think this decision is wrong, dispute it from the Review
-								section below.
+								A rejected phase cannot be resubmitted. If you think this decision is wrong, open a ticket in{" "}
+								<a
+									className="underline decoration-dashed underline-offset-4"
+									href={HELP_CHANNEL_URL}
+									rel="noopener noreferrer"
+									target="_blank"
+								>
+									#half-life-help
+								</a>
+								.
 							</p>
 						</div>
 					</div>

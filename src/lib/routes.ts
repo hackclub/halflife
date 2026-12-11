@@ -16,6 +16,13 @@ export const EXAMPLE_JOURNAL_URL = "https://hwdocs.hackclub.dev/journaling/examp
 export const README_GUIDE_URL = "https://hwdocs.hackclub.dev/shipping/101/#4-write-a-readmemd-about-your-project"
 
 /**
+ * The #half-life-help channel, where a maker opens a ticket when they think a review is wrong.
+ *
+ * A constant rather than an env read because the platform pages are client components and cannot see `SLACK_HELP_CHANNEL_ID`; this is that channel (`C0BSFN4U5E1` in workspace `T0266FRGM`), the same way `HUDDLE_URL` in `lib/events.ts` hardcodes its channel.
+ */
+export const HELP_CHANNEL_URL = "https://app.slack.com/client/T0266FRGM/C0BSFN4U5E1"
+
+/**
  * A route the compiler cannot see being built.
  *
  * `typedRoutes` checks what a literal says: `/projects` is a page, `/project` is not. A value assembled from data first – an id in the path, a query from a filter – is a plain `string` by then, and the docs' answer for those is a cast. Keeping the cast here means each one is deliberate and named, rather than an `as Route` scattered wherever a link happened to be assembled, and it is the one place to look when a route is renamed and this call needs the same edit.
