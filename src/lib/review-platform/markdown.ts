@@ -2,6 +2,7 @@ import "server-only"
 import DOMPurify from "isomorphic-dompurify"
 import { marked } from "marked"
 import { safeHref, safeSrc } from "@/lib/markdown"
+import { MARKDOWN_SANITIZE_OPTIONS } from "@/lib/markdown-sanitize"
 
 /**
  * A journal entry's Markdown as sanitised HTML, for the review screen's `.user-md` blocks.
@@ -49,5 +50,5 @@ purifier.addHook("afterSanitizeAttributes", node => {
 export function renderReviewMarkdown(source: string): string {
 	if (!source.trim()) return ""
 	const html = marked.parse(source, { async: false, breaks: true, gfm: true })
-	return purifier.sanitize(html, { FORBID_TAGS: ["style", "form", "input", "button"], USE_PROFILES: { html: true } })
+	return purifier.sanitize(html, MARKDOWN_SANITIZE_OPTIONS)
 }
