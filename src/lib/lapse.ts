@@ -188,6 +188,24 @@ export async function lookupTimelapses(userId: string, ids: readonly string[]): 
 	return (await inspectTimelapses(userId, ids)).records
 }
 
+/**
+ * The subset of `ids` that verify as the caller's own finished clips, by id – `verifyOwnTimelapses` without the refusal.
+ *
+ * For re-resolving clips a session already claimed, where a clip Lapse no longer vouches for is pinned rather than failing the edit. One batched inspection instead of a round trip per clip; ids Lapse refused, is still processing, or that are another maker's are simply absent.
+ */
+export async function verifyOwnTimelapsesById(
+	userId: string,
+	ids: readonly string[],
+): Promise<Map<string, LapseTimelapse>> {
+	const { asked, records } = await inspectTimelapses(userId, ids)
+	if (!asked || records.size === 0) return new Map()
+	const { lapseUserId } = await lapseCredentials(userId)
+	const verified = new Map<string, LapseTimelapse>()
+	for (const [id, t] of records)
+		if (t.ownerId === lapseUserId && t.visibility !== "FAILED_PROCESSING" && t.playbackUrl) verified.set(id, t)
+	return verified
+}
+
 /** A page of the user's published timelapses, newest first. */
 export async function listMyTimelapses(
 	userId: string,

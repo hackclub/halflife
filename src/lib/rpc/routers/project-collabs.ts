@@ -57,17 +57,22 @@ export const projectCollabsRouter = {
 	getRepoSync: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
 		const state = await getRepoSyncState(input.id, context.gate.user.id)
 
+		// Every linked forge asked at once, in linked order: one slow forge no longer serialises the rest, and the error reported is the first forge's (in linked order), not whichever finished last.
+		const settled = await Promise.allSettled(
+			state.linkedForges.map(forgeId => {
+				const forge = forgeById(forgeId)
+				return forge ? listWritableRepos(context.gate.user.id, forge) : Promise.resolve<WritableRepo[]>([])
+			}),
+		)
 		const repos: WritableRepo[] = []
 		let reposError: string | null = null
-		for (const forgeId of state.linkedForges) {
-			const forge = forgeById(forgeId)
-			if (!forge) continue
-			try {
-				repos.push(...(await listWritableRepos(context.gate.user.id, forge)))
-			} catch (err) {
-				reposError = err instanceof Error ? err.message : `${forge.label} did not answer.`
-			}
-		}
+		for (const [index, result] of settled.entries())
+			if (result.status === "fulfilled") repos.push(...result.value)
+			else
+				reposError ??=
+					result.reason instanceof Error
+						? result.reason.message
+						: `${forgeById(state.linkedForges[index] ?? "")?.label ?? "A linked forge"} did not answer.`
 
 		return { ...state, repos, reposError }
 	}),

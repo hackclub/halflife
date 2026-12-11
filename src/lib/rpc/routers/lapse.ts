@@ -1,7 +1,7 @@
 import { and } from "@prisma/orm-postgres/orm-client"
 import { z } from "zod"
 import { HttpError } from "@/lib/errors"
-import { listMyTimelapses, verifyOwnTimelapses } from "@/lib/lapse"
+import { type LapseTimelapse, listMyTimelapses, verifyOwnTimelapsesById } from "@/lib/lapse"
 import db from "@/lib/prisma8"
 import { sessionProcedure } from "@/lib/rpc/server"
 import { MAX_CLIP_REF_LENGTH, MAX_SESSION_TIMELAPSES } from "@/lib/schemas/session"
@@ -128,31 +128,37 @@ export const lapseRouter = {
 		const pinned: string[] = []
 		const legacy: string[] = []
 
+		// One batched verification for every claimed clip, rather than a Lapse round trip in sequence per clip. A wholesale failure (no link, Lapse down) pins everything claimed, exactly as a per-clip refusal did.
+		const ownIds = ids.filter(id => ownExternalIds.has(id))
+		let verified: Awaited<ReturnType<typeof verifyOwnTimelapsesById>>
+		try {
+			verified = ownIds.length > 0 ? await verifyOwnTimelapsesById(context.gate.user.id, ownIds) : new Map<string, LapseTimelapse>()
+		} catch (err) {
+			console.error("[lapse] resolve verification failed; claimed clips pinned:", err)
+			verified = new Map<string, LapseTimelapse>()
+		}
+
 		for (const id of ids) {
 			if (!ownExternalIds.has(id)) {
 				legacy.push(id)
 				continue
 			}
-			try {
-				const [t] = await verifyOwnTimelapses(context.gate.user.id, [id])
-				if (!t) {
-					pinned.push(id)
-					continue
-				}
-				resolved.push({
-					attached: false,
-					createdAt: t.createdAt,
-					durationSeconds: t.durationSeconds,
-					hackatimeProject: t.hackatimeProject,
-					id: t.id,
-					processing: t.playbackUrl === null,
-					thumbnailUrl: t.thumbnailUrl,
-					title: t.title,
-					visibility: t.visibility,
-				})
-			} catch {
+			const t = verified.get(id)
+			if (!t) {
 				pinned.push(id)
+				continue
 			}
+			resolved.push({
+				attached: false,
+				createdAt: t.createdAt,
+				durationSeconds: t.durationSeconds,
+				hackatimeProject: t.hackatimeProject,
+				id: t.id,
+				processing: t.playbackUrl === null,
+				thumbnailUrl: t.thumbnailUrl,
+				title: t.title,
+				visibility: t.visibility,
+			})
 		}
 
 		return { legacy, pinned, resolved }
