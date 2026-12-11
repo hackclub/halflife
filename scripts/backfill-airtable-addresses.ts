@@ -9,14 +9,13 @@ import {
 	withRateLimitRetry,
 } from "../src/lib/airtable/client"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { parseUnifiedOverrides } from "../src/lib/airtable/unified-overrides"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, type Phase, ReviewResult } from "../src/lib/enums"
+import { type Phase, ReviewResult } from "../src/lib/enums"
 import { PULL_PII, syncHcaProfile } from "../src/lib/hca-profile"
 import { decryptUserPII, isPiiConfigured } from "../src/lib/pii"
 import db from "../src/lib/prisma8"
 import { phaseSchema } from "../src/lib/schemas/common"
+import { applyCellUpdates, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Fill blank address and name fields on `YSWS Project Submission` rows from the maker's current details.
@@ -367,12 +366,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 
 	const current = await currentRows(config, keys)
 
@@ -572,18 +566,17 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const target of updates) {
-		const written = await updateYswsRecord(target.recordId, target.fields)
-		if (written.ok) updated++
-		else if (written.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${target.phase}  ${target.title} (${target.recordId}) failed: ${written.reason}`)
-		}
-	}
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
+		updates.map(target => ({
+			fields: target.fields,
+			label: `${target.phase}  ${target.title} (${target.recordId})`,
+			recordId: target.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 	if (missing.length > 0)
 		console.log(
@@ -591,14 +584,4 @@ async function main() {
 		)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
-
-// `lib/auth` leaves a handle open (the OAuth client), so the work finishes and the process then never exits. The database is closed; end the script explicitly so a scheduled job step does not sit there until its timeout.
-process.exit(process.exitCode ?? 0)
+await runBackfill(main)
