@@ -21,8 +21,7 @@
   /* Docs prose is Nippo too now — tokens.css already defaults --font-body to
      --font-display, so this file no longer overrides it. */
   /* The Figma's rail is 141px, which cannot hold "Example journal entry".
-     Widened to 260px at 1920; the mat still meets the viewport edge.
-     Recorded in COPY-TODO.md under "Variant 04-site". */
+     Widened to 260px at 1920; the mat still meets the viewport edge. */
   --rail-w: clamp(15rem, 13.54vw, 17.5rem); /* 240 → 280px */
   --toc-w: 13.5rem;
   /* The narrow-width topbar. 56px — one Figma mat margin, and enough for the
