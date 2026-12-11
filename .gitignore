@@ -117,3 +117,6 @@ starter-report.tsv
 /lapse-review/
 /zip.zip
 /zip2.zip
+
+# Prod dispute dumps: participant emails and Slack IDs, local only
+/open-disputes-*.md
