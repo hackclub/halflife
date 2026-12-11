@@ -3,11 +3,13 @@
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Fragment, useOptimistic, useTransition } from "react"
+import { Fragment } from "react"
 import { ageTone } from "@/components/review/format"
+import { FilterTabs, QueueFacetSelect, QueueSearch } from "@/components/review/QueueControls"
 import { UnifiedNoteTag } from "@/components/review/UnifiedNotes"
 import { PageHead, Paper, StatusTag, TierTag } from "@/components/review/ui"
-import type { ReviewOption, UnifiedFilters, UnifiedList, UnifiedRow, UnifiedStatus } from "@/lib/review-platform/types"
+import { useQueueFilters } from "@/components/review/useQueueFilters"
+import type { UnifiedFilters, UnifiedList, UnifiedRow, UnifiedStatus } from "@/lib/review-platform/types"
 
 const STATUSES: readonly UnifiedStatus[] = Object.freeze(["waiting", "sent"])
 const KINDS: readonly { label: string; value: UnifiedFilters["kind"] }[] = Object.freeze([
@@ -40,51 +42,12 @@ const reviewHref = (
 	return query ? `/reviews/unified/${id}?${query}` : `/reviews/unified/${id}`
 }
 
-function OptionSelect({
-	all,
-	label,
-	onChange,
-	options,
-	value,
-}: {
-	all: string
-	label: string
-	onChange(value: string): void
-	options: ReviewOption[]
-	value: string
-}) {
-	return (
-		<select
-			aria-label={label}
-			className="field__select"
-			onChange={e => onChange(e.target.value)}
-			style={{ width: "auto" }}
-			value={value}
-		>
-			<option value="">{all}</option>
-			{options.map(option => (
-				<option key={option.value} value={option.value}>
-					{option.label} ({option.count})
-				</option>
-			))}
-		</select>
-	)
-}
-
 /** T2's dashboard, laid out like the review queue: status tabs with counts, a kind filter, reviewer and sender pickers, a search box, and the table. */
 export function UnifiedQueueView({ filters: rendered, list }: { filters: UnifiedFilters; list: UnifiedList }) {
-	const router = useRouter()
-	const [pending, startTransition] = useTransition()
-	const [filters, pick] = useOptimistic(rendered)
-
-	const set = (patch: Partial<UnifiedFilters>): void => {
-		const next = { ...filters, ...patch }
+	const { filters, pending, set } = useQueueFilters(rendered, listHref, next => {
 		if (next.status !== "sent") next.sender = ""
-		startTransition(() => {
-			pick(next)
-			router.push(listHref(next))
-		})
-	}
+		return next
+	})
 
 	const first = rendered.status === "waiting" ? list.rows[0] : undefined
 	const href = (id: string) => reviewHref(id, rendered)
@@ -106,54 +69,23 @@ export function UnifiedQueueView({ filters: rendered, list }: { filters: Unified
 				}
 				title="T2 review"
 			/>
-			<form
-				className="mb-[var(--space-2)]"
-				key={rendered.q}
-				onSubmit={e => {
-					e.preventDefault()
-					const q = new FormData(e.currentTarget).get("q")
-					set({ q: typeof q === "string" ? q.trim() : "" })
-				}}
-			>
-				<input
-					aria-label="Search approvals"
-					className="field__input"
-					defaultValue={filters.q}
-					name="q"
-					placeholder="Search by project, maker or reviewer…"
-					type="search"
-				/>
-			</form>
+			<QueueSearch
+				defaultValue={filters.q}
+				label="Search approvals"
+				onSearch={q => set({ q })}
+				placeholder="Search by project, maker or reviewer…"
+				resetKey={rendered.q}
+			/>
 			<div className="form__actions queue-filters">
-				<fieldset aria-label="Status" className="tabs queue-filters__group" style={{ padding: 0 }}>
-					<span className="field__label">Status</span>
-					{STATUSES.map(status => (
-						<button
-							aria-pressed={filters.status === status}
-							className={filters.status === status ? "tabs__tab is-active" : "tabs__tab"}
-							key={status}
-							onClick={() => set({ status })}
-							type="button"
-						>
-							{status} ({list.counts[status]})
-						</button>
-					))}
-				</fieldset>
-				<fieldset aria-label="Kind" className="tabs queue-filters__group" style={{ padding: 0 }}>
-					<span className="field__label">Kind</span>
-					{KINDS.map(({ label, value }) => (
-						<button
-							aria-pressed={filters.kind === value}
-							className={filters.kind === value ? "tabs__tab is-active" : "tabs__tab"}
-							key={label}
-							onClick={() => set({ kind: value })}
-							type="button"
-						>
-							{label}
-						</button>
-					))}
-				</fieldset>
-				<OptionSelect
+				<FilterTabs
+					ariaLabel="Status"
+					label="Status"
+					onPick={status => set({ status })}
+					options={STATUSES.map(status => ({ count: list.counts[status], label: status, value: status }))}
+					value={filters.status}
+				/>
+				<FilterTabs ariaLabel="Kind" label="Kind" onPick={kind => set({ kind })} options={KINDS} value={filters.kind} />
+				<QueueFacetSelect
 					all="all reviewers"
 					label="Reviewer"
 					onChange={reviewer => set({ reviewer })}
@@ -161,7 +93,7 @@ export function UnifiedQueueView({ filters: rendered, list }: { filters: Unified
 					value={filters.reviewer}
 				/>
 				{filters.status === "sent" ? (
-					<OptionSelect
+					<QueueFacetSelect
 						all="sent by anyone"
 						label="Sent by"
 						onChange={sender => set({ sender })}
