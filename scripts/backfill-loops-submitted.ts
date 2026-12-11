@@ -10,6 +10,7 @@ import { LOOPS_FIELDS, resolveSignupRow } from "../src/lib/airtable/loops"
 import { fieldKey, RSVP, RSVP_TABLE_ID } from "../src/lib/airtable/schema"
 import { scheduledWeekFor } from "../src/lib/config/program"
 import db from "../src/lib/prisma8"
+import { listTableCells, runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Backfill the `Loops - halfLifeWeek{n}ProjectSubmitted` checkboxes on the Signups table.
@@ -29,29 +30,19 @@ async function signupRows(
 	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
 	columns: string[],
 ): Promise<{ byEmail: Map<string, AirtableRecord>; byUserId: Map<string, AirtableRecord> }> {
+	const rows = await listTableCells(config, RSVP_TABLE_ID, columns, "listSignupsSubmitted")
 	const byEmail = new Map<string, AirtableRecord>()
 	const byUserId = new Map<string, AirtableRecord>()
 	const emailKey = LOOPS_FIELDS.email
 	const userIdKey = fieldKey(RSVP.fields.userId)
-	const fieldsQs = columns.map(f => `fields%5B%5D=${encodeURIComponent(f)}`).join("&")
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listSignupsSubmitted", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(RSVP_TABLE_ID)}?pageSize=100${fieldsQs ? `&${fieldsQs}` : ""}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const r of page.records) {
-			const email = r.fields[emailKey]
-			if (typeof email === "string" && !byEmail.has(email.trim().toLowerCase()))
-				byEmail.set(email.trim().toLowerCase(), r)
-			const userId = r.fields[userIdKey]
-			if (typeof userId === "string" && !byUserId.has(userId.trim())) byUserId.set(userId.trim(), r)
-		}
-		;({ offset } = page)
-	} while (offset)
+	for (const [id, fields] of rows) {
+		const record: AirtableRecord = { fields, id }
+		const email = fields[emailKey]
+		if (typeof email === "string" && !byEmail.has(email.trim().toLowerCase()))
+			byEmail.set(email.trim().toLowerCase(), record)
+		const userId = fields[userIdKey]
+		if (typeof userId === "string" && !byUserId.has(userId.trim())) byUserId.set(userId.trim(), record)
+	}
 	return { byEmail, byUserId }
 }
 
@@ -171,11 +162,4 @@ async function main() {
 	console.log(`updated: ${updated}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

@@ -28,6 +28,7 @@ import { deleteBlockReason } from "@/lib/project-delete"
 import { createWarmupProject, ensureThemeProject } from "@/lib/provisioning"
 import { checkRepo, type RepoCheck } from "@/lib/repo-checks"
 import { getRepoSyncState, scheduleRepoSync } from "@/lib/repo-sync"
+import { ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { boundedText, cuid, phaseSchema } from "@/lib/schemas/common"
@@ -154,11 +155,7 @@ export const projectsRouter = {
 	 * Delete a project: a soft delete, so the row and its record stay for audit and every read that filters on `deletedAt` stops seeing it. What may be deleted is `deleteBlockReason`'s call, shared with the page.
 	 */
 	deleteProject: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		})
+		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.select("buildStatus", "designStatus", "grantEmittedAt", "id", "theme", "title")
 			.first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
@@ -254,8 +251,20 @@ export const projectsRouter = {
 				}
 		})
 
-		for (const { weekNumber } of weeks) await recomputeWeek(context.gate.user.id, weekNumber)
-		await recomputeActiveDays(context.gate.user.id)
+		// Deferred: the delete is committed, so a recompute failure must not answer 500 for it (a retry would only meet NOT_FOUND).
+		after(async () => {
+			for (const { weekNumber } of weeks)
+				try {
+					await recomputeWeek(context.gate.user.id, weekNumber)
+				} catch (err) {
+					console.error(`[delete] recompute week ${weekNumber} failed:`, err)
+				}
+			try {
+				await recomputeActiveDays(context.gate.user.id)
+			} catch (err) {
+				console.error("[delete] recompute active days failed:", err)
+			}
+		})
 
 		return { ok: true }
 	}),
@@ -266,11 +275,7 @@ export const projectsRouter = {
 	 * The URL written is taken from the sync's own stored target server-side, never from the client, so a caller cannot use it to point their project at a repo of their choosing. Refused for the same reasons a repo edit is refused anywhere else: submissions closed, or a phase in review.
 	 */
 	linkSyncRepo: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		})
+		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.select("buildStatus", "designStatus", "githubRepo", "id")
 			.first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
@@ -284,11 +289,7 @@ export const projectsRouter = {
 		if (project.designStatus === PhaseStatus.in_review || project.buildStatus === PhaseStatus.in_review)
 			throw new HttpError("PHASE_LOCKED", "A phase is in review, so unsubmit before editing")
 
-		const claimed = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		})
+		const claimed = await ownProjectQuery(context.gate.user.id, input.id)
 			.where(row =>
 				and(
 					row.buildStatus.notIn([PhaseStatus.in_review, PhaseStatus.approved]),
@@ -323,11 +324,7 @@ export const projectsRouter = {
 	 * Advisory only: the submit procedure runs the same checks itself before it lets a phase through, so nothing here is an authorisation. A read, and only a read.
 	 */
 	preflight: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		})
+		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.select("artifactLinks", "description", "designStatus", "githubRepo", "theme")
 			.first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
@@ -422,11 +419,7 @@ export const projectsRouter = {
 
 		if (Object.keys(data).length === 0) throw new HttpError("VALIDATION_FAILED", "Nothing to change")
 
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id,
-			userId: context.gate.user.id,
-		}).first()
+		const project = await ownProjectQuery(context.gate.user.id, id).first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 		const changing = changedProjectKeys(project, data)

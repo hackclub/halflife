@@ -69,5 +69,5 @@ async function recordDisputeFailure(themeProjectId: string, phase: Phase, detail
 		metadata: { error: detail, kind: "dispute", phase },
 		targetId: themeProjectId,
 		targetType: "ThemeProject",
-	}).catch(() => undefined)
+	})
 }

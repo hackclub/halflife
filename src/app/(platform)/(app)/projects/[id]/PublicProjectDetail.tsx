@@ -11,7 +11,7 @@ import { WARMUP_THEME, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { WEEK_META } from "@/lib/curriculum"
 import { fmtHours } from "@/lib/projects"
 import type { ProjectOpenDispute, PublicProjectData } from "@/lib/queries/project-page"
-import { ProjectBackLink, ProjectFacts, ProjectSection } from "./ProjectHeaderParts"
+import { ProjectAdminLink, ProjectBackLink, ProjectFacts, ProjectSection } from "./ProjectHeaderParts"
 import { Timeline } from "./Timeline"
 
 /**
@@ -25,13 +25,17 @@ const NO_DISPUTES: ProjectOpenDispute[] = []
  * Someone else's project: what it is, and the story of it, and nothing to edit. The owner's page reads the trail's store for its name and weeks; this one cannot – the store only holds the viewer's own projects – so everything on it comes from the server in `data`.
  *
  * A reviewer gets one addition: when a dispute is open, a way back to the console page where its thread is answered. The page cannot carry the thread itself, and a reviewer arrives here from the dispute notice to read the project before replying.
+ * A staff viewer gets a second one whether or not a dispute is open: a quiet link to this project's row in the console directory, floated to the right-hand end of the back link's row.
  */
 export function PublicProjectDetail({
 	data,
 	openDisputes = NO_DISPUTES,
+	canViewAdminProjects = false,
 }: {
 	data: PublicProjectData
 	openDisputes?: ProjectOpenDispute[]
+	/** Whether the viewer may open this project in the staff console – the page checks `VIEW_USERS`, the permission the directory itself requires. */
+	canViewAdminProjects?: boolean
 }) {
 	const warmup = data.weekId === WARMUP_WEEK_ID
 	const week = WEEK_META.find(w => w.id === data.weekId) ?? WEEK_META[0]
@@ -43,7 +47,10 @@ export function PublicProjectDetail({
 
 	return (
 		<div className="mx-auto w-full max-w-240 px-4 pt-6 pb-10 sm:px-8">
-			<ProjectBackLink href="/explore" label="Explore" />
+			<div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+				<ProjectBackLink href="/explore" label="Explore" />
+				{canViewAdminProjects && <ProjectAdminLink projectId={data.id} />}
+			</div>
 
 			{openDisputes.length > 0 ? (
 				<Panel className="mt-5 bg-gold-pale/70 px-5 py-4 sm:px-6" radius={20} tone="gold">

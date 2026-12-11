@@ -7,8 +7,14 @@ import {
 	listCardGrantDisbursements,
 	listOrganizationCardGrants,
 } from "@/lib/hcb"
+import { type CardTable, type LegacyProjectKey, type LiveCardRef, loadCardIndexes } from "@/lib/hcb-buffer-indexes"
+import { bareGrantId } from "@/lib/hcb-grant-url"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp } from "@/lib/time"
+
+export type { LegacyProjectKey } from "@/lib/hcb-buffer-indexes"
+export { legacyProjectKeys } from "@/lib/hcb-buffer-indexes"
+export { bareGrantId } from "@/lib/hcb-grant-url"
 
 /**
  * Buffer top-ups: money added by hand on HCB straight into an existing card grant, outside Half Life.
@@ -184,9 +190,6 @@ export interface ReturnSeen {
 	senderId: string | null
 }
 
-/** HCB's card grant ids carry a `cdg_` prefix; the top-up table stores the bare hashid. Compare on the bare one. */
-export const bareGrantId = (id: string): string => id.replace(/^cdg_/, "")
-
 /** The identity of one HCB disbursement, so a re-run cannot record it twice. */
 export function bufferTopUpKey(grantId: string, disbursement: GrantDisbursement, index = 0): string {
 	const base = `${bareGrantId(grantId)}|${disbursement.createdAt ?? ""}|${disbursement.amountCents}|${disbursement.memo ?? ""}`
@@ -242,30 +245,6 @@ export function selectBufferTopUps(
 	return unmatched
 }
 
-/** Card rows that still count as live on our side, so a return HCB shows can be matched to the row that paid it. */
-// Returned rows stay in the scan so their HCB status is refreshed: a row returned before the status was stored has none.
-const LIVE_CARD_STATUSES = [
-	HcbGrantCardStatus.PENDING,
-	HcbGrantCardStatus.ISSUED,
-	HcbGrantCardStatus.AMBIGUOUS,
-	HcbGrantCardStatus.RETURNED,
-]
-
-type CardTable = "project" | "shop"
-
-interface LiveCardRef {
-	/**
-	 * The amount recorded on the row, which is what HCB was asked for when the row was written and for a planned
-	 * grant already includes later top-ups. Only a fallback for spend (see grantedCentsFromDisbursements). Null for
-	 * a shop card, which the coin pass never pays.
-	 */
-	amountCents: number | null
-	id: string
-	/** What the row already records as spent. Null until a return fixes it. */
-	spentCents: number | null
-	table: CardTable
-}
-
 /**
  * What a card spent, from HCB's own totals: everything the grant was given (its original amount, every top-up, and any
  * amount above the tier) less the balance HCB sent back. Spend cannot be read from the card once it is returned, so this
@@ -274,17 +253,6 @@ interface LiveCardRef {
 export function spentFromReturn(grantedCents: number, returnedCents: number): number | null {
 	const spent = grantedCents - returnedCents
 	return spent < 0 ? null : spent
-}
-
-/**
- * A Half Life project whose card was issued before cards were tracked: its owner, and every amount its CSV export rows were
- * written for (before top-ups). Live and superseded rows both count, because a project's export is rewritten when it is
- * regenerated, and an earlier copy of a grant can still be on HCB.
- */
-export interface LegacyProjectKey {
-	amountsCents: readonly number[]
-	email: string
-	themeProjectId: string
 }
 
 /**
@@ -315,31 +283,6 @@ export function matchLegacyProject(
 		project => project.email.trim().toLowerCase() === email && project.amountsCents.includes(grant.originalCents),
 	)
 	return matches.length === 1 ? (matches[0]?.themeProjectId ?? null) : null
-}
-
-/**
- * The legacy projects: every project with no card row, keyed by its owner and export amounts. A project whose export rows
- * name more than one owner is left out, because the owner cannot be checked.
- */
-export function legacyProjectKeys(
-	rows: readonly { amountCents: number; email: string; themeProjectId: string }[],
-	projectsWithCards: ReadonlySet<string>,
-): LegacyProjectKey[] {
-	const byProject = new Map<string, { amounts: Set<number>; emails: Set<string> }>()
-	for (const row of rows) {
-		if (projectsWithCards.has(row.themeProjectId)) continue
-		const entry = byProject.get(row.themeProjectId) ?? { amounts: new Set<number>(), emails: new Set<string>() }
-		entry.amounts.add(row.amountCents)
-		entry.emails.add(row.email.trim().toLowerCase())
-		byProject.set(row.themeProjectId, entry)
-	}
-	const keys: LegacyProjectKey[] = []
-	for (const [themeProjectId, entry] of byProject) {
-		const [email] = [...entry.emails]
-		if (entry.emails.size !== 1 || email === undefined) continue
-		keys.push({ amountsCents: [...entry.amounts], email, themeProjectId })
-	}
-	return keys
 }
 
 /**
@@ -513,6 +456,170 @@ export interface BufferTopUpSyncResult {
 	topUpsFound: number
 }
 
+interface FreshBufferTopUp {
+	amountCents: number
+	disbursementKey: string
+	hcbCardGrantId: string
+	hcbCreatedAt: string | null
+	memo: string | null
+}
+
+/**
+ * One grant's classification against the indexes: its return, its legacy-project copy, and its buffer top-ups not already recorded.
+ *
+ * Reads disbursements (throwing, so a half-read grant stops the run before anything is written) and marks each top-up key known as it goes, so a later grant cannot re-record it. The caller merges the pieces into its run totals.
+ */
+async function classifyGrant(
+	grant: HcbCardGrantSummary,
+	ctx: {
+		known: Set<string>
+		knownGrantIds: Set<string>
+		legacyProjects: LegacyProjectKey[]
+		liveCards: Map<string, LiveCardRef>
+		sitePayments: readonly SitePayment[]
+	},
+): Promise<{
+	alreadyRecorded: number
+	canceledWithoutReturn: CanceledWithoutReturn | null
+	freshTopUps: FreshBufferTopUp[]
+	legacyCopy: LegacyCopy | null
+	returnSeen: ReturnSeen | null
+	returned: {
+		hcbStatus: string | null
+		id: string
+		returnedAt: string
+		spentCents: number | null
+		table: CardTable
+	} | null
+	topUpsFound: number
+}> {
+	const { known, knownGrantIds, legacyProjects, liveCards, sitePayments } = ctx
+	const read = await listCardGrantDisbursements(grant.id)
+	if (read.kind === "unreadable")
+		throw new HttpError(
+			"INTERNAL",
+			`HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read, so nothing was synced`,
+		)
+	// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance under
+	// its own memo, which a hand-back and a conversion never use.
+	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
+	const found: GrantReturn | null =
+		grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
+	const hcbStatus = returnHcbStatus({
+		grantStatus: grant.status,
+		makerRequested: found !== null && !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
+		preActivation: beforeActivation !== null && found?.disbursement === beforeActivation,
+	})
+	const returnSeen: ReturnSeen | null = found?.disbursement.createdAt
+		? {
+				byId: returnedById(found.disbursement.senderId, grant.ownerId),
+				expired: found.expired,
+				grantId: bareGrantId(grant.id),
+				grantStatus: grant.status,
+				makerId: grant.ownerId,
+				returnedBy: returnedBy(found.disbursement.senderEmail, grant.email),
+				senderId: found.disbursement.senderId,
+			}
+		: null
+	const canceledWithoutReturn: CanceledWithoutReturn | null =
+		found === null && grant.status === "canceled"
+			? {
+					amountCents: grant.amountCents,
+					grantId: bareGrantId(grant.id),
+					memoKinds: [...new Set(read.rows.map(d => memoKind(d.memo)))],
+				}
+			: null
+	const returnedAt = found !== null && !found.expired ? found.disbursement.createdAt : null
+	const liveCardId = liveCards.get(bareGrantId(grant.id))
+	const buffered = selectBufferTopUps(read.rows, sitePayments, grant.id)
+	let legacyCopy: LegacyCopy | null = null
+	// Every copy of a grant that belongs to a legacy project, whether HCB still holds its balance or not: a project is only
+	// paid once all of its copies have come back, and its spend is the total across them.
+	if (!knownGrantIds.has(bareGrantId(grant.id))) {
+		const topUpCents =
+			buffered.reduce((sum, d) => sum + d.amountCents, 0)
+			+ sitePayments
+				.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
+				.reduce((sum, p) => sum + p.amountCents, 0)
+		// A withdrawal lowers HCB's amount below the figure the export row was written for, so the net amount can miss a grant that paid.
+		// The amount HCB first gave the grant is offered as well, from the disbursements already read, as the reconciler offers it.
+		const netProjectId = matchLegacyProject(
+			{ email: grant.email, originalCents: grant.amountCents - topUpCents },
+			legacyProjects,
+		)
+		const issuedCents = issuedGrantCents(read.rows)
+		const issuedProjectId =
+			issuedCents === null
+				? null
+				: matchLegacyProject({ email: grant.email, originalCents: issuedCents }, legacyProjects)
+		const themeProjectId = netProjectId ?? issuedProjectId
+		if (themeProjectId !== null)
+			legacyCopy = {
+				grantAmountCents: grant.amountCents,
+				grantId: bareGrantId(grant.id),
+				hcbStatus,
+				returnedCents: found ? found.disbursement.amountCents : null,
+				returnSenderId: found?.disbursement.senderId ?? null,
+				themeProjectId,
+			}
+	}
+	let returnedEntry: {
+		hcbStatus: string | null
+		id: string
+		returnedAt: string
+		spentCents: number | null
+		table: CardTable
+	} | null = null
+	if (returnedAt !== null && liveCardId && found !== null) {
+		// Granted is read off HCB's own disbursements (see grantedCentsFromDisbursements): the row's amount may
+		// already include a top-up, so the row plus every top-up would count it twice and take it out of the
+		// maker's coins as spend. Only when HCB names no amount first given does the row amount plus the
+		// recorded top-ups stand in, as it did before.
+		// Spent is what that left once HCB sent money back, counting every return and withdrawal and not only the hand-back that marked the row returned.
+		// A withdrawal an admin took back was never spent by the maker, so counting it as spend would take it out of their coins as well as out of the grant.
+		// A returned row's spend is recomputed this way every run, so a card recorded before this measured it
+		// from the disbursements is corrected. With no disbursement figure to read, a spend the row already has is kept.
+		const siteTopUps = sitePayments.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
+		const fromDisbursements = grantedCentsFromDisbursements(read.rows)
+		const grantedCents =
+			fromDisbursements
+			?? (liveCardId.amountCents ?? 0)
+				+ buffered.reduce((sum, d) => sum + d.amountCents, 0)
+				+ siteTopUps.reduce((sum, p) => sum + p.amountCents, 0)
+		const computedCents = spentFromReturn(grantedCents, moneyBackCents(read.rows))
+		let spentCents: number | null = null
+		if (liveCardId.table === "project" && liveCardId.amountCents !== null)
+			spentCents = fromDisbursements === null ? (liveCardId.spentCents ?? computedCents) : computedCents
+		returnedEntry = { hcbStatus, id: liveCardId.id, returnedAt, spentCents, table: liveCardId.table }
+	}
+	const freshTopUps: FreshBufferTopUp[] = []
+	let alreadyRecorded = 0
+	for (const [index, disbursement] of buffered.entries()) {
+		const key = bufferTopUpKey(grant.id, disbursement, index)
+		if (known.has(key)) {
+			alreadyRecorded++
+			continue
+		}
+		known.add(key)
+		freshTopUps.push({
+			amountCents: disbursement.amountCents,
+			disbursementKey: key,
+			hcbCardGrantId: bareGrantId(grant.id),
+			hcbCreatedAt: disbursement.createdAt,
+			memo: disbursement.memo,
+		})
+	}
+	return {
+		alreadyRecorded,
+		canceledWithoutReturn,
+		freshTopUps,
+		legacyCopy,
+		returned: returnedEntry,
+		returnSeen,
+		topUpsFound: buffered.length,
+	}
+}
+
 /**
  * Read every card grant's disbursements from HCB and record any buffer top-up not already stored.
  *
@@ -536,53 +643,8 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		(await db.orm.public.HcbBufferTopUp.where({}).select("disbursementKey").all()).map(row => row.disbursementKey),
 	)
 
-	const fresh: {
-		amountCents: number
-		disbursementKey: string
-		hcbCardGrantId: string
-		hcbCreatedAt: string | null
-		memo: string | null
-	}[] = []
-	// Every card row still counted as live, so a return found on HCB can be matched to the row that paid it. Project and
-	// shop cards share one HCB grant space, so one map holds both, each marked with the table its row lives in.
-	const liveCards = new Map<string, LiveCardRef>()
-	for (const card of await db.orm.public.HcbGrantCard.where({})
-		.where(row => row.status.in(LIVE_CARD_STATUSES))
-		.select("amountCents", "hcbCardGrantId", "id", "spentCents")
-		.all())
-		if (card.hcbCardGrantId)
-			liveCards.set(bareGrantId(card.hcbCardGrantId), {
-				amountCents: card.amountCents,
-				id: card.id,
-				spentCents: card.spentCents,
-				table: "project",
-			})
-	for (const card of await db.orm.public.HcbShopGrantCard.where({})
-		.where(row => row.status.in(LIVE_CARD_STATUSES))
-		.select("hcbCardGrantId", "id")
-		.all())
-		if (card.hcbCardGrantId)
-			liveCards.set(bareGrantId(card.hcbCardGrantId), {
-				amountCents: null,
-				id: card.id,
-				spentCents: null,
-				table: "shop",
-			})
-
-	// Every grant HCB has that a card row already accounts for, in any status, so a grant is only matched to an export row when no row exists for it.
-	const knownGrantIds = new Set<string>()
-	for (const card of await db.orm.public.HcbGrantCard.where({}).select("hcbCardGrantId").all())
-		if (card.hcbCardGrantId) knownGrantIds.add(bareGrantId(card.hcbCardGrantId))
-	for (const card of await db.orm.public.HcbShopGrantCard.where({}).select("hcbCardGrantId").all())
-		if (card.hcbCardGrantId) knownGrantIds.add(bareGrantId(card.hcbCardGrantId))
-	// Grants issued before cards were tracked have no row, so their project is only in the export they were sent from. A project that already has a card row is left to that row.
-	const projectsWithCards = new Set(
-		(await db.orm.public.HcbGrantCard.where({}).select("themeProjectId").all()).map(row => row.themeProjectId),
-	)
-	const legacyProjects = legacyProjectKeys(
-		await db.orm.public.HcbCardGrantExportRow.where({}).select("amountCents", "email", "themeProjectId").all(),
-		projectsWithCards,
-	)
+	const fresh: FreshBufferTopUp[] = []
+	const { knownGrantIds, legacyProjects, liveCards } = await loadCardIndexes()
 	const legacyCopies: LegacyCopy[] = []
 
 	let topUpsFound = 0
@@ -600,109 +662,14 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	for (const grant of list.rows) {
 		const statusKey = grant.status ?? "unreported"
 		grantStatuses[statusKey] = (grantStatuses[statusKey] ?? 0) + 1
-		const read = await listCardGrantDisbursements(grant.id)
-		if (read.kind === "unreadable")
-			throw new HttpError(
-				"INTERNAL",
-				`HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read, so nothing was synced`,
-			)
-		// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance under
-		// its own memo, which a hand-back and a conversion never use.
-		const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
-		const found: GrantReturn | null =
-			grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
-		const hcbStatus = returnHcbStatus({
-			grantStatus: grant.status,
-			makerRequested: found !== null && !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
-			preActivation: beforeActivation !== null && found?.disbursement === beforeActivation,
-		})
-		if (found?.disbursement.createdAt)
-			returnsSeen.push({
-				byId: returnedById(found.disbursement.senderId, grant.ownerId),
-				expired: found.expired,
-				grantId: bareGrantId(grant.id),
-				grantStatus: grant.status,
-				makerId: grant.ownerId,
-				returnedBy: returnedBy(found.disbursement.senderEmail, grant.email),
-				senderId: found.disbursement.senderId,
-			})
-		if (found === null && grant.status === "canceled")
-			canceledWithoutReturn.push({
-				amountCents: grant.amountCents,
-				grantId: bareGrantId(grant.id),
-				memoKinds: [...new Set(read.rows.map(d => memoKind(d.memo)))],
-			})
-		const returnedAt = found !== null && !found.expired ? found.disbursement.createdAt : null
-		const liveCardId = liveCards.get(bareGrantId(grant.id))
-		const buffered = selectBufferTopUps(read.rows, sitePayments, grant.id)
-		// Every copy of a grant that belongs to a legacy project, whether HCB still holds its balance or not: a project is only
-		// paid once all of its copies have come back, and its spend is the total across them.
-		if (!knownGrantIds.has(bareGrantId(grant.id))) {
-			const topUpCents =
-				buffered.reduce((sum, d) => sum + d.amountCents, 0)
-				+ sitePayments
-					.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
-					.reduce((sum, p) => sum + p.amountCents, 0)
-			// A withdrawal lowers HCB's amount below the figure the export row was written for, so the net amount can miss a grant that paid.
-			// The amount HCB first gave the grant is offered as well, from the disbursements already read, as the reconciler offers it.
-			const netProjectId = matchLegacyProject(
-				{ email: grant.email, originalCents: grant.amountCents - topUpCents },
-				legacyProjects,
-			)
-			const issuedCents = issuedGrantCents(read.rows)
-			const issuedProjectId =
-				issuedCents === null
-					? null
-					: matchLegacyProject({ email: grant.email, originalCents: issuedCents }, legacyProjects)
-			const themeProjectId = netProjectId ?? issuedProjectId
-			if (themeProjectId !== null)
-				legacyCopies.push({
-					grantAmountCents: grant.amountCents,
-					grantId: bareGrantId(grant.id),
-					hcbStatus,
-					returnedCents: found ? found.disbursement.amountCents : null,
-					returnSenderId: found?.disbursement.senderId ?? null,
-					themeProjectId,
-				})
-		}
-		if (returnedAt !== null && liveCardId && found !== null) {
-			// Granted is read off HCB's own disbursements (see grantedCentsFromDisbursements): the row's amount may
-			// already include a top-up, so the row plus every top-up would count it twice and take it out of the
-			// maker's coins as spend. Only when HCB names no amount first given does the row amount plus the
-			// recorded top-ups stand in, as it did before.
-			// Spent is what that left once HCB sent money back, counting every return and withdrawal and not only the hand-back that marked the row returned.
-			// A withdrawal an admin took back was never spent by the maker, so counting it as spend would take it out of their coins as well as out of the grant.
-			// A returned row's spend is recomputed this way every run, so a card recorded before this measured it
-			// from the disbursements is corrected. With no disbursement figure to read, a spend the row already has is kept.
-			const siteTopUps = sitePayments.filter(p => bareGrantId(p.grantHashid) === bareGrantId(grant.id))
-			const fromDisbursements = grantedCentsFromDisbursements(read.rows)
-			const grantedCents =
-				fromDisbursements
-				?? (liveCardId.amountCents ?? 0)
-					+ buffered.reduce((sum, d) => sum + d.amountCents, 0)
-					+ siteTopUps.reduce((sum, p) => sum + p.amountCents, 0)
-			const computedCents = spentFromReturn(grantedCents, moneyBackCents(read.rows))
-			let spentCents: number | null = null
-			if (liveCardId.table === "project" && liveCardId.amountCents !== null)
-				spentCents = fromDisbursements === null ? (liveCardId.spentCents ?? computedCents) : computedCents
-			returned.push({ hcbStatus, id: liveCardId.id, returnedAt, spentCents, table: liveCardId.table })
-		}
-		for (const [index, disbursement] of buffered.entries()) {
-			topUpsFound++
-			const key = bufferTopUpKey(grant.id, disbursement, index)
-			if (known.has(key)) {
-				alreadyRecorded++
-				continue
-			}
-			known.add(key)
-			fresh.push({
-				amountCents: disbursement.amountCents,
-				disbursementKey: key,
-				hcbCardGrantId: bareGrantId(grant.id),
-				hcbCreatedAt: disbursement.createdAt,
-				memo: disbursement.memo,
-			})
-		}
+		const classified = await classifyGrant(grant, { known, knownGrantIds, legacyProjects, liveCards, sitePayments })
+		topUpsFound += classified.topUpsFound
+		alreadyRecorded += classified.alreadyRecorded
+		fresh.push(...classified.freshTopUps)
+		if (classified.returnSeen) returnsSeen.push(classified.returnSeen)
+		if (classified.canceledWithoutReturn) canceledWithoutReturn.push(classified.canceledWithoutReturn)
+		if (classified.legacyCopy) legacyCopies.push(classified.legacyCopy)
+		if (classified.returned) returned.push(classified.returned)
 	}
 
 	if (!input.dryRun && returned.length > 0)

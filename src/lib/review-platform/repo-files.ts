@@ -1,6 +1,7 @@
 // oxlint-disable eslint/max-classes-per-file -- one reader per host, overriding the GitHub one's host calls: the services Fabricate keeps beside each other.
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: the same reason as the oxlint directive above. One reader per host, overriding the GitHub one's host calls: the services Fabricate keeps beside each other.
 import "server-only"
+import { readBoundedBody } from "@/lib/bounded-body"
 import { FORGES } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet } from "@/lib/github"
 import { isGithubRepo, isReviewRepo, repoSite } from "@/lib/review-platform/repo"
@@ -530,19 +531,16 @@ async function hostGet(
 			await res.body?.cancel()
 			return null
 		}
-		const reader = res.body.getReader()
-		const chunks: Uint8Array[] = []
-		let received = 0
-		for (let read = await reader.read(); !read.done; read = await reader.read()) {
-			received += read.value.byteLength
-			if (received > limit) {
-				await reader.cancel()
-				console.warn(`[repo-files] ${url} sent over ${limit} bytes`)
-				return null
-			}
-			chunks.push(read.value)
+		const read = await readBoundedBody(res, limit)
+		if (read.reason === "too-large") {
+			console.warn(`[repo-files] ${url} sent over ${limit} bytes`)
+			return null
 		}
-		return { headers: res.headers, text: Buffer.concat(chunks).toString("utf8") }
+		if (read.reason === "unreadable") {
+			console.warn(`[repo-files] ${url}: body could not be read`)
+			return null
+		}
+		return { headers: res.headers, text: new TextDecoder().decode(read.body) }
 	} catch (err) {
 		console.warn(`[repo-files] ${url}:`, err instanceof Error ? err.message : err)
 		return null

@@ -105,8 +105,10 @@ export const reviewHoursRouter = {
 	 * Batched, because a reviewer approves a whole project's hours in one pass and one request per entry would be a dozen round trips per review. These numbers feed `getHoursBreakdown` and therefore the payout, so the batch is scoped to work actually awaiting review: every entry must belong to a phase that is `in_review`, and another reviewer's live claim refuses the whole batch. Without that, a REVIEW_HOURS holder could rewrite accepted hours on a draft project or after a decision, which a later un-approve/re-approve cycle would then pay against.
 	 */
 	saveSessionHours: hoursWrite.input(hoursDecisionSchema).handler(async ({ context, input }) => {
-		const sessionIds = input.decisions.filter(d => d.kind === "session").map(d => d.id)
-		const linkIds = input.decisions.filter(d => d.kind === "hackatime").map(d => d.id)
+		// One decision per entry: a duplicated id would fail the length check below as a phantom NOT_FOUND and apply twice. First occurrence wins.
+		const decisions = [...new Map(input.decisions.map(d => [`${d.kind}:${d.id}`, d])).values()]
+		const sessionIds = decisions.filter(d => d.kind === "session").map(d => d.id)
+		const linkIds = decisions.filter(d => d.kind === "hackatime").map(d => d.id)
 		const now = new Date()
 
 		const nowText = formatDbTimestamp(now)
@@ -159,7 +161,7 @@ export const reviewHoursRouter = {
 						row.id,
 						Math.max(row.hoursApproved ?? 0, Math.ceil(((row.cachedSeconds ?? 0) / 3600) * 100) / 100),
 					)
-				for (const decision of input.decisions)
+				for (const decision of decisions)
 					if (decision.hoursApproved > (ceilings.get(decision.id) ?? 0))
 						throw new HttpError(
 							"FORBIDDEN",
@@ -187,12 +189,14 @@ export const reviewHoursRouter = {
 
 			const changes: { kind: string; id: string; before: number | null; after: number }[] = []
 
-			for (const decision of input.decisions)
+			// The batch read above already holds every row's current figure, so the changes trail reads from it instead of a second query per decision.
+			const sessionBefore = new Map(sessions.map(row => [row.id, row.hoursApproved]))
+			const linkBefore = new Map(links.map(row => [row.id, row.hoursApproved]))
+
+			for (const decision of decisions)
 				if (decision.kind === "session") {
-					const before = await tx.orm.public.WorkSession.whereUnique({ id: decision.id })
-						.select("hoursApproved")
-						.first()
-					if (!before) throw new HttpError("NOT_FOUND", "One of those entries no longer exists")
+					if (!sessionBefore.has(decision.id)) throw new HttpError("NOT_FOUND", "One of those entries no longer exists")
+					const before = sessionBefore.get(decision.id) ?? null
 					// Conditional on the phase still being in review: a decision or a withdrawal that commits between the checks above and this write makes it match nothing, and the batch rolls back.
 					const updated = await tx.orm.public.WorkSession.where({ id: decision.id })
 						.where(session =>
@@ -216,15 +220,13 @@ export const reviewHoursRouter = {
 					if (updated !== 1) throw new HttpError("PHASE_LOCKED", "The phase moved while its hours were approved")
 					changes.push({
 						after: decision.hoursApproved,
-						before: before.hoursApproved,
+						before,
 						id: decision.id,
 						kind: "session",
 					})
 				} else {
-					const before = await tx.orm.public.HackatimeLink.whereUnique({ id: decision.id })
-						.select("hoursApproved")
-						.first()
-					if (!before) throw new HttpError("NOT_FOUND", "One of those entries no longer exists")
+					if (!linkBefore.has(decision.id)) throw new HttpError("NOT_FOUND", "One of those entries no longer exists")
+					const before = linkBefore.get(decision.id) ?? null
 					const updated = await tx.orm.public.HackatimeLink.where({ id: decision.id })
 						.where(link =>
 							or(
@@ -246,7 +248,7 @@ export const reviewHoursRouter = {
 					if (updated !== 1) throw new HttpError("PHASE_LOCKED", "The phase moved while its hours were approved")
 					changes.push({
 						after: decision.hoursApproved,
-						before: before.hoursApproved,
+						before,
 						id: decision.id,
 						kind: "hackatime",
 					})
@@ -255,13 +257,14 @@ export const reviewHoursRouter = {
 			return changes
 		})
 
+		// No single target: a batch can mix sessions and links across projects, so naming the first change as a WorkSession would misdescribe the rest. The changes themselves are the record.
 		await logAudit({
 			action: AuditAction.REVIEW_APPROVE_HOURS,
 			actorEmail: context.gate.user.email,
 			actorId: context.gate.user.id,
 			metadata: { changes: applied },
-			targetId: applied[0]?.id ?? null,
-			targetType: "WorkSession",
+			targetId: null,
+			targetType: null,
 		})
 
 		return { changes: applied, updated: applied.length }

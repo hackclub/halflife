@@ -265,7 +265,7 @@ describe("hackatime links", () => {
 			client.projects.linkHackatimeProject({ hackatimeProject: "proj-a", id: "project-1", phase: "BUILD" }),
 		)
 		expect(orpcCode(err)).toBe("CONFLICT")
-		expect(err instanceof Error ? err.message : "").toContain("already linked to the other phase")
+		expect(err instanceof Error ? err.message : "").toContain("just linked to the other phase")
 	})
 
 	test("linkHackatimeProject still refuses a project linked to another of the maker's projects", async () => {

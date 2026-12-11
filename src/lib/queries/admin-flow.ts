@@ -256,18 +256,28 @@ function earliestActivity(rows: SankeyRows): ActivityMap {
 		const held = seen.get(key)
 		if (!held || at < held) seen.set(key, at)
 	}
+	// Orphaned rows are skipped and logged: one row whose project was hard-deleted elsewhere must not fail the whole funnel.
 	for (const session of rows.devlogs) {
-		if (!session.themeProject) throw new Error(`session ${session.id} has no project`)
+		if (!session.themeProject) {
+			console.error(`[admin-flow] session ${session.id} has no project; skipped`)
+			continue
+		}
 		add(session.themeProject.userId, "devlog", parseDbTimestamp(session.createdAt))
 	}
 	for (const post of rows.reels) add(post.userId, "reel", parseDbTimestamp(post.publishedAt ?? post.createdAt))
 	for (const project of rows.repoLinks) add(project.userId, "repo", parseDbTimestamp(project.createdAt))
 	for (const link of rows.hackatimeLinks) {
-		if (!link.themeProject) throw new Error(`hackatime link ${link.id} has no project`)
+		if (!link.themeProject) {
+			console.error(`[admin-flow] hackatime link ${link.id} has no project; skipped`)
+			continue
+		}
 		add(link.themeProject.userId, "hackatime", parseDbTimestamp(link.createdAt))
 	}
 	for (const timelapse of rows.timelapses) {
-		if (!timelapse.workSession?.themeProject) throw new Error(`timelapse ${timelapse.id} has no project`)
+		if (!timelapse.workSession?.themeProject) {
+			console.error(`[admin-flow] timelapse ${timelapse.id} has no project; skipped`)
+			continue
+		}
 		add(timelapse.workSession.themeProject.userId, "timelapse", parseDbTimestamp(timelapse.createdAt))
 	}
 	return byUser
@@ -280,7 +290,10 @@ function latestOutcomes(submissions: SankeyRows["submissions"]): Map<string, Out
 	const OPEN = Number.NEGATIVE_INFINITY
 	const held = new Map<string, { at: number; node: OutcomeNode }>()
 	for (const row of submissions) {
-		if (!row.themeProject) throw new Error("submission has no project")
+		if (!row.themeProject) {
+			console.error("[admin-flow] submission has no project; skipped")
+			continue
+		}
 		const at = row.resolvedAt === null ? OPEN : parseDbTimestamp(row.resolvedAt).getTime()
 		const node = row.resolvedResult
 			? row.resolvedResult === ReviewResult.APPROVED

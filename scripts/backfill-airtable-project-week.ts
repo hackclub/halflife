@@ -1,13 +1,12 @@
 import "../src/lib/auth"
-import { AirtableListSchema, airtableFetch, getAirtableConfig, withRateLimitRetry } from "../src/lib/airtable/client"
+import { getAirtableConfig } from "../src/lib/airtable/client"
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { projectWeekLabel } from "../src/lib/airtable/sync-labels"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
 import { scheduledWeekFor } from "../src/lib/config/program"
-import { AuditAction, Phase } from "../src/lib/enums"
+import { Phase } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { applyCellUpdates, listYswsCells, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Fill `Loops - halfLifeProjectWeek` on the submission rows written before the column was synced.
@@ -29,20 +28,9 @@ async function currentColumns(
 	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
 	weekKey: string,
 ): Promise<Map<string, string>> {
+	const rows = await listYswsCells(config, [weekKey], "listYswsProjectWeek")
 	const byId = new Map<string, string>()
-	const fieldsQs = `fields%5B%5D=${encodeURIComponent(weekKey)}`
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsProjectWeek", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const r of page.records) byId.set(r.id, text(r.fields[weekKey]))
-		;({ offset } = page)
-	} while (offset)
+	for (const [id, fields] of rows) byId.set(id, text(fields[weekKey]))
 	return byId
 }
 
@@ -69,12 +57,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 
 	const targets: { phase: Phase; recordId: string; title: string; week: string }[] = []
 	let withoutRow = 0
@@ -121,26 +104,18 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const t of updates) {
-		const result = await updateYswsRecord(t.recordId, { [weekKey]: t.week })
-		if (result.ok) updated++
-		else if (result.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${t.phase}  ${t.title} (${t.recordId}) failed: ${result.reason}`)
-		}
-	}
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
+		updates.map(t => ({
+			fields: { [weekKey]: t.week },
+			label: `${t.phase}  ${t.title} (${t.recordId})`,
+			recordId: t.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

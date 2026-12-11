@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { rateLimitedInMemory } from "@/lib/api"
+
 import { AuditAction, logAudit } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import {
@@ -18,6 +18,7 @@ import { hasPermission, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { PLATFORM_INFO, readPublicReelLink } from "@/lib/public-reels"
 import { assertNoOwedReel, reelLockReason } from "@/lib/reel-gate"
+import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { cuid } from "@/lib/schemas/common"
 import { commentSchema, createPostSchema, likeSchema, publicReelLinksSchema } from "@/lib/schemas/feed"
@@ -140,8 +141,7 @@ export const feedRouter = {
 	/** Add a comment to a reel. */
 	createComment: writeProcedure.input(commentSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		// Spam brake: ten comments a minute per account. In-memory per instance like every other app rate limit (see lib/rate-limit), so it stops one account flooding the feed, not a distributed attack.
-		if (rateLimitedInMemory(`comment:${context.gate.user.id}`))
-			throw new HttpError("RATE_LIMITED", "Slow down. Try again in a moment")
+		assertNotRateLimited(`comment:${context.gate.user.id}`)
 
 		const comment = await addComment(input.id, context.gate.user.id, input.body)
 

@@ -1,8 +1,10 @@
 import "server-only"
+import { cache } from "react"
 import { isActiveDay } from "@/lib/analytics"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
-import { HoursSource, type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
+import { type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
 import { emptyRecordings, type LinkRow, recordingsByOwner, rollUpHours, type SessionRow } from "@/lib/hours"
+import { journalHoursOf } from "@/lib/hours-rollup"
 import { round1 } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
@@ -16,8 +18,11 @@ export async function getAdminCounters(): Promise<{
 	participants: number
 	shipped: number
 }> {
-	// One open hand-in per project and phase: the same count the review queue shows, so the figure on this page and the queue cannot disagree.
-	const open = await db.orm.public.PhaseSubmission.where({ resolvedAt: null }).select("phase", "themeProjectId").all()
+	// One open hand-in per project and phase: the same count the review queue shows, so the figure on this page and the queue cannot disagree. Deleted projects are excluded, as the queue excludes them.
+	const open = await db.orm.public.PhaseSubmission.where({ resolvedAt: null })
+		.where(submission => submission.themeProject.some(project => project.deletedAt.isNull()))
+		.select("phase", "themeProjectId")
+		.all()
 	const pendingReviews = new Set(open.map(submission => `${submission.themeProjectId}:${submission.phase}`)).size
 
 	const [pendingOrders, participants, shipped] = await Promise.all([
@@ -59,7 +64,7 @@ export interface CountryStat {
  *
  * `cachedOverlap` and every maker's recordings are read even though this file is a report rather than a ledger, because `rollUpHours` is what decides whether a sitting is counted once or twice and it can only answer from those. Reading the cache without them is how this panel came to report the same hours twice: the seconds were fresh and the overlap was never measured, so there was nothing to subtract against.
  */
-async function loadRegionInputs() {
+const loadRegionInputs = cache(async () => {
 	const [users, sessions, links, recordings] = await Promise.all([
 		db.orm.public.User.select("id", "timezone").all(),
 		db.orm.public.WorkSession.where({ deletedAt: null })
@@ -73,21 +78,28 @@ async function loadRegionInputs() {
 			.all(),
 		recordingsByOwner(db, null),
 	])
+	// Orphaned rows are skipped and logged: one hard-deleted project must not fail every region figure on the page.
 	return {
-		links: links.map(link => {
+		links: links.flatMap(link => {
 			const { themeProject } = link
-			if (!themeProject) throw new Error(`hackatime link ${link.id} has no project`)
-			return withFields(link, { themeProject })
+			if (!themeProject) {
+				console.error(`[admin-analytics] hackatime link ${link.id} has no project; skipped`)
+				return []
+			}
+			return [withFields(link, { themeProject })]
 		}),
 		recordings,
-		sessions: sessions.map(session => {
+		sessions: sessions.flatMap(session => {
 			const { themeProject } = session
-			if (!themeProject) throw new Error(`session ${session.id} has no project`)
-			return withFields(session, { themeProject })
+			if (!themeProject) {
+				console.error(`[admin-analytics] session ${session.id} has no project; skipped`)
+				return []
+			}
+			return [withFields(session, { themeProject })]
 		}),
 		users,
 	}
-}
+})
 
 type RegionInputs = Awaited<ReturnType<typeof loadRegionInputs>>
 
@@ -212,17 +224,28 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
  *
  * The distinct people behind each day come along too, because the totals and the per-user reading are the same rows and re-reading them for a second chart would be the same query twice. A person is counted once however many devlogs they wrote, so it is people rather than entries.
  */
-export async function getDailyActivity(): Promise<DayActivity[]> {
-	const sessions = await db.orm.public.WorkSession.where({ deletedAt: null })
+/** Every live session with the superset of columns the three daily charts read, loaded once per request: the charts are cut from the same rows, so loading them separately was the same full read three times. */
+const loadDailySessions = cache(() =>
+	db.orm.public.WorkSession.where({ deletedAt: null })
 		.where(session => session.themeProject.some(project => project.deletedAt.isNull()))
-		.select("effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id")
+		.select("createdAt", "effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id")
 		// A session belongs to the project, not the person, so the user is reached through it.
-		.include("themeProject", project => project.select("userId"))
-		.all()
+		.include("themeProject", project =>
+			project.select("userId").include("user", user => user.select("participantGoal")),
+		)
+		.all(),
+)
+
+export async function getDailyActivity(): Promise<DayActivity[]> {
+	const sessions = await loadDailySessions()
 
 	const byDay = new Map<string, { devlogs: number; hours: number; users: Set<string> }>()
 	for (const s of sessions) {
-		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
+		// An orphaned session (its project hard-deleted elsewhere) is skipped and logged rather than failing the whole dashboard.
+		if (!s.themeProject) {
+			console.error(`[admin-analytics] session ${s.id} has no project; skipped`)
+			continue
+		}
 		const day = s.effectiveDate
 		if (!day || !DAY.test(day)) continue
 		let row = byDay.get(day)
@@ -232,7 +255,7 @@ export async function getDailyActivity(): Promise<DayActivity[]> {
 		}
 		row.devlogs += 1
 		row.users.add(s.themeProject.userId)
-		if (s.hoursSource !== HoursSource.HACKATIME_TRACKED) row.hours += s.hoursApproved ?? s.hoursClaimed
+		row.hours += journalHoursOf(s)
 	}
 
 	const days = [...byDay.keys()].toSorted()
@@ -273,17 +296,16 @@ export async function getDailyActiveUsers(): Promise<{ days: ActiveDay[]; today:
 	const { programTimezone } = await getProgramSettings()
 	const today = effectiveDateFor(new Date(), programTimezone)
 
-	const sessions = await db.orm.public.WorkSession.where({ deletedAt: null })
-		.where(session => session.themeProject.some(project => project.deletedAt.isNull()))
-		.select("createdAt", "effectiveDate", "hoursClaimed", "id")
-		// A session belongs to the project, not the person, so the user is reached through it.
-		.include("themeProject", project => project.select("userId"))
-		.all()
+	const sessions = await loadDailySessions()
 
 	// day → (user → that person's hours that day), so the threshold is applied to a whole day rather than one entry.
 	const totals = new Map<string, Map<string, number>>()
 	for (const s of sessions) {
-		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
+		// An orphaned session (its project hard-deleted elsewhere) is skipped and logged rather than failing the whole dashboard.
+		if (!s.themeProject) {
+			console.error(`[admin-analytics] session ${s.id} has no project; skipped`)
+			continue
+		}
 		const day = s.effectiveDate ?? effectiveDateFor(parseDbTimestamp(s.createdAt), programTimezone)
 		let users = totals.get(day)
 		if (!users) {
@@ -326,18 +348,19 @@ export interface GoalDayActivity {
  * A maker who has not answered the prompt yet belongs to no line. The question is held open until it is answered, but it is asked after the first checkpoint, so the earliest days are largely people who had not been asked; reading an empty start as "nobody was working towards anything" would be reading the prompt's timing rather than the work.
  */
 export async function getDailyActivityByGoal(): Promise<GoalDayActivity[]> {
-	const sessions = await db.orm.public.WorkSession.where({ deletedAt: null })
-		.where(session => session.themeProject.some(project => project.deletedAt.isNull()))
-		.select("effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id")
-		.include("themeProject", project =>
-			project.select("userId").include("user", user => user.select("participantGoal")),
-		)
-		.all()
+	const sessions = await loadDailySessions()
 
 	const byDay = new Map<string, Map<ParticipantGoal, { hours: number; users: Set<string> }>>()
 	for (const s of sessions) {
-		if (!s.themeProject) throw new Error(`session ${s.id} has no project`)
-		if (!s.themeProject.user) throw new Error(`session ${s.id} has no author`)
+		// An orphaned session (its project hard-deleted elsewhere) is skipped and logged rather than failing the whole dashboard.
+		if (!s.themeProject) {
+			console.error(`[admin-analytics] session ${s.id} has no project; skipped`)
+			continue
+		}
+		if (!s.themeProject.user) {
+			console.error(`[admin-analytics] session ${s.id} has no author; skipped`)
+			continue
+		}
 		const day = s.effectiveDate
 		const goal = s.themeProject.user.participantGoal
 		if (!day || !DAY.test(day) || !goal) continue
@@ -353,7 +376,7 @@ export async function getDailyActivityByGoal(): Promise<GoalDayActivity[]> {
 		}
 		// The person counts as active for their goal whatever the entry's source, but only a journal entry carries journal hours – a HACKATIME_TRACKED one arrives through the link, the same exclusion `getDailyActivity` makes.
 		row.users.add(s.themeProject.userId)
-		if (s.hoursSource !== HoursSource.HACKATIME_TRACKED) row.hours += s.hoursApproved ?? s.hoursClaimed
+		row.hours += journalHoursOf(s)
 	}
 
 	const days = [...byDay.keys()].toSorted()

@@ -2,6 +2,7 @@ import { scheduleForWeek } from "../src/lib/config/program"
 import { HardwareExperience, Theme } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { createChecker } from "./lib/verify"
 
 /**
  * End-to-end check of the first checkpoint.
@@ -15,14 +16,11 @@ import { formatDbTimestamp } from "../src/lib/time"
  * Run with `bun run verify:onboarding` against a scratch database.
  */
 
-let failures = 0
-function check(label: string, actual: unknown, expected: unknown) {
-	const pass = JSON.stringify(actual) === JSON.stringify(expected)
-	if (!pass) failures++
-	console.log(
-		`${pass ? "PASS" : "FAIL"}  ${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-	)
-}
+const checker = createChecker()
+const { check } = checker
+
+/** Scratch fixture users, deleted in the finally below even when a check throws. */
+const scratchUserIds: string[] = []
 
 /** Runs `fn` and reports whether it threw, without letting it abort the run. */
 async function refused<T>(label: string, fn: () => Promise<T>): Promise<void> {
@@ -66,6 +64,7 @@ async function main() {
 		name: "Onboarding Check",
 		verificationStatus: "verified",
 	})
+	scratchUserIds.push(user.id)
 	// Onboarding anchors to the participant's first project, which is normally the current week's. This suite exercises the starter fork, so it anchors to week one's PCB project rather than to whichever week the check happens to run in – weeks without a starter have no fork to test.
 	await db.orm.public.ThemeProject.create({ theme: Theme.PCB, title: "PCB", userId: user.id })
 
@@ -167,6 +166,7 @@ async function main() {
 		email: `display-${stamp}@example.test`,
 		name: "Displays Maker",
 	})
+	scratchUserIds.push(displayUser.id)
 	await db.orm.public.ThemeProject.create({ theme: Theme.DISPLAYS, title: "Displays", userId: displayUser.id })
 	await submitStep(displayUser.id, { experience: HardwareExperience.FIRST_TIME, step: "experience" })
 	const displayWeek = await getOnboardingState(displayUser.id)
@@ -179,6 +179,7 @@ async function main() {
 
 	// ── Someone experienced: no starter, and naming a project skips "Stuck?" ───
 	const maker = await db.orm.public.User.create({ email: `maker-${stamp}@example.test`, name: "Maker" })
+	scratchUserIds.push(maker.id)
 	const makerStart = await submitStep(maker.id, {
 		experience: HardwareExperience.A_GOOD_AMOUNT,
 		step: "experience",
@@ -197,6 +198,7 @@ async function main() {
 
 	// ── Someone who was already working is never sent through it ───────────────
 	const veteran = await db.orm.public.User.create({ email: `veteran-${stamp}@example.test`, name: "Veteran" })
+	scratchUserIds.push(veteran.id)
 	const veteranProject = await db.orm.public.ThemeProject.create({
 		theme: Theme.CAD,
 		title: "Already going",
@@ -219,6 +221,7 @@ async function main() {
 		onboardingCompletedAt: formatDbTimestamp(new Date()),
 		// No participantGoal: finished onboarding, not yet answered.
 	})
+	scratchUserIds.push(asked.id)
 	const { getStoreSnapshot } = await import("../src/lib/queries/store")
 	const unanswered = await getStoreSnapshot(asked.id)
 	check("an unanswered goal is null, not defaulted", unanswered.participantGoal, null)
@@ -240,19 +243,22 @@ async function main() {
 	const returned = await db.orm.public.User.whereUnique({ id: asked.id }).select("printerGoalId").firstOrThrow()
 	check("their own machine is still theirs after switching back", returned.printerGoalId, "bambu-a1-mini")
 
-	await db.orm.public.User.where({ id: user.id }).delete()
-	await db.orm.public.User.where({ id: displayUser.id }).delete()
-	await db.orm.public.User.where({ id: veteran.id }).delete()
-	await db.orm.public.User.where({ id: asked.id }).delete()
-
-	console.log(failures === 0 ? "\nAll onboarding checks passed." : `\n${failures} check(s) failed.`)
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll onboarding checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
 try {
 	await main()
 } catch (err) {
 	console.error(err)
+	process.exitCode = 1
+} finally {
+	// Scratch fixtures are deleted even when a check threw mid-run, reverse order so dependents go first.
+	for (const id of scratchUserIds.toReversed())
+		await db.orm.public.User.where({ id })
+			.delete()
+			.catch(() => undefined)
 	await db.close()
-	process.exit(1)
 }

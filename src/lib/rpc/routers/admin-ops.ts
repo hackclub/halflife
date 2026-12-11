@@ -3,7 +3,6 @@ import { z } from "zod"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { syncSubmissionToYsws } from "@/lib/airtable/sync"
 import { markSubmission } from "@/lib/analytics"
-import { rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { bomLockReason, listBom, MAX_BOM_ITEMS, syncBomToAirtable } from "@/lib/bom"
 import { readRepoBom } from "@/lib/bom-import"
@@ -26,6 +25,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { starterProblem } from "@/lib/project-starter"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { scheduleRepoSync } from "@/lib/repo-sync"
+import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import {
 	bomRepoSyncSchema,
@@ -187,8 +187,7 @@ export const adminOpsRouter = {
 	 * address anyone is a bot that DMs arbitrary workspace members on repeat. Rate-limited per caller as well.
 	 */
 	sendLegacyDmTest: fulfillOrders.input(legacyShopDmTestSchema).handler(async ({ context, input }) => {
-		if (rateLimitedInMemory(`legacy-dm-test:${context.gate.user.id}`, 5, 60_000))
-			throw new HttpError("RATE_LIMITED", "Slow down. Try again in a moment")
+		assertNotRateLimited(`legacy-dm-test:${context.gate.user.id}`, "Slow down. Try again in a moment", 5, 60_000)
 
 		const actor = await db.orm.public.User.whereUnique({ id: context.gate.user.id }).select("slackId").first()
 		if (!actor?.slackId || actor.slackId !== input.slackId)

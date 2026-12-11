@@ -1,6 +1,7 @@
 import { Phase, PhaseStatus, PostKind, PostStatus, Theme } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { createChecker } from "./lib/verify"
 
 /**
  * End-to-end check of the seam between the database and the trail.
@@ -18,14 +19,11 @@ import { formatDbTimestamp } from "../src/lib/time"
  * Run with `bun run verify:store` against a scratch database.
  */
 
-let failures = 0
-function check(label: string, actual: unknown, expected: unknown) {
-	const pass = JSON.stringify(actual) === JSON.stringify(expected)
-	if (!pass) failures++
-	console.log(
-		`${pass ? "PASS" : "FAIL"}  ${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-	)
-}
+const checker = createChecker()
+const { check } = checker
+
+/** Scratch fixture users, deleted in the finally below even when a check throws. */
+const scratchUserIds: string[] = []
 
 async function main() {
 	const { getStoreSnapshot } = await import("../src/lib/queries/store")
@@ -39,6 +37,7 @@ async function main() {
 		name: "Store Check",
 		verificationStatus: "verified",
 	})
+	scratchUserIds.push(user.id)
 
 	// Projects are created one at a time as their checkpoints are opened; opening one twice must still leave one row.
 	for (const t of THEMES) await ensureThemeProject(user.id, t.id)
@@ -105,6 +104,7 @@ async function main() {
 		name: "Rejected Check",
 		verificationStatus: "verified",
 	})
+	scratchUserIds.push(rejectedUser.id)
 	const rejectedProject = await ensureThemeProject(rejectedUser.id, Theme.PCB)
 	await db.orm.public.ThemeProject.where({ id: rejectedProject.id }).update({
 		designStatus: PhaseStatus.rejected,
@@ -164,6 +164,7 @@ async function main() {
 		name: "Onboard Check",
 		verificationStatus: "verified",
 	})
+	scratchUserIds.push(fresh.id)
 	// No project yet: onboarding is week one's "create a project" checkpoint and makes the PCB row itself.
 
 	await submitStep(fresh.id, { experience: "A_LITTLE", step: "experience" })
@@ -220,18 +221,22 @@ async function main() {
 	check("the ledger agrees: the link's overlap comes off", crossBreakdown.hackatimeHours, 0)
 	check("and the subtracted overlap is reported", crossBreakdown.hackatimeOverlapSeconds, 7200)
 
-	await db.orm.public.User.where({ id: fresh.id }).delete()
-	await db.orm.public.User.where({ id: user.id }).delete()
-
-	console.log(failures === 0 ? "\nAll store checks passed." : `\n${failures} check(s) failed.`)
-	await db.close()
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll store checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
 try {
 	await main()
 } catch (err) {
 	console.error(err)
+	process.exitCode = 1
+} finally {
+	// Scratch fixtures are deleted even when a check threw mid-run, reverse order so dependents go first.
+	for (const id of scratchUserIds.toReversed())
+		await db.orm.public.User.where({ id })
+			.delete()
+			.catch(() => undefined)
 	await db.close()
-	process.exit(1)
 }

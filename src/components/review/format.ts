@@ -1,5 +1,8 @@
 /** Fabricate's display formatters (`app/javascript/lib/format.ts`), minus scraps, which Half Life has no counterpart for. */
 
+/** Seconds as approved hours carry them: hours to three decimals. */
+export const secondsToHours = (seconds: number): number => Math.round((seconds / 3600) * 1000) / 1000
+
 export function formatDuration(seconds: number | null | undefined): string {
 	if (seconds === null || seconds === undefined) return "—"
 	const minutes = Math.floor(seconds / 60)

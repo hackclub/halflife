@@ -9,9 +9,6 @@ import { STARTER_TIER_ID, starterPartsCapUsd } from "@/lib/starter-funding"
  * Kept out of `grant-cards.ts` so the amount, marker and fingerprint can be tested without a database or an HCB connection.
  */
 
-/** The prefix that makes a grant findable after a create whose response was lost. */
-export const GRANT_CARD_MARKER_PREFIX = "HL:"
-
 /** The most HCB fits in a purpose, so whatever else goes in has to. */
 export const GRANT_CARD_PURPOSE_MAX = 30
 

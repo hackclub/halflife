@@ -4,13 +4,12 @@ import { getTier } from "../src/lib/config/tiers"
 import { LedgerKind, Phase, PhaseStatus, ReviewResult, Theme } from "../src/lib/enums"
 import { buildCoinsFor, designCoinsFor } from "../src/lib/hours"
 import db from "../src/lib/prisma8"
-
-async function ledgerTotal(themeProjectId: string, userId: string, kinds: LedgerKind[]): Promise<number> {
-	const { total } = await db.orm.public.LedgerEntry.where({ themeProjectId, userId })
-		.where(entry => entry.kind.in(kinds))
-		.aggregate(sum => ({ total: sum.sum("amount") }))
-	return total ?? 0
-}
+import {
+	fundedHoursForFrozen,
+	latestLiveApproval,
+	ledgerTotalFrom,
+	ledgerTotalsByProjectUserKind,
+} from "./lib/approved-coins"
 
 /**
  * Explain every approved phase that was paid no coins, or fewer than its decision says.
@@ -91,19 +90,23 @@ async function main() {
 	const decisions = new Map<string, Decision>()
 	for (const submission of submissions) {
 		const key = `${submission.themeProjectId}:${submission.phase}`
-		for (const review of submission.reviews) {
-			if (review.invalidated || review.result !== ReviewResult.APPROVED) continue
-			const current = decisions.get(key)
-			if (!current || review.createdAt > current.createdAt)
-				decisions.set(key, {
-					createdAt: review.createdAt,
-					fundingDeclined: submission.fundingDeclined,
-					hoursOverride: review.hoursOverride,
-					review,
-					reviewerId: review.reviewerId,
-				})
-		}
+		const review = latestLiveApproval(submission.reviews)
+		if (!review) continue
+		const current = decisions.get(key)
+		if (!current || review.createdAt > current.createdAt)
+			decisions.set(key, {
+				createdAt: review.createdAt,
+				fundingDeclined: submission.fundingDeclined,
+				hoursOverride: review.hoursOverride,
+				review,
+				reviewerId: review.reviewerId,
+			})
 	}
+
+	// Every approved project's ledger in one read, instead of one aggregate per phase below.
+	const totals = await ledgerTotalsByProjectUserKind(
+		projects.map(project => ({ themeProjectId: project.id, userId: project.userId })),
+	)
 
 	const counts: { [_: string]: number } = {}
 	const rows: string[] = []
@@ -119,7 +122,7 @@ async function main() {
 				phase === Phase.DESIGN
 					? [LedgerKind.DESIGN_BANKED_HOURS, LedgerKind.DESIGN_EXCESS_HOURS]
 					: [LedgerKind.BUILD_BANKED_HOURS, LedgerKind.BUILD_HOURS, LedgerKind.THEME_COMPLETION_BONUS]
-			const paid = await ledgerTotal(project.id, project.userId, kinds)
+			const paid = ledgerTotalFrom(totals, project.id, project.userId, kinds)
 
 			if (!decision) {
 				counts.NO_APPROVAL_RECORD = (counts.NO_APPROVAL_RECORD ?? 0) + 1
@@ -147,7 +150,7 @@ async function main() {
 				}
 				tier = tierRow.id
 				grantUsd = decision.review.frozenGrantUsd ?? project.grantUsd ?? 0
-				fundedHours = decision.review.frozenFundingHours ?? (grantUsd > 0 ? tierRow.fundingHours : 0)
+				fundedHours = fundedHoursForFrozen(decision.review.frozenFundingHours, grantUsd, tierRow.fundingHours)
 				expected = designCoinsFor(tierRow.id, hours, { fundedHours }).spendable
 			} else expected = buildCoinsFor(hours).spendable + (project.theme === Theme.WARMUP ? 0 : THEME_COMPLETION_BONUS)
 

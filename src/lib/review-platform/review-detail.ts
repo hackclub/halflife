@@ -6,8 +6,9 @@ import { listBom } from "@/lib/bom"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { displayName } from "@/lib/display-name"
-import { HoursSource, Phase, PhaseStatus, TimelineCommentTargetKind } from "@/lib/enums"
+import { type HoursSource, Phase, PhaseStatus, type ReviewResult, TimelineCommentTargetKind } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
+import { countsTowardJournalHours } from "@/lib/hours-rollup"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -42,7 +43,7 @@ const submissionRows = () =>
 	)
 
 /** The timelapse links a reviewer can open: on Lapse by id, or at the playback URL a row without one carries. */
-function timelapseLinks(timelapses: { externalId: string | null; playbackUrl: string | null }[]): string[] {
+function timelapseLinks(timelapses: readonly { externalId: string | null; playbackUrl: string | null }[]): string[] {
 	return timelapses.flatMap(t => {
 		if (t.externalId) return [lapseTimelapseUrl(t.externalId)]
 		return t.playbackUrl ? [t.playbackUrl] : []
@@ -77,6 +78,131 @@ function justificationContext(opts: {
 		signOff: justificationSignOff(opts.viewer.displayName),
 		submittingUrl: base ? `${base}/docs/submitting` : "",
 		timeZone: opts.timeZone,
+	}
+}
+
+/** One journal entry as the review screen draws it: body HTML, images, timelapses, and the title suppression for entries whose title is just their own opening line. */
+function entryOf(
+	session: {
+		content: string | null
+		effectiveDate: string | null
+		hoursApproved: number | null
+		hoursClaimed: number
+		hoursSource: HoursSource
+		id: string
+		media: readonly { objectKey: string }[]
+		reviewComments: string | null
+		timelapses: readonly {
+			coveredSeconds: number | null
+			externalId: string | null
+			playbackUrl: string | null
+			runtimeSeconds: number | null
+		}[]
+		title: string
+	},
+	submittedDay: string,
+): ReviewEntry {
+	const images = session.media.flatMap(m => {
+		const url = publicUrlFor(m.objectKey)
+		return url ? [url] : []
+	})
+	return {
+		approvedSeconds: session.hoursApproved === null ? null : Math.round(session.hoursApproved * 3600),
+		bodyHtml: renderReviewMarkdown(session.content ?? ""),
+		// A Hackatime-tracked entry's time arrives through its link, so it counts for nothing here and is shown as evidence only.
+		countsHours: countsTowardJournalHours(session),
+		date: session.effectiveDate ?? submittedDay,
+		id: session.id,
+		imageUrls: images,
+		reviewerNote: session.reviewComments,
+		secondsSpent: Math.round(session.hoursClaimed * 3600),
+		timelapseSeconds: session.timelapses.reduce((sum, t) => sum + (t.coveredSeconds ?? t.runtimeSeconds ?? 0), 0),
+		timelapseUrls: timelapseLinks(session.timelapses),
+		// Most entries' titles are the opening of their own body, which would print the same sentence twice; those read by date instead, as Fabricate's untitled entries do.
+		// A title that is an image line is never a real one: it was cut from the body at 200 characters, and the body's image URLs have since been rewritten, so it no longer matches the body either.
+		title:
+			session.title.trimStart().startsWith("![") || (session.content ?? "").trimStart().startsWith(session.title.trim())
+				? ""
+				: session.title,
+	}
+}
+
+/** The project's earlier hand-ins as history rows: each one's standing decision, named according to what this viewer may see. */
+function historyOf(
+	history: readonly {
+		createdAt: string
+		id: string
+		phase: Phase
+		resolvedAt: string | null
+		resolvedResult: ReviewResult | null
+		reviews: readonly {
+			feedback: string | null
+			frozenTier: number | null
+			reason: string | null
+			reviewer: { displayName: string | null; name: string | null } | null
+			reviewerId: string | null
+			reviewerName: string | null
+			tierOverride: number | null
+		}[]
+	}[],
+	viewer: ReviewViewer,
+): ReviewHistoryItem[] {
+	return history.map(submission => {
+		const review = submission.reviews[0] ?? null
+		return {
+			feedback: review?.feedback ?? null,
+			id: submission.id,
+			kind: submission.phase === Phase.DESIGN ? "design" : "build",
+			reason: viewer.seesRiskFlags ? (review?.reason ?? null) : null,
+			reviewedAt: submission.resolvedAt ? shortDate(parseDbTimestamp(submission.resolvedAt)) : null,
+			reviewerName: review ? deciderName(review, viewer) : null,
+			status: statusOf(submission.resolvedResult),
+			submittedAt: shortDate(parseDbTimestamp(submission.createdAt)),
+			submittedAtMs: parseDbTimestamp(submission.createdAt).getTime(),
+			tier: review?.tierOverride ?? review?.frozenTier ?? null,
+		}
+	})
+}
+
+/** The dispute thread as the review screen draws it, with its closer named from the by-id lookup. */
+function disputeOf(
+	dispute: {
+		createdAt: string
+		id: string
+		messages: readonly {
+			author: { displayName: string | null; image: string | null; name: string | null; slackId: string | null } | null
+			authorId: string
+			body: string
+			createdAt: string
+			fromReviewer: boolean
+			id: string
+		}[]
+		note: string
+		outcome: ReviewDispute["outcome"]
+		resolvedAt: string | null
+		resolvedById: string | null
+	} | null,
+	resolver: { displayName: string | null; image: string | null; name: string | null; slackId: string | null } | null,
+): ReviewDispute | null {
+	if (!dispute) return null
+	return {
+		createdAt: parseDbTimestamp(dispute.createdAt).toISOString(),
+		id: dispute.id,
+		messages: dispute.messages.map(message => ({
+			at: parseDbTimestamp(message.createdAt).toISOString(),
+			author: displayName(message.author, message.fromReviewer ? "A reviewer" : "The maker"),
+			authorId: message.authorId,
+			authorImage: avatarUrl(message.author),
+			body: message.body,
+			fromReviewer: message.fromReviewer,
+			id: message.id,
+		})),
+		note: dispute.note,
+		outcome: dispute.outcome,
+		resolvedAt: dispute.resolvedAt ? parseDbTimestamp(dispute.resolvedAt).toISOString() : null,
+		resolvedById: dispute.resolvedById,
+		resolvedByImage: resolver ? avatarUrl(resolver) : null,
+		resolvedByName: resolver ? displayName(resolver, "A reviewer") : null,
 	}
 }
 
@@ -246,70 +372,11 @@ export async function getReviewDetail(
 	const carriedDeflation =
 		status === "pending" ? await carriedProjectDeflation(row.themeProjectId, row.phase, sessions) : null
 
-	const entries: ReviewEntry[] = sessions.map(session => {
-		const images = session.media.flatMap(m => {
-			const url = publicUrlFor(m.objectKey)
-			return url ? [url] : []
-		})
-		return {
-			approvedSeconds: session.hoursApproved === null ? null : Math.round(session.hoursApproved * 3600),
-			bodyHtml: renderReviewMarkdown(session.content ?? ""),
-			// A Hackatime-tracked entry's time arrives through its link, so it counts for nothing here and is shown as evidence only.
-			countsHours: session.hoursSource !== HoursSource.HACKATIME_TRACKED,
-			date: session.effectiveDate ?? row.createdAt.slice(0, 10),
-			id: session.id,
-			imageUrls: images,
-			reviewerNote: session.reviewComments,
-			secondsSpent: Math.round(session.hoursClaimed * 3600),
-			timelapseSeconds: session.timelapses.reduce((sum, t) => sum + (t.coveredSeconds ?? t.runtimeSeconds ?? 0), 0),
-			timelapseUrls: timelapseLinks(session.timelapses),
-			// Most entries' titles are the opening of their own body, which would print the same sentence twice; those read by date instead, as Fabricate's untitled entries do.
-			// A title that is an image line is never a real one: it was cut from the body at 200 characters, and the body's image URLs have since been rewritten, so it no longer matches the body either.
-			title:
-				session.title.trimStart().startsWith("![")
-				|| (session.content ?? "").trimStart().startsWith(session.title.trim())
-					? ""
-					: session.title,
-		}
-	})
+	const entries: ReviewEntry[] = sessions.map(session => entryOf(session, row.createdAt.slice(0, 10)))
 
-	const earlier: ReviewHistoryItem[] = history.map(submission => {
-		const review = submission.reviews[0] ?? null
-		return {
-			feedback: review?.feedback ?? null,
-			id: submission.id,
-			kind: submission.phase === Phase.DESIGN ? "design" : "build",
-			reason: viewer.seesRiskFlags ? (review?.reason ?? null) : null,
-			reviewedAt: submission.resolvedAt ? shortDate(parseDbTimestamp(submission.resolvedAt)) : null,
-			reviewerName: review ? deciderName(review, viewer) : null,
-			status: statusOf(submission.resolvedResult),
-			submittedAt: shortDate(parseDbTimestamp(submission.createdAt)),
-			submittedAtMs: parseDbTimestamp(submission.createdAt).getTime(),
-			tier: review?.tierOverride ?? review?.frozenTier ?? null,
-		}
-	})
+	const earlier: ReviewHistoryItem[] = historyOf(history, viewer)
 
-	const dispute: ReviewDispute | null = row.dispute
-		? {
-				createdAt: parseDbTimestamp(row.dispute.createdAt).toISOString(),
-				id: row.dispute.id,
-				messages: row.dispute.messages.map(message => ({
-					at: parseDbTimestamp(message.createdAt).toISOString(),
-					author: displayName(message.author, message.fromReviewer ? "A reviewer" : "The maker"),
-					authorId: message.authorId,
-					authorImage: avatarUrl(message.author),
-					body: message.body,
-					fromReviewer: message.fromReviewer,
-					id: message.id,
-				})),
-				note: row.dispute.note,
-				outcome: row.dispute.outcome,
-				resolvedAt: row.dispute.resolvedAt ? parseDbTimestamp(row.dispute.resolvedAt).toISOString() : null,
-				resolvedById: row.dispute.resolvedById,
-				resolvedByImage: resolver ? avatarUrl(resolver) : null,
-				resolvedByName: resolver ? displayName(resolver, "A reviewer") : null,
-			}
-		: null
+	const dispute: ReviewDispute | null = disputeOf(row.dispute, resolver)
 
 	const attachments = (row.attachmentKeys ?? []).flatMap(key => {
 		const url = key ? publicUrlFor(key) : null

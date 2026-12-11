@@ -1,8 +1,7 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { Badge, EmptyState, PageHeader, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { fmtInt } from "@/lib/numbers"
@@ -17,7 +16,7 @@ import {
 } from "@/lib/queries/admin-tickets"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
-import { DAY_MS } from "@/lib/time"
+import { formatAgoMs } from "@/lib/time"
 
 export const metadata: Metadata = {
 	title: "Help tickets",
@@ -32,13 +31,6 @@ const FILTERS: { id: Filter; label: string }[] = [
 	{ id: "closed", label: "Closed" },
 	{ id: "all", label: "All" },
 ]
-
-/** A wait in the coarsest unit that still reads: minutes, hours, then days. */
-const ago = (ms: number): string => {
-	if (ms < 60 * 60 * 1000) return `${Math.max(0, Math.round(ms / 60_000))}m`
-	if (ms < DAY_MS) return `${(ms / (60 * 60 * 1000)).toFixed(1)}h`
-	return `${(ms / DAY_MS).toFixed(1)}d`
-}
 
 const filterHref = (filter: Filter, cursor?: string): Route => {
 	const params = new URLSearchParams()
@@ -102,33 +94,20 @@ export default async function AdminHelpTicketsPage({
 		<section className="hl-stack">
 			<PageHeader
 				actions={
-					<div className="hl-tabs">
-						{FILTERS.map((item, index) => (
-							<Link
-								aria-current={item.id === filter || undefined}
-								aria-keyshortcuts={tabHotkeyShortcut(index)}
-								className="hl-chip"
-								href={filterHref(item.id)}
-								key={item.id}
-							>
-								{item.label}{" "}
-								<span className="hl-count">
-									{item.id === "open"
-										? counts.open
-										: item.id === "closed"
-											? counts.closed
-											: counts.open + counts.closed}
-								</span>
-								<TabHotkey index={index} />
-							</Link>
-						))}
-					</div>
+					<AdminTabs
+						countFor={item =>
+							item.id === "open" ? counts.open : item.id === "closed" ? counts.closed : counts.open + counts.closed
+						}
+						current={filter}
+						hrefFor={item => filterHref(item.id)}
+						items={FILTERS}
+					/>
 				}
 				compact
 				subtitle="Questions from #half-life-help. Open tickets are still waiting on a helper; closed ones were answered in Slack."
 				title="Help tickets"
 			/>
-			<TabKeys current={filterHref(filter)} hrefs={FILTERS.map(item => filterHref(item.id))} />
+			<TabKeys current={filterHref(filter)} hrefs={tabHrefs(FILTERS, item => filterHref(item.id))} />
 
 			<Panel title={`${active.label} help tickets · ${fmtInt(shown)}`}>
 				{tickets.length === 0 ? (
@@ -163,7 +142,9 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 				<PersonCell person={ticket.author} slackId={ticket.authorSlackId} />
 			</td>
 			<td className="hl-mono">{formatUtcDateTime(ticket.createdAt)}</td>
-			{filter === "open" ? <td className="hl-mono">{ago(now.getTime() - ticket.createdAt.getTime())} ago</td> : null}
+			{filter === "open" ? (
+				<td className="hl-mono">{formatAgoMs(now.getTime() - ticket.createdAt.getTime())} ago</td>
+			) : null}
 			{filter === "closed" ? (
 				<>
 					<td className="hl-mono">{ticket.resolvedAt ? formatUtcDateTime(ticket.resolvedAt) : "-"}</td>
@@ -171,7 +152,7 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 						{ticket.closedBySlackId ? <PersonCell person={ticket.closedBy} slackId={ticket.closedBySlackId} /> : "-"}
 					</td>
 					<td className="hl-mono">
-						{ticket.resolvedAt ? ago(ticket.resolvedAt.getTime() - ticket.createdAt.getTime()) : "-"}
+						{ticket.resolvedAt ? formatAgoMs(ticket.resolvedAt.getTime() - ticket.createdAt.getTime()) : "-"}
 					</td>
 				</>
 			) : null}

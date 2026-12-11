@@ -1,9 +1,8 @@
 import { or } from "@prisma/orm-postgres/orm-client"
 import type { Metadata, Route } from "next"
 import Link from "next/link"
-import { TabHotkey } from "@/app/components/admin/TabHotkey"
+import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { TabKeys } from "@/app/components/admin/TabKeys"
-import { tabHotkeyShortcut } from "@/app/components/admin/tab-hotkey"
 import { ItemCostField } from "@/app/components/forms/ItemCostField"
 import { ShopItemForm } from "@/app/components/forms/ShopItemForm"
 import { ShopItemImport } from "@/app/components/forms/ShopItemImport"
@@ -84,26 +83,11 @@ export default async function AdminShopPage({ searchParams }: Props) {
 	return (
 		<div className="hl-stack">
 			<PageHeader
-				actions={
-					<div className="hl-tabs">
-						{TABS.map((item, index) => (
-							<Link
-								aria-current={item.id === tab || undefined}
-								aria-keyshortcuts={tabHotkeyShortcut(index)}
-								className="hl-chip"
-								href={tabHref(item.id)}
-								key={item.id}
-							>
-								{item.label}
-								<TabHotkey index={index} />
-							</Link>
-						))}
-					</div>
-				}
+				actions={<AdminTabs current={tab} hrefFor={item => tabHref(item.id)} items={TABS} />}
 				compact
 				title="Shop items"
 			/>
-			<TabKeys current={tabHref(tab)} hrefs={TABS.map(item => tabHref(item.id))} />
+			<TabKeys current={tabHref(tab)} hrefs={tabHrefs(TABS, item => tabHref(item.id))} />
 
 			{tab === "catalogue" ? <CatalogueTab category={category} gated={gated} q={search.q} status={status} /> : null}
 

@@ -12,8 +12,9 @@ import { overrideCells, parseUnifiedOverrides } from "@/lib/airtable/unified-ove
 import { projectUrl } from "@/lib/app-url"
 import { hasBuildFailureWriteup, scheduledWeekFor } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
-import { HoursSource, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
+import { Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { getHoursBreakdown } from "@/lib/hours"
+import { countsTowardJournalHours } from "@/lib/hours-rollup"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
@@ -107,7 +108,7 @@ export async function yswsFieldsFor(
 			? ""
 			: alternateTrackingJustification({
 					claimedHours: breakdown.journalHoursClaimed,
-					entryCount: project.workSessions.filter(s => s.hoursSource !== HoursSource.HACKATIME_TRACKED).length,
+					entryCount: project.workSessions.filter(s => countsTowardJournalHours(s)).length,
 				})
 		: undefined
 

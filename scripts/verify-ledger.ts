@@ -1,6 +1,7 @@
 import "../src/lib/auth"
 import { Phase, PhaseStatus, ReviewResult, ShopDeliveryPreference, ShopItemCategory, Theme } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { createChecker } from "./lib/verify"
 
 /**
  * End-to-end check of the money path.
@@ -9,15 +10,19 @@ import db from "../src/lib/prisma8"
  *
  * Run with `bun scripts/verify-ledger.ts` against a scratch database.
  */
-let failures = 0
-function check(label: string, actual: unknown, expected: unknown) {
-	const pass = JSON.stringify(actual) === JSON.stringify(expected)
-	if (!pass) failures++
-	console.log(
-		`${pass ? "PASS" : "FAIL"}  ${label}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
-	)
-}
+const checker = createChecker()
+const { check } = checker
 
+/**
+ * Scratch fixture ids, deleted in the finally below even when a check throws. Named slots, not a pile: the delete order matters (SubmissionReview restricts deleting its reviewer, so the participant whose projects cascade to those reviews goes first).
+ */
+const scratch: { itemIds: string[]; participantId: string | null; reviewerId: string | null; saverId: string | null } =
+	{
+		itemIds: [],
+		participantId: null,
+		reviewerId: null,
+		saverId: null,
+	}
 // ── Single-pot minting ─────────────────────────────────────────────────────
 //
 // Everything above spends the one spendable pot. What follows is the invariant the merge rests on: there is no locked half anymore, so every minted coin lands spendable and the pacing math is guidance only.
@@ -64,10 +69,12 @@ async function main() {
 		name: "Ledger Check",
 		verificationStatus: "verified",
 	})
+	scratch.participantId = participant.id
 	const reviewer = await db.orm.public.User.create({
 		email: `reviewer-${stamp}@example.test`,
 		name: "Reviewer",
 	})
+	scratch.reviewerId = reviewer.id
 
 	const project = await db.orm.public.ThemeProject.create({
 		buildStatus: PhaseStatus.in_review,
@@ -193,6 +200,8 @@ async function main() {
 		requiresPrinterQualified: false,
 	})
 
+	scratch.itemIds.push(item.id)
+
 	const attempts = await Promise.allSettled(
 		Array.from({ length: 8 }, () => purchase(participant.id, item.id, 1, ShopDeliveryPreference.SHIP)),
 	)
@@ -208,6 +217,7 @@ async function main() {
 		name: "Printer Fund Saver",
 		verificationStatus: "verified",
 	})
+	scratch.saverId = saver.id
 	const saverSpendable = async () => (await db.transaction(tx => getBalances(tx, saver.id))).spendable
 	const saverBanked = async () => (await db.transaction(tx => getBalances(tx, saver.id))).banked
 
@@ -255,6 +265,7 @@ async function main() {
 		priceCredits: 10,
 		requiresPrinterQualified: false,
 	})
+	scratch.itemIds.push(upgrade.id)
 	await purchase(saver.id, upgrade.id, 1, ShopDeliveryPreference.SHIP)
 	check("spendable coins buy an upgrade", await saverSpendable(), expectedDesign.spendable - 10)
 	check("the purchase moved nothing locked", await saverBanked(), 0)
@@ -269,6 +280,7 @@ async function main() {
 		priceCredits: expectedDesign.spendable - 10,
 		requiresPrinterQualified: false,
 	})
+	scratch.itemIds.push(printerItem.id)
 	await purchase(saver.id, printerItem.id, 1, ShopDeliveryPreference.SHIP)
 	check("a printer purchase empties the balance", await saverSpendable(), 0)
 	check("and leaves nothing locked either", await saverBanked(), 0)
@@ -313,26 +325,38 @@ async function main() {
 		.first()
 	check("a declined grant freezes an empty funded block", declinedReview?.frozenFundingHours, 0)
 
-	// Clean up so the script is re-runnable. Order matters: SubmissionReview restricts deleting its reviewer, so the participant (whose projects cascade down to those reviews) has to go first.
-	await db.orm.public.User.where({ id: participant.id }).delete()
-	await db.orm.public.User.where({ id: saver.id }).delete()
-	await db.orm.public.User.where({ id: reviewer.id }).delete()
-	// The item can only go once the orders referencing it are gone with the user.
-	await db.orm.public.ShopItem.where({ id: item.id }).delete()
-	await db.orm.public.ShopItem.where({ id: upgrade.id }).delete()
-	await db.orm.public.ShopItem.where({ id: printerItem.id }).delete()
-	await db.orm.public.ProgramSettings.where({ id: "singleton" }).update({ shopOpen: false })
-
-	console.log(failures === 0 ? "\nAll ledger checks passed." : `\n${failures} check(s) failed.`)
-	process.exit(failures === 0 ? 0 : 1)
+	console.log(
+		checker.failureCount() === 0 ? "\nAll ledger checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
 try {
 	await main()
 } catch (err) {
 	console.error(err)
+	process.exitCode = 1
+} finally {
+	// Clean up so the script is re-runnable, in the order the foreign keys require: SubmissionReview restricts deleting its reviewer, so the participant (whose projects cascade down to those reviews) goes first, then the saver, then the reviewer. The items can only go once the orders referencing them are gone with the users.
+	if (scratch.participantId !== null)
+		await db.orm.public.User.where({ id: scratch.participantId })
+			.delete()
+			.catch(() => undefined)
+	if (scratch.saverId !== null)
+		await db.orm.public.User.where({ id: scratch.saverId })
+			.delete()
+			.catch(() => undefined)
+	if (scratch.reviewerId !== null)
+		await db.orm.public.User.where({ id: scratch.reviewerId })
+			.delete()
+			.catch(() => undefined)
+	for (const id of scratch.itemIds)
+		await db.orm.public.ShopItem.where({ id })
+			.delete()
+			.catch(() => undefined)
+	if (scratch.saverId !== null)
+		await db.orm.public.ProgramSettings.where({ id: "singleton" })
+			.update({ shopOpen: false })
+			.catch(() => undefined)
 	await db.close()
-	process.exit(1)
 }
-
-await db.close()

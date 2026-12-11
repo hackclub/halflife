@@ -175,10 +175,14 @@ async function handleHelpMessage(event: SlackEvent) {
 	]
 
 	// The thread's top-level text repeats the reminders above rather than carrying new information: it's what a notification preview shows, and it's what a screen reader reads out.
-	await postMessage(ref.helpChannel, HELP_THREAD_REMINDERS, {
+	const reminder = await postMessage(ref.helpChannel, HELP_THREAD_REMINDERS, {
 		blocks: selfResolveBlocks,
 		threadTs: ref.helpTs,
 	})
+	if (!reminder.ok)
+		console.error(
+			`[slack] help-thread reminders to ${ref.helpChannel} thread ${ref.helpTs} failed (${reminder.error ?? "unknown error"})`,
+		)
 }
 
 /** Someone joined the main channel – pull them into the rest of the Half Life channels too. Skips the bot's own membership changes so wiring the

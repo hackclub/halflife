@@ -1,8 +1,8 @@
 // oxlint-disable eslint/max-classes-per-file -- the two errors are the one distinction a caller makes: the server refused, or its answer was unusable. Splitting them would put a one-line class in its own file for no reader's benefit.
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: the same reason as the oxlint directive above. The two error classes are the one distinction a caller makes, and splitting them would put a one-line class in its own file.
-import { z } from "zod"
+import type { z } from "zod"
 import { messageOf } from "@/lib/errors"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 /**
  * The message out of an API error body.
@@ -69,13 +69,6 @@ export class ApiResponseShapeError extends Error {
 }
 
 /**
- * A success body the caller does not read.
- *
- * The read is still worth doing: it is what turns a refusal into the server's sentence, and what tells a proxy's HTML page or an empty body from a real answer. Only the payload itself is discarded.
- */
-export const ignoredBody = z.unknown()
-
-/**
  * Fetch and read one JSON answer, refusing with the server's own words.
  *
  * This is the client's copy of the error readers above, for the shape every call site was already writing by hand: read the body without assuming it is JSON – a proxy's HTML page and a 204 both fail to parse – refuse with `errorMessage`, then parse the payload with the caller's schema. Doing it once keeps the four decisions (what a refusal says, what a broken body says, what a wrong shape says, what an empty success body is) in one place instead of at every call site.
@@ -83,7 +76,7 @@ export const ignoredBody = z.unknown()
  * `fallback` is only for a refusal with no body of the app's envelope; the status is appended, as `refusalMessage` does. A caller that needs the parsed payload of a success rather than a schema's output should read it with `errorMessage` itself – this returns the schema's output.
  */
 export async function readJson<S extends z.ZodType>(res: Response, schema: S, fallback: string): Promise<z.output<S>> {
-	const payload: unknown = await res.json().catch(() => null)
+	const payload: unknown = await jsonOrNull(res)
 	if (!res.ok)
 		throw new ApiRequestError(
 			res.status,

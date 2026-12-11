@@ -12,6 +12,7 @@ import {
 } from "@/components/review/offline/store"
 import { repoFileUrl } from "@/lib/review-platform/repo"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * Downloads submissions for offline review: everything their review screen will ask for, kept under the address it asks for it by, so the service worker can answer each request from the copy.
@@ -266,7 +267,7 @@ async function keepConversion(
 		while (true) {
 			const status = await same(`${base}/convert?${query}`, { method: "POST" })
 			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the route's own JSON
-			const body = (await status.json().catch(() => null)) as { state?: string } | null
+			const body = (await jsonOrNull(status)) as { state?: string } | null
 			if (!status.ok || !body || body.state === "failed") throw new Error("conversion failed")
 			if (body.state === "done") break
 			if (Date.now() - started > CONVERT_LIMIT_MS) throw new Error("conversion took too long")

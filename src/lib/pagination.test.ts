@@ -69,8 +69,9 @@ describe("positionWhere", () => {
 			OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: "a" } }],
 			userId: "u",
 		})
+		// Ascending sorts nulls last, so the null rows follow a dated position and must be in the filter or they are dropped from every later page.
 		expect(positionWhere({ at, id: "a" }, { column: "createdAt", direction: "asc" }, empty)).toEqual({
-			OR: [{ createdAt: { gt: at } }, { createdAt: at, id: { gt: "a" } }],
+			OR: [{ createdAt: { gt: at } }, { createdAt: at, id: { gt: "a" } }, { createdAt: null }],
 		})
 	})
 

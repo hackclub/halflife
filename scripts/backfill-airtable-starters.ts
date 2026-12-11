@@ -2,10 +2,9 @@ import "../src/lib/auth"
 import { getAirtableConfig } from "../src/lib/airtable/client"
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, Phase } from "../src/lib/enums"
+import { Phase } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { applyCellUpdates, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Tick the `Starter project` checkbox on the Airtable rows written before the column existed.
@@ -43,12 +42,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 
 	const targets: { title: string; phase: Phase; recordId: string }[] = []
 	let withoutRow = 0
@@ -71,26 +65,14 @@ async function main() {
 	}
 
 	const key = fieldKey(field)
-	let updated = 0
-	let gone = 0
-	let failed = 0
-	for (const t of targets) {
-		const result = await updateYswsRecord(t.recordId, { [key]: true })
-		if (result.ok) updated++
-		else if (result.reason === "row_gone") gone++
-		else {
-			failed++
-			console.error(`  ${t.phase}  ${t.title} (${t.recordId}) failed: ${result.reason}`)
-		}
-	}
+	const { failed, gone, updated } = await applyCellUpdates(
+		targets.map(t => ({
+			fields: { [key]: true },
+			label: `${t.phase}  ${t.title} (${t.recordId})`,
+			recordId: t.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${gone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

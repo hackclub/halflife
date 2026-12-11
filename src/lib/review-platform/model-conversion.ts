@@ -6,7 +6,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, unlink } from "nod
 import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 /**
  * Server-side STEP/IGES/BREP → GLB conversion for the review file viewer – Fabricate's `ModelConversion`, on this server.
@@ -188,7 +188,7 @@ export class ModelConversion {
 		} catch {
 			return null
 		}
-		const status = readRemoteStatus(await response.json().catch(() => null))
+		const status = readRemoteStatus(await jsonOrNull(response))
 		if (response.ok && status) return status
 		if (response.status >= 400 && response.status < 500 && status?.error) throw failure(status.error)
 		return null

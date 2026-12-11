@@ -4,21 +4,15 @@ import { HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { grantCardPurpose } from "@/lib/grant-card-policy"
 import {
-	claimedGrantIds,
 	type GrantCardOutcome,
 	markAmbiguous,
 	markFailed,
 	markIssued,
+	reconcileAttemptAgainstList,
 	refreshBatch,
 	toOutcome,
 } from "@/lib/grant-card-state"
-import {
-	cancelCardGrant,
-	listOrganizationCardGrants,
-	readCardGrantSpend,
-	reconcileCardGrantIssue,
-	spentCentsFromSpend,
-} from "@/lib/hcb"
+import { cancelCardGrant, listOrganizationCardGrants, readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -41,19 +35,14 @@ export async function reconcileGrantCard(
 	if (row.status !== HcbGrantCardStatus.AMBIGUOUS && row.status !== HcbGrantCardStatus.FAILED)
 		throw new HttpError("CONFLICT", "Only an ambiguous or failed grant can be checked against HCB")
 
-	const list = await listOrganizationCardGrants()
-	const reconciled = reconcileCardGrantIssue(
-		list,
-		{
-			amountCents: row.amountCents,
-			attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
-			email: row.email,
-			purpose: row.purpose ?? grantCardPurpose(),
-		},
-		await claimedGrantIds(),
-	)
+	const reconciled = await reconcileAttemptAgainstList(await listOrganizationCardGrants(), {
+		amountCents: row.amountCents,
+		attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
+		email: row.email,
+		purpose: row.purpose ?? grantCardPurpose(),
+	})
 	if (reconciled.kind === "landed") {
-		const grant = list.kind === "listed" ? list.rows.find(candidate => candidate.id === reconciled.grantId) : undefined
+		const { grant } = reconciled
 		if (!grant) throw new HttpError("CONFLICT", "HCB named a grant Half Life could not read")
 		const { ip, userAgent } = await requestInfo()
 		await markIssued(
@@ -106,8 +95,7 @@ export async function cancelGrantCard(
 	//
 	// It is written to the row before HCB is called, and a retry uses what is already there. HCB cannot be un-cancelled, so the pair cannot be made atomic; recording the figure first means a failure between the two leaves a cancelled card whose spend is still known, rather than one that has to be read from a card that is gone.
 	const knownSpent = row.spentCents
-	const spend = knownSpent === null ? await readCardGrantSpend(row.hcbCardGrantId) : null
-	let spentCents = knownSpent ?? spentCentsFromSpend(spend)
+	let spentCents = await readSpendBeforeCancel(knownSpent, row.hcbCardGrantId)
 	if (spentCents === null)
 		throw new HttpError(
 			"CONFLICT",
@@ -124,12 +112,7 @@ export async function cancelGrantCard(
 	// reissue netting trusts: re-read now that the card is cancelled and keep the larger figure, so that
 	// in-between spend is not paid out a second time on the next card. An unreadable re-read keeps the pre-read
 	// rather than failing a cancel that has already happened.
-	try {
-		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(row.hcbCardGrantId))
-		if (afterCancel !== null) spentCents = Math.max(spentCents, afterCancel)
-	} catch {
-		// The pre-cancel figure stands.
-	}
+	spentCents = await rereadSpendAfterCancel(row.hcbCardGrantId, spentCents)
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {
 		await tx.orm.public.HcbGrantCard.where({ id }).update({

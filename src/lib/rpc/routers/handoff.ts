@@ -1,9 +1,9 @@
 import QRCode from "qrcode"
 import { z } from "zod"
-import { rateLimitedInMemory } from "@/lib/api"
 import { requireAppBaseUrl } from "@/lib/app-url"
 import { HttpError } from "@/lib/errors"
 import { claimHandoff, createHandoff, getHandoffStatus, HANDOFF_TTL_MINUTES } from "@/lib/handoff"
+import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { cuid } from "@/lib/schemas/common"
 
@@ -32,8 +32,10 @@ export const handoffRouter = {
 	 */
 	mint: writeProcedure.handler(async ({ context }) => {
 		// Each call inserts an UploadHandoff row, so cap how many one account can mint in a window.
-		if (rateLimitedInMemory(`handoff-mint:${context.gate.user.id}`))
-			throw new HttpError("RATE_LIMITED", "Too many handoff codes at once. Wait a minute and try again")
+		assertNotRateLimited(
+			`handoff-mint:${context.gate.user.id}`,
+			"Too many handoff codes at once. Wait a minute and try again",
+		)
 
 		// The origin is resolved before the handoff is minted: minting one retires the user's other codes, and a deployment with no public URL has no use for a new one.
 		const origin = requireAppBaseUrl()

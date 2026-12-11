@@ -4,6 +4,7 @@ import DOMPurify from "dompurify"
 import { marked } from "marked"
 import { type ClipboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Icon, type IconName } from "@/components/review/ui"
+import { MARKDOWN_SANITIZE_OPTIONS } from "@/lib/markdown-sanitize"
 import { isOwnHostUrl } from "@/lib/origin"
 import { uploadFile } from "@/lib/use-handoff"
 
@@ -37,9 +38,11 @@ const SYNTAX_HELP =
 	"https://docs.github.com/github/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax"
 
 const previewHtml = (source: string): string => {
-	const clean = DOMPurify.sanitize(marked.parse(source, { async: false, breaks: true, gfm: true }), {
-		USE_PROFILES: { html: true },
-	})
+	// The server's own policy (`lib/markdown-sanitize`), so the preview cannot show markup the sent note will strip.
+	const clean = DOMPurify.sanitize(
+		marked.parse(source, { async: false, breaks: true, gfm: true }),
+		MARKDOWN_SANITIZE_OPTIONS,
+	)
 	// The preview is the reviewer's browser: a pasted picture at our own host would fire a credentialed GET at
 	// our routes, as it once did from a journal image. Drop own-host subresources from the preview tree, the
 	// same refusal `safeSrc` applies to journal Markdown. Links stay – following one is the reviewer's click.

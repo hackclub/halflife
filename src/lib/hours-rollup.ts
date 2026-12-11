@@ -47,8 +47,18 @@ export interface LinkRow {
  *
  * These decide what people are paid, and the rows come from Prisma selects that a caller can narrow – one that forgot `hoursApproved` hands over `undefined`, which is not `null`, so the override branch below would add it and turn the entire total into NaN. NaN is worse than a wrong number here because it is not visibly wrong: it renders as `NaNh` in exactly one place, silently, and the rest of the phase still looks plausible. A missing figure is read as zero, which is a defensible total rather than a broken one.
  */
-function storedHours(value: number | null | undefined): number {
+export function finiteHours(value: number | null | undefined): number {
 	return typeof value === "number" && Number.isFinite(value) ? value : 0
+}
+
+/** Whether a session carries journal hours at all. A HACKATIME_TRACKED entry is evidence only: its time arrives through the link, so it contributes zero wherever journal hours are summed. */
+export function countsTowardJournalHours(session: Pick<SessionRow, "hoursSource">): boolean {
+	return session.hoursSource !== HoursSource.HACKATIME_TRACKED
+}
+
+/** One session's journal hours: what a reviewer approved, else what was claimed, guarded; zero for a tracked entry. The one spelling of the sum every surface was re-typing (with the NaN guard only here). */
+export function journalHoursOf(session: SessionRow): number {
+	return countsTowardJournalHours(session) ? finiteHours(session.hoursApproved ?? session.hoursClaimed) : 0
 }
 
 /** Whether a reviewer has set this link's hours by hand, which replaces the computed value outright. */
@@ -76,11 +86,7 @@ export function rollUpHours(
 	effectiveHours: number
 } {
 	let journalHours = 0
-	for (const s of sessions) {
-		// A HACKATIME_TRACKED session still exists as evidence but contributes zero: its time already arrives through the link.
-		if (s.hoursSource === HoursSource.HACKATIME_TRACKED) continue
-		journalHours += storedHours(s.hoursApproved ?? s.hoursClaimed)
-	}
+	for (const s of sessions) journalHours += journalHoursOf(s)
 
 	let hackatimeHours = 0
 	let hackatimeOverlapSeconds = 0
@@ -91,7 +97,7 @@ export function rollUpHours(
 			hackatimeHours += link.hoursApproved
 			continue
 		}
-		let seconds = storedHours(link.cachedSeconds)
+		let seconds = finiteHours(link.cachedSeconds)
 		if (recordings.unwindowed) hackatimeOverlapUnknown = true
 		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject ?? "")
 		if (windows.length > 0) {

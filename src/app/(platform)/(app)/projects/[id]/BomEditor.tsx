@@ -2,18 +2,22 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useId, useRef, useState } from "react"
-import { IconArrowDown, IconPencil, IconPlus, IconX } from "@/components/platform/icons"
+import { useRef, useState } from "react"
+import { IconArrowDown, IconPlus } from "@/components/platform/icons"
 import { Button } from "@/components/platform/ui"
 import { BOM_MARGIN_USD, bomTotalUsd } from "@/lib/bom-policy"
 import type { BomLine } from "@/lib/bom-schema"
 import { cx } from "@/lib/cx"
-import { formatUsd, round2 } from "@/lib/money"
+import { formatUsd } from "@/lib/money"
 import { rpc, rpcErrorCode, rpcErrorData, rpcErrorMessage } from "@/lib/rpc/client"
 import { isRecord } from "@/lib/unknown"
+import { type SendResult, useAction } from "@/lib/use-action"
+import { BomExtraRow } from "./BomExtraRow"
 import { BomImportDialog } from "./BomImportDialog"
 import { BomLineForm } from "./BomLineForm"
+import { BomLineRow } from "./BomLineRow"
 import {
+	type BomPayload,
 	BomPayloadSchema,
 	type Draft,
 	draftOf,
@@ -30,73 +34,6 @@ import {
  *
  * Tax and shipping close the table as one fixed line for the whole order. It has an amount and nothing else – no edit form and no remove – because every order has it, even at zero.
  */
-/** One parts line, read-only until the maker presses edit or remove. */
-function BomLineRow({
-	editing,
-	line,
-	locked,
-	onEdit,
-	onRemove,
-	saving,
-}: {
-	editing: boolean
-	line: BomLine
-	locked: string | null
-	onEdit(line: BomLine): void
-	onRemove(line: BomLine): void
-	saving: boolean
-}) {
-	return (
-		<tr className={cx("border-b border-dashed border-line/60 align-top", editing && "bg-violet-pale/50")}>
-			<td className="py-2.5 pr-3">
-				<span className="block font-semibold [overflow-wrap:anywhere] text-navy">{line.name}</span>
-				{line.purpose && <span className="block text-[0.8rem] leading-snug text-navy-soft">{line.purpose}</span>}
-			</td>
-			<td className="px-3 py-2.5 tabular-nums">{line.quantity}</td>
-			<td className="px-3 py-2.5 tabular-nums">{formatUsd(line.unitCostUsd)}</td>
-			<td className="px-3 py-2.5 font-semibold text-navy tabular-nums">
-				{formatUsd(line.quantity * line.unitCostUsd)}
-			</td>
-			<td className="hand px-3 py-2.5 text-navy-soft">
-				{line.link ? (
-					<a
-						className="underline decoration-line-strong underline-offset-4 hover:text-navy hover:decoration-violet"
-						href={line.link}
-						rel="noopener noreferrer"
-						target="_blank"
-					>
-						{line.vendor || "link"}
-					</a>
-				) : (
-					line.vendor || "-"
-				)}
-			</td>
-			{!locked && (
-				<td className="py-1.5 pl-2 whitespace-nowrap">
-					<button
-						aria-label={`Edit ${line.name}`}
-						className="inline-grid size-8 place-items-center rounded-full text-navy-soft transition-colors hover:bg-black/5 hover:text-navy"
-						disabled={saving}
-						onClick={() => onEdit(line)}
-						type="button"
-					>
-						<IconPencil className="text-sm" />
-					</button>
-					<button
-						aria-label={`Remove ${line.name}`}
-						className="inline-grid size-8 place-items-center rounded-full text-navy-soft transition-colors hover:bg-coral/10 hover:text-coral-deep"
-						disabled={saving}
-						onClick={() => onRemove(line)}
-						type="button"
-					>
-						<IconX className="text-sm" />
-					</button>
-				</td>
-			)}
-		</tr>
-	)
-}
-
 /** The field names an RPC validation refusal carries in its error data, so they can be outlined like the form's own check does. */
 function validationFields(err: unknown): (keyof Draft)[] {
 	const data = rpcErrorData(err)
@@ -132,8 +69,8 @@ export function BomEditor({
 	const [editing, setEditing] = useState<string | null>(null)
 	const [draft, setDraft] = useState<Draft>(EMPTY)
 	const nameInput = useRef<HTMLInputElement>(null)
-	const [saving, setSaving] = useState(false)
-	const [error, setError] = useState<string | null>(null)
+	const { busy, error, run, setError } = useAction()
+	const saving = busy !== null
 	// The fields the last save found missing, outlined until they are filled.
 	const [invalid, setInvalid] = useState<Set<keyof Draft>>(new Set())
 
@@ -155,34 +92,37 @@ export function BomEditor({
 		setInvalid(new Set())
 	}
 
-	async function send<T>(call: () => Promise<T>) {
-		setSaving(true)
-		setError(null)
-		try {
-			const parsed = BomPayloadSchema.safeParse(await call())
-			if (!parsed.success) {
-				setError("The server's answer was not in the expected shape. Try again.")
-				return false
-			}
-			setItems(parsed.data.items ?? [])
-			router.refresh()
-			return true
-		} catch (err) {
-			// The server's field check says which fields, not just "Invalid request": outline those and say it the way the form's own check does. This catches anything the form let through, like a tab still running an older copy of it.
-			const fields = validationFields(err)
-			if (fields.length > 0) {
-				setInvalid(new Set(fields))
-				setError(requiredMessage(fields))
-			} else
-				setError(
-					rpcErrorCode(err)
-						? rpcErrorMessage(err, "That did not save. Try again.")
-						: "Could not reach the server. Try again.",
-				)
-			return false
-		} finally {
-			setSaving(false)
-		}
+	async function send<T>(call: () => Promise<T>): Promise<boolean> {
+		let done = false
+		await run(
+			"save",
+			async (): Promise<SendResult<BomPayload>> => {
+				try {
+					const parsed = BomPayloadSchema.safeParse(await call())
+					if (!parsed.success)
+						return { message: "The server's answer was not in the expected shape. Try again.", ok: false }
+					return { data: parsed.data, ok: true }
+				} catch (err) {
+					// The server's field check says which fields, not just "Invalid request": outline those and say it the way the form's own check does. This catches anything the form let through, like a tab still running an older copy of it.
+					const fields = validationFields(err)
+					if (fields.length > 0) {
+						setInvalid(new Set(fields))
+						return { message: requiredMessage(fields), ok: false }
+					}
+					return {
+						message: rpcErrorCode(err)
+							? rpcErrorMessage(err, "That did not save. Try again.")
+							: "Could not reach the server. Try again.",
+						ok: false,
+					}
+				}
+			},
+			data => {
+				setItems(data.items ?? [])
+				done = true
+			},
+		)
+		return done
 	}
 
 	async function save() {
@@ -249,26 +189,31 @@ export function BomEditor({
 			})
 	}
 
-	async function saveTaxShipping(value: number) {
+	async function saveTaxShipping(value: number): Promise<boolean> {
 		if (saving) return false
 		if (value === taxShipping) return true
-		setSaving(true)
-		setError(null)
-		try {
-			const { taxShippingUsd } = await rpc.projects.setBomTaxShipping({ id: projectId, taxShippingUsd: value })
-			setTaxShipping(taxShippingUsd)
-			router.refresh()
-			return true
-		} catch (err) {
-			setError(
-				rpcErrorCode(err)
-					? rpcErrorMessage(err, "That did not save. Try again.")
-					: "Could not reach the server. Try again.",
-			)
-			return false
-		} finally {
-			setSaving(false)
-		}
+		let saved = false
+		await run(
+			"save",
+			async (): Promise<SendResult<number>> => {
+				try {
+					const { taxShippingUsd } = await rpc.projects.setBomTaxShipping({ id: projectId, taxShippingUsd: value })
+					return { data: taxShippingUsd, ok: true }
+				} catch (err) {
+					return {
+						message: rpcErrorCode(err)
+							? rpcErrorMessage(err, "That did not save. Try again.")
+							: "Could not reach the server. Try again.",
+						ok: false,
+					}
+				}
+			},
+			data => {
+				setTaxShipping(data)
+				saved = true
+			},
+		)
+		return saved
 	}
 
 	return (
@@ -318,7 +263,7 @@ export function BomEditor({
 						))}
 					</tbody>
 					<tfoot>
-						<ExtraRow
+						<BomExtraRow
 							disabled={saving}
 							hint="for the whole order"
 							label="Tax & shipping"
@@ -389,93 +334,5 @@ export function BomEditor({
 				projectId={projectId}
 			/>
 		</div>
-	)
-}
-
-/**
- * The order-wide line. The amount is edited in the row itself and saved when the field is left or Enter is pressed – there is nothing else about it to edit, so it never needs the form.
- */
-function ExtraRow({
-	label,
-	hint,
-	value,
-	locked,
-	disabled,
-	onSave,
-}: {
-	label: string
-	hint: string
-	value: number
-	locked: string | null
-	disabled: boolean
-	onSave(value: number): Promise<boolean>
-}) {
-	const id = useId()
-	const [draft, setDraft] = useState(value ? value.toFixed(2) : "")
-	const [invalid, setInvalid] = useState(false)
-
-	async function commit() {
-		const cleaned = draft.replaceAll("$", "").replaceAll(",", "").trim()
-		const n = cleaned === "" ? 0 : Number(cleaned)
-		if (!Number.isFinite(n) || n < 0) {
-			setInvalid(true)
-			return
-		}
-		setInvalid(false)
-		const cents = round2(n)
-		if (await onSave(cents)) setDraft(cents ? cents.toFixed(2) : "")
-	}
-
-	return (
-		<tr className="border-b border-dashed border-line/60 align-middle last:border-0">
-			<td className="py-2.5 pr-3">
-				<label className="block font-semibold text-navy" htmlFor={id}>
-					{label}
-				</label>
-				<span className="block text-[0.8rem] leading-snug text-navy-soft">{hint}</span>
-			</td>
-			<td className="px-3 py-2.5 text-navy-soft">-</td>
-			<td className="px-3 py-2.5 text-navy-soft">-</td>
-			<td className="px-3 py-1.5 font-semibold text-navy tabular-nums" colSpan={locked ? 2 : 3}>
-				{locked ? (
-					formatUsd(value)
-				) : (
-					<span className="inline-flex items-center gap-1">
-						<span aria-hidden="true">$</span>
-						<input
-							aria-describedby={invalid ? `${id}-error` : undefined}
-							aria-invalid={invalid || undefined}
-							// Its own look rather than inputClass: a white field on the white panel reads as a printed number, not one you can change.
-							className={cx(
-								"block w-24 rounded-lg border-2 border-field bg-black/[.03] px-2.5 py-1.5 text-[0.86rem] text-navy tabular-nums outline-none placeholder:text-navy-faint",
-								"transition-colors hover:border-navy-soft focus:border-violet focus:bg-white",
-								invalid && "border-coral-deep! text-coral-deep",
-							)}
-							disabled={disabled}
-							id={id}
-							inputMode="decimal"
-							onBlur={() => void commit()}
-							onChange={e => {
-								setDraft(e.target.value.replaceAll("$", ""))
-								if (invalid) setInvalid(false)
-							}}
-							onKeyDown={e => {
-								if (e.key === "Enter") {
-									e.preventDefault()
-									e.currentTarget.blur()
-								}
-							}}
-							placeholder="0.00"
-							value={draft}
-						/>
-						{invalid && (
-							<p className="hand mt-1 text-[0.76rem] text-coral-deep" id={`${id}-error`} role="alert">
-								Enter 0 or more, e.g. 12.50.
-							</p>
-						)}
-					</span>
-				)}
-			</td>
-		</tr>
 	)
 }

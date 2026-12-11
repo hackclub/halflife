@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { type Dispatch, type SetStateAction, useCallback, useState } from "react"
 import type { z } from "zod"
 import { errorMessage } from "@/lib/api-error"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * One place for the "POST some JSON, show the server's complaint if it refused" loop that every form on the staff side was writing out by hand.
@@ -23,7 +24,7 @@ interface SendOptions {
 	method?: "POST" | "PATCH" | "PUT" | "DELETE"
 }
 
-export type SendResult<T> = { ok: true; data: T } | { ok: false; message: string }
+export type SendResult<T> = { ok: true; data: T } | { details?: unknown; message: string; ok: false }
 
 /**
  * Send a JSON request and reduce the response to either its payload or a sentence fit to show a person.
@@ -44,9 +45,19 @@ export async function sendJson(url: string, options: SendOptions = {}): Promise<
 	}
 
 	// A proxy or a crash can answer with HTML or nothing, so the body is allowed to be unparseable rather than treated as a bug here.
-	const payload: unknown = await res.json().catch(() => null)
+	const payload: unknown = await jsonOrNull(res)
 
-	if (!res.ok) return { message: errorMessage(payload, `Request failed (${res.status})`), ok: false }
+	// The refusal's structured details ride along for the forms that render them (a CSV import's per-line problems); most only show the message.
+	const details =
+		typeof payload === "object"
+		&& payload !== null
+		&& "error" in payload
+		&& typeof payload.error === "object"
+		&& payload.error !== null
+		&& "details" in payload.error
+			? payload.error.details
+			: undefined
+	if (!res.ok) return { details, message: errorMessage(payload, `Request failed (${res.status})`), ok: false }
 
 	return { data: payload ?? {}, ok: true }
 }
@@ -74,6 +85,8 @@ export async function sendJsonParsed<T>(
 export function useAction(): {
 	busy: string | null
 	error: string | null
+	/** The last refusal's structured details, when the server sent any (a CSV import's per-line problems). */
+	errorDetails: unknown
 	run<T = unknown>(key: string, send: () => Promise<SendResult<T>>, after?: (data: T) => void): Promise<void>
 	refuse(message: string): void
 	setError: Dispatch<SetStateAction<string | null>>
@@ -81,15 +94,18 @@ export function useAction(): {
 	const router = useRouter()
 	const [busy, setBusy] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	const [errorDetails, setErrorDetails] = useState<unknown>(null)
 
 	const run = useCallback(
 		async <T = unknown>(key: string, send: () => Promise<SendResult<T>>, after?: (data: T) => void) => {
 			setBusy(key)
 			setError(null)
+			setErrorDetails(null)
 			try {
 				const result = await send()
 				if (!result.ok) {
 					setError(result.message)
+					setErrorDetails(result.details ?? null)
 					return
 				}
 				after?.(result.data)
@@ -105,5 +121,5 @@ export function useAction(): {
 	/** Let a form refuse a request itself – a value that has not been typed yet, say – and say why. */
 	const refuse = useCallback((message: string) => setError(message), [])
 
-	return { busy, error, refuse, run, setError }
+	return { busy, error, errorDetails, refuse, run, setError }
 }

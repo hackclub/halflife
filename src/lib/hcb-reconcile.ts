@@ -1,4 +1,5 @@
 import { GRANT_CARD_PURPOSE, merchantIdsEqual, PRIZE_GRANT_CARD_PURPOSE } from "@/lib/grant-card-policy"
+import { bareGrantId } from "@/lib/hcb-grant-url"
 
 /**
  * Whether a card grant whose create response was lost actually landed: the pure matching of HCB's grant list
@@ -66,9 +67,6 @@ export function purposeMatches(listed: string | null, expected: string): boolean
 	return expected === PRIZE_GRANT_CARD_PURPOSE && listed.startsWith(GRANT_CARD_PURPOSE)
 }
 
-/** HCB's card grant ids carry a `cdg_` prefix, and the site stores either form, so compare on the bare one. */
-const bareGrantIdOf = (id: string): string => id.replace(/^cdg_/, "")
-
 /**
  * Decide whether a card grant whose response was lost actually landed.
  *
@@ -85,8 +83,8 @@ export function reconcileCardGrantIssue(
 ): { kind: "landed"; grantId: string } | { kind: "absent" } | { kind: "ambiguous" } {
 	if (list.kind === "unreadable") return { kind: "ambiguous" }
 
-	const excluded = excludeIds.size === 0 ? null : new Set([...excludeIds].map(bareGrantIdOf))
-	const rows = excluded === null ? list.rows : list.rows.filter(row => !excluded.has(bareGrantIdOf(row.id)))
+	const excluded = excludeIds.size === 0 ? null : new Set([...excludeIds].map(bareGrantId))
+	const rows = excluded === null ? list.rows : list.rows.filter(row => !excluded.has(bareGrantId(row.id)))
 
 	const email = expected.email.trim().toLowerCase()
 	// The amount, purpose and recipient identify the attempt; an attempt sent on an older purpose form still

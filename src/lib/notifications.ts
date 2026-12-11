@@ -214,7 +214,7 @@ export async function notifyReviewOutcome(notice: ReviewOutcomeNotice): Promise<
 			},
 			targetId: notice.themeProjectId,
 			targetType: "ThemeProject",
-		}).catch(() => undefined)
+		})
 	}
 }
 
@@ -405,6 +405,6 @@ export async function notifyDisputeReply(input: { body: string; phase: Phase; th
 			metadata: { error: message, kind: "dispute_reply", phase: input.phase, stage: "before_channels" },
 			targetId: input.themeProjectId,
 			targetType: "ThemeProject",
-		}).catch(() => undefined)
+		})
 	}
 }

@@ -155,14 +155,6 @@ export async function requireWriteRole(role: Role): Promise<Guard> {
 	return ctx
 }
 
-/** A write route that needs the named role, while the caller's penalty state allows acting. */
-export function withWriteRole<C extends object = object>(
-	role: Role,
-	handler: GuardedHandler<C>,
-): (req: NextRequest, ctx?: C) => Promise<NextResponse> {
-	return guardedRoute(() => requireWriteRole(role), handler)
-}
-
 /** A write route any signed-in participant may call, while their penalty state allows acting. */
 export function withWriteSession<C extends object = object>(
 	handler: GuardedHandler<C>,

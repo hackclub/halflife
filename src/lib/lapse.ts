@@ -5,6 +5,7 @@ import { LAPSE_API_BASE } from "@/lib/lapse-config"
 import { oauthAccessToken } from "@/lib/oauth-token"
 import db from "@/lib/prisma8"
 import { parseDbTimestamp } from "@/lib/time"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * Lapse – where every timelapse is recorded.
@@ -119,7 +120,7 @@ async function call<T>(
 	}
 
 	if (res.status === 401 || res.status === 403) throw notLinked()
-	const parsed = envelopeOf(schema).safeParse(await res.json().catch(() => null))
+	const parsed = envelopeOf(schema).safeParse(await jsonOrNull(res))
 	if (!parsed.success) {
 		// A 200 whose body we cannot read is drift in Lapse's own response, not the user's problem to diagnose: log it here and say so plainly instead of reporting the status, which was 200.
 		console.error(`[lapse] unreadable ${path} response (HTTP ${res.status}):`, parsed.error)
@@ -185,6 +186,24 @@ export async function inspectTimelapses(userId: string, ids: readonly string[]):
 /** The records alone, for callers that only need the projects. */
 export async function lookupTimelapses(userId: string, ids: readonly string[]): Promise<Map<string, LapseTimelapse>> {
 	return (await inspectTimelapses(userId, ids)).records
+}
+
+/**
+ * The subset of `ids` that verify as the caller's own finished clips, by id – `verifyOwnTimelapses` without the refusal.
+ *
+ * For re-resolving clips a session already claimed, where a clip Lapse no longer vouches for is pinned rather than failing the edit. One batched inspection instead of a round trip per clip; ids Lapse refused, is still processing, or that are another maker's are simply absent.
+ */
+export async function verifyOwnTimelapsesById(
+	userId: string,
+	ids: readonly string[],
+): Promise<Map<string, LapseTimelapse>> {
+	const { asked, records } = await inspectTimelapses(userId, ids)
+	if (!asked || records.size === 0) return new Map()
+	const { lapseUserId } = await lapseCredentials(userId)
+	const verified = new Map<string, LapseTimelapse>()
+	for (const [id, t] of records)
+		if (t.ownerId === lapseUserId && t.visibility !== "FAILED_PROCESSING" && t.playbackUrl) verified.set(id, t)
+	return verified
 }
 
 /** A page of the user's published timelapses, newest first. */

@@ -7,6 +7,15 @@
  */
 
 export const DAY_MS = 24 * 60 * 60 * 1000
+export const HOUR_MS = 60 * 60 * 1000
+
+/** A wait in the coarsest unit that still reads: minutes, hours, then days. Null (no wait measured) reads as the em dash placeholder. */
+export const formatAgoMs = (ms: number | null): string => {
+	if (ms === null) return "—"
+	if (ms < HOUR_MS) return `${Math.max(0, Math.round(ms / 60_000))}m`
+	if (ms < DAY_MS) return `${(ms / HOUR_MS).toFixed(1)}h`
+	return `${(ms / DAY_MS).toFixed(1)}d`
+}
 
 /**
  * A Prisma 8 `TimestampString(3)` value as a Date.

@@ -8,6 +8,9 @@ import { formatDbTimestamp } from "../src/lib/time"
  */
 async function main() {
 	const startDate = process.env.PROGRAM_START_DATE ?? "2026-10-05"
+	// Checked before anything writes: a garbage date would otherwise surface as an Invalid Date deep inside the settings upsert, after other writes may already have landed.
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || Number.isNaN(new Date(`${startDate}T00:00:00.000Z`).getTime()))
+		throw new Error(`PROGRAM_START_DATE must be YYYY-MM-DD, got "${startDate}"`)
 
 	const settings = await db.orm.public.ProgramSettings.upsert({
 		create: {
@@ -36,13 +39,14 @@ async function main() {
 		})),
 
 		// ── Upgrades and consumables ─────────────────────────────────────────────
+		// Sort orders sit past the printer count (+2, +12, …) so adding a printer to the catalogue can never collide with these fixed rows.
 		{
 			category: ShopItemCategory.PRINTER_UPGRADE,
 			description: "Keeps the heat in and the noise down. Fits the stock frame.",
 			id: "printer-enclosure",
 			name: "Printer enclosure",
 			priceCredits: 120,
-			sortOrder: 10,
+			sortOrder: PRINTERS.length + 2,
 		},
 		{
 			category: ShopItemCategory.PRINTER_UPGRADE,
@@ -50,7 +54,7 @@ async function main() {
 			id: "hardened-nozzle",
 			name: "Hardened steel nozzle",
 			priceCredits: 40,
-			sortOrder: 20,
+			sortOrder: PRINTERS.length + 12,
 		},
 		{
 			category: ShopItemCategory.CONSUMABLE,
@@ -59,7 +63,7 @@ async function main() {
 			maxPerUser: 3,
 			name: "Filament bundle",
 			priceCredits: 60,
-			sortOrder: 30,
+			sortOrder: PRINTERS.length + 22,
 		},
 		{
 			category: ShopItemCategory.PRINTER_UPGRADE,
@@ -67,28 +71,31 @@ async function main() {
 			id: "build-plate",
 			name: "Textured PEI build plate",
 			priceCredits: 35,
-			sortOrder: 40,
+			sortOrder: PRINTERS.length + 32,
 		},
 	]
 
-	for (const item of items)
-		await db.orm.public.ShopItem.upsert({
-			create: item,
-			// Price and stock are edited from the admin UI; do not overwrite them.
-			update: { description: item.description, name: item.name, sortOrder: item.sortOrder },
-		})
+	// Upserts and the retire below land together: a crash between them would leave old and new catalogue rows live at once – the duplicate-pricing failure the retire exists to prevent.
+	const retired = await db.transaction(async tx => {
+		for (const item of items)
+			await tx.orm.public.ShopItem.upsert({
+				create: item,
+				// Price and stock are edited from the admin UI; do not overwrite them.
+				update: { description: item.description, name: item.name, sortOrder: item.sortOrder },
+			})
 
-	/**
-	 * Retire printers that have left the catalogue.
-	 *
-	 * This seed only ever added rows, which was fine while the printers were typed out here and never changed. Now that they are generated from the budget sheet, re-pricing one changes its id – and without this the shop ends up selling a Bambu A1 Mini at 250 coins next to a Bambu A1 Mini at 241, with the participant's goal tracker pointed at neither.
-	 *
-	 * Deactivated, never deleted: a ShopOrder points at its item, and someone's order history must not stop making sense because a machine was re-priced.
-	 */
-	const live = new Set(items.map(item => item.id))
-	const retired = await db.orm.public.ShopItem.where({ active: true, category: ShopItemCategory.PRINTER })
-		.where(item => item.id.notIn([...live]))
-		.updateAndCount({ active: false })
+		/**
+		 * Retire printers that have left the catalogue.
+		 *
+		 * This seed only ever added rows, which was fine while the printers were typed out here and never changed. Now that they are generated from the budget sheet, re-pricing one changes its id – and without this the shop ends up selling a Bambu A1 Mini at 250 coins next to a Bambu A1 Mini at 241, with the participant's goal tracker pointed at neither.
+		 *
+		 * Deactivated, never deleted: a ShopOrder points at its item, and someone's order history must not stop making sense because a machine was re-priced.
+		 */
+		const live = new Set(items.map(item => item.id))
+		return tx.orm.public.ShopItem.where({ active: true, category: ShopItemCategory.PRINTER })
+			.where(item => item.id.notIn([...live]))
+			.updateAndCount({ active: false })
+	})
 
 	console.log(
 		`shop items: ${items.length} present${retired > 0 ? `, ${retired} off-catalogue printer(s) retired` : ""}`,

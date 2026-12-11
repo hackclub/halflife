@@ -1,9 +1,9 @@
 "use client"
-import { useRouter } from "next/navigation"
 import { useRef, useState } from "react"
 import { z } from "zod"
 import { Button, Callout } from "@/app/components/ui"
-import { SHOP_CSV_COLUMNS, SHOP_CSV_MAX_ROWS, SHOP_CSV_TEMPLATE, type ShopCsvProblem } from "@/lib/shop-csv"
+import { SHOP_CSV_COLUMNS, SHOP_CSV_MAX_ROWS, SHOP_CSV_TEMPLATE } from "@/lib/shop-csv"
+import { type SendResult, sendJson, useAction } from "@/lib/use-action"
 
 /**
  * Add many shop items from a spreadsheet export.
@@ -23,44 +23,32 @@ const ShopImportResponseSchema = z.object({
 })
 
 export function ShopItemImport() {
-	const router = useRouter()
 	const picker = useRef<HTMLInputElement>(null)
 	const [file, setFile] = useState<File | null>(null)
-	const [busy, setBusy] = useState(false)
-	const [error, setError] = useState<string | null>(null)
-	const [problems, setProblems] = useState<ShopCsvProblem[]>([])
+	const { busy, error, errorDetails, run: runAction, setError } = useAction()
 	const [created, setCreated] = useState<number | null>(null)
+	// The refusal's per-line problems, read off the action's details while its error is showing.
+	const parsedProblems =
+		error === null ? null : z.object({ problems: z.array(ShopCsvProblemSchema) }).safeParse(errorDetails)
+	const problems = parsedProblems?.success ? parsedProblems.data.problems : []
 
 	async function run() {
 		if (!file) return
-		setBusy(true)
-		setError(null)
-		setProblems([])
 		setCreated(null)
-		try {
-			const res = await fetch("/api/admin/shop/items/import", {
-				body: JSON.stringify({ csv: await file.text() }),
-				headers: { "Content-Type": "application/json" },
-				method: "POST",
-			})
-			const parsed = ShopImportResponseSchema.safeParse(await res.json().catch(() => null))
-			if (!res.ok) {
-				setError((parsed.success ? parsed.data.error?.message : undefined) ?? `Import failed (${res.status})`)
-				setProblems((parsed.success ? parsed.data.error?.details?.problems : undefined) ?? [])
-				return
-			}
-			if (!parsed.success) {
-				setError("The server's answer was not in the expected shape")
-				return
-			}
-			setCreated(parsed.data.created ?? 0)
-			setFile(null)
-			router.refresh()
-		} catch {
-			setError("Could not reach the server")
-		} finally {
-			setBusy(false)
-		}
+		await runAction(
+			"import",
+			async (): Promise<SendResult<number>> => {
+				const result = await sendJson("/api/admin/shop/items/import", { body: { csv: await file.text() } })
+				if (!result.ok) return result
+				const parsed = ShopImportResponseSchema.safeParse(result.data)
+				if (!parsed.success) return { message: "The server's answer was not in the expected shape", ok: false }
+				return { data: parsed.data.created ?? 0, ok: true }
+			},
+			data => {
+				setCreated(data)
+				setFile(null)
+			},
+		)
 	}
 
 	return (
@@ -98,7 +86,7 @@ export function ShopItemImport() {
 			)}
 
 			<div className="hl-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-				<Button disabled={busy} onClick={() => picker.current?.click()} type="button">
+				<Button disabled={busy !== null} onClick={() => picker.current?.click()} type="button">
 					{file ? "Choose another file" : "Choose a CSV"}
 				</Button>
 				{file ? <span className="hl-mono">{file.name}</span> : null}
@@ -108,15 +96,14 @@ export function ShopItemImport() {
 					onChange={e => {
 						setFile(e.target.files?.[0] ?? null)
 						setError(null)
-						setProblems([])
 						setCreated(null)
 						e.target.value = ""
 					}}
 					ref={picker}
 					type="file"
 				/>
-				<Button disabled={!file || busy} onClick={() => void run()} type="button" variant="primary">
-					{busy ? "Importing…" : "Import items"}
+				<Button disabled={!file || busy !== null} onClick={() => void run()} type="button" variant="primary">
+					{busy === null ? "Import items" : "Importing…"}
 				</Button>
 			</div>
 		</div>

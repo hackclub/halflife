@@ -4,7 +4,7 @@ import { HttpError } from "@/lib/errors"
 import { normalizeMerchantIds } from "@/lib/grant-card-policy"
 import { readStoredRefreshToken, storeRefreshToken } from "@/lib/hcb-credential"
 import type { HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
-import { isRecord } from "@/lib/unknown"
+import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 export type { CardGrantExpectation, HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
 export { CARD_GRANT_SKEW_MS, purposeMatches, reconcileCardGrantIssue } from "@/lib/hcb-reconcile"
@@ -171,23 +171,6 @@ async function hcbFetch(path: string, init: RequestInit & { timeoutMs?: number }
 	}
 }
 
-/** A bare hashid, or a grant link on HCB (or the configured base). */
-export function parseGrantHashid(input: string): string | null {
-	const value = input.trim()
-	if (!value) return null
-	if (/^[A-Za-z0-9]{4,32}$/.test(value)) return value
-
-	let url: URL
-	try {
-		url = new URL(value)
-	} catch {
-		return null
-	}
-	const allowed = new URL(base()).hostname
-	if (url.hostname !== allowed && !url.hostname.endsWith(".hackclub.com")) return null
-	return /\/grants\/([A-Za-z0-9]{4,32})/.exec(url.pathname)?.[1] ?? null
-}
-
 /**
  * Whether a grant's card is checked against the maker before it is paid.
  *
@@ -256,7 +239,7 @@ export async function readCardGrantOwner(grantHashid: string): Promise<CardGrant
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
-	const parsed = CardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = CardGrantBody.safeParse(await jsonOrNull(res))
 	return { email: readOwnerEmail(parsed.success ? parsed.data.user : null) }
 }
 
@@ -281,7 +264,7 @@ export async function readCardGrantOwnership(grantHashid: string): Promise<CardG
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
-	const parsed = CardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = CardGrantBody.safeParse(await jsonOrNull(res))
 	if (!parsed.success) return { addresseeEmail: null, ownerId: null }
 	return {
 		addresseeEmail: readOwnerEmail({ email: parsed.data.email }),
@@ -311,7 +294,7 @@ export async function readCardGrantSpend(grantHashid: string): Promise<CardGrant
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	const grant = isRecord(data) ? data : {}
 	const amountCents = typeof grant.amount_cents === "number" ? grant.amount_cents : null
 	const balanceCents = typeof grant.balance_cents === "number" ? grant.balance_cents : null
@@ -320,7 +303,7 @@ export async function readCardGrantSpend(grantHashid: string): Promise<CardGrant
 
 	const cardRes = await hcbFetch(`/api/v4/cards/${encodeURIComponent(cardId)}?expand=total_spent_cents`)
 	if (!cardRes.ok) return { amountCents, balanceCents, cardId, spentCents: null }
-	const card: unknown = await cardRes.json().catch(() => null)
+	const card: unknown = await jsonOrNull(cardRes)
 	const spentCents = isRecord(card) && typeof card.total_spent_cents === "number" ? card.total_spent_cents : null
 	return { amountCents, balanceCents, cardId, spentCents }
 }
@@ -337,6 +320,30 @@ export function spentCentsFromSpend(spend: CardGrantSpend | null | undefined): n
 			? Math.max(0, spend.amountCents - spend.balanceCents)
 			: null)
 	)
+}
+
+/**
+ * What a card has spent, for the cancel paths: the figure already recorded on the row when there is one (a retry reuses it), else a fresh read from HCB. Null when HCB cannot say, which both callers refuse on rather than cancelling blind.
+ *
+ * The caller persists a fresh figure before cancelling, on its own table: HCB cannot be un-cancelled, so recording first means a failure between the two steps leaves the spend known.
+ */
+export async function readSpendBeforeCancel(
+	knownSpentCents: number | null,
+	hcbCardGrantId: string,
+): Promise<number | null> {
+	return knownSpentCents ?? spentCentsFromSpend(await readCardGrantSpend(hcbCardGrantId))
+}
+
+/**
+ * The post-cancel spend re-read: spend can land between the pre-cancel read and HCB executing the cancel, and the recorded figure is what reissue and refund netting trust, so the larger of the two stands. An unreadable re-read keeps the pre-cancel figure rather than failing a cancel that has already happened.
+ */
+export async function rereadSpendAfterCancel(hcbCardGrantId: string, spentCents: number): Promise<number> {
+	try {
+		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(hcbCardGrantId))
+		return afterCancel === null ? spentCents : Math.max(spentCents, afterCancel)
+	} catch {
+		return spentCents
+	}
 }
 
 export interface GrantDisbursement {
@@ -371,7 +378,7 @@ export async function listCardGrantDisbursements(grantHashid: string): Promise<G
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
 
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	const raw = isRecord(data) ? data.disbursements : null
 	if (!Array.isArray(raw)) return { kind: "unreadable" }
 
@@ -471,7 +478,7 @@ export async function listOrganizationCardGrants(): Promise<HcbCardGrantList> {
 		throw new HttpError("INTERNAL", `HCB refused to list card grants (${res.status})`, { detail: body.slice(0, 300) })
 	}
 
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	if (!Array.isArray(data)) return { kind: "unreadable" }
 
 	const rows: HcbCardGrantSummary[] = []
@@ -541,7 +548,7 @@ export async function createCardGrant(input: CreateCardGrantInput): Promise<HcbC
 		})
 	}
 
-	const parsed = ListedCardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = ListedCardGrantBody.safeParse(await jsonOrNull(res))
 	if (!parsed.success)
 		throw new HttpError("INTERNAL", "HCB returned a card grant Half Life could not read", {
 			detail: z.treeifyError(parsed.error),
@@ -559,7 +566,7 @@ export async function readOrganizationBalanceCents(): Promise<number> {
 		})
 	}
 
-	const data: unknown = await res.json().catch(() => null)
+	const data: unknown = await jsonOrNull(res)
 	if (!isRecord(data) || typeof data.balance_cents !== "number")
 		throw new HttpError("INTERNAL", "HCB did not say the organisation's balance")
 	return data.balance_cents
@@ -605,7 +612,7 @@ async function patchCardGrant(
 			hcbStatus: res.status,
 		})
 	}
-	const parsed = ListedCardGrantBody.safeParse(await res.json().catch(() => null))
+	const parsed = ListedCardGrantBody.safeParse(await jsonOrNull(res))
 	if (!parsed.success)
 		throw new HttpError("INTERNAL", "HCB returned a card grant Half Life could not read", {
 			detail: z.treeifyError(parsed.error),

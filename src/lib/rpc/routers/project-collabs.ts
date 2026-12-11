@@ -1,10 +1,9 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { z } from "zod"
-import { rateLimitedInMemory } from "@/lib/api"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { participantProjectTitle, projectDisplayTitle, scheduledWeekFor } from "@/lib/config/program"
-import { Phase, PhaseStatus } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { type Forge, forgeById } from "@/lib/forge"
 import { forgeCredentials, listWritableRepos, type WritableRepo } from "@/lib/forge-write"
@@ -14,10 +13,11 @@ import { lockKey } from "@/lib/locks"
 import { notifyStaffDispute } from "@/lib/notifications"
 import { EDITABLE_PHASE_STATUSES, statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
-import { assertWeekStarted, getSubmissionAccess, isPhaseDecided, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
+import { assertWeekStarted, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { disableRepoSync, enableRepoSync, getRepoSyncState, runProjectSync } from "@/lib/repo-sync"
 import { HELP_CHANNEL_URL } from "@/lib/routes"
+import { assertNotRateLimited, assertPhaseEditable, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
@@ -57,17 +57,22 @@ export const projectCollabsRouter = {
 	getRepoSync: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
 		const state = await getRepoSyncState(input.id, context.gate.user.id)
 
+		// Every linked forge asked at once, in linked order: one slow forge no longer serialises the rest, and the error reported is the first forge's (in linked order), not whichever finished last.
+		const settled = await Promise.allSettled(
+			state.linkedForges.map(forgeId => {
+				const forge = forgeById(forgeId)
+				return forge ? listWritableRepos(context.gate.user.id, forge) : Promise.resolve<WritableRepo[]>([])
+			}),
+		)
 		const repos: WritableRepo[] = []
 		let reposError: string | null = null
-		for (const forgeId of state.linkedForges) {
-			const forge = forgeById(forgeId)
-			if (!forge) continue
-			try {
-				repos.push(...(await listWritableRepos(context.gate.user.id, forge)))
-			} catch (err) {
-				reposError = err instanceof Error ? err.message : `${forge.label} did not answer.`
-			}
-		}
+		for (const [index, result] of settled.entries())
+			if (result.status === "fulfilled") repos.push(...result.value)
+			else
+				reposError ??=
+					result.reason instanceof Error
+						? result.reason.message
+						: `${forgeById(state.linkedForges[index] ?? "")?.label ?? "A linked forge"} did not answer.`
 
 		return { ...state, repos, reposError }
 	}),
@@ -80,11 +85,7 @@ export const projectCollabsRouter = {
 	linkHackatimeProject: writeProcedure
 		.input(hackatimeLinkSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const project = await db.orm.public.ThemeProject.where({
-				deletedAt: null,
-				id: input.id,
-				userId: context.gate.user.id,
-			})
+			const project = await ownProjectQuery(context.gate.user.id, input.id)
 				.include("user", user => user.select("hackatimeUserId"))
 				.first()
 			if (!project?.user) throw new HttpError("NOT_FOUND", "Project not found")
@@ -98,10 +99,11 @@ export const projectCollabsRouter = {
 			await assertWeekStarted(scheduledWeek, context.gate.user.id)
 
 			const phaseStatus = statusFor(project, input.phase)
-			if (phaseStatus === PhaseStatus.in_review)
-				throw new HttpError("PHASE_LOCKED", "This phase is in review, so unsubmit it before linking more hours")
-			if (isPhaseDecided(phaseStatus))
-				throw new HttpError("PHASE_LOCKED", "This phase has been submitted and decided, so no more hours can be linked")
+			assertPhaseEditable(
+				phaseStatus,
+				"This phase is in review, so unsubmit it before linking more hours",
+				"This phase has been submitted and decided, so no more hours can be linked",
+			)
 
 			if (!project.user.hackatimeUserId)
 				throw new HttpError("HACKATIME_NOT_LINKED", "Link your Hackatime account before linking a project to it")
@@ -117,22 +119,7 @@ export const projectCollabsRouter = {
 					"That Hackatime project is already linked to this phase of this project. Unlink it there first, or link a different Hackatime project.",
 				)
 
-			// The other phase may carry the same tracked project, but only when the two links count separate weeks: each caches its own window's seconds, and overlapping windows would pay the shared seconds in both phases. A phase with no window cannot be scoped apart at all, which is the same refusal.
-			const otherPhase = input.phase === Phase.DESIGN ? Phase.BUILD : Phase.DESIGN
-			const otherPhaseLink = await db.orm.public.HackatimeLink.where({
-				hackatimeProject: input.hackatimeProject,
-				phase: otherPhase,
-				themeProjectId: input.id,
-			}).first()
 			const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.id)
-			if (otherPhaseLink) {
-				const otherWindow = await phaseWeekWindow(project.theme, otherPhase, context.gate.user.id, input.id)
-				if (!window || !otherWindow || windowsOverlap(window, otherWindow))
-					throw new HttpError(
-						"CONFLICT",
-						"That Hackatime project is already linked to the other phase of this project, and the two phases' hours cannot be scoped to separate weeks, so the same tracked time would count twice. Unlink it there first, or link a different Hackatime project.",
-					)
-			}
 
 			const other = await db.orm.public.HackatimeLink.where({ hackatimeProject: input.hackatimeProject })
 				.where(attachment =>
@@ -166,13 +153,11 @@ export const projectCollabsRouter = {
 					.select("buildStatus", "designStatus")
 					.first()
 				const currentStatus = current ? statusFor(current, input.phase) : undefined
-				if (currentStatus === PhaseStatus.in_review)
-					throw new HttpError("PHASE_LOCKED", "This phase is in review, so unsubmit it before linking more hours")
-				if (currentStatus && isPhaseDecided(currentStatus))
-					throw new HttpError(
-						"PHASE_LOCKED",
-						"This phase has been submitted and decided, so no more hours can be linked",
-					)
+				assertPhaseEditable(
+					currentStatus,
+					"This phase is in review, so unsubmit it before linking more hours",
+					"This phase has been submitted and decided, so no more hours can be linked",
+				)
 
 				const duplicate = await tx.orm.public.HackatimeLink.where({
 					hackatimeProject: input.hackatimeProject,
@@ -184,6 +169,23 @@ export const projectCollabsRouter = {
 						"CONFLICT",
 						"That Hackatime project was just linked to this phase of this project. Unlink it there first, or link a different Hackatime project.",
 					)
+
+				// The other phase may carry the same tracked project, but only when the two links count separate weeks: each caches its own window's seconds, and overlapping windows would pay the shared seconds in both phases. A phase with no window cannot be scoped apart at all, which is the same refusal. Checked under the lock, like the duplicate above: two concurrent links of one tracked project to DESIGN and BUILD would both pass an unlocked check and both commit.
+				const otherPhase = input.phase === Phase.DESIGN ? Phase.BUILD : Phase.DESIGN
+				const otherPhaseLink = await tx.orm.public.HackatimeLink.where({
+					hackatimeProject: input.hackatimeProject,
+					phase: otherPhase,
+					themeProjectId: input.id,
+				}).first()
+				if (otherPhaseLink) {
+					const currentWindow = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.id)
+					const otherWindow = await phaseWeekWindow(project.theme, otherPhase, context.gate.user.id, input.id)
+					if (!currentWindow || !otherWindow || windowsOverlap(currentWindow, otherWindow))
+						throw new HttpError(
+							"CONFLICT",
+							"That Hackatime project was just linked to the other phase of this project, and the two phases' hours cannot be scoped to separate weeks, so the same tracked time would count twice. Unlink it there first, or link a different Hackatime project.",
+						)
+				}
 
 				const clash = await tx.orm.public.HackatimeLink.where({ hackatimeProject: input.hackatimeProject })
 					.where(row =>
@@ -235,11 +237,7 @@ export const projectCollabsRouter = {
 
 	/** The links on one project, with their cached totals priced for the panel. */
 	listHackatimeLinks: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		})
+		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.include("hackatimeLinks")
 			.include("user", user => user.select("hackatimeUserId"))
 			.first()
@@ -267,13 +265,7 @@ export const projectCollabsRouter = {
 		const user = await db.orm.public.User.whereUnique({ id: context.gate.user.id }).select("hackatimeUserId").first()
 		if (!user?.hackatimeUserId) throw new HttpError("HACKATIME_NOT_LINKED", "Link your Hackatime account first")
 
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.projectId,
-			userId: context.gate.user.id,
-		})
-			.select("theme")
-			.first()
+		const project = await ownProjectQuery(context.gate.user.id, input.projectId).select("theme").first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 		const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.projectId)
@@ -288,8 +280,7 @@ export const projectCollabsRouter = {
 	replyToDispute: writeProcedure
 		.input(disputeMessageSchema.extend({ disputeId: cuid, id: cuid }))
 		.handler(async ({ context, input }) => {
-			if (rateLimitedInMemory(`dispute-message:${context.gate.user.id}`))
-				throw new HttpError("RATE_LIMITED", "Slow down. Try again in a moment")
+			assertNotRateLimited(`dispute-message:${context.gate.user.id}`)
 
 			const dispute = await db.orm.public.ReviewDispute.where({ id: input.disputeId })
 				.where(d =>
@@ -332,13 +323,7 @@ export const projectCollabsRouter = {
 	 * Switch the repo sync on or off. Turning it on writes the first commit before the setting takes, so a repo the token cannot push to is refused here rather than failing silently on every entry afterwards.
 	 */
 	setRepoSync: writeProcedure.input(repoSyncSettingsSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const owned = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		})
-			.select("id")
-			.first()
+		const owned = await ownProjectQuery(context.gate.user.id, input.id).select("id").first()
 		if (!owned) throw new HttpError("NOT_FOUND", "Project not found")
 
 		if (!input.enabled) {
@@ -410,10 +395,11 @@ export const projectCollabsRouter = {
 			if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
 
 			const phaseStatus = statusFor(link.themeProject, link.phase)
-			if (phaseStatus === PhaseStatus.in_review)
-				throw new HttpError("PHASE_LOCKED", "This phase is in review, so unsubmit it before removing its links")
-			if (isPhaseDecided(phaseStatus))
-				throw new HttpError("PHASE_LOCKED", "This phase has been submitted and decided, so its links are final")
+			assertPhaseEditable(
+				phaseStatus,
+				"This phase is in review, so unsubmit it before removing its links",
+				"This phase has been submitted and decided, so its links are final",
+			)
 			if (link.hoursApproved !== null) throw new HttpError("PHASE_LOCKED", "A reviewer has set hours on this link")
 
 			const removed = await db.orm.public.HackatimeLink.where({

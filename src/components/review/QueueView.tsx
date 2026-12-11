@@ -3,12 +3,14 @@
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useOptimistic, useTransition } from "react"
+import { useEffect } from "react"
+import { FilterTabs, QueueFacetSelect, QueueSearch } from "@/components/review/QueueControls"
 import { ShipTable } from "@/components/review/ShipTable"
 import { PageHead, Paper } from "@/components/review/ui"
+import { useQueueFilters } from "@/components/review/useQueueFilters"
 import { HardLink } from "@/components/site/HardLink"
 import { type QueueFilters, queueFilterParams } from "@/lib/review-platform/queue-filters"
-import type { ReviewOption, ReviewQueue, ReviewStatus } from "@/lib/review-platform/types"
+import type { ReviewQueue, ReviewStatus } from "@/lib/review-platform/types"
 
 interface Filters extends QueueFilters {
 	mine: boolean
@@ -38,34 +40,6 @@ const queueHref = (filters: Filters, cursor?: string | null): Route => {
 	return query ? `/reviews?${query}` : "/reviews"
 }
 
-/** A picker over one facet: "all" plus each option with its count. */
-interface FacetSelectProps {
-	all: string
-	label: string
-	onChange(value: string): void
-	options: ReviewOption[]
-	value: string
-}
-
-function FacetSelect({ all, label, onChange, options, value }: FacetSelectProps) {
-	return (
-		<select
-			aria-label={label}
-			className="field__select"
-			onChange={e => onChange(e.target.value)}
-			style={{ width: "auto" }}
-			value={value}
-		>
-			<option value="">{all}</option>
-			{options.map(option => (
-				<option key={option.value} value={option.value}>
-					{option.label} ({option.count})
-				</option>
-			))}
-		</select>
-	)
-}
-
 /**
  * Fabricate's review queue: a "Review next" button, a search box, labelled status tabs with counts, a kind filter, week, tier and starter pickers, "claimed by me", and a table that refreshes every fifteen seconds so claims and new hand-ins show up without a reload.
  *
@@ -84,8 +58,7 @@ export function QueueView({
 	queue: ReviewQueue
 }) {
 	const router = useRouter()
-	const [pending, startTransition] = useTransition()
-	const [filters, pick] = useOptimistic(rendered)
+	const { filters, pending, set } = useQueueFilters(rendered, queueHref)
 
 	useEffect(() => {
 		if (pending) return
@@ -101,14 +74,6 @@ export function QueueView({
 
 	// What "Save for offline" downloads: this page of the queue, the ones still to be decided. A full page load (HardLink), because the offline page runs under its own service worker.
 	const offlineIds = queue.rows.filter(row => row.status === "pending").map(row => row.id)
-
-	const set = (patch: Partial<Filters>): void => {
-		const next = { ...filters, ...patch }
-		startTransition(() => {
-			pick(next)
-			router.push(queueHref(next))
-		})
-	}
 
 	return (
 		<>
@@ -144,96 +109,57 @@ export function QueueView({
 				eyebrow="Ships"
 				title="Review queue"
 			/>
-			<form
-				className="mb-[var(--space-2)]"
-				key={rendered.q}
-				onSubmit={e => {
-					e.preventDefault()
-					const q = new FormData(e.currentTarget).get("q")
-					set({ q: typeof q === "string" ? q.trim() : "" })
-				}}
-			>
-				<input
-					aria-label="Search ships"
-					className="field__input"
-					defaultValue={filters.q}
-					name="q"
-					placeholder="Search by project, GitHub repo, project or review link, maker, Slack name…"
-					type="search"
-				/>
-			</form>
+			<QueueSearch
+				defaultValue={filters.q}
+				label="Search ships"
+				onSearch={q => set({ q })}
+				placeholder="Search by project, GitHub repo, project or review link, maker, Slack name…"
+				resetKey={rendered.q}
+			/>
 			<div className="form__actions queue-filters">
-				<fieldset aria-label="Status" className="tabs queue-filters__group" style={{ padding: 0 }}>
-					<span className="field__label">Status</span>
-					{STATUSES.map(status => (
-						<button
-							aria-pressed={filters.status === status}
-							className={filters.status === status ? "tabs__tab is-active" : "tabs__tab"}
-							key={status}
-							onClick={() => set({ status })}
-							type="button"
-						>
-							{status} ({queue.counts[status] ?? 0})
-						</button>
-					))}
-				</fieldset>
-				<fieldset aria-label="Kind" className="tabs queue-filters__group" style={{ padding: 0 }}>
-					<span className="field__label">Kind</span>
-					{KINDS.map(kind => (
-						<button
-							aria-pressed={filters.kind === kind}
-							className={filters.kind === kind ? "tabs__tab is-active" : "tabs__tab"}
-							key={kind}
-							onClick={() => set({ kind })}
-							type="button"
-						>
-							{kind}
-						</button>
-					))}
-				</fieldset>
-				<fieldset aria-label="Flagged" className="tabs queue-filters__group" style={{ padding: 0 }}>
-					<span className="field__label">Flags</span>
-					{FLAGGED.map(({ label, value }) => (
-						<button
-							aria-pressed={filters.flagged === value}
-							className={filters.flagged === value ? "tabs__tab is-active" : "tabs__tab"}
-							key={label}
-							onClick={() => set({ flagged: value })}
-							type="button"
-						>
-							{label}
-						</button>
-					))}
-				</fieldset>
-				<fieldset aria-label="Round" className="tabs queue-filters__group" style={{ padding: 0 }}>
-					<span className="field__label">Round</span>
-					{ROUNDS.map(({ label, value }) => (
-						<button
-							aria-pressed={filters.round === value}
-							className={filters.round === value ? "tabs__tab is-active" : "tabs__tab"}
-							key={label}
-							onClick={() => set({ round: value })}
-							type="button"
-						>
-							{label}
-						</button>
-					))}
-				</fieldset>
-				<FacetSelect
+				<FilterTabs
+					ariaLabel="Status"
+					label="Status"
+					onPick={status => set({ status })}
+					options={STATUSES.map(status => ({ count: queue.counts[status] ?? 0, label: status, value: status }))}
+					value={filters.status}
+				/>
+				<FilterTabs
+					ariaLabel="Kind"
+					label="Kind"
+					onPick={kind => set({ kind })}
+					options={KINDS.map(kind => ({ label: kind, value: kind }))}
+					value={filters.kind}
+				/>
+				<FilterTabs
+					ariaLabel="Flagged"
+					label="Flags"
+					onPick={flagged => set({ flagged })}
+					options={FLAGGED}
+					value={filters.flagged}
+				/>
+				<FilterTabs
+					ariaLabel="Round"
+					label="Round"
+					onPick={round => set({ round })}
+					options={ROUNDS}
+					value={filters.round}
+				/>
+				<QueueFacetSelect
 					all="all weeks"
 					label="Week"
 					onChange={value => set({ week: value === "" ? null : Number(value) })}
 					options={queue.facets.weeks}
 					value={filters.week === null ? "" : String(filters.week)}
 				/>
-				<FacetSelect
+				<QueueFacetSelect
 					all="all tiers"
 					label="Tier"
 					onChange={value => set({ tier: value === "" ? null : Number(value) })}
 					options={queue.facets.tiers}
 					value={filters.tier === null ? "" : String(filters.tier)}
 				/>
-				<FacetSelect
+				<QueueFacetSelect
 					all="all projects"
 					label="Starter project"
 					onChange={value => set({ starter: value })}

@@ -1,4 +1,5 @@
 import { errorMessage } from "@/lib/api-error"
+import { jsonOrNull } from "@/lib/unknown"
 
 /**
  * Sending a file, and reporting how much of it has gone.
@@ -124,7 +125,7 @@ export async function uploadFailureFrom(
 	context: UploadFailureContext = SEND_FAILURE,
 ): Promise<string> {
 	// A 524 from the edge is HTML, and `json()` on it would throw rather than tell us anything.
-	const json: unknown = await response.json().catch(() => null)
+	const json: unknown = await jsonOrNull(response)
 	return uploadFailure({ json, ok: response.ok, status: response.status }, context)
 }
 

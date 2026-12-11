@@ -4,7 +4,7 @@ import { recomputeActiveDays, recomputeWeek } from "@/lib/analytics"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { scheduledWeekFor } from "@/lib/config/program"
 import { lockUserCredit } from "@/lib/currency"
-import { HoursSource, MediaType, Phase, PhaseStatus, Theme } from "@/lib/enums"
+import { HoursSource, MediaType, Phase, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { refreshOverlap } from "@/lib/hours"
 import { verifyOwnTimelapses } from "@/lib/lapse"
@@ -17,7 +17,6 @@ import {
 	getProgramSettings,
 	getSubmissionAccess,
 	ignoresSchedule,
-	isPhaseDecided,
 	isWeekOpen,
 	SUBMISSIONS_CLOSED_MESSAGE,
 	WEEK_CLOSED_MESSAGE,
@@ -26,6 +25,7 @@ import {
 } from "@/lib/program"
 import { assertNoOwedReel } from "@/lib/reel-gate"
 import { scheduleRepoSync } from "@/lib/repo-sync"
+import { assertPhaseEditable, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { cuid } from "@/lib/schemas/common"
@@ -63,11 +63,7 @@ export const projectSessionsRouter = {
 	 * One transaction: a session and the streak it feeds have to land together, or a rolled-back write leaves an inflated streak with nothing behind it. The gates above the transaction are the fast fail; the phase and week are re-read inside it immediately before the write.
 	 */
 	createSession: writeProcedure.input(sessionCreateSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const project = await db.orm.public.ThemeProject.where({
-			deletedAt: null,
-			id: input.id,
-			userId: context.gate.user.id,
-		}).first()
+		const project = await ownProjectQuery(context.gate.user.id, input.id).first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 		const access = await getSubmissionAccess(context.gate.user.id, input.id)
@@ -85,10 +81,11 @@ export const projectSessionsRouter = {
 			throw new HttpError("WEEK_CLOSED", WEEK_CLOSED_MESSAGE)
 
 		const phaseStatus = statusFor(project, input.phase)
-		if (phaseStatus === PhaseStatus.in_review)
-			throw new HttpError("PHASE_LOCKED", "This phase is in review, so unsubmit before logging more work")
-		if (isPhaseDecided(phaseStatus))
-			throw new HttpError("PHASE_LOCKED", "This phase has been submitted and decided, so new entries cannot be added")
+		assertPhaseEditable(
+			phaseStatus,
+			"This phase is in review, so unsubmit before logging more work",
+			"This phase has been submitted and decided, so new entries cannot be added",
+		)
 
 		// Evidence has to be the claimant's own. Keys are not secrets – the feed hands out a full video URL for every reel – so without this someone could attach a stranger's timelapse as proof of hours they did not work, which is the one thing the timelapse rule exists to make hard.
 		const foreign = input.media.map(m => m.objectKey).filter(key => !isOwnedKey(context.gate.user.id, key))
@@ -141,10 +138,11 @@ export const projectSessionsRouter = {
 				.select("buildStatus", "designStatus", "submissionExtensionUntil")
 				.first()
 			const currentStatus = current ? statusFor(current, input.phase) : undefined
-			if (currentStatus === PhaseStatus.in_review)
-				throw new HttpError("PHASE_LOCKED", "This phase is in review, so unsubmit before logging more work")
-			if (currentStatus && isPhaseDecided(currentStatus))
-				throw new HttpError("PHASE_LOCKED", "This phase has been submitted and decided, so new entries cannot be added")
+			assertPhaseEditable(
+				currentStatus,
+				"This phase is in review, so unsubmit before logging more work",
+				"This phase has been submitted and decided, so new entries cannot be added",
+			)
 			const weekUser = await tx.orm.public.User.whereUnique({ id: context.gate.user.id })
 				.select("submissionExtensionUntil")
 				.first()
@@ -238,8 +236,15 @@ export const projectSessionsRouter = {
 			targetType: "WorkSession",
 		})
 
-		await recomputeWeek(context.gate.user.id, session.weekNumber)
-		await recomputeActiveDays(context.gate.user.id)
+		// Deferred: the session is committed, so a recompute failure must not answer 500 for a write that landed (a retry would mint a second entry). The streak already recomputed in-transaction above; the week and active-day rollups converge on the next write or hourly refresh.
+		after(async () => {
+			try {
+				await recomputeWeek(context.gate.user.id, session.weekNumber)
+				await recomputeActiveDays(context.gate.user.id)
+			} catch (err) {
+				console.error("[session] post-create recompute failed:", err)
+			}
+		})
 
 		after(() => scheduleRepoSync(input.id))
 		if (timelapses.length > 0) after(() => refreshOverlap(input.id, input.phase))
@@ -265,10 +270,11 @@ export const projectSessionsRouter = {
 				throw new HttpError("WEEK_CLOSED", WEEK_CLOSED_MESSAGE)
 
 			const phaseStatus = statusFor(session.themeProject, session.phase)
-			if (phaseStatus === PhaseStatus.in_review)
-				throw new HttpError("PHASE_LOCKED", "This week is in review, so unsubmit it before editing its entries")
-			if (isPhaseDecided(phaseStatus))
-				throw new HttpError("PHASE_LOCKED", "This week has been submitted and decided, so its entries are final")
+			assertPhaseEditable(
+				phaseStatus,
+				"This week is in review, so unsubmit it before editing its entries",
+				"This week has been submitted and decided, so its entries are final",
+			)
 			if (session.hoursApproved !== null)
 				throw new HttpError("PHASE_LOCKED", "This entry has been reviewed and can no longer be edited")
 
@@ -355,9 +361,16 @@ export const projectSessionsRouter = {
 				targetType: "WorkSession",
 			})
 
-			if (data.hoursClaimed !== undefined || data.hoursSource !== undefined || data.timelapses !== undefined)
-				await recomputeWeek(context.gate.user.id, session.weekNumber)
-			if (data.hoursClaimed !== undefined || movingDay) await recomputeActiveDays(context.gate.user.id)
+			// Deferred like create's: the edit is committed, so a recompute failure is a logged side effect, not a 500 that invites a confusing retry.
+			after(async () => {
+				try {
+					if (data.hoursClaimed !== undefined || data.hoursSource !== undefined || data.timelapses !== undefined)
+						await recomputeWeek(context.gate.user.id, session.weekNumber)
+					if (data.hoursClaimed !== undefined || movingDay) await recomputeActiveDays(context.gate.user.id)
+				} catch (err) {
+					console.error("[session] post-update recompute failed:", err)
+				}
+			})
 
 			if (want !== null) after(() => refreshOverlap(id, session.phase))
 			after(() => scheduleRepoSync(id))

@@ -4,7 +4,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { type ReactNode, useRef, useState } from "react"
 import { WeekPainting } from "@/components/platform/art"
-import { IconCamera, IconChevronLeft, IconClock } from "@/components/platform/icons"
+import { IconArrowRight, IconCamera, IconChevronLeft, IconClock } from "@/components/platform/icons"
 import { ProjectThumb } from "@/components/platform/ProjectThumb"
 import { UploadProgress } from "@/components/platform/UploadProgress"
 import { Button, Chip } from "@/components/platform/ui"
@@ -26,6 +26,23 @@ export function ProjectBackLink<R extends string>({ href, label }: Readonly<{ hr
 			href={href}
 		>
 			<IconChevronLeft className="text-base" /> {label}
+		</Link>
+	)
+}
+
+/**
+ * The way from this project to the row that manages it in the staff console.
+ *
+ * The address is the projects directory filtered by project id, which `q` matches exactly, so the list opens on this one project – the same link the dispute and audit pages already use, with unstarted rows included because a project can be started by a description or a hand-in before the naming stamp the directory filters on has landed.
+ * The server offers it only to a viewer holding `VIEW_USERS`, the permission that page itself requires, so a participant never sees a link that would refuse them.
+ */
+export function ProjectAdminLink({ projectId }: Readonly<{ projectId: string }>) {
+	return (
+		<Link
+			className="label inline-flex items-center gap-1.5 text-navy-soft transition-colors hover:text-navy"
+			href={`/admin/projects?q=${encodeURIComponent(projectId)}&unstarted=1`}
+		>
+			Admin panel <IconArrowRight className="text-base" />
 		</Link>
 	)
 }

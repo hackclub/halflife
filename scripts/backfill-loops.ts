@@ -1,7 +1,8 @@
-import { AirtableListSchema, airtableFetch, getAirtableConfig, withRateLimitRetry } from "../src/lib/airtable/client"
+import { getAirtableConfig } from "../src/lib/airtable/client"
 import { LOOPS_FIELDS, syncLoopsProperties } from "../src/lib/airtable/loops"
 import { RSVP_TABLE_ID } from "../src/lib/airtable/schema"
 import db from "../src/lib/prisma8"
+import { listTableCells, runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Backfill the Loops columns for all existing users.
@@ -19,27 +20,14 @@ const commit = process.argv.includes("--commit")
 async function listSignupEmails(
 	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
 ): Promise<{ byEmail: Map<string, string>; total: number }> {
+	const rows = await listTableCells(config, RSVP_TABLE_ID, [LOOPS_FIELDS.email], "listSignupEmails")
 	const byEmail = new Map<string, string>()
-	let total = 0
-	let offset: string | undefined
-	const fieldsQs = `fields%5B%5D=${encodeURIComponent(LOOPS_FIELDS.email)}`
-	do {
-		const page = await withRateLimitRetry("listSignupEmails", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(RSVP_TABLE_ID)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		total += page.records.length
-		for (const r of page.records) {
-			const email = r.fields[LOOPS_FIELDS.email]
-			if (typeof email === "string" && !byEmail.has(email.trim().toLowerCase()))
-				byEmail.set(email.trim().toLowerCase(), r.id)
-		}
-		;({ offset } = page)
-	} while (offset)
-	return { byEmail, total }
+	for (const [id, fields] of rows) {
+		const email = fields[LOOPS_FIELDS.email]
+		if (typeof email === "string" && !byEmail.has(email.trim().toLowerCase()))
+			byEmail.set(email.trim().toLowerCase(), id)
+	}
+	return { byEmail, total: rows.size }
 }
 
 async function main() {
@@ -122,11 +110,4 @@ async function main() {
 	}
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

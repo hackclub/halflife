@@ -2,6 +2,7 @@ import "server-only"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import type { ShopOrderStatus } from "@/lib/enums"
 import { decodeCursor, encodeCursor } from "@/lib/pagination"
+import type { PrinterAwardResponse } from "@/lib/printer"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
@@ -122,21 +123,8 @@ export async function listOrders(opts: {
 /**
  * Awards to ship, newest qualification first. `encryptedAddress` is read only to answer "is an address locked on file"; the ciphertext never leaves the server.
  */
-/** Printer awards with the ciphertext folded into an on-file flag. Timestamps are Dates, parsed from the PostgreSQL text Prisma 8 returns. */
-export interface PrinterAwardRow {
-	addressLockedAt: Date | null
-	addressOnFile: boolean
-	deliveredAt: Date | null
-	id: string
-	qualifiedAt: Date
-	revokedAt: Date | null
-	revokedReason: string | null
-	shippedAt: Date | null
-	status: Models.public_PrinterAward["status"]
-	trackingCarrier: string | null
-	trackingNumber: string | null
-	user: { displayName: string | null; id: string; name: string | null }
-}
+/** The award row the fulfilment sheet draws: the same shape the API returns, ciphertext folded into an on-file flag. One definition, in `lib/printer`. */
+export type PrinterAwardRow = PrinterAwardResponse
 
 export async function listPrinterAwards(limit = 100): Promise<PrinterAwardRow[]> {
 	const rows = await db.orm.public.PrinterAward.orderBy(award => award.qualifiedAt.desc())

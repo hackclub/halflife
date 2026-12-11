@@ -10,12 +10,12 @@ import {
 import { existingColumns } from "../src/lib/airtable/field-probe"
 import { drainedRecordRows, LOOPS_FIELDS, listSignupRecords, resolveSignupRow } from "../src/lib/airtable/loops"
 import { fieldKey, RSVP_TABLE_ID, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { deleteUnifiedRecords, deleteYswsRecord } from "../src/lib/airtable/ysws"
 import { logAudit } from "../src/lib/audit"
 import { scheduledWeekFor } from "../src/lib/config/program"
 import { AuditAction, Phase } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { listTableCells, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Reconcile the two week surfaces that can drift apart: the rows in `YSWS Project Submission`, and the `Loops - halfLifeWeek{n}ProjectSubmitted` checkboxes on `Signups`.
@@ -67,21 +67,8 @@ const weekNumberOf = (column: string): number => Number(/Week(\d+)ProjectSubmitt
 
 /** Every row of the YSWS table carrying the requested columns. */
 async function listYswsRecords(config: AirtableConfig, fields: string[]): Promise<AirtableRecord[]> {
-	const fieldsQs = fields.map(f => `fields%5B%5D=${encodeURIComponent(f)}`).join("&")
-	const records: AirtableRecord[] = []
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsReconcile", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100${fieldsQs ? `&${fieldsQs}` : ""}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		records.push(...page.records)
-		;({ offset } = page)
-	} while (offset)
-	return records
+	const rows = await listTableCells(config, YSWS_SUBMISSION.tableId, fields, "listYswsReconcile")
+	return [...rows].map(([id, recordFields]) => ({ fields: recordFields, id }))
 }
 
 /** Every Signups row, indexed the way the Loops sync resolves one. */
@@ -161,12 +148,7 @@ async function main() {
 	const yswsRows = await listYswsRecords(config, yswsFields)
 	const yswsById = new Map(yswsRows.map(row => [row.id, row]))
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(project => project.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const knownRecordIds = recordIdsFromSyncEvents(events)
+	const knownRecordIds = await syncedSubmissionRecords(projects.map(project => project.id))
 
 	const expected = new Set<string>()
 	const ghosts: GhostRow[] = []
@@ -353,11 +335,4 @@ async function main() {
 	)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

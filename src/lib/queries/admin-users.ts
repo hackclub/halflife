@@ -7,9 +7,14 @@ import { displayName } from "@/lib/display-name"
 import type { Role } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { encodeCursor, readCursor } from "@/lib/pagination"
-import { getPrinterQualification, type PrinterQualification } from "@/lib/printer"
+import { getPrinterQualification, type PrinterAwardResponse, type PrinterQualification } from "@/lib/printer"
 import db from "@/lib/prisma8"
-import { disputeResolverNames, type ProjectDirectoryDispute, projectDisputesOf } from "@/lib/queries/admin-projects"
+import {
+	disputeResolverNames,
+	type ProjectDirectoryDispute,
+	projectDisputesOf,
+	redactDisputeAuthorSlackIds,
+} from "@/lib/queries/admin-projects"
 import { withFields } from "@/lib/rows"
 import { containsPattern } from "@/lib/text"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -124,18 +129,8 @@ export interface UserDetail {
 	id: string
 	joinedProgramAt: Date | null
 	name: string | null
-	printerAward: {
-		addressLockedAt: Date | null
-		deliveredAt: Date | null
-		id: string
-		qualifiedAt: Date
-		revokedAt: Date | null
-		revokedReason: string | null
-		shippedAt: Date | null
-		status: Models.public_PrinterAward["status"]
-		trackingCarrier: string | null
-		trackingNumber: string | null
-	} | null
+	/** The award without the on-file flag or the buyer: this profile names the owner itself. */
+	printerAward: Omit<PrinterAwardResponse, "addressOnFile" | "user"> | null
 	roles: { grantedAt: string; grantedBy: string | null; role: Models.public_UserRole["role"] }[]
 	slackDisplayName: string | null
 	slackId: string | null
@@ -350,6 +345,8 @@ export async function getUserDetail(
 					buildCoins: null,
 					designBankedCoins: null,
 					designSpendableCoins: null,
+					// Dispute authors are other people: their Slack IDs are contact details too, not part of this profile's.
+					disputes: redactDisputeAuthorSlackIds(project.disputes),
 					grantUsd: null,
 				})),
 				verificationStatus: null,

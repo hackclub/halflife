@@ -14,8 +14,9 @@ import {
 	readOrganizationBalanceCents,
 	topUpCardGrant,
 	updateCardGrantMerchantLock,
+	verifiesGrantOwner,
 } from "@/lib/hcb"
-import { bareGrantId } from "@/lib/hcb-buffer-topups"
+import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
@@ -123,11 +124,6 @@ interface Actor {
 	email: string | null
 	id: string
 }
-
-/**
- * The id HCB addresses a card grant by. The spend, owner and top-up calls all take the full `cdg_…` public id, as the HCB spec gives it. The bare hashid returned 404 on the owner read in production.
- */
-const fullGrantId = (hashid: string): string => `cdg_${hashid}`
 
 /** Every attempt still in flight: no outcome recorded. Each one blocks its card until it is settled, by a read back or by a person. */
 function inFlightTopUps() {
@@ -372,28 +368,34 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 		return outcome(error, false)
 	}
 
-	let ownership: CardGrantOwnership
-	try {
-		ownership = await readCardGrantOwnership(fullGrantId(item.grantHashid))
-	} catch (err) {
-		const error = `HCB could not name the owner before paying: ${messageOf(err)}`
-		await failTopUp(rowId, error)
-		return outcome(error, false)
-	}
 	const stored = await db.orm.public.HcbShopGrantCard.where({ id: item.cardId }).select("hcbOwnerId").firstOrThrow()
-	const verdict = buyerOwnerVerdict({
-		addresseeEmail: ownership.addresseeEmail,
-		buyerEmail: item.cardEmail,
-		ownerId: ownership.ownerId,
-		storedOwnerId: stored.hcbOwnerId,
-	})
-	if (!verdict.ok) {
-		await failTopUp(rowId, verdict.reason)
-		return outcome(verdict.reason, false)
+	let expectedOwnerId = stored.hcbOwnerId
+	// The documented escape hatch (hcb.ts): a deployment whose HCB token cannot render owner emails would otherwise refuse every top-up. Skipping the check is recorded in the audit trail by markSent.
+	const ownerVerified = verifiesGrantOwner()
+	if (ownerVerified) {
+		let ownership: CardGrantOwnership
+		try {
+			ownership = await readCardGrantOwnership(fullGrantId(item.grantHashid))
+		} catch (err) {
+			const error = `HCB could not name the owner before paying: ${messageOf(err)}`
+			await failTopUp(rowId, error)
+			return outcome(error, false)
+		}
+		const verdict = buyerOwnerVerdict({
+			addresseeEmail: ownership.addresseeEmail,
+			buyerEmail: item.cardEmail,
+			ownerId: ownership.ownerId,
+			storedOwnerId: stored.hcbOwnerId,
+		})
+		if (!verdict.ok) {
+			await failTopUp(rowId, verdict.reason)
+			return outcome(verdict.reason, false)
+		}
+		if (verdict.recordOwnerId !== null) {
+			await db.orm.public.HcbShopGrantCard.where({ id: item.cardId }).update({ hcbOwnerId: verdict.recordOwnerId })
+			expectedOwnerId = verdict.recordOwnerId
+		}
 	}
-	if (verdict.recordOwnerId !== null)
-		await db.orm.public.HcbShopGrantCard.where({ id: item.cardId }).update({ hcbOwnerId: verdict.recordOwnerId })
-	const expectedOwnerId = verdict.recordOwnerId ?? stored.hcbOwnerId
 
 	let answered: { ownerEmail: string | null; ownerId: string | null; transactionId: string | null }
 	try {
@@ -406,7 +408,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 			return outcome(`${messageOf(err)}. HCB could not be read afterwards, so check the grant before retrying`, false)
 
 		if (after.amountCents >= item.grantedCents + item.amountCents) {
-			await markSent(item, rowId, null, actor, "Landed although HCB's response was lost")
+			await markSent(item, rowId, null, actor, "Landed although HCB's response was lost", ownerVerified)
 			return outcome(null, true, null)
 		}
 		const error = `${messageOf(err)}. No top-up landed, so it is safe to retry`
@@ -418,7 +420,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 		(answered.ownerEmail !== null && !sameEmail(answered.ownerEmail, item.cardEmail))
 		|| (expectedOwnerId !== null && answered.ownerId !== null && answered.ownerId !== expectedOwnerId)
 	const note = ownerChanged ? "HCB now reports a different owner for this grant. Check it on HCB" : null
-	await markSent(item, rowId, answered.transactionId, actor, note)
+	await markSent(item, rowId, answered.transactionId, actor, note, ownerVerified)
 	return outcome(note, true, answered.transactionId)
 }
 
@@ -429,6 +431,7 @@ async function markSent(
 	transactionId: string | null,
 	actor: Actor | null,
 	note: string | null,
+	ownerVerified: boolean,
 ): Promise<void> {
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {
@@ -448,6 +451,8 @@ async function markSent(
 				grantId: item.grantHashid,
 				note,
 				orderId: item.orderId,
+				// False when HCB_VERIFY_GRANT_OWNER=false skipped the owner check: the trail records that nobody checked.
+				ownerVerified,
 				scheduled: actor === null,
 				targetCents: item.targetCents,
 				transactionId,

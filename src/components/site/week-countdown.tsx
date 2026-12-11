@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { z } from "zod"
+import { useClock } from "@/lib/browser-state"
 import { DESIGN_WEEKS } from "@/lib/config/program"
 import { COUNTDOWN_UNITS, countdownParts, pad2 } from "@/lib/site/countdown"
 
@@ -31,7 +32,8 @@ const ScheduleSchema = z.object({
 export default function WeekCountdown() {
 	// The opening instant of every week, in ms, week 1 first, and the programme's last; null until the endpoint answers.
 	const [schedule, setSchedule] = useState<{ opens: number[]; endsAt: number } | null>(null)
-	const [now, setNow] = useState<number | null>(null)
+	// Null on the server and the first client render, so the placeholder holds until hydration settles.
+	const now = useClock()?.getTime() ?? null
 
 	// The schedule is fixed, so it is fetched once. A failure leaves the plate showing its placeholder – a countdown is never worth a visible error, the same rule the sign-up counter follows.
 	useEffect(() => {
@@ -55,13 +57,6 @@ export default function WeekCountdown() {
 		}
 	}, [])
 
-	useEffect(() => {
-		const tick = () => setNow(Date.now())
-		tick()
-		const timer = setInterval(tick, 1000)
-		return () => clearInterval(timer)
-	}, [])
-
 	/**
 	 * How many weeks have opened – which is the week running, since the programme runs one to ten. Null until the schedule lands, and that is what holds the placeholder up.
 	 */
@@ -80,15 +75,19 @@ export default function WeekCountdown() {
 	const parts = counting && firstOpen !== null && now !== null ? countdownParts(firstOpen - now) : null
 
 	// The plate, cut from the page's cyan the way the sign-up CTA is: a solid ground with ink text, `rounded-lg` and the global `corner-shape: bevel` turning that radius into a 45° mitre. It sits as high as it can without meeting the flag and log-in marks at the corners – `top-12` clears both – and the gap under it is what keeps it off the wordmark in the plate below.
+	// The figures tick every second and are hidden from assistive tech, which gets the same count in words below – the platform countdown's pattern. A live region here announced four numbers a second.
+	const words =
+		parts === null
+			? null
+			: `${label}: ${parts.days} days, ${pad2(parts.hours)} hours, ${pad2(parts.minutes)} minutes and ${pad2(parts.seconds)} seconds`
+
 	return (
 		<div className="pointer-events-none absolute top-10 left-1/2 z-20 -translate-x-1/2 min-[830px]:top-12">
-			<div
-				aria-live="polite"
-				className="inline-block max-w-[92vw] rounded-lg bg-hl-cyan px-4 py-1.5 text-center text-hl-ink shadow-[0_2px_0_var(--color-hl-teal-deep)]"
-			>
+			<div className="inline-block max-w-[92vw] rounded-lg bg-hl-cyan px-4 py-1.5 text-center text-hl-ink shadow-[0_2px_0_var(--color-hl-teal-deep)]">
 				<p className="font-site-display text-[0.66rem] font-bold uppercase tracking-[0.18em]">{label}</p>
 				{counting ? (
 					<div
+						aria-hidden="true"
 						className="mt-0.5 flex items-baseline justify-center gap-[0.4em] font-site-display font-bold tabular-nums leading-[1]"
 						style={{ fontSize: "clamp(1.5rem, 6vw, 2.25rem)" }}
 					>
@@ -107,6 +106,7 @@ export default function WeekCountdown() {
 						))}
 					</div>
 				) : null}
+				{words === null ? null : <p className="sr-only">{words}</p>}
 			</div>
 		</div>
 	)

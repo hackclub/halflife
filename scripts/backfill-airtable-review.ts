@@ -5,12 +5,12 @@ import { columnExists } from "../src/lib/airtable/field-probe"
 import { reviewerTechnicalFeaturesCell } from "../src/lib/airtable/justification"
 import { type CurrentReviewColumns, currentReviewColumns } from "../src/lib/airtable/review-columns"
 import { fieldKey, YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
 import { reviewStatusFor } from "../src/lib/airtable/sync-labels"
 import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, Phase, PhaseStatus, ReviewResult } from "../src/lib/enums"
+import { Phase, PhaseStatus, ReviewResult } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { parseDbTimestamp } from "../src/lib/time"
+import { runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * The note an Ari decision was stored with when Ari sent none. The integration is gone, but the rows it wrote still carry this sentence, so this backfill recognises it and clears it rather than mirroring it to the maker's row.
@@ -243,12 +243,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 	const disputes = await newestDisputes(projects.map(p => p.id))
 
 	// The decision that still holds per phase – the one case the comment alone cannot answer.
@@ -450,11 +445,4 @@ async function main() {
 	)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

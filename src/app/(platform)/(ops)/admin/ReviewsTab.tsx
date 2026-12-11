@@ -8,17 +8,7 @@ import type { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
 import { getReviewerMetrics, getReviewGoalMetrics, getReviewQueueMetrics } from "@/lib/queries/admin-review-metrics"
 import { requestTime } from "@/lib/request-time"
-import { DAY_MS } from "@/lib/time"
-
-const HOUR_MS = 60 * 60 * 1000
-
-/** A wait in the coarsest unit that still reads: minutes, hours, then days. */
-const fmtDuration = (ms: number | null): string => {
-	if (ms === null) return "—"
-	if (ms < HOUR_MS) return `${Math.max(0, Math.round(ms / 60_000))}m`
-	if (ms < DAY_MS) return `${(ms / HOUR_MS).toFixed(1)}h`
-	return `${(ms / DAY_MS).toFixed(1)}d`
-}
+import { formatAgoMs } from "@/lib/time"
 
 const PHASE_LABEL: { [_ in Phase]: string } = { BUILD: "Build", DESIGN: "Design" }
 
@@ -56,7 +46,7 @@ export async function ReviewsTab() {
 						/>
 						<Stat
 							label="Time left"
-							value={goal.endsAt.getTime() > now ? fmtDuration(goal.endsAt.getTime() - now) : "Ended"}
+							value={goal.endsAt.getTime() > now ? formatAgoMs(goal.endsAt.getTime() - now) : "Ended"}
 						/>
 					</div>
 					<Table head={["#", "Reviewer", "Reviews", `Towards ${goal.perReviewer}`, "To go"]}>
@@ -99,7 +89,7 @@ export async function ReviewsTab() {
 				<Stat label="Open hand-ins" value={fmtInt(open)} />
 				<Stat label="Claimed now" value={fmtInt(claimed)} />
 				<Stat label="Resolved, 7 days" value={fmtInt(week?.resolved ?? 0)} />
-				<Stat label="Median turnaround, 7 days" value={fmtDuration(week?.medianTurnaroundMs ?? null)} />
+				<Stat label="Median turnaround, 7 days" value={formatAgoMs(week?.medianTurnaroundMs ?? null)} />
 				<Stat label="Open disputes" value={fmtInt(queues.openDisputes)} />
 				<Stat label="Open flags" value={fmtInt(queues.openFlags)} />
 			</div>
@@ -109,7 +99,7 @@ export async function ReviewsTab() {
 					<Stat label="Resubmitted, 30 days" value={fmtInt(month?.resubmitted ?? 0)} />
 					<Stat label="Share of submissions, 30 days" value={resubShare} />
 					<Stat label="Open resubmissions" value={fmtInt(queues.resubmissions.open)} />
-					<Stat label="Median to resubmit, 30 days" value={fmtDuration(queues.resubmissions.medianResubmitGapMs)} />
+					<Stat label="Median to resubmit, 30 days" value={formatAgoMs(queues.resubmissions.medianResubmitGapMs)} />
 				</div>
 				<Table head={["Hand-ins resolved, 30 days", "Approved", "Changes requested", "Rejected", "Median turnaround"]}>
 					{outcomeRows.map(row => (
@@ -118,7 +108,7 @@ export async function ReviewsTab() {
 							<td className="hl-mono">{fmtInt(row.approved)}</td>
 							<td className="hl-mono">{fmtInt(row.returned)}</td>
 							<td className="hl-mono">{fmtInt(row.rejected)}</td>
-							<td className="hl-mono">{fmtDuration(row.medianTurnaroundMs)}</td>
+							<td className="hl-mono">{formatAgoMs(row.medianTurnaroundMs)}</td>
 						</tr>
 					))}
 				</Table>
@@ -136,12 +126,12 @@ export async function ReviewsTab() {
 				<ReviewLeaderboard
 					rows={reviewers.map(({ lastReviewAt, medianTurnaroundMs, reverted, ...r }) => ({
 						...r,
-						lastReview: lastReviewAt ? `${fmtDuration(now - lastReviewAt.getTime())} ago` : "never",
+						lastReview: lastReviewAt ? `${formatAgoMs(now - lastReviewAt.getTime())} ago` : "never",
 						reverted: reverted.map(({ at, ...rev }) => ({
 							...rev,
-							ago: at ? `${fmtDuration(now - at.getTime())} ago` : null,
+							ago: at ? `${formatAgoMs(now - at.getTime())} ago` : null,
 						})),
-						turnaround: fmtDuration(medianTurnaroundMs),
+						turnaround: formatAgoMs(medianTurnaroundMs),
 					}))}
 				/>
 				<p className="hl-hint hl-note">
@@ -178,7 +168,7 @@ export async function ReviewsTab() {
 							<td className="hl-mono">{fmtInt(w.approved)}</td>
 							<td className="hl-mono">{fmtInt(w.returned)}</td>
 							<td className="hl-mono">{fmtInt(w.rejected)}</td>
-							<td className="hl-mono">{fmtDuration(w.medianTurnaroundMs)}</td>
+							<td className="hl-mono">{formatAgoMs(w.medianTurnaroundMs)}</td>
 						</tr>
 					))}
 				</Table>
@@ -200,8 +190,8 @@ export async function ReviewsTab() {
 									<span className="font-extrabold">{PHASE_LABEL[p.phase]}</span>
 									<span className="text-[0.78rem] text-(--color-ink-muted) tabular-nums">
 										<b className="text-(--color-ink-strong)">{fmtInt(p.open)}</b> open · {fmtInt(p.resubmissions)}{" "}
-										resubmissions · {fmtInt(p.claimed)} claimed · median {fmtDuration(p.medianWaitMs)} · oldest{" "}
-										{fmtDuration(p.oldestWaitMs)}
+										resubmissions · {fmtInt(p.claimed)} claimed · median {formatAgoMs(p.medianWaitMs)} · oldest{" "}
+										{formatAgoMs(p.oldestWaitMs)}
 									</span>
 								</div>
 								<AgeBar ages={p.ages} />

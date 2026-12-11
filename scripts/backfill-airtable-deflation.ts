@@ -1,18 +1,11 @@
 import "../src/lib/auth"
-import {
-	type AirtableConfig,
-	AirtableListSchema,
-	airtableFetch,
-	getAirtableConfig,
-	withRateLimitRetry,
-} from "../src/lib/airtable/client"
+import { type AirtableConfig, getAirtableConfig } from "../src/lib/airtable/client"
 import { deflationFor, deflationJustification, deflationReasonText, numberCell } from "../src/lib/airtable/deflation"
 import { columnExists } from "../src/lib/airtable/field-probe"
 import { fieldKey, YSWS_SUBMISSION } from "../src/lib/airtable/schema"
-import { recordIdsFromSyncEvents } from "../src/lib/airtable/sync"
-import { updateYswsRecord } from "../src/lib/airtable/ysws"
-import { AuditAction, Phase, PhaseStatus } from "../src/lib/enums"
+import { Phase, PhaseStatus } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
+import { applyCellUpdates, listYswsCells, runBackfill, syncedSubmissionRecords } from "./lib/airtable-backfill"
 
 /**
  * Fill `Optional - Override Hours Spent` for approved Airtable rows, and `Justification - Deflation Justification` when a review cut the claimed total.
@@ -55,29 +48,16 @@ async function currentRows(
 	config: AirtableConfig,
 	keys: { justification: string; override: string; selfReported: string },
 ): Promise<Map<string, CurrentRow>> {
-	const qs = [keys.justification, keys.override, keys.selfReported]
-		.map(key => `fields%5B%5D=${encodeURIComponent(key)}`)
-		.join("&")
+	const rows = await listYswsCells(config, [keys.justification, keys.override, keys.selfReported], "listYswsDeflation")
 	const byId = new Map<string, CurrentRow>()
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsDeflation", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${qs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const record of page.records) {
-			const justification = record.fields[keys.justification]
-			byId.set(record.id, {
-				deflationJustification: typeof justification === "string" ? justification : "",
-				overrideHoursSpent: numberCell(record.fields[keys.override]),
-				selfReportedHours: numberCell(record.fields[keys.selfReported]),
-			})
-		}
-		;({ offset } = page)
-	} while (offset)
+	for (const [id, fields] of rows) {
+		const justification = fields[keys.justification]
+		byId.set(id, {
+			deflationJustification: typeof justification === "string" ? justification : "",
+			overrideHoursSpent: numberCell(fields[keys.override]),
+			selfReportedHours: numberCell(fields[keys.selfReported]),
+		})
+	}
 	return byId
 }
 
@@ -105,12 +85,7 @@ async function main() {
 		return
 	}
 
-	const events = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
-		.where(entry => entry.targetId.in(projects.map(p => p.id)))
-		.orderBy(entry => entry.createdAt.desc())
-		.select("metadata", "targetId")
-		.all()
-	const records = recordIdsFromSyncEvents(events)
+	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 
 	// Newest first, so the first review seen for a phase is the decision that stands.
 	const reviews = await db.orm.public.SubmissionReview.where({ invalidated: false })
@@ -212,26 +187,18 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let rowGone = 0
-	let failed = 0
-	for (const target of updates) {
-		const written = await updateYswsRecord(target.recordId, target.fields)
-		if (written.ok) updated++
-		else if (written.reason === "row_gone") rowGone++
-		else {
-			failed++
-			console.error(`  ${target.phase}  ${target.title} (${target.recordId}) failed: ${written.reason}`)
-		}
-	}
+	const {
+		failed,
+		gone: rowGone,
+		updated,
+	} = await applyCellUpdates(
+		updates.map(target => ({
+			fields: target.fields,
+			label: `${target.phase}  ${target.title} (${target.recordId})`,
+			recordId: target.recordId,
+		})),
+	)
 	console.log(`updated: ${updated}, row gone: ${rowGone}, failed: ${failed}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

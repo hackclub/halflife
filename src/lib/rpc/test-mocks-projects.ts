@@ -8,6 +8,18 @@ import { dbState, shopState } from "./test-mocks-state"
  * Split from `test-mocks` to keep both files reviewable. The state objects it records into (`projectsState` below, plus `dbState`/`shopState` from `test-mocks-state`) are read by the factories at call time, never at module-evaluation time.
  */
 
+/** One fake Lapse clip, for the lapse slice's verification mocks. */
+const fakeTimelapse = (id: string) => ({
+	createdAt: 1_700_000_000_000,
+	durationSeconds: 60,
+	hackatimeProject: null,
+	id,
+	playbackUrl: "https://lapse.test/1",
+	thumbnailUrl: null,
+	title: "Soldering",
+	visibility: "PUBLIC" as const,
+})
+
 export const projectsState = {
 	airtableSkipped: false,
 	analyticsCalls: [] as string[],
@@ -137,6 +149,7 @@ export function installProjectsMocks(): void {
 	void mock.module("@/lib/lapse", () => ({
 		lapseTimelapseUrl: () => Promise.resolve(undefined),
 		verifyOwnTimelapses: () => Promise.resolve([]),
+		verifyOwnTimelapsesById: () => Promise.resolve(new Map()),
 	}))
 	void mock.module("@/lib/session-timelapses", () => ({
 		reconcileSessionTimelapses: () => Promise.resolve(),
@@ -340,31 +353,10 @@ export function installProjectsMocks(): void {
 		listMyTimelapses: () =>
 			Promise.resolve({
 				nextCursor: null,
-				timelapses: [
-					{
-						createdAt: 1_700_000_000_000,
-						durationSeconds: 60,
-						hackatimeProject: null,
-						id: "lapse-1",
-						playbackUrl: "https://lapse.test/1",
-						thumbnailUrl: null,
-						title: "Soldering",
-						visibility: "PUBLIC",
-					},
-				],
+				timelapses: [fakeTimelapse("lapse-1")],
 			}),
-		verifyOwnTimelapses: (_userId: string, ids: readonly string[]) =>
-			Promise.resolve(
-				ids.map(id => ({
-					createdAt: 1_700_000_000_000,
-					durationSeconds: 60,
-					hackatimeProject: null,
-					id,
-					playbackUrl: "https://lapse.test/1",
-					thumbnailUrl: null,
-					title: "Soldering",
-					visibility: "PUBLIC",
-				})),
-			),
+		verifyOwnTimelapses: (_userId: string, ids: readonly string[]) => Promise.resolve(ids.map(id => fakeTimelapse(id))),
+		verifyOwnTimelapsesById: (_userId: string, ids: readonly string[]) =>
+			Promise.resolve(new Map(ids.map(id => [id, fakeTimelapse(id)] as const))),
 	}))
 }

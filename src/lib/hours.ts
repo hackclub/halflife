@@ -1,5 +1,5 @@
 import "server-only"
-import { HoursSource, Phase } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { fetchProjectSeconds, phaseWeekWindow } from "@/lib/hackatime"
 import {
 	capSubtraction,
@@ -13,13 +13,21 @@ import {
 	type RecordingsCoverage,
 	timelapseWindow,
 } from "@/lib/hours-overlap"
+import { countsTowardJournalHours, finiteHours, journalHoursOf } from "@/lib/hours-rollup"
 import { type LapseTimelapse, listMyTimelapses } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 export type { CoinSplit, LinkRow, SessionRow } from "@/lib/hours-rollup"
-export { buildCoinsFor, designCoinsFor, rollUpHours } from "@/lib/hours-rollup"
+export {
+	buildCoinsFor,
+	countsTowardJournalHours,
+	designCoinsFor,
+	finiteHours,
+	journalHoursOf,
+	rollUpHours,
+} from "@/lib/hours-rollup"
 
 /** One linked Hackatime project's time in a breakdown. */
 export interface HackatimeLinkHours {
@@ -109,10 +117,10 @@ export async function getHoursBreakdown(
 	let timelapseSeconds = 0
 	for (const s of sessions) {
 		// A tracked entry contributes no journal time, and its timelapses must not land in a coverage ratio whose denominator excludes them either.
-		if (s.hoursSource === HoursSource.HACKATIME_TRACKED) continue
+		if (!countsTowardJournalHours(s)) continue
 		for (const t of s.timelapses) timelapseSeconds += t.coveredSeconds ?? 0
-		journalHours += s.hoursApproved ?? s.hoursClaimed
-		journalHoursClaimed += s.hoursClaimed
+		journalHours += journalHoursOf(s)
+		journalHoursClaimed += finiteHours(s.hoursClaimed)
 	}
 
 	let hackatimeHours = 0
@@ -401,8 +409,9 @@ export async function refreshOverlap(themeProjectId: string, phase: Phase): Prom
 		// The week is read once for the phase, however many links it covers.
 		const week = phaseWeekWindow(project.theme, phase, project.userId, themeProjectId)
 		for (const link of links) await warmLink(link, hackatimeUserId, () => week, recordings.windows)
-	} catch {
-		// A cache warm that failed is the same as one that never ran.
+	} catch (err) {
+		// A cache warm that failed is the same as one that never ran, but say so in the log.
+		console.error("[hours] cache warm failed:", err)
 	}
 }
 
@@ -490,15 +499,19 @@ async function warmLink(
 		// Recorded, never used to decide anything. The next run tries again, and until it succeeds the reading is flagged as unchecked rather than quietly believed.
 		await db.orm.public.HackatimeLink.where({ id: link.id })
 			.update({ overlapFetchError: measured.error })
-			.catch(() => undefined)
+			.catch(err => console.error(`[hours] recording overlap fetch error for link ${link.id} failed:`, err))
 		return "failed"
 	}
-	await db.orm.public.HackatimeLink.where({ id: link.id })
-		.update({
+	try {
+		await db.orm.public.HackatimeLink.where({ id: link.id }).update({
 			cachedOverlap: { windows: measured.windows },
 			overlapFetchError: null,
 			overlapFetchedAt: formatDbTimestamp(new Date()),
 		})
-		.catch(() => undefined)
+	} catch (err) {
+		// The cache write is the warming: reporting "warmed" for a write that failed would count a cold cache as warm.
+		console.error(`[hours] writing overlap cache for link ${link.id} failed:`, err)
+		return "failed"
+	}
 	return "warmed"
 }

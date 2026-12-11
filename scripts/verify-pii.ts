@@ -3,6 +3,7 @@ import { auth } from "../src/lib/auth"
 import { Phase, PostKind, PostStatus, Role, Theme } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { createChecker } from "./lib/verify"
 
 /**
  * Does anything private reach a browser that should not have it?
@@ -20,11 +21,11 @@ import { formatDbTimestamp } from "../src/lib/time"
 
 const BASE = process.env.VERIFY_BASE_URL ?? "http://localhost:3000"
 
-let failures = 0
-function check(label: string, ok: boolean, detail = "") {
-	if (!ok) failures++
-	console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok || !detail ? "" : `: ${detail}`}`)
-}
+const checker = createChecker()
+const { checkTrue: check } = checker
+
+/** Scratch fixture users, deleted in the finally below even when a check throws. */
+const scratchUserIds: string[] = []
 
 const S = {
 	address: "SENTINELSTREET",
@@ -37,8 +38,8 @@ const S = {
 	viewerSlack: "USENTINELSLACKA",
 }
 
-function makeUser(email: string, name: string, slackId: string) {
-	return db.orm.public.User.create({
+async function makeUser(email: string, name: string, slackId: string) {
+	const user = await db.orm.public.User.create({
 		email,
 		encryptedAddressCity: S.address,
 		encryptedAddressStreet: S.address,
@@ -50,6 +51,8 @@ function makeUser(email: string, name: string, slackId: string) {
 		slackId,
 		verificationStatus: "verified",
 	})
+	scratchUserIds.push(user.id)
+	return user
 }
 
 async function cookieFor(userId: string): Promise<string> {
@@ -201,6 +204,7 @@ async function main() {
 		name: "Ordinary",
 		verificationStatus: "verified",
 	})
+	scratchUserIds.push(nobody.id)
 	const theirCookie = await cookieFor(nobody.id)
 
 	for (const [method, path] of STAFF_SURFACES) {
@@ -221,12 +225,10 @@ async function main() {
 	const asAdmin = await fetch(`${BASE}/api/admin/users`, { headers: { cookie: theirCookie } })
 	check("and lets an ADMIN through", asAdmin.status === 200, `got ${asAdmin.status}`)
 
-	await db.orm.public.User.where({ id: viewer.id }).delete()
-	await db.orm.public.User.where({ id: other.id }).delete()
-	await db.orm.public.User.where({ id: nobody.id }).delete()
-
-	console.log(failures === 0 ? "\nAll PII checks passed." : `\n${failures} check(s) failed.`)
-	process.exitCode = failures === 0 ? 0 : 1
+	console.log(
+		checker.failureCount() === 0 ? "\nAll PII checks passed." : `\n${checker.failureCount()} check(s) failed.`,
+	)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
 try {
@@ -235,6 +237,11 @@ try {
 	console.error(err)
 	process.exitCode = 1
 } finally {
+	// Scratch fixtures are deleted even when a check threw mid-run.
+	for (const id of scratchUserIds.toReversed())
+		await db.orm.public.User.where({ id })
+			.delete()
+			.catch(() => undefined)
 	await db.close()
 	// Importing the auth module opens its own Prisma pool, so the process would otherwise stay alive after the checks finish.
 	process.exit(process.exitCode ?? 0)

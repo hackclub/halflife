@@ -13,8 +13,6 @@ export const npsSubmitSchema = z
 	})
 	.strict()
 
-export type NpsSubmit = z.output<typeof npsSubmitSchema>
-
 /**
  * The follow-up texts, asked after the score. At least one text is required by the form, though this schema still accepts an empty body; the score may be revised alongside them.
  */

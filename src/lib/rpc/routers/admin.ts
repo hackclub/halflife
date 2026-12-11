@@ -213,21 +213,26 @@ export const adminUsersRouter = {
 				.first()
 			if (existing) throw new HttpError("CONFLICT", "That user already holds this role")
 
+			// The grant and its audit land together: an audit written after the commit can be lost to a failure in between, leaving a role nobody can show was given (and a retry that only reports it already held).
+			const { ip, userAgent } = await requestInfo()
 			try {
-				await db.orm.public.UserRole.create({ grantedBy: context.gate.user.id, role: input.role, userId: input.id })
+				await db.transaction(async tx => {
+					await tx.orm.public.UserRole.create({ grantedBy: context.gate.user.id, role: input.role, userId: input.id })
+					await logAuditTx(tx, {
+						action: AuditAction.ADMIN_GRANT_ROLE,
+						actorEmail: context.gate.user.email,
+						actorId: context.gate.user.id,
+						ip,
+						metadata: { role: input.role },
+						targetId: input.id,
+						targetType: "User",
+						userAgent,
+					})
+				})
 			} catch (err) {
 				if (isUniqueViolation(err)) throw new HttpError("CONFLICT", "That user already holds this role")
 				throw err
 			}
-
-			await logAudit({
-				action: AuditAction.ADMIN_GRANT_ROLE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
-				metadata: { role: input.role },
-				targetId: input.id,
-				targetType: "User",
-			})
 
 			return { ok: true }
 		}),
@@ -288,6 +293,7 @@ export const adminUsersRouter = {
 	revokeRole: writePermissionProcedure(Permission.MANAGE_ROLES)
 		.input(roleChangeSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
+			const { ip, userAgent } = await requestInfo()
 			await db.transaction(async tx => {
 				if (input.role === Role.ADMIN) {
 					await lockKey(tx, "admin-roles")
@@ -300,16 +306,20 @@ export const adminUsersRouter = {
 					}
 				}
 
-				await tx.orm.public.UserRole.where({ role: input.role, userId: input.id }).deleteAndCount()
-			})
+				// A revoke that deleted nothing is a refusal, not a success: the caller is told the role was never held rather than writing an audit for a removal that did not happen.
+				const deleted = await tx.orm.public.UserRole.where({ role: input.role, userId: input.id }).deleteAndCount()
+				if (deleted === 0) throw new HttpError("NOT_FOUND", "That user does not hold this role")
 
-			await logAudit({
-				action: AuditAction.ADMIN_REVOKE_ROLE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
-				metadata: { role: input.role },
-				targetId: input.id,
-				targetType: "User",
+				await logAuditTx(tx, {
+					action: AuditAction.ADMIN_REVOKE_ROLE,
+					actorEmail: context.gate.user.email,
+					actorId: context.gate.user.id,
+					ip,
+					metadata: { role: input.role },
+					targetId: input.id,
+					targetType: "User",
+					userAgent,
+				})
 			})
 
 			return { ok: true }
@@ -392,6 +402,16 @@ export const adminUsersRouter = {
 				if (taken) throw new HttpError("CONFLICT", "Another user already has that email address")
 			}
 
+			// The update and its audits land together, so a flags change can never commit unaudited (a fraud flag, above all).
+			const { ip, userAgent } = await requestInfo()
+			const auditBase = {
+				actorEmail: context.gate.user.email,
+				actorId: context.gate.user.id,
+				ip,
+				targetId: id,
+				targetType: "User",
+				userAgent,
+			}
 			let updated: {
 				email: string
 				emailVerified: boolean
@@ -400,66 +420,60 @@ export const adminUsersRouter = {
 				submissionExtensionUntil: string | null
 			}
 			try {
-				const row = await db.orm.public.User.where({ id })
-					.select("email", "emailVerified", "fraudFlagged", "id", "submissionExtensionUntil")
-					.update({
-						...(data.fraudFlagged === undefined ? {} : { fraudFlagged: data.fraudFlagged }),
-						...(data.submissionExtensionUntil === undefined
-							? {}
-							: {
-									submissionExtensionUntil: data.submissionExtensionUntil
-										? formatDbTimestamp(data.submissionExtensionUntil)
-										: null,
-								}),
-						...(data.email === undefined ? {} : { email: data.email }),
-						...(emailChanged ? { emailVerified: false } : {}),
-					})
-				if (!row) throw new HttpError("NOT_FOUND", "User not found")
-				updated = {
-					...row,
-					submissionExtensionUntil: row.submissionExtensionUntil
-						? parseDbTimestamp(row.submissionExtensionUntil).toISOString()
-						: null,
-				}
+				updated = await db.transaction(async tx => {
+					const row = await tx.orm.public.User.where({ id })
+						.select("email", "emailVerified", "fraudFlagged", "id", "submissionExtensionUntil")
+						.update({
+							...(data.fraudFlagged === undefined ? {} : { fraudFlagged: data.fraudFlagged }),
+							...(data.submissionExtensionUntil === undefined
+								? {}
+								: {
+										submissionExtensionUntil: data.submissionExtensionUntil
+											? formatDbTimestamp(data.submissionExtensionUntil)
+											: null,
+									}),
+							...(data.email === undefined ? {} : { email: data.email }),
+							...(emailChanged ? { emailVerified: false } : {}),
+						})
+					if (!row) throw new HttpError("NOT_FOUND", "User not found")
+
+					if (data.fraudFlagged !== undefined && data.fraudFlagged !== before.fraudFlagged)
+						await logAuditTx(tx, {
+							action: data.fraudFlagged ? AuditAction.ADMIN_FLAG_FRAUD : AuditAction.ADMIN_UNFLAG_FRAUD,
+							...auditBase,
+							metadata: { after: data.fraudFlagged, before: before.fraudFlagged },
+						})
+
+					if (emailChanged)
+						await logAuditTx(tx, {
+							action: AuditAction.ADMIN_CHANGE_EMAIL,
+							...auditBase,
+							metadata: { after: data.email ?? null, before: before.email, emailVerified: false },
+						})
+
+					if (data.submissionExtensionUntil !== undefined)
+						await logAuditTx(tx, {
+							action: AuditAction.ADMIN_GRANT_EXTENSION,
+							...auditBase,
+							metadata: {
+								after: data.submissionExtensionUntil?.toISOString() ?? null,
+								before: before.submissionExtensionUntil
+									? parseDbTimestamp(before.submissionExtensionUntil).toISOString()
+									: null,
+							},
+						})
+
+					return {
+						...row,
+						submissionExtensionUntil: row.submissionExtensionUntil
+							? parseDbTimestamp(row.submissionExtensionUntil).toISOString()
+							: null,
+					}
+				})
 			} catch (err) {
 				if (isUniqueViolation(err)) throw new HttpError("CONFLICT", "Another user already has that email address")
 				throw err
 			}
-
-			if (data.fraudFlagged !== undefined && data.fraudFlagged !== before.fraudFlagged)
-				await logAudit({
-					action: data.fraudFlagged ? AuditAction.ADMIN_FLAG_FRAUD : AuditAction.ADMIN_UNFLAG_FRAUD,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: { after: data.fraudFlagged, before: before.fraudFlagged },
-					targetId: id,
-					targetType: "User",
-				})
-
-			if (emailChanged)
-				await logAudit({
-					action: AuditAction.ADMIN_CHANGE_EMAIL,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: { after: data.email ?? null, before: before.email, emailVerified: false },
-					targetId: id,
-					targetType: "User",
-				})
-
-			if (data.submissionExtensionUntil !== undefined)
-				await logAudit({
-					action: AuditAction.ADMIN_GRANT_EXTENSION,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: {
-						after: data.submissionExtensionUntil?.toISOString() ?? null,
-						before: before.submissionExtensionUntil
-							? parseDbTimestamp(before.submissionExtensionUntil).toISOString()
-							: null,
-					},
-					targetId: id,
-					targetType: "User",
-				})
 
 			return { user: updated }
 		}),

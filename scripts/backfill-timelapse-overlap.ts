@@ -16,7 +16,7 @@ import { formatDbTimestamp } from "../src/lib/time"
  *
  * Safe to run again: it starts from the rows still missing a recording start.
  *
- * Run with `bun run hours:backfill-overlap`.
+ * Dry run by default (prints how many recordings would be asked about); pass `--commit` to write. Run with `bun run hours:backfill-overlap` for the count, or `bun scripts/backfill-timelapse-overlap.ts --commit` to fill them.
  */
 const PACE_MS = 250
 
@@ -33,6 +33,10 @@ async function main() {
 		.all()
 	if (rows.length === 0) {
 		console.log("every Lapse timelapse already records when it was made")
+		return
+	}
+	if (!process.argv.includes("--commit")) {
+		console.log(`dry run: ${rows.length} recording(s) missing a start would be asked about (pass --commit to write)`)
 		return
 	}
 

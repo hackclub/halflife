@@ -107,6 +107,8 @@ export function AdminPalette({ groups }: Readonly<{ groups: AdminNavGroup[] }>) 
 		}
 	}
 
+	const activeId = entries.length > 0 ? `admin-palette-option-${current}` : undefined
+
 	return (
 		<>
 			<button className="hl-btn hl-admin-search" onClick={() => setOpen(true)} type="button">
@@ -115,6 +117,7 @@ export function AdminPalette({ groups }: Readonly<{ groups: AdminNavGroup[] }>) 
 			<Modal onClose={close} open={open} placement="top" title="Search the admin console">
 				<div className="hl-stack hl-stack--tight">
 					<input
+						aria-activedescendant={activeId}
 						aria-autocomplete="list"
 						aria-controls="admin-palette-list"
 						className="hl-input"
@@ -134,6 +137,7 @@ export function AdminPalette({ groups }: Readonly<{ groups: AdminNavGroup[] }>) 
 								aria-selected={index === current}
 								className="hl-admin-palette-item"
 								data-active={index === current ? "true" : undefined}
+								id={`admin-palette-option-${index}`}
 								key={`${entry.group}-${entry.href}`}
 								onClick={() => go(entry)}
 								onMouseEnter={() => setActive(index)}

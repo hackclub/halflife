@@ -72,29 +72,41 @@ export async function getReviewQueue(opts: {
 
 	return {
 		counts: { build: build.count, design: design.count },
-		items: items.map(row => {
+		// Orphaned rows are skipped and logged: one submission whose project or author vanished must not empty the whole queue.
+		items: items.flatMap(row => {
 			const project = row.themeProject
-			if (!project) throw new Error(`submission ${row.id} has no project`)
-			const { user } = project
-			if (!user) throw new Error(`submission ${row.id} has no author`)
-			const reviewer = row.claim?.reviewer ?? null
-			if (row.claim && !reviewer) throw new Error(`submission ${row.id} has a claim with no reviewer`)
-			const expiresAt = row.claim ? parseDbTimestamp(row.claim.expiresAt) : null
-			return {
-				claimExpiresAt: expiresAt,
-				claimedBy: reviewer ? { id: reviewer.id, name: displayName(reviewer) } : null,
-				claimLive: expiresAt !== null && expiresAt.getTime() > now,
-				id: row.id,
-				onTime: row.onTime,
-				participant: { id: user.id, name: displayName(user) },
-				phase: row.phase,
-				projectTitle: project.title,
-				submittedAt: parseDbTimestamp(row.createdAt),
-				submittedInWeek: row.submittedInWeek,
-				themeLabel: themeLabel(project.theme),
-				themeProjectId: project.id,
-				tier: project.tier,
+			if (!project) {
+				console.error(`[review-queue] submission ${row.id} has no project; skipped`)
+				return []
 			}
+			const { user } = project
+			if (!user) {
+				console.error(`[review-queue] submission ${row.id} has no author; skipped`)
+				return []
+			}
+			const reviewer = row.claim?.reviewer ?? null
+			if (row.claim && !reviewer) {
+				console.error(`[review-queue] submission ${row.id} has a claim with no reviewer; skipped`)
+				return []
+			}
+			const expiresAt = row.claim ? parseDbTimestamp(row.claim.expiresAt) : null
+			return [
+				{
+					claimExpiresAt: expiresAt,
+					claimedBy: reviewer ? { id: reviewer.id, name: displayName(reviewer) } : null,
+					claimLive: expiresAt !== null && expiresAt.getTime() > now,
+					id: row.id,
+					onTime: row.onTime,
+					participant: { id: user.id, name: displayName(user) },
+					phase: row.phase,
+					projectTitle: project.title,
+					submittedAt: parseDbTimestamp(row.createdAt),
+					submittedInWeek: row.submittedInWeek,
+					themeLabel: themeLabel(project.theme),
+					themeProjectId: project.id,
+					tier: project.tier,
+				},
+			]
 		}),
 		nextCursor:
 			rows.length > opts.limit && last ? encodeCursor({ at: parseDbTimestamp(last.createdAt), id: last.id }) : null,
@@ -429,24 +441,35 @@ export async function getOpenDisputes(): Promise<OpenDispute[]> {
 		.orderBy(dispute => dispute.createdAt.asc())
 		.all()
 
-	return rows.map(dispute => {
+	return rows.flatMap(dispute => {
 		const { submission } = dispute
-		if (!submission) throw new Error(`dispute ${dispute.id} has no submission`)
-		const { themeProject: project } = submission
-		if (!project) throw new Error(`dispute ${dispute.id} has no project`)
-		const { user } = project
-		if (!user) throw new Error(`dispute ${dispute.id} has no author`)
-		return {
-			createdAt: parseDbTimestamp(dispute.createdAt),
-			id: dispute.id,
-			messageCount: dispute.messages,
-			note: dispute.note,
-			participant: displayName(user, user.email),
-			phase: submission.phase,
-			projectTitle: projectDisplayTitle(project),
-			submissionId: submission.id,
-			themeLabel: themeLabel(project.theme),
-			themeProjectId: project.id,
+		if (!submission) {
+			console.error(`[review-disputes] dispute ${dispute.id} has no submission; skipped`)
+			return []
 		}
+		const { themeProject: project } = submission
+		if (!project) {
+			console.error(`[review-disputes] dispute ${dispute.id} has no project; skipped`)
+			return []
+		}
+		const { user } = project
+		if (!user) {
+			console.error(`[review-disputes] dispute ${dispute.id} has no author; skipped`)
+			return []
+		}
+		return [
+			{
+				createdAt: parseDbTimestamp(dispute.createdAt),
+				id: dispute.id,
+				messageCount: dispute.messages,
+				note: dispute.note,
+				participant: displayName(user, user.email),
+				phase: submission.phase,
+				projectTitle: projectDisplayTitle(project),
+				submissionId: submission.id,
+				themeLabel: themeLabel(project.theme),
+				themeProjectId: project.id,
+			},
+		]
 	})
 }

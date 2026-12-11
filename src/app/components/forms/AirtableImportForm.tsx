@@ -1,10 +1,9 @@
 "use client"
-import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { z } from "zod"
 import { Button, Callout } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
-import { readErrorMessage, readJson } from "@/lib/api-error"
+import { sendJsonParsed, useAction } from "@/lib/use-action"
 
 const ImportOutcomeSchema = z.object({
 	email: z.string().nullable(),
@@ -39,9 +38,7 @@ const STATUS_LABEL: { [_ in ImportOutcome["status"]]: string } = {
  * It reports what each row did rather than only refreshing: a skipped row is usually something a human has to look at (a row with no email, or one Half Life wrote itself), and the whole point of surfacing it is that the import not silently drop a project it was asked to bring across.
  */
 export function AirtableImportForm() {
-	const router = useRouter()
-	const [busy, setBusy] = useState(false)
-	const [error, setError] = useState<string | null>(null)
+	const { busy, error, run: runAction } = useAction()
 	const [summary, setSummary] = useState<ImportSummary | null>(null)
 
 	const { confirm, dialog } = useConfirm()
@@ -57,22 +54,15 @@ export function AirtableImportForm() {
 		)
 			return
 
-		setBusy(true)
-		setError(null)
 		setSummary(null)
-		try {
-			const { summary: imported } = await readJson(
-				await fetch("/api/admin/program/import-airtable", { method: "POST" }),
-				z.object({ summary: ImportSummarySchema }),
-				"Import failed",
-			)
-			setSummary(imported)
-			router.refresh()
-		} catch (err) {
-			setError(readErrorMessage(err, "The server's answer was not in the expected shape", "Could not reach the server"))
-		} finally {
-			setBusy(false)
-		}
+		await runAction(
+			"import",
+			() =>
+				sendJsonParsed(z.object({ summary: ImportSummarySchema }), "/api/admin/program/import-airtable", {
+					method: "POST",
+				}),
+			data => setSummary(data.summary),
+		)
 	}
 
 	const problems = summary?.outcomes.filter(o => o.status === "skipped" || o.status === "failed") ?? []
@@ -103,8 +93,8 @@ export function AirtableImportForm() {
 			) : null}
 
 			<div>
-				<Button disabled={busy} onClick={() => void run()} variant="primary">
-					{busy ? "Importing… (this can take a few minutes)" : "Import projects from Airtable"}
+				<Button disabled={busy !== null} onClick={() => void run()} variant="primary">
+					{busy === null ? "Import projects from Airtable" : "Importing… (this can take a few minutes)"}
 				</Button>
 			</div>
 		</div>

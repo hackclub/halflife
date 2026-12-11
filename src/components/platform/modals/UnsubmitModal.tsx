@@ -1,10 +1,11 @@
 "use client"
-import { useId, useState } from "react"
+import { useId } from "react"
 import { Button } from "@/components/platform/ui"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { formatShortDate } from "@/lib/deadline"
 import { useStore, useStoreUi } from "@/lib/store"
 import type { Checkpoint } from "@/lib/types"
+import { type SendResult, useAction } from "@/lib/use-action"
 import { weekName } from "./checkpoint-shared"
 import { Modal, ModalTitle } from "./Modal"
 
@@ -22,16 +23,17 @@ export function UnsubmitModal({ checkpoint }: { checkpoint: Checkpoint }) {
 	const week = weekOfCheckpoint(checkpoint)
 	const handedIn = stateOf(checkpoint.id).at
 	const titleId = useId()
-	const [busy, setBusy] = useState(false)
-	const [error, setError] = useState<string | null>(null)
+	const { busy, error, run } = useAction()
 
 	async function unsubmit() {
-		setBusy(true)
-		setError(null)
-		const refused = await unsubmitPhase(checkpoint.id)
-		setBusy(false)
-		if (refused) setError(refused)
-		else setOpenCheckpoint(null)
+		await run(
+			"unsubmit",
+			async (): Promise<SendResult<null>> => {
+				const refused = await unsubmitPhase(checkpoint.id)
+				return refused ? { message: refused, ok: false } : { data: null, ok: true }
+			},
+			() => setOpenCheckpoint(null),
+		)
 	}
 
 	return (
@@ -45,11 +47,15 @@ export function UnsubmitModal({ checkpoint }: { checkpoint: Checkpoint }) {
 							{error}
 						</p>
 					)}
-					<Button disabled={busy} onClick={() => setOpenCheckpoint(null)} variant="outline">
+					<Button disabled={busy !== null} onClick={() => setOpenCheckpoint(null)} variant="outline">
 						Keep it in review
 					</Button>
-					<Button disabled={busy} onClick={() => void unsubmit()} variant="solid">
-						{busy ? "Unsubmitting…" : week.id === WARMUP_WEEK_ID ? "Unsubmit your warm-up" : `Unsubmit week ${week.id}`}
+					<Button disabled={busy !== null} onClick={() => void unsubmit()} variant="solid">
+						{busy === null
+							? week.id === WARMUP_WEEK_ID
+								? "Unsubmit your warm-up"
+								: `Unsubmit week ${week.id}`
+							: "Unsubmitting…"}
 					</Button>
 				</>
 			}

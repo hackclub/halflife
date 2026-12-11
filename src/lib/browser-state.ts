@@ -43,19 +43,38 @@ export function useBrowserTimeZone(fallback: string): string {
 	)
 }
 
-function subscribeSecond(listener: () => void): () => void {
-	const timer = setInterval(listener, 1000)
-	return () => clearInterval(timer)
+/**
+ * The one shared ticker behind every ticking clock on the client.
+ *
+ * A single one-second interval feeds all subscribers, however many components ask: the claim timer on every queued row used to start an interval each. Subscribers whose snapshot floors to a coarser interval (a minute) see no re-render until their window actually turns over.
+ */
+const nowListeners = new Set<() => void>()
+let nowInterval: number | undefined
+
+function subscribeNow(listener: () => void): () => void {
+	nowListeners.add(listener)
+	nowInterval ??= window.setInterval(() => {
+		for (const tick of nowListeners) tick()
+	}, 1000)
+	return () => {
+		nowListeners.delete(listener)
+		if (nowListeners.size === 0 && nowInterval !== undefined) {
+			window.clearInterval(nowInterval)
+			nowInterval = undefined
+		}
+	}
 }
 
-function currentSecond(): number {
-	return Math.floor(Date.now() / 1000)
+/** The current time, refreshed at the given interval (one second by default). Null on the server and before the first client render. */
+export function useNow(intervalMs = 1000): Date | null {
+	const getSnapshot = useCallback(() => Math.floor(Date.now() / intervalMs), [intervalMs])
+	const tick = useSyncExternalStore(subscribeNow, getSnapshot, () => null)
+	return useMemo(() => (tick === null ? null : new Date(tick * intervalMs)), [tick, intervalMs])
 }
 
 /** The current time, updated every second. Null on the server and before the first client render. */
 export function useClock(): Date | null {
-	const second = useSyncExternalStore(subscribeSecond, currentSecond, () => null)
-	return useMemo(() => (second === null ? null : new Date(second * 1000)), [second])
+	return useNow(1000)
 }
 
 /** Whether a media query matches, false on the server. */

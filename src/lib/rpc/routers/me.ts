@@ -1,6 +1,6 @@
 import { readNpsState, writeNpsScore, writeNpsTexts } from "@/lib/airtable/nps"
 import { requireAppBaseUrl } from "@/lib/app-url"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
 import { avatarUrl } from "@/lib/avatar"
 import { PRINTERS } from "@/lib/config/printers"
 import { getBalances, getEarnedCredit } from "@/lib/currency"
@@ -114,30 +114,40 @@ export const meRouter = {
 			.select("participantGoal", "printerGoalId")
 			.first()
 
-		await db.orm.public.User.where({ id: context.gate.user.id }).update({
-			participantGoal: goal,
-			...(printer ? { printerGoalId: printer } : {}),
-		})
-
 		// A funding answer leaves the machine column alone, so the answer reports the machine that is still stored rather than claiming it was cleared.
 		const storedPrinter = printer ?? before?.printerGoalId ?? null
 
+		const { ip, userAgent } = await requestInfo()
 		const who = {
 			actorEmail: context.gate.user.email,
 			actorId: context.gate.user.id,
+			ip,
 			targetId: context.gate.user.id,
 			targetType: "User",
+			userAgent,
 		}
 
-		// The machine has its own audit trail because it is the part that moves money: every design approval from here on mints against it.
-		if (printer && before?.printerGoalId !== printer)
-			await logAudit({ action: AuditAction.USER_SET_PRINTER_GOAL, ...who, metadata: { printerGoalId: printer } })
+		// The update and its audits land together: the machine audit is the trail for the part that moves money, and a failure between the write and its audit would lose exactly that record (the retry then reads as no change).
+		await db.transaction(async tx => {
+			await tx.orm.public.User.where({ id: context.gate.user.id }).update({
+				participantGoal: goal,
+				...(printer ? { printerGoalId: printer } : {}),
+			})
 
-		// The only interesting fact about a change is what it changed from, and for the two funding answers it is also the count the program reports on.
-		await logAudit({
-			action: AuditAction.USER_SET_PARTICIPANT_GOAL,
-			...who,
-			metadata: { from: before?.participantGoal ?? null, printerGoalId: storedPrinter, to: goal },
+			// The machine has its own audit trail because it is the part that moves money: every design approval from here on mints against it.
+			if (printer && before?.printerGoalId !== printer)
+				await logAuditTx(tx, {
+					action: AuditAction.USER_SET_PRINTER_GOAL,
+					...who,
+					metadata: { printerGoalId: printer },
+				})
+
+			// The only interesting fact about a change is what it changed from, and for the two funding answers it is also the count the program reports on.
+			await logAuditTx(tx, {
+				action: AuditAction.USER_SET_PARTICIPANT_GOAL,
+				...who,
+				metadata: { from: before?.participantGoal ?? null, printerGoalId: storedPrinter, to: goal },
+			})
 		})
 
 		return { participantGoal: goal, printerGoalId: storedPrinter }

@@ -169,6 +169,21 @@ export const projectDisputesOf = (
 		]
 	})
 
+/**
+ * Blank dispute authors' Slack IDs for a caller with no PII clearance.
+ *
+ * The thread still names its authors, but the contact identifier does not ride along in the payload: both redaction branches (the user detail and this list) blank the owner's email/Slack and must do the same for every message author, or a VIEW_USERS caller who may not see contact details gets them all anyway. Avatars are resolved from the ID server-side before this point, so nothing visual changes.
+ */
+export function redactDisputeAuthorSlackIds(disputes: ProjectDirectoryDispute[]): ProjectDirectoryDispute[] {
+	return disputes.map(dispute => ({
+		...dispute,
+		messages: dispute.messages.map(message => ({
+			...message,
+			author: message.author ? { ...message.author, slackId: null } : null,
+		})),
+	}))
+}
+
 export async function listProjects(
 	opts: ProjectFilters & { cursor?: string; limit: number },
 	flags?: { includePii?: boolean },
@@ -284,47 +299,57 @@ export async function listProjects(
 		)
 		.all()
 	const resolverNames = await disputeResolverNames(rows.flatMap(row => row.submissions))
-	const items = rows.slice(0, opts.limit).map(row => {
-		// The foreign key is required, so a missing owner is a data-integrity error rather than a row to render without one.
-		if (!row.user) throw new Error(`project ${row.id} has no owner`)
-		return {
-			buildStatus: row.buildStatus,
-			designStatus: row.designStatus,
-			disputes: projectDisputesOf(row.submissions, resolverNames, {
-				id: row.user.id,
-				image: avatarUrl(row.user),
-				name: displayName(row.user),
-			}),
-			githubRepo: row.githubRepo,
-			grantSent: row.hcbGrantTopUps.length > 0,
-			grantUsd: row.grantUsd,
-			id: row.id,
-			latestSubmissionId: row.submissions.at(-1)?.id ?? null,
-			requestedTier: row.requestedTier,
-			starterProjectId: row.starterProjectId,
-			submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),
-			theme: row.theme,
-			tier: row.tier,
-			title: row.title,
-			updatedAt: parseDbTimestamp(row.updatedAt),
-			user: {
-				displayName: row.user.displayName,
-				email: row.user.email,
-				id: row.user.id,
-				image: row.user.image,
-				name: row.user.name,
-				slackId: row.user.slackId,
-				submissionExtensionUntil: parseNullableTimestamp(row.user.submissionExtensionUntil),
-			},
-			workSessions: row.workSessions,
+	const items = rows.slice(0, opts.limit).flatMap(row => {
+		// An orphaned project is skipped and logged rather than failing the whole directory.
+		if (!row.user) {
+			console.error(`[admin-projects] project ${row.id} has no owner; skipped`)
+			return []
 		}
+		return [
+			{
+				buildStatus: row.buildStatus,
+				designStatus: row.designStatus,
+				disputes: projectDisputesOf(row.submissions, resolverNames, {
+					id: row.user.id,
+					image: avatarUrl(row.user),
+					name: displayName(row.user),
+				}),
+				githubRepo: row.githubRepo,
+				grantSent: row.hcbGrantTopUps.length > 0,
+				grantUsd: row.grantUsd,
+				id: row.id,
+				latestSubmissionId: row.submissions.at(-1)?.id ?? null,
+				requestedTier: row.requestedTier,
+				starterProjectId: row.starterProjectId,
+				submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),
+				theme: row.theme,
+				tier: row.tier,
+				title: row.title,
+				updatedAt: parseDbTimestamp(row.updatedAt),
+				user: {
+					displayName: row.user.displayName,
+					email: row.user.email,
+					id: row.user.id,
+					image: row.user.image,
+					name: row.user.name,
+					slackId: row.user.slackId,
+					submissionExtensionUntil: parseNullableTimestamp(row.user.submissionExtensionUntil),
+				},
+				workSessions: row.workSessions,
+			},
+		]
 	})
 	const last = items.at(-1)
 	// The same rule as the user directory: the owner's contact details leave the server for ADMIN/AUDITOR only. A REVIEWER/FULFILLER gets names and roles, with no email or Slack id to scrape.
 	return {
 		items: includePii
 			? items
-			: items.map(row => Object.assign(row, { user: Object.assign(row.user, { email: "", slackId: null }) })),
+			: items.map(row =>
+					Object.assign(row, {
+						disputes: redactDisputeAuthorSlackIds(row.disputes),
+						user: Object.assign(row.user, { email: "", slackId: null }),
+					}),
+				),
 		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.updatedAt, id: last.id }) : null,
 	}
 }

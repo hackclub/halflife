@@ -91,39 +91,6 @@ export interface FulfillmentOrderRow {
 	user: { id: string; name: string | null }
 }
 
-/** One row as it comes out of the database, before the sheet's own arithmetic. Timestamps are Dates, parsed from the PostgreSQL text Prisma 8 returns. */
-export interface FulfillmentOrderModel {
-	cancellationReason: string | null
-	cancelledAt: string | null
-	deliveryPreference: Models.public_ShopOrder["deliveryPreference"]
-	fulfilledAt: string | null
-	fulfillmentMethod: Models.public_ShopOrder["fulfillmentMethod"]
-	fulfillmentStage: Models.public_ShopOrder["fulfillmentStage"]
-	grantCardCents: Models.public_ShopOrder["grantCardCents"]
-	grantCardMerchantIds: readonly string[]
-	grantCards: {
-		amountCents: number
-		error: string | null
-		grantCardMerchantIds: readonly string[]
-		hcbCardGrantId: string | null
-		id: string
-		status: Models.public_HcbShopGrantCard["status"]
-	}[]
-	holdReason: string | null
-	id: string
-	itemNameSnapshot: string
-	orderNumber: number
-	placedAt: Date
-	quantity: number
-	rejectionReason: string | null
-	shopItem: { costUsd: number | null; id: string }
-	status: Models.public_ShopOrder["status"]
-	trackingCarrier: string | null
-	trackingNumber: string | null
-	unitCostUsd: number | null
-	user: { displayName: string | null; encryptedAddressCountry: string | null; id: string; name: string | null }
-}
-
 /**
  * Orders for the fulfilment sheet, with each buyer's country.
  *
@@ -200,34 +167,42 @@ export async function listFulfillmentOrders(
 		.include("shopItem", item => item.select("costUsd", "id"))
 		.include("user", user => user.select("displayName", "encryptedAddressCountry", "id", "name"))
 		.all()
-	const models = rows.slice(0, opts.limit).map(row => {
-		if (!row.shopItem) throw new Error(`order ${row.id} has no item`)
-		if (!row.user) throw new Error(`order ${row.id} has no buyer`)
-		return {
-			cancellationReason: row.cancellationReason,
-			cancelledAt: row.cancelledAt,
-			deliveryPreference: row.deliveryPreference,
-			fulfilledAt: row.fulfilledAt,
-			fulfillmentMethod: row.fulfillmentMethod,
-			fulfillmentStage: row.fulfillmentStage,
-			// What a card for this order would pay now: its coins, a dollar a coin. The stored cost is not what the buyer paid.
-			grantCardCents: shopCardTargetCents(row.totalCredits),
-			grantCardMerchantIds: row.grantCardMerchantIds,
-			grantCards: row.grantCards,
-			holdReason: row.holdReason,
-			id: row.id,
-			itemNameSnapshot: row.itemNameSnapshot,
-			orderNumber: row.orderNumber,
-			placedAt: parseDbTimestamp(row.placedAt),
-			quantity: row.quantity,
-			rejectionReason: row.rejectionReason,
-			shopItem: row.shopItem,
-			status: row.status,
-			trackingCarrier: row.trackingCarrier,
-			trackingNumber: row.trackingNumber,
-			unitCostUsd: row.unitCostUsd,
-			user: row.user,
+	const models = rows.slice(0, opts.limit).flatMap(row => {
+		if (!row.shopItem) {
+			console.error(`[fulfillment] order ${row.id} has no item; skipped`)
+			return []
 		}
+		if (!row.user) {
+			console.error(`[fulfillment] order ${row.id} has no buyer; skipped`)
+			return []
+		}
+		return [
+			{
+				cancellationReason: row.cancellationReason,
+				cancelledAt: row.cancelledAt,
+				deliveryPreference: row.deliveryPreference,
+				fulfilledAt: row.fulfilledAt,
+				fulfillmentMethod: row.fulfillmentMethod,
+				fulfillmentStage: row.fulfillmentStage,
+				// What a card for this order would pay now: its coins, a dollar a coin. The stored cost is not what the buyer paid.
+				grantCardCents: shopCardTargetCents(row.totalCredits),
+				grantCardMerchantIds: row.grantCardMerchantIds,
+				grantCards: row.grantCards,
+				holdReason: row.holdReason,
+				id: row.id,
+				itemNameSnapshot: row.itemNameSnapshot,
+				orderNumber: row.orderNumber,
+				placedAt: parseDbTimestamp(row.placedAt),
+				quantity: row.quantity,
+				rejectionReason: row.rejectionReason,
+				shopItem: row.shopItem,
+				status: row.status,
+				trackingCarrier: row.trackingCarrier,
+				trackingNumber: row.trackingNumber,
+				unitCostUsd: row.unitCostUsd,
+				user: row.user,
+			},
+		]
 	})
 	const last = models.at(-1)
 

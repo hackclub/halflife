@@ -24,6 +24,14 @@ export const fmtInt = (n: number): string => n.toLocaleString("en-US")
 /** Hours, two decimals at most and never a trailing zero: 7.5h, 9h, 9.55h. The programme's one reading of an hours figure. */
 export const fmtHours = (h: number): string => `${round2(h)}h`
 
+/** The middle value, or null for none. */
+export const median = (values: number[]): number | null => {
+	if (values.length === 0) return null
+	const sorted = values.toSorted((a, b) => a - b)
+	const mid = Math.floor(sorted.length / 2)
+	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+}
+
 /** Hours and minutes, the way a person says a sitting's length: 45m, 2h, 2h 30m. */
 export const fmtHoursMinutes = (h: number): string => {
 	const m = Math.round(h * 60)

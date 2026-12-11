@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from "react"
 import { saveHackatimeHours } from "@/components/review/api"
 import type { EntrySave } from "@/components/review/EntryReview"
-import { formatDuration, parseDuration } from "@/components/review/format"
+import { formatDuration, parseDuration, secondsToHours } from "@/components/review/format"
 import { useAutosave } from "@/components/review/hooks"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper, StatusTag } from "@/components/review/ui"
@@ -83,7 +83,7 @@ function HackatimeCount({
 		if (value === "invalid") throw new Error("Use hours and minutes, like 2h 30m or 2.5")
 		// An empty box counts what Hackatime tracks, as an entry's counts its claim.
 		const seconds = value === "" ? link.claimedSeconds : Number(value)
-		await saveHackatimeHours({ hoursApproved: Math.round((seconds / 3600) * 1000) / 1000, id: link.id }, keepalive)
+		await saveHackatimeHours({ hoursApproved: secondsToHours(seconds), id: link.id }, keepalive)
 		runtime.refresh()
 	})
 	const reverted =

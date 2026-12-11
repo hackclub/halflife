@@ -1,9 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import { IconClock } from "@/components/platform/icons"
 import { onAccent } from "@/components/platform/ui"
-import { useClock } from "@/lib/browser-state"
+import { useClock, useNow } from "@/lib/browser-state"
 import { COUNTDOWN_UNITS, type CountdownParts, countdownParts, pad2 } from "@/lib/site/countdown"
 import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
@@ -30,14 +29,8 @@ export const DEADLINE_COPY = {
  * The ms left to a moment, null until mounted, refreshed each second. The server render and the first paint both see null, so the figures are placeholders until an effect has run.
  */
 function useRemaining(closesAt: number): number | null {
-	const [remaining, setRemaining] = useState<number | null>(null)
-	useEffect(() => {
-		const tick = () => setRemaining(closesAt - Date.now())
-		tick()
-		const timer = setInterval(tick, 1000)
-		return () => clearInterval(timer)
-	}, [closesAt])
-	return remaining
+	const now = useNow()
+	return now === null ? null : closesAt - now.getTime()
 }
 
 /**
