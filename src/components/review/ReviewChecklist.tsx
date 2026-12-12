@@ -6,7 +6,7 @@ import { type RepoFileKind, THEME_REPO_REQUIREMENTS } from "@/lib/config/repo-ch
 import type { Theme } from "@/lib/enums"
 import type { ReviewDetail } from "@/lib/review-platform/types"
 
-export type ReviewStepKey = "readme" | "bom" | "pcb" | "cad" | "firmware" | "time"
+export type ReviewStepKey = "demo" | "readme" | "bom" | "pcb" | "cad" | "firmware" | "time"
 
 export interface ReviewStep {
 	key: ReviewStepKey
@@ -14,8 +14,8 @@ export interface ReviewStep {
 	needs: ReactNode
 }
 
-/** The file viewer's pinned groups each step jumps to, the first that has a file winning. Time opens the journal instead. */
-export const STEP_FILES: { [_ in Exclude<ReviewStepKey, "time">]: string[] } = Object.freeze({
+/** The file viewer's pinned groups each step jumps to, the first that has a file winning. Time opens the journal and the demo the submission tab instead. */
+export const STEP_FILES: { [_ in Exclude<ReviewStepKey, "demo" | "time">]: string[] } = Object.freeze({
 	bom: ["Parts list", "Readme"],
 	cad: ["3D"],
 	firmware: ["Firmware"],
@@ -36,11 +36,11 @@ function Week({ required }: { required: boolean }) {
 /**
  * Fabricate's review checklist, on Half Life's rules: what a reviewer checks before deciding, each step jumping to where it is looked at.
  *
- * Fabricate asks every ship for the same files. A Half Life week names its own (`THEME_REPO_REQUIREMENTS`), so the PCB, CAD and firmware steps are only shown for a week that asks for them, saying whether it requires or only recommends them. The BOM step is shown on every design. A build is checked on the README and the journal alone; its files were checked at design. An offline pack saved before the theme was sent shows every step.
+ * Fabricate asks every ship for the same files. A Half Life week names its own (`THEME_REPO_REQUIREMENTS`), so the PCB, CAD and firmware steps are only shown for a week that asks for them, saying whether it requires or only recommends them. The BOM step is shown on every design. A build is checked on what /docs/submitting-builds asks for – the demo video or failure write-up, and the build's journal – with the README only as the yardstick for the demo; its files were checked at design. An offline pack saved before the theme was sent shows every step.
  */
 export function reviewSteps(detail: ReviewDetail): ReviewStep[] {
 	const { project, ship } = detail
-	const design = ship.kind === "design"
+	if (ship.kind !== "design") return buildSteps(detail)
 	const theme: Theme | undefined = project.themeKey
 	const rules = theme === undefined ? null : THEME_REPO_REQUIREMENTS[theme]
 	const asked = (kinds: readonly RepoFileKind[]): { required: boolean } | null => {
@@ -61,24 +61,22 @@ export function reviewSteps(detail: ReviewDetail): ReviewStep[] {
 				</ul>
 			),
 		},
+		{
+			key: "bom",
+			label: "BOM",
+			needs: (
+				<>
+					<p>A bom*.csv or a README table the grant can be checked against, with:</p>
+					<ul>
+						<li>Each part, named specifically</li>
+						<li>Quantity</li>
+						<li>Price and a link for every part the grant pays for</li>
+					</ul>
+					<p>Printing at home, at school or by a friend is fine, and $0 for parts they already have.</p>
+				</>
+			),
+		},
 	]
-	if (!design) return [...steps, timeStep]
-
-	steps.push({
-		key: "bom",
-		label: "BOM",
-		needs: (
-			<>
-				<p>A bom*.csv or a README table the grant can be checked against, with:</p>
-				<ul>
-					<li>Each part, named specifically</li>
-					<li>Quantity</li>
-					<li>Price and a link for every part the grant pays for</li>
-				</ul>
-				<p>Printing at home, at school or by a friend is fine, and $0 for parts they already have.</p>
-			</>
-		),
-	})
 
 	const pcb = asked(STEP_KINDS.pcb)
 	if (pcb) {
@@ -149,6 +147,73 @@ export function reviewSteps(detail: ReviewDetail): ReviewStep[] {
 		})
 
 	return [...steps, timeStep]
+}
+
+/** A build's steps, from /docs/submitting-builds: the demo (or the write-up in its place), the README it is judged against, and the build's own time. */
+function buildSteps({ ship }: ReviewDetail): ReviewStep[] {
+	const writeup = Boolean(ship.failureWhatBroke || ship.failureHowToFix || (!ship.demoVideoUrl && ship.notes))
+	return [
+		writeup
+			? {
+					key: "demo",
+					label: "Write-up",
+					needs: (
+						<>
+							<p>Handed in as not working yet. Both halves are at least 300 characters and specific to this project:</p>
+							<ul>
+								<li>What they expected to happen, and what actually happened</li>
+								<li>What they tested to narrow it down, and what they found</li>
+								<li>What they think is causing it</li>
+								<li>What they would change to fix it</li>
+							</ul>
+							<p>An honest failure passes. A vague one that could be about any project doesn&rsquo;t.</p>
+						</>
+					),
+				}
+			: {
+					key: "demo",
+					label: "Demo",
+					needs: (
+						<ul>
+							<li>About 30 seconds of the real project, turned on and doing what it was built to do</li>
+							<li>The maker explains it in a voiceover</li>
+							<li>It&rsquo;s the project in the README, not a different or borrowed one</li>
+						</ul>
+					),
+				},
+		{
+			key: "readme",
+			label: "README",
+			needs: (
+				<p>
+					Checked at design. Here it&rsquo;s what the demo is judged against: it should still say what the project does,
+					so you can tell whether the video shows that.
+				</p>
+			),
+		},
+		{
+			key: "time",
+			label: "Time",
+			needs: (
+				<>
+					<p>Only build work counts, and the journal shows it. Deflate anything it doesn&rsquo;t:</p>
+					<ul>
+						<li>
+							Building is getting the project working: sanding and finishing parts, assembly, soldering, testing and
+							debugging the board, firmware and wiring. Design work belongs to the design
+						</li>
+						<li>Painting and art count up to 30% of the build&rsquo;s time. Cut anything past that</li>
+						<li>
+							Written entries are backed by photos of the build: before and after soldering, sanding, the bug. The docs
+							ask for about 2 an hour, but that&rsquo;s a guide: fewer isn&rsquo;t a reason to return on its own, only
+							hours the photos don&rsquo;t back
+						</li>
+						<li>Lapses point at the work, not the maker&rsquo;s face</li>
+					</ul>
+				</>
+			),
+		},
+	]
 }
 
 const timeStep: ReviewStep = {

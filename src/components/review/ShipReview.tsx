@@ -166,10 +166,14 @@ function ShipReviewInner({
 		runtime.push(nextHref)
 	}, [mine, nextHref, runtime, ship.id])
 
-	// A step opens where it is checked: the journal for time, otherwise the file viewer on the first pinned group (Readme, Parts list, PCB…) the repo has.
+	// A step opens where it is checked: the journal for time, the submission tab for a build's demo, otherwise the file viewer on the first pinned group (Readme, Parts list, PCB…) the repo has.
 	function goToStep(step: ReviewStepKey): void {
 		if (step === "time") {
 			showTab("deflation")
+			return
+		}
+		if (step === "demo") {
+			showTab("submission")
 			return
 		}
 		setHurtGoto(g => ({ at: (g?.at ?? 0) + 1, groups: STEP_FILES[step] }))

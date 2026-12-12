@@ -344,6 +344,7 @@ async function packRepo(cache: Cache, id: string, tally: Tally): Promise<void> {
 /** Every picture and video the screen shows outside the file viewer. */
 function mediaOf(detail: ReviewDetail): string[] {
 	const urls = new Set<string>(detail.ship.imageUrls)
+	if (detail.ship.demoVideoUrl) urls.add(detail.ship.demoVideoUrl)
 	for (const entry of detail.entries) {
 		for (const url of entry.imageUrls) urls.add(url)
 		for (const url of entry.timelapseUrls) if (!lapseId(url)) urls.add(url)

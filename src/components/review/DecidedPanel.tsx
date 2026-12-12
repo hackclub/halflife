@@ -100,8 +100,12 @@ export function DecidedPanel({
 				) : null}
 				<dt>Message</dt>
 				<dd className="[white-space:pre-wrap]">{decision?.feedback || "—"}</dd>
-				<dt>Features</dt>
-				<dd className="[white-space:pre-wrap]">{decision?.technicalFeatures || "—"}</dd>
+				{ship.kind === "design" || decision?.technicalFeatures ? (
+					<>
+						<dt>Features</dt>
+						<dd className="[white-space:pre-wrap]">{decision?.technicalFeatures || "—"}</dd>
+					</>
+				) : null}
 				{decision?.unified && ship.status === "approved" ? (
 					<>
 						<dt>Unified</dt>
