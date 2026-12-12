@@ -14,7 +14,13 @@ import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { carriedProjectDeflation } from "@/lib/review-hours"
-import { approvalStamp, type JustificationContext, justificationSignOff } from "@/lib/review-platform/justification"
+import {
+	approvalStamp,
+	buildOnlyNote,
+	buildWriteupParagraph,
+	type JustificationContext,
+	justificationSignOff,
+} from "@/lib/review-platform/justification"
 import { renderReviewMarkdown } from "@/lib/review-platform/markdown"
 import type { QueueFilters } from "@/lib/review-platform/queue-filters"
 import { nextPending } from "@/lib/review-platform/queue-list"
@@ -56,6 +62,10 @@ function timelapseLinks(timelapses: readonly { externalId: string | null; playba
  * The links are absolute because the text leaves Half Life: it is read in the unified database by people who have never opened the platform. With no public origin they are empty rather than starting at `/`.
  */
 function justificationContext(opts: {
+	/** A build's design hours as approved, so the build's account can say they are not in its own total. */
+	designHours: number | null
+	/** A build's failure write-up paragraph, when it was handed in as not working yet. */
+	writeup: string | null
 	hackatimeId: string | null
 	hackatimeProjects: string[]
 	kind: "design" | "build"
@@ -71,13 +81,15 @@ function justificationContext(opts: {
 	return {
 		hackatimeId: opts.hackatimeId,
 		hackatimeProjects: opts.hackatimeProjects,
-		intro: `This is the ${opts.kind} submission of ${opts.title} for Half Life (${opts.theme}). Submitted ${approvalStamp(opts.submittedAt, opts.timeZone)}.`,
+		// A build is the second row for the same repository in the unified database, so its account says outright that the design's time is not in it.
+		intro: `This is the ${opts.kind} submission of ${opts.title} for Half Life (${opts.theme}). Submitted ${approvalStamp(opts.submittedAt, opts.timeZone)}.${opts.kind === "build" ? ` ${buildOnlyNote(opts.designHours)}` : ""}`,
 		journalingUrl: base ? `${base}/docs/journalling` : "",
 		projectUrl: projectUrl(opts.projectId),
 		repoLink: opts.repoLink,
 		signOff: justificationSignOff(opts.viewer.displayName),
-		submittingUrl: base ? `${base}/docs/submitting` : "",
+		submittingUrl: base ? `${base}/docs/${opts.kind === "build" ? "submitting-builds" : "submitting"}` : "",
 		timeZone: opts.timeZone,
+		writeup: opts.writeup,
 	}
 }
 
@@ -383,7 +395,7 @@ export async function getReviewDetail(
 		return url ? [url] : []
 	})
 	const cover = publicUrlFor(project.coverImageKey)
-	// A build's demo video rides on the hand-in itself, among the gallery's media like a session clip.
+	// A build's demo video rides on the hand-in itself, and is shown apart from the gallery: it is what a build is reviewed on first.
 	const demo = row.phase === Phase.BUILD ? publicUrlFor(row.demoVideoKey ?? null) : null
 
 	return {
@@ -394,6 +406,7 @@ export async function getReviewDetail(
 		entries,
 		history: earlier,
 		justification: justificationContext({
+			designHours: project.designApprovedHours ?? null,
 			hackatimeId: maker.hackatimeUserId,
 			hackatimeProjects: links.map(link => link.hackatimeProject),
 			kind: row.phase === Phase.DESIGN ? "design" : "build",
@@ -404,6 +417,7 @@ export async function getReviewDetail(
 			timeZone: settings.programTimezone,
 			title: projectDisplayTitle(project),
 			viewer,
+			writeup: row.phase === Phase.BUILD ? buildWriteupParagraph(row) : null,
 		}),
 		lastDecisionId: lastDecision && lastDecision.submissionId !== row.id ? lastDecision.submissionId : null,
 		maker: {
@@ -475,13 +489,14 @@ export async function getReviewDetail(
 									},
 					}
 				: null,
+			demoVideoUrl: demo,
 			extraNotes: row.extraNotes,
 			failureHowToFix: row.failureHowToFix,
 			failureWhatBroke: row.failureWhatBroke,
 			fundingCapUsd: row.fundingCapUsd,
 			fundingDeclined: row.fundingDeclined,
 			id: row.id,
-			imageUrls: [...(cover ? [cover] : []), ...(demo ? [demo] : []), ...attachments],
+			imageUrls: [...(cover ? [cover] : []), ...attachments],
 			kind: row.phase === Phase.DESIGN ? "design" : "build",
 			notes: row.notes,
 			onTime: row.onTime,

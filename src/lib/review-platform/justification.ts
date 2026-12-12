@@ -1,3 +1,4 @@
+import { type BuildFailureWriteup, hasBuildFailureWriteup } from "@/lib/config/program"
 import type { ReviewEntry } from "@/lib/review-platform/types"
 
 /**
@@ -29,6 +30,8 @@ export interface JustificationContext {
 	submittingUrl: string
 	/** The program's time zone, which the approval stamp is written in. */
 	timeZone: string
+	/** A build handed in as not working yet: its write-up, as the paragraph after the intro (see `buildWriteupParagraph`). */
+	writeup?: string | null
 }
 
 export interface JustificationInput {
@@ -64,6 +67,44 @@ const cutLinks = (input: JustificationInput): HackatimeCut[] =>
 	(input.hackatimeLinks ?? []).filter(
 		link => link.approvedSeconds !== null && link.approvedSeconds < link.claimedSeconds,
 	)
+
+/** What a build's first paragraph adds: the design is the other row for the same repository in the unified database, and none of its time is in this one. */
+export function buildOnlyNote(designHours: number | null): string {
+	const approved = designHours === null ? "" : ` (${Math.round(designHours * 100) / 100}h approved)`
+	return `The design was a separate submission${approved}. This build counts only time logged for the build: none of the design's journal entries, timelapses or Hackatime are counted again here.`
+}
+
+/**
+ * A build justification stored before builds had their own rules page and note: points it at the build rules, adds the note to its first paragraph, and drops the technical features, which a build is not asked for. A text that already has them comes back unchanged.
+ */
+export function upgradeBuildJustification(text: string, designHours: number | null, writeup: string | null): string {
+	let out = withTechnicalFeatures(text, "").replace(/\/docs\/submitting(?=\s)/, "/docs/submitting-builds")
+	const firstEnd = (): number => (out.includes("\n\n") ? out.indexOf("\n\n") : out.length)
+	if (!out.includes("This build counts only time logged for the build"))
+		out = `${out.slice(0, firstEnd())} ${buildOnlyNote(designHours)}${out.slice(firstEnd())}`
+	if (writeup && !out.includes(WRITEUP_LEAD)) out = `${out.slice(0, firstEnd())}\n\n${writeup}${out.slice(firstEnd())}`
+	return out
+}
+
+/** What starts a build's write-up paragraph. */
+const WRITEUP_LEAD =
+	"Not working yet: the maker handed in a write-up instead of a demo video, so there is no Playable URL."
+
+/**
+ * A build handed in as not working yet, as the justification's second paragraph: the write-up is the evidence in place of the video, and the justification is the only free text Unified reads verbatim. Null for a build with a demo video, or with nothing written.
+ *
+ * Each half is kept to one line, since the reviewer-editable paragraphs are found by their blank-line ends. A hand-in from before the write-up was split carries it whole in its notes.
+ */
+export function buildWriteupParagraph(handIn: BuildFailureWriteup & { demoVideoKey?: string | null }): string | null {
+	if (handIn.demoVideoKey || !hasBuildFailureWriteup(handIn)) return null
+	const whatBroke = oneLine(handIn.failureWhatBroke ?? "")
+	const howToFix = oneLine(handIn.failureHowToFix ?? "")
+	const lines =
+		whatBroke || howToFix
+			? [whatBroke && `What broke: ${whatBroke}`, howToFix && `How they would fix it: ${howToFix}`]
+			: [`Write-up: ${oneLine(handIn.notes ?? "")}`]
+	return [WRITEUP_LEAD, ...lines.filter(Boolean)].join("\n")
+}
 
 /** What the hours paragraph puts before the reviewer's "Hours justification". */
 const HOURS_JUSTIFICATION_LEAD =
@@ -255,6 +296,7 @@ export function composeJustification(input: JustificationInput): string {
 
 	return [
 		context.intro,
+		context.writeup,
 		`This project was approved at ${approvalStamp(input.approvedAt, context.timeZone)}`,
 		`The project was checked to ensure it meets our requirements of a "shipped" hardware project, which are set out here: ${context.submittingUrl} Journaling time was then verified/deflated by @${input.reviewer} to ensure it meets our policies, set out here: ${context.journalingUrl}`,
 		[

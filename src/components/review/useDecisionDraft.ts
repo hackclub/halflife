@@ -121,7 +121,8 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 			hoursJustification,
 			project: projectDeflation.on,
 			reviewer: viewer.displayName,
-			technicalFeatures,
+			// A build is judged on its demo, and its features were given at design, so its account carries none.
+			technicalFeatures: detail.ship.kind === "design" ? technicalFeatures : "",
 		})
 	const justificationAt = (approvedAt: Date): string =>
 		justificationBase

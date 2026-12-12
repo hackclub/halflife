@@ -7,6 +7,7 @@ import { ageTone, formatDollars, formatHours } from "@/components/review/format"
 import { ImageGallery } from "@/components/review/ImageGallery"
 import { Notices } from "@/components/review/Notices"
 import { ReviewNotes } from "@/components/review/ReviewNotes"
+import { useMediaSrc } from "@/components/review/runtime"
 import { ShipTable } from "@/components/review/ShipTable"
 import { TelescreenCards, TelescreenTags } from "@/components/review/TelescreenCards"
 import { Paper, SafeLink, StatusTag, TierTag, TypedText } from "@/components/review/ui"
@@ -41,6 +42,7 @@ export function SubmissionTab({
 	viewer: ReviewViewer
 }) {
 	const { breakdown, maker, project, ship } = detail
+	const mediaSrc = useMediaSrc()
 	const pending = ship.status === "pending"
 	const design = ship.kind === "design"
 	return (
@@ -83,29 +85,8 @@ export function SubmissionTab({
 						<TelescreenTags telescreen={detail.telescreen} />
 						{detail.dispute && !detail.dispute.resolvedAt ? <StatusTag label="Disputed" status="flagged" /> : null}
 					</p>
-					{/* A build handed in without a demo video carries its failure write-up in two halves; an older hand-in carries the whole write-up in its notes. */}
-					{ship.kind === "build" && (ship.failureWhatBroke || ship.failureHowToFix) ? (
-						<>
-							{ship.failureWhatBroke ? (
-								<div>
-									<p className="field__label">What broke</p>
-									<TypedText text={ship.failureWhatBroke} />
-								</div>
-							) : null}
-							{ship.failureHowToFix ? (
-								<div>
-									<p className="field__label">How the maker would fix it</p>
-									<TypedText text={ship.failureHowToFix} />
-								</div>
-							) : null}
-						</>
-					) : ship.notes ? (
-						<div>
-							{/* A build's notes are the write-up it was handed in with instead of a demo video. */}
-							{ship.kind === "build" ? <p className="field__label">Why it does not work yet</p> : null}
-							<TypedText text={ship.notes} />
-						</div>
-					) : null}
+					{/* A build's write-up has its own panel below, where its demo would be. */}
+					{ship.notes && !hasWriteup(ship) ? <TypedText text={ship.notes} /> : null}
 					{ship.extraNotes ? (
 						<div>
 							<p className="field__label">Maker&rsquo;s notes</p>
@@ -164,6 +145,18 @@ export function SubmissionTab({
 				</div>
 			</Paper>
 
+			{/* The submit sheet tells makers reviewers watch the demo first, so it gets a player of its own rather than a thumbnail in the gallery. */}
+			{ship.demoVideoUrl ? (
+				<Paper title="Demo video">
+					<p className="field__hint">
+						About 30 seconds of the project doing what it was built to do, with the maker explaining it over the top.
+					</p>
+					{/* biome-ignore lint/a11y/useMediaCaption: a participant upload, and there is no caption file to point a track at. An empty track is announced as an empty caption, which is worse than none. */}
+					<video className="review-demo" controls playsInline preload="metadata" src={mediaSrc(ship.demoVideoUrl)} />
+				</Paper>
+			) : null}
+			{hasWriteup(ship) ? <WriteupPaper ship={ship} /> : null}
+
 			{design && detail.bom.length > 0 ? (
 				<Paper title="BOM">
 					<BomSnapshot lines={detail.bom} taxShippingUsd={detail.bomTaxShippingUsd} />
@@ -219,5 +212,44 @@ export function SubmissionTab({
 				</dl>
 			</Paper>
 		</div>
+	)
+}
+
+type Ship = ReviewDetail["ship"]
+
+/** A build handed in as not working yet: its write-up in two halves, or, from before the split, whole in its notes. */
+const hasWriteup = (ship: Ship): boolean =>
+	ship.kind === "build" && Boolean(ship.failureWhatBroke || ship.failureHowToFix || (!ship.demoVideoUrl && ship.notes))
+
+/** The write-up stands in for the demo video, so it sits where the video would: a panel of its own under the overview. */
+function WriteupPaper({ ship }: { ship: Ship }) {
+	const split = Boolean(ship.failureWhatBroke || ship.failureHowToFix)
+	return (
+		<Paper title="Write-up">
+			<div className="paper-stack" style={{ gap: "var(--space-1)" }}>
+				<p className="field__hint">Handed in as not working yet, with this in place of a demo video.</p>
+				{split ? (
+					<>
+						{ship.failureWhatBroke ? (
+							<div>
+								<p className="field__label">What broke</p>
+								<TypedText text={ship.failureWhatBroke} />
+							</div>
+						) : null}
+						{ship.failureHowToFix ? (
+							<div>
+								<p className="field__label">How the maker would fix it</p>
+								<TypedText text={ship.failureHowToFix} />
+							</div>
+						) : null}
+					</>
+				) : (
+					<div>
+						<p className="field__label">Why it does not work yet</p>
+						<TypedText text={ship.notes ?? ""} />
+					</div>
+				)}
+			</div>
+		</Paper>
 	)
 }

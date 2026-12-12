@@ -11,7 +11,12 @@ import { HttpError } from "@/lib/errors"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
-import { composeJustification, signedJustification } from "@/lib/review-platform/justification"
+import {
+	buildWriteupParagraph,
+	composeJustification,
+	signedJustification,
+	upgradeBuildJustification,
+} from "@/lib/review-platform/justification"
 import { getReviewDetail } from "@/lib/review-platform/queries"
 import type { ReviewViewer } from "@/lib/review-platform/types"
 import { parseDbTimestamp } from "@/lib/time"
@@ -89,7 +94,7 @@ export async function approvalJustification(review: {
 		hackatimeLinks: detail.breakdown.hackatimeLinks,
 		...(review.projectHours === null ? {} : { hoursJustification: review.deflationReason ?? "", project: true }),
 		reviewer,
-		technicalFeatures: review.technicalFeatures ?? "",
+		technicalFeatures: detail.ship.kind === "design" ? (review.technicalFeatures ?? "") : "",
 	})
 	return signedJustification(text, reviewer)
 }
@@ -105,11 +110,18 @@ export async function generatedValues(review: {
 	phase: Phase
 	themeProjectId: string
 }): Promise<Generated> {
-	const [cells, project] = await Promise.all([
+	const [cells, project, handIn] = await Promise.all([
 		yswsFieldsFor(review.themeProjectId, review.phase, { preview: true }),
 		db.orm.public.ThemeProject.whereUnique({ id: review.themeProjectId })
 			.select("approvedHours", "designApprovedHours")
 			.first(),
+		// The latest hand-in, as the row's Playable URL reads it: a build without a video carries its write-up in the justification instead.
+		review.phase === Phase.BUILD
+			? db.orm.public.PhaseSubmission.where({ phase: review.phase, themeProjectId: review.themeProjectId })
+					.orderBy(submission => submission.createdAt.desc())
+					.select("demoVideoKey", "failureHowToFix", "failureWhatBroke", "notes")
+					.first()
+			: null,
 	])
 	if (!cells || !project) throw new HttpError("NOT_FOUND", "The project behind this approval is gone")
 	const claimed = numberCell(cells[fieldKey(YSWS_SUBMISSION.fields.hoursSelfReported)])
@@ -124,7 +136,15 @@ export async function generatedValues(review: {
 	const values: UnifiedFieldValues = {
 		...unifiedDefaults(fields),
 		overrideHoursSpent: hours === null ? "" : String(hours),
-		overrideHoursSpentJustification: review.justification ?? "",
+		// A build approved before builds had their own rules page carries the design's link and no word on the design's hours.
+		overrideHoursSpentJustification:
+			review.justification && review.phase === Phase.BUILD
+				? upgradeBuildJustification(
+						review.justification,
+						project.designApprovedHours ?? null,
+						handIn ? buildWriteupParagraph(handIn) : null,
+					)
+				: (review.justification ?? ""),
 	}
 	const shots: unknown = cells[fieldKey(YSWS_SUBMISSION.fields.screenshot)]
 	const screenshots = Array.isArray(shots)

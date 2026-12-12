@@ -187,6 +187,8 @@ export interface ReviewShip {
 	claimerName: string | null
 	decision: ReviewDecision | null
 	/** The maker's optional notes about the project, from the submit sheet. */
+	/** A build's demo video, shown on its own above everything else. Missing from offline packs saved before it was sent, which carry it in `imageUrls`. */
+	demoVideoUrl?: string | null
 	extraNotes: string | null
 	/** How the maker would fix it: the second half of a build's failure write-up. Only a split write-up made since the field existed has it. Missing from offline packs saved before it was sent. */
 	failureHowToFix?: string | null
