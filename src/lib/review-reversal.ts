@@ -181,11 +181,21 @@ export async function unapproveInTransaction(
 		}
 	}
 
+	// The latest hand-in's reviews, and any approval left standing on an earlier one. Earlier returns and rejections are history the maker already acted on, so they stay, and the review page's earlier ships keep their reviewer and feedback.
+	const latest = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId })
+		.orderBy(submission => submission.createdAt.desc())
+		.select("id")
+		.first()
 	await tx.orm.public.SubmissionReview.where({ invalidated: false })
 		.where(review =>
 			review.submission.some(submission =>
 				and(submission.phase.eq(phase), submission.themeProjectId.eq(themeProjectId)),
 			),
+		)
+		.where(review =>
+			latest
+				? or(review.result.eq(ReviewResult.APPROVED), review.submissionId.eq(latest.id))
+				: review.result.eq(ReviewResult.APPROVED),
 		)
 		.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
 

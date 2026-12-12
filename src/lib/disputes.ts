@@ -1,5 +1,5 @@
 import "server-only"
-import { and } from "@prisma/orm-postgres/orm-client"
+import { and, or } from "@prisma/orm-postgres/orm-client"
 import { mirrorDisputeToYsws } from "@/lib/airtable/dispute-sync"
 import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor } from "@/lib/airtable/sync-labels"
@@ -194,6 +194,8 @@ export async function sendDisputedPhaseBack(
 					and(candidate.phase.eq(phase), candidate.themeProjectId.eq(themeProjectId)),
 				),
 			)
+			// The disputed hand-in's reviews, and any approval left standing on an earlier one; earlier returns stay as history.
+			.where(review => or(review.result.eq(ReviewResult.APPROVED), review.submissionId.eq(submission.id)))
 			.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
 		await tx.orm.public.PhaseSubmission.where({ id: submission.id }).update({
 			resolvedAt: null,
