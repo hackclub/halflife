@@ -422,6 +422,8 @@ export interface UnifiedReviewDetail {
 	reviewerMessage: string
 	reviewerName: string
 	screenshotOptions: string[]
+	/** What to show for a screenshot whose own link will not load here: a README's pasted GitHub image, by its freshly signed URL. */
+	screenshotPreviews: { [url: string]: string }
 	screenshots: string[]
 	/** When it reached the unified database, and who sent it from T2 – null for one ticked by hand in the base. Null while it waits. */
 	sent: { at: string; by: string | null } | null

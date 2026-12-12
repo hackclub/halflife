@@ -372,6 +372,7 @@ function UnifiedReviewInner({
 								setSaved(false)
 							}}
 							options={detail.screenshotOptions}
+							previews={detail.screenshotPreviews}
 							value={screenshots}
 						/>
 						{hours}

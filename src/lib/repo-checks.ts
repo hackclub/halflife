@@ -410,6 +410,23 @@ const rawFileUrl = (source: string): string =>
 		.replace(/^https?:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|raw)\/(.+)$/i, "https://raw.githubusercontent.com/$1/$2")
 		.replace(/^(https?:\/\/gitlab\.com\/.+?)\/-\/blob\//i, "$1/-/raw/")
 
+const withoutExtension = (file: string): string => file.replace(/\.[^./]+$/, "")
+
+/** A relative README picture as the repo spells it. The raw host is case-sensitive, so `Images/a.png` for `IMAGES/a.png` is a broken image; a path missing its extension takes the one file it names. Null when the repo has no such file. */
+function repoImagePath(source: string, snap: RepoSnapshot): string | null {
+	if (/^([a-z][a-z\d+.-]*:|\/\/)/i.test(source) || snap.files.length === 0) return source
+	let path: string
+	try {
+		path = decodeURIComponent(source.replace(/[?#].*$/, "").replace(/^\.?\//, "")).toLowerCase()
+	} catch {
+		return source
+	}
+	const stems = snap.files.filter(file => withoutExtension(file.toLowerCase()) === path)
+	const found = snap.files.find(file => file.toLowerCase() === path) ?? (stems.length === 1 ? stems[0] : undefined)
+	if (found) return found.split("/").map(encodeURIComponent).join("/")
+	return snap.truncated ? source : null
+}
+
 export async function readmeImageUrls(repoLink: string | null): Promise<string[]> {
 	const ref = repoRefFromLink(repoLink)
 	if (!ref) return []
@@ -420,8 +437,10 @@ export async function readmeImageUrls(repoLink: string | null): Promise<string[]
 			? `https://${ref.forge.hostname}/${ref.ownerPath}/${ref.repo}/-/raw/HEAD/`
 			: `https://raw.githubusercontent.com/${ref.ownerPath}/${ref.repo}/HEAD/`
 	const urls = readmeImageSources(snap.readme).flatMap(source => {
+		const path = repoImagePath(source, snap)
+		if (path === null) return []
 		try {
-			const url = new URL(rawFileUrl(source.replace(/^\//, "")), raw)
+			const url = new URL(rawFileUrl(path.replace(/^\//, "")), raw)
 			// A README picture at our own host would be auto-loaded by the Unified screenshot picker in a
 			// reviewer's browser – a credentialed GET at a maker-chosen path, like the journal guard refuses.
 			return url.protocol === "https:" || url.protocol === "http:" ? (isOwnHostUrl(url.href) ? [] : [url.href]) : []
@@ -430,6 +449,50 @@ export async function readmeImageUrls(repoLink: string | null): Promise<string[]
 		}
 	})
 	return [...new Set(urls)]
+}
+
+const GITHUB_ATTACHMENT = /^https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f-]{36})$/i
+
+/** Whether a link is a README's pasted GitHub image, which loads only for a signed-in GitHub visitor (a 404 in an `<img>` here, and to Airtable). */
+export const isGithubAttachment = (url: string): boolean => GITHUB_ATTACHMENT.test(url)
+
+/**
+ * The README's pasted GitHub images, each mapped to the URL GitHub signed for its own rendering of the README. A signed URL lasts about five minutes, so it is fetched when it is about to be loaded – by the picker's page, or by Airtable at the send – and never stored. Empty when the repo is not a readable GitHub repo or none of `urls` is such an image.
+ */
+export async function signedGithubAttachments(
+	repoLink: string | null,
+	urls: readonly string[],
+): Promise<{ [url: string]: string }> {
+	const ref = repoRefFromLink(repoLink)
+	if (ref?.forge.id !== "github" || !urls.some(isGithubAttachment)) return {}
+	// The snapshot is what refuses a private repo; the rendering below is read with the server's token.
+	if ((await snapshot(ref)).kind !== "ok") return {}
+	const token = process.env.GITHUB_TOKEN
+	let html: string
+	try {
+		const res = await fetch(`https://api.github.com/repos/${ref.ownerPath}/${ref.repo}/readme`, {
+			cache: "no-store",
+			headers: { Accept: "application/vnd.github.html", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+			signal: AbortSignal.timeout(10_000),
+		})
+		if (!res.ok) return {}
+		html = await res.text()
+	} catch {
+		return {}
+	}
+	const signed: { [url: string]: string } = {}
+	for (const url of urls) {
+		const id = GITHUB_ATTACHMENT.exec(url)?.[1]
+		const match = id
+			? new RegExp(
+					String.raw`https://private-user-images\.githubusercontent\.com/\d+/\d+-${id}\.\w+\?jwt=[\w.-]+`,
+					"i",
+				).exec(html)
+			: null
+		const [found] = match ?? []
+		if (found) signed[url] = found
+	}
+	return signed
 }
 
 /**
