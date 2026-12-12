@@ -141,12 +141,32 @@ export interface ReconcileResult {
 	unrecovered: number
 }
 
+/** In the note of a row whose take-back fell short. The shortfall is written off there, and later reconciles count it as settled. */
+export const WRITE_OFF_MARK = "could not be taken back"
+
+/**
+ * How much of `current` a take-back may still recover: what was credited since the last row that wrote off a shortfall. Everything up to that row was settled when it was written.
+ */
+async function recoverableSinceWriteOff(tx: DbOrTx, params: ReconcileParams, current: number): Promise<number> {
+	const scope = { kind: params.kind, themeProjectId: params.themeProjectId, userId: params.userId }
+	const last = await tx.orm.public.LedgerEntry.where(scope)
+		.where(entry => entry.note.ilike(`%${WRITE_OFF_MARK}%`))
+		.orderBy(entry => entry.createdAt.desc())
+		.select("createdAt")
+		.first()
+	if (!last) return current
+	const { total } = await tx.orm.public.LedgerEntry.where(scope)
+		.where(entry => entry.createdAt.lte(last.createdAt))
+		.aggregate(a => ({ total: a.sum("amount") }))
+	return Math.max(0, current - (total ?? 0))
+}
+
 /**
  * Append a single delta row so that SUM(amount) over (userId, themeProjectId, kind) equals `target`. Writes nothing when the total is already there.
  *
  * This is what makes re-review idempotent: approving the same project five times converges on one balance instead of compounding, and un-approving is the same call with `target: 0` rather than a separate reversal code path – so there is no separate reversal code path to get wrong.
  *
- * A delta that takes coins back only takes what the maker still has. The sum it reconciles against is the grant's own rows, which say nothing about what has since been spent: a grant of 100 coins that has been spent down to 70 would take 100 back and leave the pot at −30. A negative balance is a state the shop and every display refuse to render, so the reversal stops at zero, says in the row's note how much it could not take, and reports it here. The maker keeps what they spent and the programme carries the difference; the alternative – refusing the un-approval – would leave a wrongly approved design standing, which is the thing the un-approval exists to fix.
+ * A delta that takes coins back only takes what the maker still has. The sum it reconciles against is the grant's own rows, which say nothing about what has since been spent: a grant of 100 coins that has been spent down to 70 would take 100 back and leave the pot at −30. A negative balance is a state the shop and every display refuse to render, so the reversal stops at zero, says in the row's note how much it could not take, and reports it here. The maker keeps what they spent and the programme carries the difference for good: a later reconcile on the same grant takes back only what was credited since (`recoverableSinceWriteOff`), never coins the maker earned elsewhere. The alternative – refusing the un-approval – would leave a wrongly approved design standing, which is the thing the un-approval exists to fix.
  *
  * Stasis instead pairs every kind with a *_REVERSED twin and cancels by hand, which means every aggregate over the ledger has to remember to include the twin. Its lib/currency.ts carries a long comment about the query that forgot and overcounted forever.
  *
@@ -164,19 +184,21 @@ export async function reconcileGrant(tx: DbOrTx, params: ReconcileParams): Promi
 	const bucket = params.bucket ?? CoinBucket.SPENDABLE
 	let amount = delta
 	let unrecovered = 0
+	let writtenOff = 0
 	if (delta < 0) {
 		// The pot being moved, not the combined balance: banked coins are not available to cover a spendable shortfall, exactly as the admin adjustment route guards it.
 		const balance = await sumFor(tx, { bucket, userId: params.userId })
-		const take = Math.min(-delta, Math.max(balance, 0))
+		// A shortfall an earlier take-back wrote off stays in this sum, but it was settled then: chasing it again would take it out of coins the maker earned on other projects since.
+		writtenOff = Math.max(0, -delta - (await recoverableSinceWriteOff(tx, params, current)))
+		const take = Math.min(-delta - writtenOff, Math.max(balance, 0))
 		amount = -take
-		unrecovered = -delta - take
+		unrecovered = -delta - writtenOff - take
 	}
 
 	// The note carries the shortfall, so the row is the whole story: a "-70" on its own would hide that 30 coins of the grant are still out there.
-	const note =
-		unrecovered > 0
-			? `${params.note} (${unrecovered} could not be taken back because the maker had already spent them)`
-			: params.note
+	let { note } = params
+	if (unrecovered > 0) note += ` (${unrecovered} ${WRITE_OFF_MARK} because the maker had already spent them)`
+	if (writtenOff > 0) note += ` (${writtenOff} already written off by an earlier take-back)`
 
 	const entry = await appendLedgerEntry(tx, {
 		amount,
