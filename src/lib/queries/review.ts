@@ -295,12 +295,15 @@ export interface SubmissionDetailView {
 export async function getSubmissionDetail(
 	submissionId: string,
 	reviewerId?: string,
-	flags?: { includeContact?: boolean; includeRiskFlags?: boolean },
+	flags?: { includeContact?: boolean; includeRiskFlags?: boolean; includeVoided?: boolean },
 ): Promise<SubmissionDetailView | null> {
 	const includeContact = flags?.includeContact ?? false
 	const includeRiskFlags = flags?.includeRiskFlags ?? false
+	// A voided review (scripts/void-reviewer) is history only admins see: the next reviewer judges the hand-in as if it had never been reviewed.
+	const includeVoided = flags?.includeVoided ?? true
 	const row = await loadSubmissionDetail(submissionId)
 	if (!row) return null
+	if (!includeVoided) row.reviews = row.reviews.filter(review => review.voidedAt === null)
 	const project = row.themeProject
 	if (!project) return null
 	// Your own work is not reviewable by you, so it is not visible here either. Null rather than a 403: the review surface should not confirm that this is a submission you merely lack rights over.
@@ -348,7 +351,7 @@ export async function getSubmissionDetail(
 		claimLive: submission.claim !== null && submission.claim.expiresAt.getTime() > Date.now(),
 		coverImageUrl: publicUrlFor(project.coverImageKey),
 		links: links.map(parseLinkRow),
-		priorReviews: priorReviews.map(parsePriorReviewRow),
+		priorReviews: priorReviews.filter(review => includeVoided || review.voidedAt === null).map(parsePriorReviewRow),
 		sessions: sessions.map(parseSessionRow),
 		submission,
 		submissions: projectSubmissions.map(parseProjectSubmissionRow),
