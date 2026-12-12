@@ -65,7 +65,7 @@ export async function reopenPhase(
 /**
  * The un-approval itself, on the handle it is given, so a caller can run it inside its own transaction. Returns the coins the reversal could not take back. Every conflict throws, so a caller's transaction rolls back with it.
  */
-async function unapproveInTransaction(
+export async function unapproveInTransaction(
 	tx: DbOrTx,
 	themeProjectId: string,
 	phase: Phase,
