@@ -7,9 +7,10 @@ import { lockUserCredit } from "@/lib/currency"
 import type { PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { dollars, round2 } from "@/lib/money"
-import db from "@/lib/prisma8"
+import db, { type DbOrTx } from "@/lib/prisma8"
 import { assertDesignOpen, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
 import { scheduleRepoSync } from "@/lib/repo-sync"
+import { ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { cuid, idInput } from "@/lib/schemas/common"
@@ -29,10 +30,9 @@ function wireBom(items: BomWireItem[]): (Omit<BomWireItem, "updatedAt"> & { upda
 	return items.map(item => ({ ...item, updatedAt: item.updatedAt.toISOString() }))
 }
 
-function ownProject(userId: string, id: string) {
-	return db.orm.public.ThemeProject.where({ deletedAt: null, id, userId })
-		.select("bomTaxShippingUsd", "buildStatus", "designStatus", "id")
-		.first()
+/** The caller's project with the fields every BOM write reads, or null when it is not theirs. */
+function ownBomProject(client: DbOrTx, userId: string, id: string) {
+	return ownProjectQuery(client, userId, id).select("bomTaxShippingUsd", "buildStatus", "designStatus", "id").first()
 }
 
 /** Submissions open, design deadline ahead, phase not frozen – the three gates every BOM write shares. */
@@ -64,11 +64,24 @@ async function guardBomItem(userId: string, id: string, itemId: string) {
 }
 
 async function assertBomWritable(userId: string, id: string) {
-	const project = await ownProject(userId, id)
+	const project = await ownBomProject(db, userId, id)
 	if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 	await assertBomOpen(userId, id, project)
 	return project
+}
+
+/**
+ * The project re-read inside the write transaction, under the credit lock, and refused when the phase
+ * froze between the outer guard and the lock: the outer read is a fast fail, this is the authoritative
+ * one, and both must agree that the list is still writable.
+ */
+async function freshLockedProject(tx: DbOrTx, userId: string, id: string) {
+	const fresh = await ownProjectQuery(tx, userId, id).select("buildStatus", "designStatus").first()
+	if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
+	const freshLock = bomLockReason(fresh)
+	if (freshLock) throw new HttpError("PHASE_LOCKED", freshLock)
+	return fresh
 }
 
 function afterBomWrite(id: string, gateUser: { email: string; id: string }): void {
@@ -84,10 +97,7 @@ export const projectBomRouter = {
 
 		await db.transaction(async tx => {
 			await lockUserCredit(tx, context.gate.user.id)
-			const fresh = await tx.orm.public.ThemeProject.whereUnique({ id }).select("buildStatus", "designStatus").first()
-			if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
-			const freshLock = bomLockReason(fresh)
-			if (freshLock) throw new HttpError("PHASE_LOCKED", freshLock)
+			await freshLockedProject(tx, context.gate.user.id, id)
 
 			const last = await tx.orm.public.BomItem.where({ themeProjectId: id }).aggregate(a => ({
 				count: a.count(),
@@ -118,16 +128,7 @@ export const projectBomRouter = {
 
 			await db.transaction(async tx => {
 				await lockUserCredit(tx, context.gate.user.id)
-				const fresh = await tx.orm.public.ThemeProject.where({
-					deletedAt: null,
-					id: input.id,
-					userId: context.gate.user.id,
-				})
-					.select("buildStatus", "designStatus")
-					.first()
-				if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
-				const freshLock = bomLockReason(fresh)
-				if (freshLock) throw new HttpError("PHASE_LOCKED", freshLock)
+				await freshLockedProject(tx, context.gate.user.id, input.id)
 
 				const removed = await tx.orm.public.BomItem.where({ id: input.itemId, themeProjectId: input.id })
 					.where(item =>
@@ -142,7 +143,7 @@ export const projectBomRouter = {
 
 	/** The parts list as the submit sheet reads it to price the hand-in. */
 	getBom: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
-		const project = await ownProject(context.gate.user.id, input.id)
+		const project = await ownBomProject(db, context.gate.user.id, input.id)
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 		return {
@@ -176,11 +177,7 @@ export const projectBomRouter = {
 			return { ...result, applied: false, existing, replace }
 		}
 
-		const access = await getSubmissionAccess(context.gate.user.id, id)
-		if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
-		await assertDesignOpen()
-		const locked = bomLockReason(project)
-		if (locked) throw new HttpError("PHASE_LOCKED", locked)
+		await assertBomOpen(context.gate.user.id, id, project)
 
 		const result = await readRepoBom(project.githubRepo, limit)
 		if ("error" in result) throw new HttpError("UNPROCESSABLE", result.error)
@@ -189,10 +186,7 @@ export const projectBomRouter = {
 
 		await db.transaction(async tx => {
 			await lockUserCredit(tx, context.gate.user.id)
-			const fresh = await tx.orm.public.ThemeProject.whereUnique({ id }).select("buildStatus", "designStatus").first()
-			if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
-			const freshLock = bomLockReason(fresh)
-			if (freshLock) throw new HttpError("PHASE_LOCKED", freshLock)
+			await freshLockedProject(tx, context.gate.user.id, id)
 
 			const { count } = replace
 				? { count: 0 }
@@ -240,16 +234,7 @@ export const projectBomRouter = {
 
 		const updated = await db.transaction(async tx => {
 			await lockUserCredit(tx, context.gate.user.id)
-			const fresh = await tx.orm.public.ThemeProject.where({
-				deletedAt: null,
-				id: input.id,
-				userId: context.gate.user.id,
-			})
-				.select("buildStatus", "designStatus")
-				.first()
-			if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
-			const freshLock = bomLockReason(fresh)
-			if (freshLock) throw new HttpError("PHASE_LOCKED", freshLock)
+			await freshLockedProject(tx, context.gate.user.id, input.id)
 
 			const claimed = await tx.orm.public.ThemeProject.where({
 				deletedAt: null,
@@ -280,12 +265,7 @@ export const projectBomRouter = {
 
 			await db.transaction(async tx => {
 				await lockUserCredit(tx, context.gate.user.id)
-				const fresh = await tx.orm.public.ThemeProject.where({ deletedAt: null, id, userId: context.gate.user.id })
-					.select("buildStatus", "designStatus")
-					.first()
-				if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
-				const freshLock = bomLockReason(fresh)
-				if (freshLock) throw new HttpError("PHASE_LOCKED", freshLock)
+				await freshLockedProject(tx, context.gate.user.id, id)
 
 				const changed = await tx.orm.public.BomItem.where({ id: itemId, themeProjectId: id })
 					.where(item =>

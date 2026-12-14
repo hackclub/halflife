@@ -85,7 +85,7 @@ export const projectCollabsRouter = {
 	linkHackatimeProject: writeProcedure
 		.input(hackatimeLinkSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const project = await ownProjectQuery(context.gate.user.id, input.id)
+			const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 				.include("user", user => user.select("hackatimeUserId"))
 				.first()
 			if (!project?.user) throw new HttpError("NOT_FOUND", "Project not found")
@@ -235,7 +235,7 @@ export const projectCollabsRouter = {
 
 	/** The links on one project, with their cached totals priced for the panel. */
 	listHackatimeLinks: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(context.gate.user.id, input.id)
+		const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 			.include("hackatimeLinks")
 			.include("user", user => user.select("hackatimeUserId"))
 			.first()
@@ -263,7 +263,7 @@ export const projectCollabsRouter = {
 		const user = await db.orm.public.User.whereUnique({ id: context.gate.user.id }).select("hackatimeUserId").first()
 		if (!user?.hackatimeUserId) throw new HttpError("HACKATIME_NOT_LINKED", "Link your Hackatime account first")
 
-		const project = await ownProjectQuery(context.gate.user.id, input.projectId).select("theme").first()
+		const project = await ownProjectQuery(db, context.gate.user.id, input.projectId).select("theme").first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 		const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.projectId)
@@ -321,7 +321,7 @@ export const projectCollabsRouter = {
 	 * Switch the repo sync on or off. Turning it on writes the first commit before the setting takes, so a repo the token cannot push to is refused here rather than failing silently on every entry afterwards.
 	 */
 	setRepoSync: writeProcedure.input(repoSyncSettingsSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const owned = await ownProjectQuery(context.gate.user.id, input.id).select("id").first()
+		const owned = await ownProjectQuery(db, context.gate.user.id, input.id).select("id").first()
 		if (!owned) throw new HttpError("NOT_FOUND", "Project not found")
 
 		if (!input.enabled) {

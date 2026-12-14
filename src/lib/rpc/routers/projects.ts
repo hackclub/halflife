@@ -153,7 +153,7 @@ export const projectsRouter = {
 	 * Delete a project: a soft delete, so the row and its record stay for audit and every read that filters on `deletedAt` stops seeing it. What may be deleted is `deleteBlockReason`'s call, shared with the page.
 	 */
 	deleteProject: writeProcedure.input(idInput).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(context.gate.user.id, input.id)
+		const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 			.select("buildStatus", "designStatus", "grantEmittedAt", "id", "theme", "title")
 			.first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
@@ -271,7 +271,7 @@ export const projectsRouter = {
 	 * The URL written is taken from the sync's own stored target server-side, never from the client, so a caller cannot use it to point their project at a repo of their choosing. Refused for the same reasons a repo edit is refused anywhere else: submissions closed, or a phase in review.
 	 */
 	linkSyncRepo: writeProcedure.input(idInput).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(context.gate.user.id, input.id)
+		const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 			.select("buildStatus", "designStatus", "githubRepo", "id")
 			.first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
@@ -285,7 +285,7 @@ export const projectsRouter = {
 		if (project.designStatus === PhaseStatus.in_review || project.buildStatus === PhaseStatus.in_review)
 			throw new HttpError("PHASE_LOCKED", "A phase is in review, so unsubmit before editing")
 
-		const claimed = await ownProjectQuery(context.gate.user.id, input.id)
+		const claimed = await ownProjectQuery(db, context.gate.user.id, input.id)
 			.where(row =>
 				and(
 					row.buildStatus.notIn([PhaseStatus.in_review, PhaseStatus.approved]),
@@ -318,7 +318,7 @@ export const projectsRouter = {
 	 * Advisory only: the submit procedure runs the same checks itself before it lets a phase through, so nothing here is an authorisation. A read, and only a read.
 	 */
 	preflight: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(context.gate.user.id, input.id)
+		const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 			.select("artifactLinks", "description", "designStatus", "githubRepo", "theme")
 			.first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
@@ -409,7 +409,7 @@ export const projectsRouter = {
 
 		if (Object.keys(data).length === 0) throw new HttpError("VALIDATION_FAILED", "Nothing to change")
 
-		const project = await ownProjectQuery(context.gate.user.id, id).first()
+		const project = await ownProjectQuery(db, context.gate.user.id, id).first()
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
 		const changing = changedProjectKeys(project, data)

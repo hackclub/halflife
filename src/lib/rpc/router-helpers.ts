@@ -37,9 +37,13 @@ export function logGateAuditTx(
 	return logAuditTx(tx, { ...input, actorEmail: gate.user.email, actorId: gate.user.id })
 }
 
-/** A caller's own live project, as a query to finish: nobody else's project id resolves, which is what makes another maker's id read as not found. */
-export function ownProjectQuery(userId: string, id: string) {
-	return db.orm.public.ThemeProject.where({ deletedAt: null, id, userId })
+/**
+ * A caller's own live project, as a query to finish: nobody else's project id resolves, which is what makes another maker's id read as not found.
+ *
+ * Takes the client so a transaction can re-read through it under the caller's lock (the BOM writes) as well as the default db.
+ */
+export function ownProjectQuery(client: DbOrTx, userId: string, id: string) {
+	return client.orm.public.ThemeProject.where({ deletedAt: null, id, userId })
 }
 
 /** The in-memory limiter's refusal, in the one shape every rate-limited procedure throws. Defaults are the limiter's own (ten a minute). */
