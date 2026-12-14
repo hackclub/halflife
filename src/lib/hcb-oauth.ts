@@ -1,5 +1,5 @@
 import "server-only"
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { configuredOrigin } from "@/lib/origin"
 
 /**
@@ -79,12 +79,4 @@ export function hcbAuthorizeUrl(start: HcbOAuthStart): string {
 	url.searchParams.set("code_challenge", start.challenge)
 	url.searchParams.set("code_challenge_method", "S256")
 	return url.toString()
-}
-
-/** Constant-time equality for two secrets of the same shape. */
-export function secretsMatch(expected: string, actual: string | null | undefined): boolean {
-	if (!actual) return false
-	const a = Buffer.from(expected)
-	const b = Buffer.from(actual)
-	return a.length === b.length && timingSafeEqual(a, b)
 }

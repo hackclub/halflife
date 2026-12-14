@@ -1,11 +1,12 @@
 import "server-only"
-import { createHmac, timingSafeEqual } from "node:crypto"
+import { createHmac } from "node:crypto"
 import { z } from "zod"
 import { PhaseStatus } from "@/lib/enums"
 import { messageOf } from "@/lib/errors"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
+import { secretsMatch } from "@/lib/secrets"
 import { type RobertProject, robertProjectSchema, webhookSchema } from "@/lib/telescreen-schema"
 import { type CheckRow, checkFor, json, nowText, TelescreenError, USER_AGENT } from "@/lib/telescreen-shared"
 import { parseDbTimestamp } from "@/lib/time"
@@ -220,9 +221,8 @@ export function validRobertSignature(timestamp: string | null, signature: string
 	const secret = process.env.ROBERT_WEBHOOK_SECRET
 	if (!secret || !timestamp || !/^\d+$/.test(timestamp) || !signature) return false
 	if (Math.abs(Date.now() / 1000 - Number(timestamp)) > SIGNATURE_TOLERANCE_S) return false
-	const expected = Buffer.from(`sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`)
-	const presented = Buffer.from(signature)
-	return expected.length === presented.length && timingSafeEqual(expected, presented)
+	const expected = `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`
+	return secretsMatch(expected, signature)
 }
 
 /** Robert's `outcome.set` webhook. Anything else, or a project we never sent, is ignored. */

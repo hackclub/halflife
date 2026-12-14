@@ -1,8 +1,9 @@
 import "server-only"
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { HttpError } from "@/lib/errors"
 import { POST_UPLOAD_FOLDER } from "@/lib/feed"
 import db from "@/lib/prisma8"
+import { secretsMatch } from "@/lib/secrets"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { recordConfirmedUpload } from "@/lib/uploads/confirmed"
 import {
@@ -102,9 +103,7 @@ export async function resolveHandoff(token: string): Promise<HandoffTarget | nul
 		.first()
 	if (!row) return null
 
-	const a = Buffer.from(row.tokenHash, "hex")
-	const b = Buffer.from(tokenHash, "hex")
-	if (a.length !== b.length || !timingSafeEqual(a, b)) return null
+	if (!secretsMatch(row.tokenHash, tokenHash)) return null
 
 	const expiresAt = parseDbTimestamp(row.expiresAt)
 	if (row.usedAt) return null

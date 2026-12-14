@@ -1,5 +1,5 @@
 import type { EventColour } from "@/lib/enums"
-import { calendarDay, DAY_MS } from "@/lib/time"
+import { calendarDay, DAY_MS, wallClockFields } from "@/lib/time"
 
 export { calendarDay } from "@/lib/time"
 
@@ -143,15 +143,8 @@ export function weekLabel(days: readonly string[]): string {
 
 /** Minutes from local midnight to `at` in `timeZone`. */
 export function minutesInDay(at: Date, timeZone: string): number {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		hour: "numeric",
-		hour12: false,
-		minute: "numeric",
-		timeZone,
-	}).formatToParts(at)
-	const get = (type: string) => Number(parts.find(part => part.type === type)?.value ?? 0)
-	// hour12: false reports midnight as 24, which is the next day's minute zero.
-	return (get("hour") % 24) * 60 + get("minute")
+	const [, , , hour, minute] = wallClockFields(at, timeZone)
+	return hour * 60 + minute
 }
 
 /**

@@ -6,6 +6,7 @@ import { FORGES } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet } from "@/lib/github"
 import { isGithubRepo, isReviewRepo, repoSite } from "@/lib/review-platform/repo"
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time"
+import { isRecordObject as isRecord } from "@/lib/unknown"
 
 /**
  * The repository reads behind the review file viewer – Fabricate's `RepoFilesService`, on Half Life's GitHub client, with its GitLab.com and Codeberg services (`repoFilesFor` picks one).
@@ -79,9 +80,6 @@ async function apiJson(path: string): Promise<unknown> {
 		throw err
 	}
 }
-
-const isRecord = (value: unknown): value is { [_: string]: unknown } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 export interface SnapshotFile {
 	path: string

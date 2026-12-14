@@ -4,6 +4,7 @@ import { z } from "zod"
 import { readBoundedBody } from "@/lib/bounded-body"
 import { createSlot, sleep } from "@/lib/concurrency"
 import { HttpError } from "@/lib/errors"
+import { RETRY_DELAYS_MS as FETCH_RETRY_DELAYS_MS } from "@/lib/fetch-retry"
 import { type Forge, repoUrl } from "@/lib/forge"
 import { oauthAccessToken } from "@/lib/oauth-token"
 import db from "@/lib/prisma8"
@@ -33,8 +34,8 @@ import { isRecord } from "@/lib/unknown"
 /** Long enough for a commit, short enough that a stalled call does not hold a job. */
 const TIMEOUT_MS = 15_000
 
-/** Attempts after the first that one call gets when the failure is one a retry could clear. */
-const RETRY_DELAYS_MS = [300, 1000, 2500]
+/** Attempts after the first that one call gets when the failure is one a retry could clear: the shared fetch schedule, plus one longer wait for writes. */
+const RETRY_DELAYS_MS = [...FETCH_RETRY_DELAYS_MS, 2500]
 
 /** Wait before each retry of a plain transport or 5xx failure, when the answer did not name one itself. */
 const RETRY_FALLBACK_MS = 1000

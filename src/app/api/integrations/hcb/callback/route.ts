@@ -1,14 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { requirePermission } from "@/lib/guards"
 import { readStoredRefreshToken, storeRefreshToken } from "@/lib/hcb-credential"
-import {
-	HCB_OVERWRITE_COOKIE,
-	HCB_STATE_COOKIE,
-	HCB_VERIFIER_COOKIE,
-	hcbRedirectUri,
-	secretsMatch,
-} from "@/lib/hcb-oauth"
+import { HCB_OVERWRITE_COOKIE, HCB_STATE_COOKIE, HCB_VERIFIER_COOKIE, hcbRedirectUri } from "@/lib/hcb-oauth"
 import { Permission } from "@/lib/permissions"
+import { secretsMatch } from "@/lib/secrets"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 // A browser redirect from HCB that writes the credential, so it must run per request.
