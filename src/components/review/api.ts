@@ -202,7 +202,8 @@ export const addReviewNote = (body: { body: string; flag: boolean; submissionId:
 export const removeReviewNote = (id: string) => rpcCall(rpc.review.removeNote({ id }))
 
 export type RobertActionBody =
-	{ action: "send" } | { action: "outcome"; reason?: string; status: "approved" | "rejected" }
+	| { action: "send" }
+	| { action: "outcome"; reason?: string; status: "approved" | "rejected" }
 
 /** Send a project to Robert, or record our outcome in it once its fraud review has passed. */
 export const robertAction = (submissionId: string, body: RobertActionBody) =>
