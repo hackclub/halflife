@@ -4,6 +4,7 @@ import db from "../src/lib/prisma8"
 import { costPairIsValid, purchaseDayToDbTimestamp } from "../src/lib/shop-purchases"
 import { isVendorArchived, vendorSlug } from "../src/lib/shop-vendors"
 import { formatDbTimestamp } from "../src/lib/time"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Brings the vendor orders recorded in the fulfilment spreadsheets into the admin: the vendors they were bought from, and each vendor order with the shop orders it covers.
@@ -185,7 +186,7 @@ const PURCHASES: PurchaseSeed[] = [
 
 const apply = process.argv.includes("--apply")
 
-async function main() {
+async function main(): Promise<void> {
 	const orderNumbers = [...new Set(PURCHASES.flatMap(purchase => purchase.orderNumbers))]
 	const orders = await db.orm.public.ShopOrder.where(order => order.orderNumber.in(orderNumbers))
 		.select("id", "orderNumber")
@@ -303,5 +304,4 @@ async function main() {
 	console.log(`created ${created} vendor order(s) at ${formatDbTimestamp(new Date())}`)
 }
 
-await main()
-process.exit(0)
+await runBackfill(main)
