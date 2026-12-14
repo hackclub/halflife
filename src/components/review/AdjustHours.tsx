@@ -1,12 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { formatDuration, formatHours, parseDuration, secondsToHours } from "@/components/review/format"
+import { formatDuration, parseDuration, secondsToHours } from "@/components/review/format"
 import { HackatimeReview } from "@/components/review/HackatimeReview"
 import { JournalEntryView } from "@/components/review/JournalEntryView"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { HackatimeLinkHours } from "@/lib/hours"
+import { fmtHours } from "@/lib/numbers"
 import type { ReviewEntry } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
 
@@ -97,7 +98,7 @@ export function AdjustableJournal({
 			setLinkEdits({})
 			setMessage({
 				error: false,
-				text: `Re-paid at ${formatHours(outcome.approvedHours)}.${outcome.unrecovered > 0 ? ` ${outcome.unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
+				text: `Re-paid at ${fmtHours(outcome.approvedHours)}.${outcome.unrecovered > 0 ? ` ${outcome.unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
 			})
 			runtime.refresh()
 		} catch (err) {
@@ -112,7 +113,7 @@ export function AdjustableJournal({
 			{dialog}
 			<div className="form__actions">
 				<span className="field__hint">
-					Approved at {approvedHours === null ? "—" : formatHours(approvedHours)}. Change what entries count as, then
+					Approved at {approvedHours === null ? "—" : fmtHours(approvedHours)}. Change what entries count as, then
 					re-pay the approval.
 				</span>
 				<button

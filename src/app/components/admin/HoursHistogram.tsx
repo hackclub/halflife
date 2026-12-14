@@ -1,6 +1,5 @@
-import { fmtHours } from "@/app/components/admin/overview-format"
 import { EmptyState, Stat } from "@/app/components/ui"
-import { fmtInt } from "@/lib/numbers"
+import { fmtHours, fmtInt } from "@/lib/numbers"
 import type { HoursDistribution } from "@/lib/queries/admin-analytics"
 
 /** A share of a whole. One decimal, because the small bands are where the comparison is worth making. */

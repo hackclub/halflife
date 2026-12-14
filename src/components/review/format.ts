@@ -31,8 +31,6 @@ export function formatDateTime(iso: string): string {
 
 export const formatDollars = (amount: number): string => `$${amount.toFixed(2)}`
 
-export const formatHours = (hours: number): string => `${(Math.round(hours * 10) / 10).toFixed(1)}h`
-
 export const ageTone = (days: number): "bad" | "warn" | "ok" => (days >= 7 ? "bad" : days >= 3 ? "warn" : "ok")
 
 const VIDEO = /\.(mp4|webm|mov|m4v)(\?|#|$)/i

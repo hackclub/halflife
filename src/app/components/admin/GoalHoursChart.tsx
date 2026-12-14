@@ -9,10 +9,10 @@ import {
 	pct,
 	YAxis,
 } from "@/app/components/admin/chart-geometry"
-import { fmtHours } from "@/app/components/admin/overview-format"
 import { EmptyState } from "@/app/components/ui"
 import { GOAL_OPTIONS } from "@/lib/config/goal"
 import type { ParticipantGoal } from "@/lib/enums"
+import { fmtHours } from "@/lib/numbers"
 import type { GoalDayActivity } from "@/lib/queries/admin-analytics"
 
 /** One line per answer to the goal prompt, in `GOAL_OPTIONS` order. */
