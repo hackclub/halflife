@@ -1,6 +1,7 @@
 import "server-only"
 import { createHash } from "node:crypto"
 import { z } from "zod"
+import { readBoundedBody } from "@/lib/bounded-body"
 import { createSlot, sleep } from "@/lib/concurrency"
 import { HttpError } from "@/lib/errors"
 import { type Forge, repoUrl } from "@/lib/forge"
@@ -43,6 +44,16 @@ const MAX_IN_FLIGHT = 4
 
 /** Longest one call will sit out a rate limit before giving up; the project keeps its error and the next write tries again. */
 const MAX_RATE_LIMIT_WAIT_MS = 30_000
+
+/**
+ * The most a forge answer may be before it is refused as too large, the read path's cap (lib/github).
+ *
+ * Every answer here is read into memory by its caller (`res.json()`, the GitLab raw-file no-op check's
+ * `res.text()`), and one of those bodies is a file from the maker's own repo. The 15s timeout bounds how
+ * long the read takes, not how much it spends, so without a byte cap a large file at the synced path is
+ * buffered whole. Too large answers as a synthetic 413, which callers already handle as a failed read.
+ */
+const MAX_FORGE_BODY_BYTES = 16 * 1024 * 1024
 
 /**
  * The caller's forge identity and a token, or null when they have not linked that forge. A revoked or expired token reads the same as never having linked: the UI offers the forge again rather than showing an error nobody can act on.
@@ -225,12 +236,22 @@ async function call(creds: ForgeCredentials, path: string, init: RequestInit): P
 		const release = await slot()
 		let res: Response | null = null
 		try {
-			res = await fetch(url, {
+			const raw = await fetch(url, {
 				...init,
 				cache: "no-store",
 				headers: mergedHeaders,
 				signal: AbortSignal.timeout(TIMEOUT_MS),
 			})
+			// Buffered through the one capped reader, inside the same timeout and retry as the read path:
+			// callers read the body unbounded (including a file from the maker's own repo), and the timeout
+			// bounds the duration of that, not the bytes. Unreadable is a failed attempt (the catch below
+			// retries it); too large is the answer, handed back as a 413 every caller already handles.
+			const read = await readBoundedBody(raw, MAX_FORGE_BODY_BYTES)
+			if (read.reason === "unreadable") throw new Error("The forge answer could not be read")
+			res =
+				read.reason === "too-large"
+					? new Response(null, { status: 413, statusText: "Payload Too Large" })
+					: new Response(read.body, { headers: raw.headers, status: raw.status, statusText: raw.statusText })
 		} catch (err) {
 			// The maker sees the network wording; the cause is for whoever runs this.
 			console.warn(`[forge-write] ${forge.id} ${method} ${path} failed (attempt ${attempt + 1}): ${failureText(err)}`)

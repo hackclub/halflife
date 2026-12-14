@@ -263,7 +263,10 @@ export class RepoFiles {
 				},
 			)
 			if (!res.ok) return null
-			html = await res.text()
+			// The forge cap rather than BODY_LIMIT: rendered markup over a near-1MiB README runs past 1MiB.
+			const read = await readBoundedBody(res, 16 * 1024 * 1024)
+			if (read.reason !== undefined) return null
+			html = new TextDecoder().decode(read.body)
 		} catch {
 			return null
 		}
