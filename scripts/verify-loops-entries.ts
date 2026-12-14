@@ -10,7 +10,7 @@ import { LOOPS_FIELDS } from "../src/lib/airtable/loops"
 import { RSVP_TABLE_ID } from "../src/lib/airtable/schema"
 import { HoursSource } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
-import { listTableCells } from "./lib/airtable-backfill"
+import { listTableCells, runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Audit the `Loops - halfLifeLastEntryAt` column against the devlog rule.
@@ -25,7 +25,7 @@ import { listTableCells } from "./lib/airtable-backfill"
 
 const clear = process.argv.includes("--clear")
 
-async function main() {
+async function main(): Promise<void> {
 	const config = getAirtableConfig()
 	if (!config) {
 		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
@@ -130,11 +130,4 @@ async function main() {
 	console.log(`Cleared lastEntryAt on ${matchedStale.length} matched stale rows.`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

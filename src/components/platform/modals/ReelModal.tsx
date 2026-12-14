@@ -5,6 +5,7 @@ import { IconCamera, IconFilm, IconMic, IconVolume, IconVolumeOff } from "@/comp
 import { ReelCapture } from "@/components/platform/reels/ReelCapture"
 import { Button, Field, TextInput } from "@/components/platform/ui"
 import { attrUrl } from "@/lib/attr-url"
+import { plural } from "@/lib/numbers"
 import { useStore, useStoreUi } from "@/lib/store"
 import type { Checkpoint } from "@/lib/types"
 import { readReelDraft, weekName, writeReelDraft } from "./checkpoint-shared"
@@ -85,7 +86,7 @@ export function ReelModal({ checkpoint }: { checkpoint: Checkpoint }) {
 	const captionReady = captionLength >= 8
 	const captionBlocker = captionReady
 		? null
-		: `Caption needs ${8 - captionLength} more character${8 - captionLength === 1 ? "" : "s"} (${captionLength}/8).`
+		: `Caption needs ${plural(8 - captionLength, "more character")} (${captionLength}/8).`
 	const postBlocker = clip ? captionBlocker : "Add a clip before posting this reel."
 
 	// Posted: the same sheet now asks whether it is going anywhere else. The clip's URL comes along so it can be saved and uploaded there.

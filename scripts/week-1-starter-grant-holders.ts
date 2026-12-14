@@ -4,6 +4,7 @@ import { displayName } from "../src/lib/display-name"
 import { HcbGrantCardStatus, Phase, PhaseStatus, Theme } from "../src/lib/enums"
 import { listOrganizationCardGrants, readCardGrantSpend } from "../src/lib/hcb"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Every maker whose Week 1 starter project was approved and had a grant issued for it, one line per project: name, email, the grant card's link on HCB, and whether anything has been spent from that card.
@@ -141,8 +142,4 @@ async function main(): Promise<void> {
 	)
 }
 
-try {
-	await main()
-} finally {
-	await db.close()
-}
+await runBackfill(main)

@@ -1,3 +1,5 @@
+import { HOUR_MS } from "@/lib/time"
+
 /**
  * How long the shipping-address reminder keeps quiet after it is dismissed.
  *
@@ -5,7 +7,7 @@
  *
  * Browser-only arithmetic, kept apart from the component so the window can be checked without rendering anything.
  */
-export const ADDRESS_REMINDER_SNOOZE_MS = 60 * 60 * 1000
+export const ADDRESS_REMINDER_SNOOZE_MS = HOUR_MS
 
 /** Where the browser keeps the moment the reminder was last dismissed. */
 export const ADDRESS_REMINDER_KEY = "halflife.address-reminder.dismissed-at"

@@ -1,11 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { IconArrowRight, IconCheck, IconClock, IconFilm, IconWarning } from "@/components/platform/icons"
 import { Button, Chip } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import { messageOf } from "@/lib/errors"
 import type { LapseTimelapse } from "@/lib/lapse-timelapses"
+import { fmtHoursMinutes } from "@/lib/numbers"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 type Load =
@@ -15,14 +16,6 @@ type Load =
 	| { state: "ready"; items: LapseTimelapse[]; nextCursor: string | null }
 
 const LAPSE_URL = "https://lapse.hackclub.com"
-
-/** Recorded time, the way a person says it: 45m, 1h 20m, 2h. */
-export function fmtDuration(seconds: number) {
-	const m = Math.round(seconds / 60)
-	if (m < 60) return `${m}m`
-	const h = Math.floor(m / 60)
-	return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
-}
 
 async function fetchPage(cursor?: string, forSession?: string) {
 	try {
@@ -61,13 +54,19 @@ export function LapsePicker({
 	const [leaving, setLeaving] = useState(false)
 	const [signInError, setSignInError] = useState<string | null>(null)
 
+	// Only the latest load may set state: a slow first response (for the previous session, or before a retry)
+	// must not overwrite the list a newer load already showed.
+	const loadSeq = useRef(0)
 	const refresh = useCallback(async () => {
+		const seq = ++loadSeq.current
 		setLoad({ state: "loading" })
 		try {
 			const page = await fetchPage(undefined, forSession)
+			if (seq !== loadSeq.current) return
 			if ("unlinked" in page) setLoad({ state: "unlinked" })
 			else setLoad({ items: page.timelapses, nextCursor: page.nextCursor, state: "ready" })
 		} catch (err) {
+			if (seq !== loadSeq.current) return
 			setLoad({ message: messageOf(err), state: "error" })
 		}
 	}, [forSession])
@@ -80,9 +79,11 @@ export function LapsePicker({
 
 	async function loadMore() {
 		if (load.state !== "ready" || !load.nextCursor) return
+		const seq = ++loadSeq.current
 		setMore(true)
 		try {
 			const page = await fetchPage(load.nextCursor, forSession)
+			if (seq !== loadSeq.current) return
 			if ("unlinked" in page) setLoad({ state: "unlinked" })
 			else
 				setLoad({
@@ -91,9 +92,10 @@ export function LapsePicker({
 					state: "ready",
 				})
 		} catch (err) {
+			if (seq !== loadSeq.current) return
 			setLoad({ message: messageOf(err), state: "error" })
 		} finally {
-			setMore(false)
+			if (seq === loadSeq.current) setMore(false)
 		}
 	}
 
@@ -228,7 +230,7 @@ export function LapsePicker({
 										</span>
 										<span className="hand mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.78rem] text-navy-soft tabular-nums">
 											<span className="inline-flex items-center gap-1 text-teal-ink">
-												<IconClock className="text-xs" /> {fmtDuration(t.durationSeconds)}
+												<IconClock className="text-xs" /> {fmtHoursMinutes(t.durationSeconds / 3600)}
 											</span>
 											<span>
 												{new Date(t.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}

@@ -76,19 +76,17 @@ async function listRows(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
+	
 
 	const idField = YSWS_SUBMISSION.fields.halfLifeProjectId
 	// Probed by name, because `columnExists` reads Airtable's `UNKNOWN_FIELD_NAME` refusal.
-	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, idField.name))) {
-		console.error(
+	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, idField.name))) 
+		throw new Error(
 			`The \`${idField.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 		)
-		process.exit(1)
-	}
+	
 	const idKey = fieldKey(idField)
 	const emailKey = fieldKey(YSWS_SUBMISSION.fields.email)
 	const projectNameKey = fieldKey(YSWS_SUBMISSION.fields.projectName)

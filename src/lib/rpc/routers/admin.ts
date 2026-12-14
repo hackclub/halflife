@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { AuditAction, logAudit, logAuditTx, requestInfo } from "@/lib/audit"
+import { AuditAction, requestInfo } from "@/lib/audit"
 import { TOTAL_WEEKS } from "@/lib/config/program"
 import { appendLedgerEntry, CoinBucket, getBalances, LedgerKind, lockUserCredit } from "@/lib/currency"
 import { toDirectoryRows } from "@/lib/directory-rows"
@@ -18,6 +18,7 @@ import { listLedgerEntries } from "@/lib/queries/admin-ledger"
 import { listProjects } from "@/lib/queries/admin-projects"
 import { listUsers, USER_STATES } from "@/lib/queries/admin-users"
 import { listFulfillmentOrders } from "@/lib/queries/fulfillment"
+import { logGateAudit, logGateAuditTx, mustFound } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import {
@@ -27,7 +28,7 @@ import {
 	userFlagsSchema,
 	weekExtensionSchema,
 } from "@/lib/schemas/admin"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { escapeLikePattern } from "@/lib/text"
 import { DAY_MS, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -83,8 +84,7 @@ export const adminUsersRouter = {
 		.handler(async ({ context, input }) => {
 			const { amount, bucket, reason, userId } = input
 
-			const target = await db.orm.public.User.whereUnique({ id: userId }).select("id").first()
-			if (!target) throw new HttpError("NOT_FOUND", "User not found")
+			mustFound(await db.orm.public.User.whereUnique({ id: userId }).select("id").first(), "User not found")
 			if (userId === context.gate.user.id) throw new HttpError("FORBIDDEN", "You cannot adjust your own credit")
 
 			if (amount > 0 && !(await isIdentityVerified(userId)))
@@ -115,10 +115,8 @@ export const adminUsersRouter = {
 						userId,
 					})
 
-					await logAuditTx(tx, {
+					await logGateAuditTx(tx, context.gate, {
 						action: AuditAction.ADMIN_ADJUST_CREDIT,
-						actorEmail: context.gate.user.email,
-						actorId: context.gate.user.id,
 						ip,
 						metadata: {
 							after: created.balanceAfter,
@@ -150,7 +148,7 @@ export const adminUsersRouter = {
 	 * Applying one is access-changing, so the ADMIN role is required underneath the permission, and never on yourself or on a fellow admin.
 	 */
 	applyPenalty: writePermissionProcedure(Permission.MANAGE_USERS)
-		.input(z.object({ id: cuid }).strict().and(penaltySchema))
+		.input(idInput.and(penaltySchema))
 		.handler(async ({ context, input }) => {
 			const { id, ...data } = input
 			if (!hasRole(context.gate.roles, Role.ADMIN)) throw new HttpError("FORBIDDEN", "Requires the ADMIN role")
@@ -202,8 +200,7 @@ export const adminUsersRouter = {
 	grantRole: writePermissionProcedure(Permission.MANAGE_ROLES)
 		.input(roleChangeSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const user = await db.orm.public.User.whereUnique({ id: input.id }).select("id").first()
-			if (!user) throw new HttpError("NOT_FOUND", "User not found")
+			mustFound(await db.orm.public.User.whereUnique({ id: input.id }).select("id").first(), "User not found")
 
 			const existing = await db.orm.public.UserRole.where({
 				role: input.role,
@@ -218,10 +215,8 @@ export const adminUsersRouter = {
 			try {
 				await db.transaction(async tx => {
 					await tx.orm.public.UserRole.create({ grantedBy: context.gate.user.id, role: input.role, userId: input.id })
-					await logAuditTx(tx, {
+					await logGateAuditTx(tx, context.gate, {
 						action: AuditAction.ADMIN_GRANT_ROLE,
-						actorEmail: context.gate.user.email,
-						actorId: context.gate.user.id,
 						ip,
 						metadata: { role: input.role },
 						targetId: input.id,
@@ -310,10 +305,8 @@ export const adminUsersRouter = {
 				const deleted = await tx.orm.public.UserRole.where({ role: input.role, userId: input.id }).deleteAndCount()
 				if (deleted === 0) throw new HttpError("NOT_FOUND", "That user does not hold this role")
 
-				await logAuditTx(tx, {
+				await logGateAuditTx(tx, context.gate, {
 					action: AuditAction.ADMIN_REVOKE_ROLE,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
 					ip,
 					metadata: { role: input.role },
 					targetId: input.id,
@@ -337,8 +330,7 @@ export const adminUsersRouter = {
 			// that bars adjusting your own credit bars it, and another admin can grant it instead.
 			if (id === context.gate.user.id) throw new HttpError("FORBIDDEN", "You cannot grant yourself a week extension")
 
-			const user = await db.orm.public.User.whereUnique({ id }).select("id").first()
-			if (!user) throw new HttpError("NOT_FOUND", "User not found")
+			mustFound(await db.orm.public.User.whereUnique({ id }).select("id").first(), "User not found")
 
 			const before = await db.orm.public.WeekExtension.whereUnique({ userId: id, week })
 				.select("submissionExtensionUntil")
@@ -352,10 +344,8 @@ export const adminUsersRouter = {
 					update: { submissionExtensionUntil: formatDbTimestamp(until) },
 				})
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_GRANT_EXTENSION,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: until?.toISOString() ?? null,
 					before: before ? parseDbTimestamp(before.submissionExtensionUntil).toISOString() : null,
@@ -405,8 +395,6 @@ export const adminUsersRouter = {
 			// The update and its audits land together, so a flags change can never commit unaudited (a fraud flag, above all).
 			const { ip, userAgent } = await requestInfo()
 			const auditBase = {
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				ip,
 				targetId: id,
 				targetType: "User",
@@ -438,21 +426,21 @@ export const adminUsersRouter = {
 					if (!row) throw new HttpError("NOT_FOUND", "User not found")
 
 					if (data.fraudFlagged !== undefined && data.fraudFlagged !== before.fraudFlagged)
-						await logAuditTx(tx, {
+						await logGateAuditTx(tx, context.gate, {
 							action: data.fraudFlagged ? AuditAction.ADMIN_FLAG_FRAUD : AuditAction.ADMIN_UNFLAG_FRAUD,
 							...auditBase,
 							metadata: { after: data.fraudFlagged, before: before.fraudFlagged },
 						})
 
 					if (emailChanged)
-						await logAuditTx(tx, {
+						await logGateAuditTx(tx, context.gate, {
 							action: AuditAction.ADMIN_CHANGE_EMAIL,
 							...auditBase,
 							metadata: { after: data.email ?? null, before: before.email, emailVerified: false },
 						})
 
 					if (data.submissionExtensionUntil !== undefined)
-						await logAuditTx(tx, {
+						await logGateAuditTx(tx, context.gate, {
 							action: AuditAction.ADMIN_GRANT_EXTENSION,
 							...auditBase,
 							metadata: {

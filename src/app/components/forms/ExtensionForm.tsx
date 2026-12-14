@@ -4,7 +4,7 @@ import { Button, Callout, TextInput } from "@/app/components/ui"
 import { useBrowserValue, useClock } from "@/lib/browser-state"
 import { toLocalInput } from "@/lib/deadline"
 import { rpc, rpcResult } from "@/lib/rpc/client"
-import { DAY_MS } from "@/lib/time"
+import { DAY_MS, formatDateTime } from "@/lib/time"
 import { useAction } from "@/lib/use-action"
 
 /**
@@ -62,9 +62,9 @@ export function ExtensionForm({
 		<div className="hl-stack hl-stack--tight">
 			<p className="hl-hint" style={{ margin: 0 }} suppressHydrationWarning>
 				{active && current
-					? `Extended until ${new Date(current).toLocaleString()}`
+					? `Extended until ${formatDateTime(current)}`
 					: current
-						? `Expired ${new Date(current).toLocaleString()}`
+						? `Expired ${formatDateTime(current)}`
 						: "No extension"}
 			</p>
 			<form

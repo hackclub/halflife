@@ -7,6 +7,7 @@ import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewNote, ReviewViewer } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 type View = "flag" | "note" | null
 
@@ -56,7 +57,7 @@ export function ReviewNotes({ detail, viewer }: { detail: ReviewDetail; viewer: 
 			done?.()
 			runtime.refresh()
 		} catch (err) {
-			setErrors([err instanceof Error ? err.message : "Couldn't save this note"])
+			setErrors([rpcErrorMessage(err, "Couldn't save this note")])
 		} finally {
 			setBusy(false)
 		}

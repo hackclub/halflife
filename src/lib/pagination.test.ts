@@ -1,14 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { HttpError } from "@/lib/errors"
-import {
-	cursorWhere,
-	decodeCursor,
-	encodeCursor,
-	orderByFor,
-	pageResult,
-	positionWhere,
-	readCursor,
-} from "@/lib/pagination"
+import { decodeCursor, encodeCursor, pageResult, readCursor } from "@/lib/pagination"
 
 describe("encodeCursor / decodeCursor", () => {
 	test("round-trips a dated position", () => {
@@ -45,60 +37,6 @@ describe("readCursor", () => {
 	test("reads a valid cursor without throwing", () => {
 		const at = new Date("2026-01-01T00:00:00.000Z")
 		expect(readCursor(encodeCursor({ at, id: "abc" }))).toEqual({ at, id: "abc" })
-	})
-})
-
-describe("orderByFor", () => {
-	test("orders by the leading column then id as tiebreaker", () => {
-		expect(orderByFor({ column: "createdAt", direction: "desc" })).toEqual([{ createdAt: "desc" }, { id: "desc" }])
-		expect(orderByFor({ column: "createdAt", direction: "asc" })).toEqual([{ createdAt: "asc" }, { id: "asc" }])
-	})
-})
-
-describe("positionWhere", () => {
-	test("returns the base filter when there is no position", () => {
-		const base: { [_: string]: unknown } = { userId: "u" }
-		expect(positionWhere(null, { column: "createdAt", direction: "desc" }, base)).toEqual(base)
-	})
-
-	test("selects rows strictly after a dated position", () => {
-		const at = new Date("2026-01-01T00:00:00.000Z")
-		const base: { [_: string]: unknown } = { userId: "u" }
-		const empty: { [_: string]: unknown } = {}
-		expect(positionWhere({ at, id: "a" }, { column: "createdAt", direction: "desc" }, base)).toEqual({
-			OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: "a" } }],
-			userId: "u",
-		})
-		// Ascending sorts nulls last, so the null rows follow a dated position and must be in the filter or they are dropped from every later page.
-		expect(positionWhere({ at, id: "a" }, { column: "createdAt", direction: "asc" }, empty)).toEqual({
-			OR: [{ createdAt: { gt: at } }, { createdAt: at, id: { gt: "a" } }, { createdAt: null }],
-		})
-	})
-
-	test("handles null leading values per direction", () => {
-		const base: { [_: string]: unknown } = {}
-		expect(positionWhere({ at: null, id: "a" }, { column: "createdAt", direction: "desc" }, base)).toEqual({
-			OR: [{ createdAt: null, id: { lt: "a" } }, { createdAt: { not: null } }],
-		})
-		expect(positionWhere({ at: null, id: "a" }, { column: "createdAt", direction: "asc" }, base)).toEqual({
-			OR: [{ createdAt: null, id: { gt: "a" } }],
-		})
-	})
-})
-
-describe("cursorWhere", () => {
-	test("returns the base filter without a cursor", () => {
-		const base = { userId: "u" }
-		expect(cursorWhere(undefined, { column: "createdAt", direction: "desc" }, base)).toEqual(base)
-	})
-
-	test("decodes a cursor into a position filter", () => {
-		const at = new Date("2026-01-01T00:00:00.000Z")
-		const cursor = encodeCursor({ at, id: "a" })
-		const base: { [_: string]: unknown } = {}
-		expect(cursorWhere(cursor, { column: "createdAt", direction: "desc" }, base)).toEqual({
-			OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: "a" } }],
-		})
 	})
 })
 

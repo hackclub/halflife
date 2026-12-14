@@ -3,13 +3,8 @@
 import type { OfflinePack, Outbox } from "@/components/review/offline/store"
 import { Paper } from "@/components/review/ui"
 import { HardLink } from "@/components/site/HardLink"
-
-const formatBytes = (bytes: number): string =>
-	bytes >= 1e9
-		? `${(bytes / 1e9).toFixed(1)} GB`
-		: bytes >= 1e6
-			? `${(bytes / 1e6).toFixed(1)} MB`
-			: `${Math.round(bytes / 1e3)} KB`
+import { formatBytes } from "@/lib/numbers"
+import { formatDateTime } from "@/lib/time"
 
 /** The downloaded submissions, with what each holds and what can be done with it. */
 export function DownloadedPaper({
@@ -76,7 +71,7 @@ export function DownloadedPaper({
 										) : null}
 									</td>
 									<td>{pack.maker}</td>
-									<td>{new Date(pack.packedAt).toLocaleString()}</td>
+									<td>{formatDateTime(pack.packedAt)}</td>
 									<td className="num">{formatBytes(pack.bytes)}</td>
 									<td>
 										<div className="form__actions">

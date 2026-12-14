@@ -7,12 +7,13 @@ import { useTimelineComments } from "@/components/disputes/useTimelineComments"
 import { textWithImages } from "@/components/platform/Markdown"
 import { DisputePaperActions } from "@/components/review/DisputePaperActions"
 import { DisputePaperComments } from "@/components/review/DisputePaperComments"
-import { formatDateTime } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { TimelineCommentTargetKind } from "@/lib/enums"
 import type { ReviewDetail, ReviewStatus, ReviewTimelineComment } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
+import { formatDateTime } from "@/lib/time"
 
 /** One entry of the paper's timeline before sorting: when it happened and its rendered node. */
 interface PaperEntry {
@@ -103,7 +104,7 @@ export function DisputePaper({
 			done?.()
 			runtime.refresh()
 		} catch (err) {
-			onError([err instanceof Error ? err.message : "Couldn't update the dispute"])
+			onError([rpcErrorMessage(err, "Couldn't update the dispute")])
 		} finally {
 			setBusy(false)
 		}

@@ -6,7 +6,7 @@ import { displayName } from "@/lib/display-name"
 import { Role } from "@/lib/enums"
 import type { FeedItem, FeedPage } from "@/lib/feed-schema"
 import { visible } from "@/lib/feed-shared"
-import { decodeCursor, encodeCursor } from "@/lib/pagination"
+import { decodeCursor, pageResult } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings, isTimeZone, startOfDay } from "@/lib/program"
 import { streakAsOf } from "@/lib/streak"
@@ -158,10 +158,15 @@ export async function getFeed(
 	}
 
 	// Each reel once: the leading ones are taken out of the page below them. A later page can still carry one, which the client drops as already seen.
+	// The cursor is read off the page before that filtering: it names a position in the whole feed, so a
+	// page of nothing but leading reels still advances instead of looping on the same cursor.
 	const leadIds = new Set(leading.map(p => p.id))
-	const items = rows.slice(0, opts.limit)
-	const last = items.at(-1)
-	const pageItems = items.filter(p => !leadIds.has(p.id))
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseNullableTimestamp(row.publishedAt),
+		column: "publishedAt",
+		direction: "desc",
+	})
+	const pageItems = page.items.filter(p => !leadIds.has(p.id))
 	const all = [...leading, ...pageItems]
 
 	// One query for the viewer's likes across the whole page, rather than a correlated exists() per row.
@@ -177,10 +182,7 @@ export async function getFeed(
 	return {
 		items: pageItems.map(p => toFeedItem(p, likedIds, today)),
 		leading: leading.map(p => toFeedItem(p, likedIds, today)),
-		nextCursor:
-			rows.length > opts.limit && last
-				? encodeCursor({ at: parseNullableTimestamp(last.publishedAt), id: last.id })
-				: null,
+		nextCursor: page.nextCursor,
 	}
 }
 

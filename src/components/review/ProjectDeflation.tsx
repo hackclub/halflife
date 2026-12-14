@@ -2,12 +2,14 @@
 
 import { useState } from "react"
 import { EntryBody, EntryLapses, EntryTime } from "@/components/review/EntryParts"
-import { formatDuration, formatHours, parseDuration, secondsToHours } from "@/components/review/format"
+import { formatDuration, parseDuration, secondsToHours } from "@/components/review/format"
 import { useDraft } from "@/components/review/hooks"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import { fmtHours, plural } from "@/lib/numbers"
 import type { ReviewDetail, ReviewEntry } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * Fabricate's whole-project deflation: one final time for the phase and an account of what was cut and why, instead of a time per entry.
@@ -206,11 +208,11 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 			})
 			setMessage({
 				error: false,
-				text: `Re-paid at ${formatHours(outcome.approvedHours)}.${outcome.unrecovered > 0 ? ` ${outcome.unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
+				text: `Re-paid at ${fmtHours(outcome.approvedHours)}.${outcome.unrecovered > 0 ? ` ${outcome.unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
 			})
 			runtime.refresh()
 		} catch (err) {
-			setMessage({ error: true, text: err instanceof Error ? err.message : "Couldn't re-pay this approval" })
+			setMessage({ error: true, text: rpcErrorMessage(err, "Couldn't re-pay this approval") })
 		} finally {
 			setBusy(false)
 		}
@@ -284,7 +286,7 @@ export function CompactEntry({ entry }: { entry: ReviewEntry }) {
 				variant="tight"
 			>
 				<EntryBody entry={entry} />
-				<p className="field__hint">{lapses ? `${lapses} timelapse${lapses === 1 ? "" : "s"} above` : "No timelapse"}</p>
+				<p className="field__hint">{lapses ? `${plural(lapses, "timelapse")} above` : "No timelapse"}</p>
 				{entry.reviewerNote ? <p className="field__hint">Note: {entry.reviewerNote}</p> : null}
 			</Paper>
 		</div>

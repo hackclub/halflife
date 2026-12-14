@@ -3,6 +3,7 @@ import { lockUserCredit, reconcileGrant } from "../src/lib/currency"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult } from "../src/lib/enums"
 import { designCoinsFor } from "../src/lib/hours"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 import { fundedHoursForFrozen, latestLiveApproval, ledgerTotal } from "./lib/approved-coins"
 
 /**
@@ -14,7 +15,7 @@ import { fundedHoursForFrozen, latestLiveApproval, ledgerTotal } from "./lib/app
  *
  * Safe to run again: each project's `DESIGN_EXCESS_HOURS` rows are reconciled to a target rather than appended blindly, so a second run finds nothing left to pay. It only ever pays up; a design that was already paid at or above the corrected figure (a reviewer's explicit grant, or a manual adjustment) is reported and left alone.
  */
-async function main() {
+async function main(): Promise<void> {
 	const apply = process.argv.includes("--apply")
 
 	const submissions = await db.orm.public.PhaseSubmission.where({ fundingDeclined: true, phase: Phase.DESIGN })
@@ -128,11 +129,4 @@ async function main() {
 	if (due.length > 0 && apply) console.log("Applied.")
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

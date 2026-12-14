@@ -1,9 +1,12 @@
 import "server-only"
-import { createHmac, timingSafeEqual } from "node:crypto"
+import { createHmac } from "node:crypto"
 import { z } from "zod"
 import { PhaseStatus } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import { lapseTimelapseUrl } from "@/lib/lapse"
+import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
+import { secretsMatch } from "@/lib/secrets"
 import { type RobertProject, robertProjectSchema, webhookSchema } from "@/lib/telescreen-schema"
 import { type CheckRow, checkFor, json, nowText, TelescreenError, USER_AGENT } from "@/lib/telescreen-shared"
 import { parseDbTimestamp } from "@/lib/time"
@@ -33,7 +36,7 @@ async function robertRequest(method: "GET" | "POST", path: string, body?: unknow
 			signal: AbortSignal.timeout(ROBERT_TIMEOUT_MS),
 		})
 	} catch (err) {
-		throw new TelescreenError(`Robert ${method} ${path} failed: ${err instanceof Error ? err.message : String(err)}`)
+		throw new TelescreenError(`Robert ${method} ${path} failed: ${messageOf(err)}`)
 	}
 	const text = await response.text()
 	if (!response.ok) {
@@ -83,7 +86,7 @@ async function robertPayload(themeProjectId: string): Promise<object> {
 		seen.set(`${title}|${loggedAt}`, repeat)
 		return {
 			content: [session.content ?? "", ...timelapses.map(url => `Timelapse: ${url}`)].filter(Boolean).join("\n\n"),
-			hours: Math.round(session.hoursClaimed * 100) / 100,
+			hours: round2(session.hoursClaimed),
 			// Half Life journals keep their pictures inline in the markdown, so those are sent as Robert's images too.
 			images: [
 				...new Set([
@@ -127,7 +130,7 @@ export async function submitToRobert(themeProjectId: string, sentByName: string 
 			submittedAt: row.submittedAt ?? nowText(),
 		})
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({ robertError: message.slice(0, 1000) })
 		throw err
 	}
@@ -218,9 +221,8 @@ export function validRobertSignature(timestamp: string | null, signature: string
 	const secret = process.env.ROBERT_WEBHOOK_SECRET
 	if (!secret || !timestamp || !/^\d+$/.test(timestamp) || !signature) return false
 	if (Math.abs(Date.now() / 1000 - Number(timestamp)) > SIGNATURE_TOLERANCE_S) return false
-	const expected = Buffer.from(`sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`)
-	const presented = Buffer.from(signature)
-	return expected.length === presented.length && timingSafeEqual(expected, presented)
+	const expected = `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`
+	return secretsMatch(expected, signature)
 }
 
 /** Robert's `outcome.set` webhook. Anything else, or a project we never sent, is ignored. */

@@ -5,6 +5,7 @@ import { BOM_MARGIN_USD } from "@/lib/bom-policy"
 import type { BomLine } from "@/lib/bom-schema"
 import { TIERS } from "@/lib/curriculum"
 import { cx } from "@/lib/cx"
+import { formatUsd } from "@/lib/money"
 import { fmtHours } from "@/lib/numbers"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 import { Acknowledgement } from "./Acknowledgement"
@@ -142,9 +143,9 @@ export function BomTable({
 										{l.purpose && <span className="block text-[0.8rem] leading-snug text-navy-soft">{l.purpose}</span>}
 									</td>
 									<td className="px-4 py-2.5 tabular-nums">{l.quantity}</td>
-									<td className="px-4 py-2.5 tabular-nums">${l.unitCostUsd.toFixed(2)}</td>
+									<td className="px-4 py-2.5 tabular-nums">{formatUsd(l.unitCostUsd)}</td>
 									<td className="px-4 py-2.5 font-semibold text-navy tabular-nums">
-										${(l.quantity * l.unitCostUsd).toFixed(2)}
+										{formatUsd(l.quantity * l.unitCostUsd)}
 									</td>
 									<td className="hand px-4 py-2.5 text-navy-soft">
 										{l.link ? (
@@ -169,7 +170,7 @@ export function BomTable({
 								</td>
 								<td className="px-4 py-2.5 text-navy-soft">-</td>
 								<td className="px-4 py-2.5 text-navy-soft">-</td>
-								<td className="px-4 py-2.5 font-semibold text-navy tabular-nums">${bom.taxShippingUsd.toFixed(2)}</td>
+								<td className="px-4 py-2.5 font-semibold text-navy tabular-nums">{formatUsd(bom.taxShippingUsd)}</td>
 								<td />
 							</tr>
 						</tbody>
@@ -182,7 +183,7 @@ export function BomTable({
 			)}
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-cream px-4 py-3">
 				<span className="label text-navy-soft">Cart total</span>
-				<span className="text-[1.05rem] font-extrabold text-navy tabular-nums">${bomTotal.toFixed(2)}</span>
+				<span className="text-[1.05rem] font-extrabold text-navy tabular-nums">{formatUsd(bomTotal)}</span>
 			</div>
 		</Panel>
 	)
@@ -324,8 +325,8 @@ export function TierPicker({
 							{short === 0 && over && !fundingDeclined && (
 								<span className="hand mt-1 block text-[0.74rem] leading-snug text-coral-deep">
 									{bomTotal > t.grantUsd + BOM_MARGIN_USD
-										? `Cart over by $${(bomTotal - t.grantUsd).toFixed(2)}, so only $${t.grantUsd} of it is funded and you have to agree to that below`
-										: `Cart over by $${(bomTotal - t.grantUsd).toFixed(2)}, but within the $${BOM_MARGIN_USD} margin, so you can still submit`}
+										? `${formatUsd(bomTotal - t.grantUsd)} over, so only ${formatUsd(t.grantUsd)} of it is funded and you have to agree to that below`
+										: `${formatUsd(bomTotal - t.grantUsd)} over, but within the ${formatUsd(BOM_MARGIN_USD)} margin, so you can still submit`}
 								</span>
 							)}
 						</button>
@@ -339,9 +340,10 @@ export function TierPicker({
 					checked={partialFunding}
 					description={
 						<>
-							Your parts list is ${funding.totalUsd.toFixed(2)} and {selectedTier.name} funds ${selectedTier.grantUsd},
-							so ${funding.shortfallUsd.toFixed(2)} of it is yours to pay. Tick this to hand the week in anyway. A
-							reviewer can still move you up a tier, but that shortfall is yours unless they do.
+							Your parts list is {formatUsd(funding.totalUsd)} and {selectedTier.name} funds{" "}
+							{formatUsd(selectedTier.grantUsd)}, so {formatUsd(funding.shortfallUsd)} of it is yours to pay. Tick this
+							to hand the week in anyway. A reviewer can still move you up a tier, but that shortfall is yours unless
+							they do.
 						</>
 					}
 					onChange={e => {

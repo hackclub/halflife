@@ -1,7 +1,7 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { z } from "zod"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { participantProjectTitle, projectDisplayTitle, scheduledWeekFor } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
@@ -17,11 +17,17 @@ import { assertWeekStarted, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } fr
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { disableRepoSync, enableRepoSync, getRepoSyncState, runProjectSync } from "@/lib/repo-sync"
 import { HELP_CHANNEL_URL } from "@/lib/routes"
-import { assertNotRateLimited, assertPhaseEditable, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import {
+	assertNotRateLimited,
+	assertPhaseEditable,
+	logGateAudit,
+	mustFound,
+	ownProjectQuery,
+} from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
-import { cuid, phaseSchema } from "@/lib/schemas/common"
+import { cuid, idInput, phaseSchema } from "@/lib/schemas/common"
 import { disputeSchema, hackatimeLinkSchema, repoSyncSettingsSchema } from "@/lib/schemas/project"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -54,7 +60,7 @@ export const projectCollabsRouter = {
 	}),
 
 	/** The repo sync state, plus the repos the caller can push to on each linked forge. */
-	getRepoSync: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	getRepoSync: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
 		const state = await getRepoSyncState(input.id, context.gate.user.id)
 
 		// Every linked forge asked at once, in linked order: one slow forge no longer serialises the rest, and the error reported is the first forge's (in linked order), not whichever finished last.
@@ -85,7 +91,7 @@ export const projectCollabsRouter = {
 	linkHackatimeProject: writeProcedure
 		.input(hackatimeLinkSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const project = await ownProjectQuery(context.gate.user.id, input.id)
+			const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 				.include("user", user => user.select("hackatimeUserId"))
 				.first()
 			if (!project?.user) throw new HttpError("NOT_FOUND", "Project not found")
@@ -210,10 +216,8 @@ export const projectCollabsRouter = {
 				})
 			})
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_LINK_HACKATIME,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { hackatimeProject: input.hackatimeProject, themeProjectId: input.id },
 				targetId: link.id,
 				targetType: "HackatimeLink",
@@ -236,8 +240,8 @@ export const projectCollabsRouter = {
 		}),
 
 	/** The links on one project, with their cached totals priced for the panel. */
-	listHackatimeLinks: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(context.gate.user.id, input.id)
+	listHackatimeLinks: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
+		const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 			.include("hackatimeLinks")
 			.include("user", user => user.select("hackatimeUserId"))
 			.first()
@@ -265,8 +269,10 @@ export const projectCollabsRouter = {
 		const user = await db.orm.public.User.whereUnique({ id: context.gate.user.id }).select("hackatimeUserId").first()
 		if (!user?.hackatimeUserId) throw new HttpError("HACKATIME_NOT_LINKED", "Link your Hackatime account first")
 
-		const project = await ownProjectQuery(context.gate.user.id, input.projectId).select("theme").first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(
+			await ownProjectQuery(db, context.gate.user.id, input.projectId).select("theme").first(),
+			"Project not found",
+		)
 
 		const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.projectId)
 		return { projects: await listUserProjects(user.hackatimeUserId, window ?? undefined) }
@@ -323,15 +329,12 @@ export const projectCollabsRouter = {
 	 * Switch the repo sync on or off. Turning it on writes the first commit before the setting takes, so a repo the token cannot push to is refused here rather than failing silently on every entry afterwards.
 	 */
 	setRepoSync: writeProcedure.input(repoSyncSettingsSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const owned = await ownProjectQuery(context.gate.user.id, input.id).select("id").first()
-		if (!owned) throw new HttpError("NOT_FOUND", "Project not found")
+		mustFound(await ownProjectQuery(db, context.gate.user.id, input.id).select("id").first(), "Project not found")
 
 		if (!input.enabled) {
 			await disableRepoSync(input.id, context.gate.user.id)
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_UPDATE_REPO_SYNC,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { enabled: false },
 				targetId: input.id,
 				targetType: "ThemeProject",
@@ -343,10 +346,8 @@ export const projectCollabsRouter = {
 
 		const { files, repo } = await enableRepoSync(input.id, context.gate.user.id, input.repo)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_UPDATE_REPO_SYNC,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				enabled: true,
 				files: files.map(f => ({ bytes: f.bytes, path: f.path })),
@@ -360,7 +361,7 @@ export const projectCollabsRouter = {
 	}),
 
 	/** Force a sync now: a different intent from switching it on or off, and (unlike the settings write) it records no audit. */
-	syncRepoNow: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	syncRepoNow: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const state = await getRepoSyncState(input.id, context.gate.user.id)
 		if (!state.enabled) throw new HttpError("CONFLICT", "Turn the repo sync on first")
 
@@ -422,10 +423,8 @@ export const projectCollabsRouter = {
 				.deleteAndCount()
 			if (removed !== 1) throw new HttpError("PHASE_LOCKED", "This phase moved while its link was being removed")
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_UNLINK_HACKATIME,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { hackatimeProject: link.hackatimeProject, themeProjectId: input.id },
 				targetId: input.linkId,
 				targetType: "HackatimeLink",

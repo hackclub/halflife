@@ -1,8 +1,7 @@
 import "server-only"
 import { readAddressSnapshot } from "@/lib/airtable/address"
-import { PhaseStatus } from "@/lib/enums"
 import { PULL_PII } from "@/lib/hca-profile"
-import db from "@/lib/prisma8"
+import { hasApprovedDesign } from "@/lib/program"
 
 /**
  * How often the reminder may ask HCA again for one person.
@@ -33,14 +32,7 @@ const lastSyncAt = new Map<string, number>()
  */
 export async function addressReminderNeeded(userId: string): Promise<boolean> {
 	if (!PULL_PII) return false
-	const approved = await db.orm.public.ThemeProject.where({
-		deletedAt: null,
-		designStatus: PhaseStatus.approved,
-		userId,
-	})
-		.select("id")
-		.first()
-	if (!approved) return false
+	if (!(await hasApprovedDesign(userId))) return false
 	return (await addressGap(userId)) === "no_address_on_file"
 }
 

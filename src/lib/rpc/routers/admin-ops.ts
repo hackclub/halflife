@@ -1,9 +1,8 @@
 import { after } from "next/server"
-import { z } from "zod"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { syncSubmissionToYsws } from "@/lib/airtable/sync"
 import { markSubmission } from "@/lib/analytics"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { bomLockReason, listBom, MAX_BOM_ITEMS, syncBomToAirtable } from "@/lib/bom"
 import { readRepoBom } from "@/lib/bom-import"
 import {
@@ -25,7 +24,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { starterProblem } from "@/lib/project-starter"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import {
 	bomRepoSyncSchema,
@@ -36,7 +35,7 @@ import {
 	printerAwardUpdateSchema,
 	projectExtensionSchema,
 } from "@/lib/schemas/admin"
-import { cuid, phaseBodySchema } from "@/lib/schemas/common"
+import { cuid, idInput, phaseBodySchema } from "@/lib/schemas/common"
 import { trackSideEffect } from "@/lib/side-effects"
 import { submitPhase, withdrawFromReview } from "@/lib/submissions"
 import { propagateSubmission } from "@/lib/submit-effects"
@@ -69,10 +68,9 @@ function projectFor(id: string): Promise<{
 export const adminOpsRouter = {
 	/** A project's parts-list state as an admin sees it: repo support, lock, and whether the last sync can be put back. */
 	bomState: permissionProcedure(Permission.MANAGE_PROGRAM)
-		.input(z.object({ id: cuid }).strict())
+		.input(idInput)
 		.handler(async ({ input }) => {
-			const project = await projectFor(input.id)
-			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+			const project = mustFound(await projectFor(input.id), "Project not found")
 
 			const latest = await latestBomEvent(db, input.id)
 			const current = await currentBomLines(db, input.id)
@@ -111,8 +109,10 @@ export const adminOpsRouter = {
 	forceSubmitPhase: overrideDecisions
 		.input(phaseReasonSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first()
-			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+			const project = mustFound(
+				await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first(),
+				"Project not found",
+			)
 			if (project.userId === context.gate.user.id)
 				throw new HttpError("FORBIDDEN", "You cannot force a hand-in on your own project")
 
@@ -132,10 +132,8 @@ export const adminOpsRouter = {
 
 			await markSubmission(project.userId)
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_FORCE_SUBMIT_PHASE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { ownerId: project.userId, phase: input.phase, reason: input.reason, submissionId: submission.id },
 				targetId: input.id,
 				targetType: "ThemeProject",
@@ -152,17 +150,17 @@ export const adminOpsRouter = {
 	forceUnsubmitPhase: overrideDecisions
 		.input(phaseReasonSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first()
-			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+			const project = mustFound(
+				await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first(),
+				"Project not found",
+			)
 			if (project.userId === context.gate.user.id)
 				throw new HttpError("FORBIDDEN", "You cannot unsubmit your own project")
 
 			const { userId } = await withdrawFromReview(input.id, input.phase)
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_UNSUBMIT_PHASE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { ownerId: userId, phase: input.phase, reason: input.reason },
 				targetId: input.id,
 				targetType: "ThemeProject",
@@ -200,8 +198,7 @@ export const adminOpsRouter = {
 	 * Replace a project's parts list with the `bom*.csv` in its repo, writing the snapshot audit row in the same transaction so the row exists exactly when the change does.
 	 */
 	syncBomFromRepo: manageProgram.input(bomRepoSyncSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const project = await projectFor(input.id)
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(await projectFor(input.id), "Project not found")
 
 		const lock = bomLockReason(project)
 		const result = await readRepoBom(project.githubRepo, MAX_BOM_ITEMS)
@@ -297,8 +294,10 @@ export const adminOpsRouter = {
 	 * Put back the parts list an admin's repo sync replaced. Refused unless the sync is still the newest parts-list event and the list still holds what the sync wrote.
 	 */
 	undoBomSync: manageProgram.input(bomUndoSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const exists = await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("id").first()
-		if (!exists) throw new HttpError("NOT_FOUND", "Project not found")
+		mustFound(
+			await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("id").first(),
+			"Project not found",
+		)
 
 		const restored = await db.transaction(async tx => {
 			const fresh = await tx.orm.public.ThemeProject.whereUnique({ id: input.id })
@@ -446,10 +445,8 @@ export const adminOpsRouter = {
 			if (!isTruthy(updated)) throw new HttpError("NOT_FOUND", "Project not found")
 
 			if (data.submissionExtensionUntil !== undefined)
-				await logAudit({
+				await logGateAudit(context.gate, {
 					action: AuditAction.ADMIN_GRANT_EXTENSION,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
 					metadata: {
 						after:
 							updated.submissionExtensionUntil === null
@@ -465,20 +462,16 @@ export const adminOpsRouter = {
 				})
 
 			if (data.theme !== undefined)
-				await logAudit({
+				await logGateAudit(context.gate, {
 					action: AuditAction.ADMIN_MOVE_PROJECT,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
 					metadata: { after: updated.theme, before: before.theme },
 					targetId: id,
 					targetType: "ThemeProject",
 				})
 
 			if (data.starterProjectId !== undefined)
-				await logAudit({
+				await logGateAudit(context.gate, {
 					action: AuditAction.ADMIN_SET_PROJECT_STARTER,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
 					metadata: { after: updated.starterProjectId, before: before.starterProjectId },
 					targetId: id,
 					targetType: "ThemeProject",

@@ -5,6 +5,7 @@ import { z } from "zod"
 import { ActionButton } from "@/app/components/forms/ActionButton"
 import { Button, Callout } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
+import { plural } from "@/lib/numbers"
 import { rpc, rpcErrorCode, rpcErrorMessage, rpcResult } from "@/lib/rpc/client"
 import { useAction } from "@/lib/use-action"
 
@@ -104,7 +105,7 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 	return (
 		<div className="hl-stack hl-stack--tight">
 			<p className="hl-hint" style={{ marginTop: 0 }}>
-				{state.count} {state.count === 1 ? "part" : "parts"} on the page now.
+				{plural(state.count, "part")} on the page now.
 			</p>
 
 			{state.githubRepo ? null : (
@@ -128,9 +129,9 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 						<>
 							<p className="hl-hint" style={{ marginTop: 0 }}>
 								Found <span className="hl-mono">{preview.path}</span> with {preview.lines.length}{" "}
-								{preview.lines.length === 1 ? "part" : "parts"}
+								{plural(preview.lines.length, "part")}
 								{preview.skipped.length > 0 ? `, ${preview.skipped.length} skipped` : ""}. This replaces the{" "}
-								{preview.existing} {preview.existing === 1 ? "part" : "parts"} on the page.
+								{plural(preview.existing, "part")} on the page.
 							</p>
 							{preview.lines.length > 0 ? (
 								<p className="hl-hint" style={{ marginTop: 0 }}>
@@ -170,7 +171,7 @@ export function BomSyncForm({ projectId }: Readonly<{ projectId: string }>) {
 								from <span className="hl-mono">{lastSync.path}</span>
 							</>
 						) : null}
-						{lastSync.count === null ? "" : `, ${lastSync.count} ${lastSync.count === 1 ? "part" : "parts"}`}.
+						{lastSync.count === null ? "" : `, ${plural(lastSync.count, "part")}`}.
 					</p>
 					{lastSync.undoBlock ? (
 						<p className="hl-hint" style={{ marginTop: 0 }}>

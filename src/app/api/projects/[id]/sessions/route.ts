@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server"
 import { fail, ok, parseQuery } from "@/lib/api"
 import { type AuthedContext, withSession } from "@/lib/guards"
-import { decodeCursor, encodeCursor, paginationQuery } from "@/lib/pagination"
+import { decodeCursor, pageResult, paginationQuery } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { withFields } from "@/lib/rows"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -56,11 +56,14 @@ export const GET = withSession(async (req: NextRequest, { params, gate }: Params
 		.include("media")
 		.include("timelapses")
 		.all()
-	const items = rows.slice(0, query.data.limit)
-	const last = items.at(-1)
+	const page = pageResult(rows, query.data.limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "desc",
+	})
 	return ok({
 		// Reviewer anonymity: `reviewedById` names the (often teen) reviewer who approved the entry, and nothing on the maker's side reads it – the page shows decisions, never deciders. The sibling GET in projects/[id]/route.ts strips the same column; keep the two in step.
-		items: items.map(({ reviewedById: _reviewer, ...s }) =>
+		items: page.items.map(({ reviewedById: _reviewer, ...s }) =>
 			withFields(parseSessionDates(s), {
 				media: s.media.map(m =>
 					withFields(m, {
@@ -76,9 +79,6 @@ export const GET = withSession(async (req: NextRequest, { params, gate }: Params
 				),
 			}),
 		),
-		nextCursor:
-			rows.length > query.data.limit && last
-				? encodeCursor({ at: parseDbTimestamp(last.createdAt), id: last.id })
-				: null,
+		nextCursor: page.nextCursor,
 	})
 })

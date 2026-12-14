@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { IconCheck, IconWarning } from "@/components/platform/icons"
 import { Button, Chip } from "@/components/platform/ui"
@@ -79,17 +79,23 @@ export function RepoSyncSettings({
 	const [linking, setLinking] = useState(false)
 	const [linked, setLinked] = useState(false)
 
+	// Only the latest load may set state: loads for two projects (or a retry racing the mount load) can land
+	// out of order, and a stale one would show the other project's sync settings.
+	const loadSeq = useRef(0)
 	const load = useCallback(async () => {
+		const seq = ++loadSeq.current
 		setLoading(true)
 		setError(null)
 		try {
 			const parsed = SyncPayloadSchema.safeParse(await rpc.projects.getRepoSync({ id: projectId }))
 			if (!parsed.success) throw new Error("The sync settings came back unreadable. Try again.")
+			if (seq !== loadSeq.current) return
 			setState({ ...parsed.data, error: parsed.data.error ?? null })
 			// Pre-select the repo a project already points at, if it is one of the writable ones, so re-enabling does not need the picker used again.
 			const current = parsed.data.repo ?? null
 			setPicked(p => p ?? parsed.data.repos.find(r => r.url === current)?.url ?? null)
 		} catch (err) {
+			if (seq !== loadSeq.current) return
 			setError(
 				rpcErrorCode(err)
 					? rpcErrorMessage(err, "Could not load the sync settings")
@@ -98,7 +104,7 @@ export function RepoSyncSettings({
 						: "Could not load the sync settings",
 			)
 		} finally {
-			setLoading(false)
+			if (seq === loadSeq.current) setLoading(false)
 		}
 	}, [projectId])
 

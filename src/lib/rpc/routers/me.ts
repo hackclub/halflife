@@ -1,6 +1,6 @@
 import { readNpsState, writeNpsScore, writeNpsTexts } from "@/lib/airtable/nps"
 import { requireAppBaseUrl } from "@/lib/app-url"
-import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
+import { AuditAction, requestInfo } from "@/lib/audit"
 import { avatarUrl } from "@/lib/avatar"
 import { PRINTERS } from "@/lib/config/printers"
 import { getBalances, getEarnedCredit } from "@/lib/currency"
@@ -11,6 +11,7 @@ import { permissionsFor } from "@/lib/permissions"
 import { getPrinterQualification } from "@/lib/printer"
 import db from "@/lib/prisma8"
 import { isTimeZone } from "@/lib/program"
+import { logGateAuditTx } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { setGoalSchema } from "@/lib/schemas/goal"
 import { npsSubmitSchema, npsTextsSubmitSchema } from "@/lib/schemas/nps"
@@ -119,8 +120,6 @@ export const meRouter = {
 
 		const { ip, userAgent } = await requestInfo()
 		const who = {
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			ip,
 			targetId: context.gate.user.id,
 			targetType: "User",
@@ -136,14 +135,14 @@ export const meRouter = {
 
 			// The machine has its own audit trail because it is the part that moves money: every design approval from here on mints against it.
 			if (printer && before?.printerGoalId !== printer)
-				await logAuditTx(tx, {
+				await logGateAuditTx(tx, context.gate, {
 					action: AuditAction.USER_SET_PRINTER_GOAL,
 					...who,
 					metadata: { printerGoalId: printer },
 				})
 
 			// The only interesting fact about a change is what it changed from, and for the two funding answers it is also the count the program reports on.
-			await logAuditTx(tx, {
+			await logGateAuditTx(tx, context.gate, {
 				action: AuditAction.USER_SET_PARTICIPANT_GOAL,
 				...who,
 				metadata: { from: before?.participantGoal ?? null, printerGoalId: storedPrinter, to: goal },

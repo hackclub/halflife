@@ -3,6 +3,7 @@ import { AuditAction, logAuditTx } from "@/lib/audit"
 import authDb from "@/lib/auth-db"
 import { PostStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { commentUnhideFields, postUnhideFields } from "@/lib/feed-shared"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -276,26 +277,11 @@ async function hideAllContent(tx: DbOrTx, userId: string, moderatorId: string, r
 async function restoreAllContent(tx: DbOrTx, userId: string): Promise<void> {
 	await tx.orm.public.Post.where({ deletedAt: null, userId })
 		.where(post => post.hiddenByBanAt.isNotNull())
-		.updateAndCount({
-			autoHiddenAt: null,
-			autoHideReportCount: null,
-			hiddenAt: null,
-			hiddenByBanAt: null,
-			hiddenById: null,
-			hiddenReason: null,
-			status: PostStatus.PUBLISHED,
-		})
+		.updateAndCount(postUnhideFields)
 
 	await tx.orm.public.PostComment.where({ deletedAt: null, userId })
 		.where(comment => comment.hiddenByBanAt.isNotNull())
-		.updateAndCount({
-			autoHiddenAt: null,
-			autoHideReportCount: null,
-			hiddenAt: null,
-			hiddenByBanAt: null,
-			hiddenById: null,
-			hiddenReason: null,
-		})
+		.updateAndCount(commentUnhideFields)
 
 	await resyncCommentCounts(tx, userId)
 }

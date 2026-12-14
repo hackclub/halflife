@@ -1,13 +1,14 @@
 import { z } from "zod"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { importMacondoProjects } from "@/lib/macondo-projects-csv"
 import { Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
+import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { programEventCreateSchema, programEventUpdateSchema, programSettingsSchema } from "@/lib/schemas/admin"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { addWeeksInZone, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -34,10 +35,8 @@ export const adminProgramRouter = {
 		if (upcoming.length > 0)
 			await db.orm.public.ProgramEvent.where(event => event.id.in(upcoming.map(row => row.id))).deleteAndCount()
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_DELETE_PROGRAM_EVENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				events: upcoming.map(row => ({
 					id: row.id,
@@ -82,10 +81,8 @@ export const adminProgramRouter = {
 			return rows
 		})
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_CREATE_PROGRAM_EVENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					colour: fields.colour,
@@ -105,16 +102,13 @@ export const adminProgramRouter = {
 	}),
 
 	/** Remove one occurrence, for good. */
-	deleteEvent: manageProgram.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
-		const before = await db.orm.public.ProgramEvent.whereUnique({ id: input.id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Event not found")
+	deleteEvent: manageProgram.input(idInput).handler(async ({ context, input }) => {
+		const before = mustFound(await db.orm.public.ProgramEvent.whereUnique({ id: input.id }).first(), "Event not found")
 
 		await db.orm.public.ProgramEvent.where({ id: input.id }).delete()
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_DELETE_PROGRAM_EVENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				before: {
 					colour: before.colour,
@@ -148,8 +142,7 @@ export const adminProgramRouter = {
 		.handler(async ({ context, input }) => {
 			const { id, ...data } = input
 
-			const before = await db.orm.public.ProgramEvent.whereUnique({ id }).first()
-			if (!before) throw new HttpError("NOT_FOUND", "Event not found")
+			const before = mustFound(await db.orm.public.ProgramEvent.whereUnique({ id }).first(), "Event not found")
 
 			const startsAt = data.startsAt ?? parseDbTimestamp(before.startsAt)
 			const endsAt = data.endsAt === undefined ? (before.endsAt ? parseDbTimestamp(before.endsAt) : null) : data.endsAt
@@ -168,10 +161,8 @@ export const adminProgramRouter = {
 				startsAt: parseDbTimestamp(updated.startsAt).toISOString(),
 			}
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_UPDATE_PROGRAM_EVENT,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: {
 						colour: event.colour,
@@ -219,10 +210,8 @@ export const adminProgramRouter = {
 			submissionsCloseAt: iso(row.submissionsCloseAt),
 		}
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_PROGRAM_SETTINGS,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					airtableSyncEnabled: settings.airtableSyncEnabled,

@@ -1,7 +1,7 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { recomputeActiveDays, recomputeWeek } from "@/lib/analytics"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { scheduledWeekFor } from "@/lib/config/program"
 import { lockUserCredit } from "@/lib/currency"
 import { HoursSource, MediaType, Phase, Theme } from "@/lib/enums"
@@ -25,7 +25,7 @@ import {
 } from "@/lib/program"
 import { assertNoOwedReel } from "@/lib/reel-gate"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { assertPhaseEditable, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import { assertPhaseEditable, logGateAudit, mustFound, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { cuid } from "@/lib/schemas/common"
@@ -63,8 +63,7 @@ export const projectSessionsRouter = {
 	 * One transaction: a session and the streak it feeds have to land together, or a rolled-back write leaves an inflated streak with nothing behind it. The gates above the transaction are the fast fail; the phase and week are re-read inside it immediately before the write.
 	 */
 	createSession: writeProcedure.input(sessionCreateSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(context.gate.user.id, input.id).first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(await ownProjectQuery(db, context.gate.user.id, input.id).first(), "Project not found")
 
 		const access = await getSubmissionAccess(context.gate.user.id, input.id)
 		if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
@@ -222,10 +221,8 @@ export const projectSessionsRouter = {
 			return { ...full, media: full.media ?? [], timelapses: full.timelapses ?? [] }
 		})
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_CREATE_SESSION,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				hoursClaimed: input.hoursClaimed,
 				hoursSource: input.hoursSource,
@@ -349,10 +346,8 @@ export const projectSessionsRouter = {
 				return tx.orm.public.WorkSession.whereUnique({ id: sessionId }).firstOrThrow()
 			})
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_UPDATE_SESSION,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: { hoursClaimed: updated.hoursClaimed, timelapses: want ?? [...have], title: updated.title },
 					before: { hoursClaimed: session.hoursClaimed, timelapses: [...have], title: session.title },

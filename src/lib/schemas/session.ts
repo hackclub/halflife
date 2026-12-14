@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { HoursSource, MediaType } from "@/lib/enums"
 import { boundedText, phaseSchema } from "@/lib/schemas/common"
+import { parseCalendarDay } from "@/lib/time"
 
 const mediaSchema = z.object({
 	byteSize: z.number().int().positive().optional(),
@@ -52,11 +53,7 @@ export const DEFAULT_SESSION_TITLE = "Work session"
 export const MAX_SESSION_TIMELAPSES = 25
 
 /** A calendar day as `YYYY-MM-DD`. A real one only: 2026-02-30 is refused rather than rolled over into March. */
-const calendarDaySchema = z.string().refine(value => {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-	const parsed = new Date(`${value}T00:00:00Z`)
-	return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
-}, "Use a date like 2026-11-13")
+const calendarDaySchema = z.string().refine(value => parseCalendarDay(value) !== null, "Use a date like 2026-11-13")
 
 export const sessionCreateSchema = z
 	.object({

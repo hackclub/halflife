@@ -4,7 +4,7 @@ import { UNIFIED_NOTE_KIND_IDS } from "@/lib/review-platform/types"
 import { addUnifiedNote, deleteUnifiedNote, setUnifiedNoteResolved } from "@/lib/review-platform/unified-notes"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
-import { boundedText, cuid } from "@/lib/schemas/common"
+import { boundedText, cuid, idInput } from "@/lib/schemas/common"
 
 const unifiedWrite = writePermissionProcedure(Permission.REVIEW_UNIFIED)
 
@@ -16,7 +16,7 @@ export const unifiedNotesRouter = {
 			addUnifiedNote(input.reviewId, context.gate.user.id, { body: sanitize(input.body), kind: input.kind }),
 		),
 
-	deleteUnifiedNote: unifiedWrite.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	deleteUnifiedNote: unifiedWrite.input(idInput).handler(async ({ context, input }) => {
 		await deleteUnifiedNote(input.id, context.gate.user.id)
 		return { ok: true }
 	}),

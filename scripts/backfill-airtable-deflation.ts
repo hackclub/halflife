@@ -63,19 +63,17 @@ async function currentRows(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
+	
 
 	const { deflationJustification: justificationField, hoursSelfReported, overrideHoursSpent } = YSWS_SUBMISSION.fields
 	for (const field of [justificationField, overrideHoursSpent])
-		if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) {
-			console.error(
+		if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) 
+			throw new Error(
 				`The \`${field.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 			)
-			process.exit(1)
-		}
+		
 
 	const projects = await db.orm.public.ThemeProject.where({ deletedAt: null })
 		.select("approvedHours", "buildStatus", "designApprovedHours", "designStatus", "id", "title")

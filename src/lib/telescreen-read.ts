@@ -1,5 +1,6 @@
 import "server-only"
 import { z } from "zod"
+import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
 import type { ReviewRobert, ReviewSporkVerdict, ReviewTelescreen } from "@/lib/review-platform/types"
 import { robertSporkSchema, sporkVerdictSchema } from "@/lib/telescreen-schema"
@@ -31,7 +32,9 @@ export async function telescreenForReview(themeProjectId: string): Promise<Revie
 		row.robertId || row.robertError
 			? {
 					conflicts: conflicts.success ? conflicts.data : [],
-					creditedHours: row.creditedSeconds === null ? null : Math.round(row.creditedSeconds / 360) / 10,
+					// Two decimals like every other hours figure: the card multiplies this back to seconds
+					// for its duration readout, and rounding to tenths handed back up to three minutes less.
+					creditedHours: row.creditedSeconds === null ? null : round2(row.creditedSeconds / 3600),
 					error: row.robertError,
 					outcomeAt: stamp(row.outcomeAt),
 					outcomeReason: row.outcomeReason,

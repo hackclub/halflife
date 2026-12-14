@@ -1,11 +1,12 @@
 import { after } from "next/server"
 import { markProjectCreated } from "@/lib/analytics"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { Role } from "@/lib/enums"
 import { getOnboardingState, resetOnboarding, submitStep } from "@/lib/onboarding"
 import { toOnboardingView } from "@/lib/onboarding-view"
 import { assertWeekStarted } from "@/lib/program"
 import { enableRepoSync } from "@/lib/repo-sync"
+import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure, writeRoleProcedure } from "@/lib/rpc/server"
 import { onboardingStepSchema } from "@/lib/schemas/onboarding"
 
@@ -30,10 +31,8 @@ export const onboardingRouter = {
 		await resetOnboarding(context.gate.user.id)
 
 		after(() =>
-			logAudit({
+			logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_RESET_ONBOARDING,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				targetId: context.gate.user.id,
 				targetType: "User",
 			}),
@@ -66,10 +65,8 @@ export const onboardingRouter = {
 		}
 
 		after(() =>
-			logAudit({
+			logGateAudit(context.gate, {
 				action: result.completed ? AuditAction.USER_COMPLETE_ONBOARDING : AuditAction.USER_ADVANCE_ONBOARDING,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { reached: result.state.reached, step: input.step },
 				targetId: context.gate.user.id,
 				targetType: "User",

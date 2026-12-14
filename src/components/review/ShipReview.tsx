@@ -25,6 +25,7 @@ import { useClaimOnArrival } from "@/components/review/useClaimOnArrival"
 import { useKeepScrollAcrossReload } from "@/components/review/useKeepScrollAcrossReload"
 import { useReviewTab } from "@/components/review/useReviewTab"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 const FileViewer = lazy(() => import("@/components/review/FileViewer"))
 
@@ -154,7 +155,7 @@ function ShipReviewInner({
 			runtime.refresh()
 			return true
 		} catch (err) {
-			setErrors([err instanceof Error ? err.message : "Couldn't claim this review"])
+			setErrors([rpcErrorMessage(err, "Couldn't claim this review")])
 			return false
 		}
 	}, [runtime, ship.id, setErrors])

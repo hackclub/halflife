@@ -1,7 +1,7 @@
 import db from "@/lib/prisma8"
 import { ANONYMOUS_ARI, type ProjectReviewStats, type WeekReviewProgress } from "./review-store"
 import { getSlackUserNames } from "./slack"
-import { countedLine, creditedLine, rankedShareBoard, renderSummary, type SummaryBoard } from "./summary"
+import { countedLine, creditedLine, rankedShareBoard, renderSummary, type SummaryBoard, shareBar } from "./summary"
 
 /**
  * The daily project-review summary, the same post as the ticket summary with review nouns.
@@ -47,9 +47,6 @@ async function namesFor(entries: ProjectReviewStats["leaderboard"]): Promise<Map
 	return names
 }
 
-/** How wide each week's bar is, in characters. Fixed, so every row is the same length and the counts line up. */
-const SHARE_BAR_WIDTH = 20
-
 /**
  * One week's progress as a text bar: `week 1 · PCBs  ████████████░░░░░░░░   12/20  60%`.
  *
@@ -57,11 +54,9 @@ const SHARE_BAR_WIDTH = 20
  */
 function weekBarLine(row: WeekReviewProgress, labelWidth: number, countWidth: number): string {
 	const share = row.total === 0 ? 0 : row.reviewed / row.total
-	const filled = Math.round(share * SHARE_BAR_WIDTH)
-	const bar = "█".repeat(filled) + "░".repeat(SHARE_BAR_WIDTH - filled)
 	const count = `${row.reviewed}/${row.total}`.padStart(countWidth)
 	const pct = `${Math.round(share * 100)}%`.padStart(4)
-	return `${`week ${row.week} · ${row.label}`.padEnd(labelWidth)} ${bar} ${count} ${pct}`
+	return `${`week ${row.week} · ${row.label}`.padEnd(labelWidth)} ${shareBar(share)} ${count} ${pct}`
 }
 
 /**

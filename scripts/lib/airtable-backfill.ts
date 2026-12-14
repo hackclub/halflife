@@ -1,9 +1,4 @@
-import {
-	type AirtableConfig,
-	AirtableListSchema,
-	airtableFetch,
-	withRateLimitRetry,
-} from "../../src/lib/airtable/client"
+import { type AirtableConfig, airtablePages } from "../../src/lib/airtable/client"
 import { YSWS_SUBMISSION } from "../../src/lib/airtable/schema"
 import { recordIdsFromSyncEvents } from "../../src/lib/airtable/sync"
 import { updateYswsRecord } from "../../src/lib/airtable/ysws"
@@ -31,20 +26,9 @@ export async function listTableCells(
 	keys: readonly string[],
 	label: string,
 ): Promise<Map<string, { [_: string]: unknown }>> {
-	const fieldsQs = keys.map(key => `fields%5B%5D=${encodeURIComponent(key)}`).join("&")
 	const byId = new Map<string, { [_: string]: unknown }>()
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry(label, () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(tableId)}?pageSize=100${fieldsQs ? `&${fieldsQs}` : ""}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const record of page.records) byId.set(record.id, record.fields)
-		;({ offset } = page)
-	} while (offset)
+	for await (const page of airtablePages(config, tableId, { fields: keys, operation: label }))
+		for (const record of page) byId.set(record.id, record.fields)
 	return byId
 }
 
@@ -78,7 +62,13 @@ export interface CellUpdate {
 	recordId: string
 }
 
-/** Write each planned update in order, counting landed, gone and failed; failures are named as they happen. */
+/**
+ * Write each planned update in order, counting landed, gone and failed; failures are named as they happen.
+ *
+ * Any failure also sets the process exit code: these are one-shot jobs whose only alarm is their exit
+ * status, and a backfill that logged its failures but exited 0 asked to be re-run by someone who never
+ * saw the log. (runBackfill preserves an exitCode set inside main.)
+ */
 export async function applyCellUpdates(
 	updates: readonly CellUpdate[],
 ): Promise<{ failed: number; gone: number; updated: number }> {
@@ -94,6 +84,7 @@ export async function applyCellUpdates(
 			console.error(`  ${update.label} failed: ${written.reason}`)
 		}
 	}
+	if (failed > 0) process.exitCode = 1
 	return { failed, gone, updated }
 }
 
@@ -102,7 +93,31 @@ export async function applyCellUpdates(
  *
  * `lib/auth` leaves a handle open (the OAuth client), so the work finishing is not the process finishing; end explicitly so a scheduled job step does not sit there until its timeout.
  */
-export async function runBackfill(main: () => Promise<void>): Promise<never> {
+/**
+ * The verify scripts' tail: run the checks, delete the scratch users either way (dependents first, so
+ * reverse creation order), close the database, and exit with the code main set.
+ *
+ * Every scratch-using verify script spelled this out; the deletion loop and the close are the same in
+ * all of them, and one (verify-pii) had already grown runBackfill's explicit exit to escape the auth
+ * pool handle the others drain around.
+ */
+export async function runVerify(main: () => Promise<void> | void, scratchUserIds: readonly string[]): Promise<never> {
+	try {
+		await main()
+	} catch (err) {
+		console.error(err)
+		process.exitCode = 1
+	} finally {
+		for (const id of scratchUserIds.toReversed())
+			await db.orm.public.User.where({ id })
+				.delete()
+				.catch(() => undefined)
+		await db.close()
+	}
+	process.exit(process.exitCode ?? 0)
+}
+
+export async function runBackfill(main: () => Promise<void> | void): Promise<never> {
 	try {
 		await main()
 	} catch (err) {

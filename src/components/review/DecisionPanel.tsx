@@ -3,13 +3,15 @@
 import { useState } from "react"
 import type { DecisionBody } from "@/components/review/api"
 import { ClaimTimer } from "@/components/review/ClaimTimer"
-import { formatDollars, formatHours } from "@/components/review/format"
 import { MarkdownEditor } from "@/components/review/MarkdownEditor"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Field, FormErrors, Paper } from "@/components/review/ui"
 import { useDecisionDraft } from "@/components/review/useDecisionDraft"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import { formatUsd } from "@/lib/money"
+import { fmtHours } from "@/lib/numbers"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 /** The moment an approval is sent, which its justification is stamped with. A call rather than `new Date()` inline, which reads as impure render to the linter even inside a handler. */
 const approvalTime = (): Date => new Date()
@@ -37,7 +39,7 @@ function hoursJustificationHint(
 	deflated: boolean,
 ): string {
 	if (project)
-		return `Required to approve. What was deflated and why, for the whole project${hours === null ? "" : ` (counting ${formatHours(hours)})`}. Also on the Journal & hours tab.`
+		return `Required to approve. What was deflated and why, for the whole project${hours === null ? "" : ` (counting ${fmtHours(hours)})`}. Also on the Journal & hours tab.`
 	if (hackatimeCut)
 		return "Required to approve, since Hackatime was counted for less than it tracks. Why, added to the justification below."
 	return deflated
@@ -47,7 +49,7 @@ function hoursJustificationHint(
 
 /** The hours an approval freezes, with the Hackatime share, for the Approve button. A whole-project deflation sets one figure, so there is no share to show. */
 const approveHours = (hours: number, hackatime: number, project: boolean): string =>
-	`${formatHours(hours)}${hackatime > 0 && !project ? ` (${formatHours(hackatime)} Hackatime)` : ""}`
+	`${fmtHours(hours)}${hackatime > 0 && !project ? ` (${fmtHours(hackatime)} Hackatime)` : ""}`
 
 /** Why Approve is off while a cut journal entry has no note of its own. */
 function UnjustifiedNotice({ onShow }: { onShow(): void }) {
@@ -202,7 +204,7 @@ export function DecisionPanel({
 			runtime.push(nextHref)
 			runtime.refresh()
 		} catch (err) {
-			onErrors([err instanceof Error ? err.message : "Couldn't record this decision"])
+			onErrors([rpcErrorMessage(err, "Couldn't record this decision")])
 			// The old decision may have been taken back before the new one was refused, which leaves the ship in review and claimed by this reviewer: show that state rather than the decided one.
 			if (replacing) runtime.refresh()
 		} finally {
@@ -254,7 +256,7 @@ export function DecisionPanel({
 							<Field
 								hint={
 									picked
-										? `${picked.estimate} · ${formatDollars(picked.grantUsd)} grant`
+										? `${picked.estimate} · ${formatUsd(picked.grantUsd)} grant`
 										: "Pick the tier that matches the scope."
 								}
 								id="tier"
@@ -264,7 +266,7 @@ export function DecisionPanel({
 									<option value="">—</option>
 									{tiers.map(t => (
 										<option disabled={tierCap !== null && t.id > tierCap} key={t.id} value={t.id}>
-											{t.name} · {formatDollars(t.grantUsd)}
+											{t.name} · {formatUsd(t.grantUsd)}
 											{t.id === project.requestedTier ? " (requested)" : ""}
 										</option>
 									))}
@@ -295,7 +297,7 @@ export function DecisionPanel({
 					{detail.breakdown.hackatimeStale && !projectDeflation.on ? (
 						<Field
 							error={hoursInvalid ? "Hours must be 0 or more" : null}
-							hint={`Hackatime is stale, so the total has to be set by hand. Computed: ${formatHours(detail.breakdown.computedTotal)}.`}
+							hint={`Hackatime is stale, so the total has to be set by hand. Computed: ${fmtHours(detail.breakdown.computedTotal)}.`}
 							id="hours_override"
 							label="Hours override"
 						>
@@ -361,7 +363,7 @@ export function DecisionPanel({
 					>
 						Approve · {approveHours(approvedHours, detail.breakdown.hackatimeHours, projectDeflation.on)}
 						{design && picked ? ` · Tier ${picked.id}` : ""}
-						{funded && awardUsd !== null ? ` · ${formatDollars(awardUsd)} grant` : ""}
+						{funded && awardUsd !== null ? ` · ${formatUsd(awardUsd)} grant` : ""}
 					</button>
 					<button
 						className="btn btn--ghost btn--return"

@@ -1,3 +1,5 @@
+import { slugify } from "@/lib/text"
+
 /**
  * An item's grant card allowlist is the union of its linked merchants' IDs, in the order the merchants list them, with duplicates dropped. Empty means the card is unrestricted.
  */
@@ -18,15 +20,9 @@ export function diffMerchantLinks(
 	}
 }
 
-/** The stable key a merchant is looked up by: its name, lowercased, with runs of anything else as a hyphen. */
+/** The stable key a merchant is looked up by. */
 export function merchantSlug(name: string): string {
-	const slug = name
-		.normalize("NFKD")
-		.replaceAll(/[̀-ͯ]/g, "")
-		.toLowerCase()
-		.replaceAll(/[^a-z0-9]+/g, "-")
-		.replaceAll(/^-+|-+$/g, "")
-	return slug || "merchant"
+	return slugify(name, "merchant")
 }
 
 /** Whether a merchant's archive timestamp is set. Read by truthiness, because an unset column may come back as undefined as well as null. */

@@ -208,10 +208,9 @@ async function applyNoEmailUpdates(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
+	
 
 	const statusField = YSWS_SUBMISSION.fields.reviewStatus
 	const notesField = YSWS_SUBMISSION.fields.reviewerNotes
@@ -220,12 +219,11 @@ async function main() {
 	const disputeRaisedField = YSWS_SUBMISSION.fields.disputeRaisedAt
 	// Probed by name, because `columnExists` reads Airtable's `UNKNOWN_FIELD_NAME` refusal; written by `fieldKey`, which is the id once the base is written by id.
 	for (const field of [statusField, notesField, disputeStatusField, disputeRaisedField])
-		if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) {
-			console.error(
+		if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) 
+			throw new Error(
 				`The \`${field.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 			)
-			process.exit(1)
-		}
+		
 	const statusKey = fieldKey(statusField)
 	const notesKey = fieldKey(notesField)
 	const featuresKey = fieldKey(featuresField)
@@ -443,6 +441,7 @@ async function main() {
 			? `no-email: statuses updated: ${statusesMoved}, notes cleared: ${notesCleared}, technical features updated: ${featuresMoved}, left alone: ${unsafeSkipped}; row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`
 			: `updated: ${updated}, note failed: ${noteFailed}, row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`,
 	)
+	if (failed > 0 || noteFailed > 0 || disputeFailed > 0) process.exitCode = 1
 }
 
 await runBackfill(main)

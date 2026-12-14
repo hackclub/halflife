@@ -1,6 +1,7 @@
 import "server-only"
 import { readBoundedBody } from "@/lib/bounded-body"
 import { createSlot, sleep } from "@/lib/concurrency"
+import { RETRY_DELAYS_MS } from "@/lib/fetch-retry"
 import type { Forge } from "@/lib/forge"
 
 /**
@@ -34,9 +35,6 @@ const MAX_IN_FLIGHT = 6
 
 /** Longest we will sit out a rate limit before asking again. */
 const MAX_BACKOFF_MS = 15 * 60_000
-
-/** Waits before each retry of a transient failure. */
-const RETRY_DELAYS_MS = [300, 1000]
 
 /**
  * The most any single forge answer may carry into memory.

@@ -1,6 +1,7 @@
 import "../src/lib/auth"
 import { syncItemMerchantIds } from "../src/lib/grant-card-merchant-links"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Move each shop item's flat merchant ID list into the merchants table: one merchant per item that has IDs and no links yet, named after the item, with the item linked to it. Items already linked are left alone, so this is safe to run again.
@@ -11,7 +12,7 @@ import db from "../src/lib/prisma8"
  */
 const apply = process.argv.includes("--apply")
 
-async function main() {
+async function main(): Promise<void> {
 	const items = (await db.orm.public.ShopItem.select("id", "name", "grantCardMerchantIds").all()).filter(
 		item => item.grantCardMerchantIds.length > 0,
 	)
@@ -48,11 +49,4 @@ async function main() {
 	}
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exit(1)
-} finally {
-	await db.close()
-}
+await runBackfill(main)

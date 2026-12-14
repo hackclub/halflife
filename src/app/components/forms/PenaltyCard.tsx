@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { Button, Callout, TextArea, TextInput } from "@/app/components/ui"
 import { rpc, rpcResult } from "@/lib/rpc/client"
+import { formatDateTime } from "@/lib/time"
 import { useAction } from "@/lib/use-action"
 
 /** The penalty state as the server page read it, with instants already converted to ISO. */
@@ -51,9 +52,9 @@ export function PenaltyCard({ userId, ...onRecord }: Readonly<PenaltySnapshot & 
 		<div className="hl-stack hl-stack--tight">
 			<p className="hl-hint" style={{ margin: 0 }} suppressHydrationWarning>
 				{onRecord.banned
-					? `Banned since ${new Date(onRecord.bannedAt ?? "").toLocaleString()}`
+					? `Banned since ${formatDateTime(onRecord.bannedAt ?? "")}`
 					: onRecord.suspended && onRecord.suspendedUntil
-						? `Suspended until ${new Date(onRecord.suspendedUntil).toLocaleString()}`
+						? `Suspended until ${formatDateTime(onRecord.suspendedUntil)}`
 						: "No penalty on record"}
 			</p>
 			{activeReason ? (

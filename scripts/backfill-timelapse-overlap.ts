@@ -4,6 +4,7 @@ import { refreshOverlap } from "../src/lib/hours"
 import { lapseCredentials, verifyOwnTimelapses } from "../src/lib/lapse"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Fill in the two facts a timelapse row cannot be deduplicated without: WHEN the recording was made, and which Hackatime project Lapse saw while it ran.
@@ -20,7 +21,7 @@ import { formatDbTimestamp } from "../src/lib/time"
  */
 const PACE_MS = 250
 
-async function main() {
+async function main(): Promise<void> {
 	// One recording per row, grouped by owner so a lapsed token is discovered once instead of once per clip.
 	const rows = await db.orm.public.SessionTimelapse.where({ recordedAt: null })
 		.where(timelapse => timelapse.externalId.isNotNull())
@@ -106,11 +107,4 @@ async function main() {
 	}
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exit(1)
-} finally {
-	await db.close()
-}
+await runBackfill(main)

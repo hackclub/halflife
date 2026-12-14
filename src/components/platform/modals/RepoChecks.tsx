@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { IconCheck, IconWarning } from "@/components/platform/icons"
 import { RepoEditor } from "@/components/platform/RepoField"
@@ -92,20 +92,26 @@ export function RepoChecks({
 		else setSyncRepo(null)
 	}
 
+	// Only the latest run may set state: check answers can land out of order when the link changes (or a
+	// retry races the run the link change started), and a stale answer would show the previous link's checks.
+	const runSeq = useRef(0)
 	const run = useCallback(async () => {
+		const seq = ++runSeq.current
 		setLoading(true)
 		setError(null)
 		onResult(null)
 		try {
 			const parsed = RepoCheckResultSchema.safeParse(await rpc.projects.preflight({ id: project.id }))
 			if (!parsed.success) throw new Error("The repo check came back unreadable. Try again.")
+			if (seq !== runSeq.current) return
 			setData(parsed.data)
 			onResult(parsed.data)
 		} catch (err) {
+			if (seq !== runSeq.current) return
 			// A coded refusal carries the server's reason; an uncoded failure keeps the old wording.
 			setError(rpcErrorCode(err) ? rpcErrorMessage(err, "Could not check the repo") : messageOf(err))
 		} finally {
-			setLoading(false)
+			if (seq === runSeq.current) setLoading(false)
 		}
 	}, [project.id, onResult])
 

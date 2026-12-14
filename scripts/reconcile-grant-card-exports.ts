@@ -1,4 +1,5 @@
 import { reconcileCsvExportRows, restoreCsvExportRows } from "../src/lib/grant-card-export-rows"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Checks every live CSV import row against the card grants HCB holds, and brings the site in line with HCB.
@@ -43,48 +44,55 @@ function oneLine(value: string): string {
 	return value.replaceAll(/[\t\r\n]+/g, " ").trim()
 }
 
-if (restore !== undefined) {
-	const restored = await restoreCsvExportRows(
-		list("--restore"),
-		"Found paid on HCB: a manual top-up on the grant, or a reissue",
+async function main(): Promise<void> {
+	if (restore !== undefined) {
+		const restored = await restoreCsvExportRows(
+			list("--restore"),
+			"Found paid on HCB: a manual top-up on the grant, or a reissue",
+		)
+		console.error(`Restored ${restored} superseded row(s) to live`)
+		return
+	}
+
+	const report = await reconcileCsvExportRows({
+		apply,
+		confirmPaid: list("--confirm-paid"),
+		supersede: list("--supersede"),
+	})
+
+	for (const row of report.rows.toSorted(
+		(a, b) => a.verdict.localeCompare(b.verdict) || a.rowId.localeCompare(b.rowId),
+	)) {
+		const amount = `$${(row.amountCents / 100).toFixed(2)}`
+		console.log(
+			[row.verdict, oneLine(row.title), oneLine(row.email), amount, row.rowId, oneLine(row.reason)].join("\t"),
+		)
+	}
+	for (const write of report.fundingWrites) {
+		const outcome = write.error === null ? (apply ? "written" : "would write") : `failed: ${oneLine(write.error)}`
+		console.log(
+			["funding", oneLine(write.title), "", `$${write.targetUsd.toFixed(2)}`, write.recordId, outcome].join("\t"),
+		)
+	}
+
+	const count = (kind: string): number => report.rows.filter(row => row.verdict === kind).length
+	console.error(
+		`${report.rows.length} live row(s): ${count("landed")} confirmed by HCB, ${count("missing")} with no HCB grant, ${count("ambiguous")} ambiguous`,
 	)
-	console.error(`Restored ${restored} superseded row(s) to live`)
-	process.exit(0)
-}
-
-const report = await reconcileCsvExportRows({
-	apply,
-	confirmPaid: list("--confirm-paid"),
-	supersede: list("--supersede"),
-})
-
-for (const row of report.rows.toSorted(
-	(a, b) => a.verdict.localeCompare(b.verdict) || a.rowId.localeCompare(b.rowId),
-)) {
-	const amount = `$${(row.amountCents / 100).toFixed(2)}`
-	console.log([row.verdict, oneLine(row.title), oneLine(row.email), amount, row.rowId, oneLine(row.reason)].join("\t"))
-}
-for (const write of report.fundingWrites) {
-	const outcome = write.error === null ? (apply ? "written" : "would write") : `failed: ${oneLine(write.error)}`
-	console.log(
-		["funding", oneLine(write.title), "", `$${write.targetUsd.toFixed(2)}`, write.recordId, outcome].join("\t"),
+	console.error(
+		`HCB listed ${report.grantsRead} card grant(s), ${report.grantsNotCanceled} not canceled (compare the latter with HCB's own count); ${report.surplusGrants} grant(s) match no CSV row`,
 	)
+	const fundingCount = report.fundingWrites.length
+	const recorded =
+		report.cardsSkipped > 0
+			? `${report.cardsRecorded} card row(s) recorded from HCB, ${report.cardsSkipped} left to a live card that already exists`
+			: `${report.cardsRecorded} card row(s) recorded from HCB`
+	console.error(
+		apply
+			? `Applied: ${report.superseded} row(s) superseded, ${recorded}, ${fundingCount} Funding given write(s) attempted. ${report.leftLive} missing row(s) not on the --supersede list stay live`
+			: `Dry run: nothing written. Would supersede ${report.superseded} row(s) on the --supersede list, record ${report.cardsRecorded} card row(s) from HCB, and write ${fundingCount} Funding given value(s). ${report.leftLive} missing row(s) not on the --supersede list would stay live`,
+	)
+	if (report.fundingWrites.some(write => write.error !== null)) process.exitCode = 1
 }
 
-const count = (kind: string): number => report.rows.filter(row => row.verdict === kind).length
-console.error(
-	`${report.rows.length} live row(s): ${count("landed")} confirmed by HCB, ${count("missing")} with no HCB grant, ${count("ambiguous")} ambiguous`,
-)
-console.error(
-	`HCB listed ${report.grantsRead} card grant(s), ${report.grantsNotCanceled} not canceled (compare the latter with HCB's own count); ${report.surplusGrants} grant(s) match no CSV row`,
-)
-const fundingCount = report.fundingWrites.length
-const recorded =
-	report.cardsSkipped > 0
-		? `${report.cardsRecorded} card row(s) recorded from HCB, ${report.cardsSkipped} left to a live card that already exists`
-		: `${report.cardsRecorded} card row(s) recorded from HCB`
-console.error(
-	apply
-		? `Applied: ${report.superseded} row(s) superseded, ${recorded}, ${fundingCount} Funding given write(s) attempted. ${report.leftLive} missing row(s) not on the --supersede list stay live`
-		: `Dry run: nothing written. Would supersede ${report.superseded} row(s) on the --supersede list, record ${report.cardsRecorded} card row(s) from HCB, and write ${fundingCount} Funding given value(s). ${report.leftLive} missing row(s) not on the --supersede list would stay live`,
-)
+await runBackfill(main)

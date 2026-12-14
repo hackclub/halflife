@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { z } from "zod"
 import { useClock } from "@/lib/browser-state"
 import { DESIGN_WEEKS } from "@/lib/config/program"
-import { COUNTDOWN_UNITS, countdownParts, pad2 } from "@/lib/site/countdown"
+import { COUNTDOWN_UNITS, countdownFigure, countdownParts, pad2 } from "@/lib/site/countdown"
 
 const ScheduleSchema = z.object({
 	programEndsAt: z.string(),
@@ -93,9 +93,7 @@ export default function WeekCountdown() {
 					>
 						{COUNTDOWN_UNITS.map(unit => (
 							<span className="inline-flex flex-col items-center leading-[1]" key={unit.key}>
-								<span style={{ fontSize: "1em" }}>
-									{parts === null ? "--" : unit.key === "days" ? parts.days : pad2(parts[unit.key])}
-								</span>
+								<span style={{ fontSize: "1em" }}>{countdownFigure(parts, unit.key)}</span>
 								<span
 									className="font-site-display font-bold uppercase [letter-spacing:0.14em] leading-[1]"
 									style={{ fontSize: "0.24em" }}

@@ -6,6 +6,7 @@ import { ReelCapture } from "@/components/platform/reels/ReelCapture"
 import { Chip, Field, inputClass, OptionRow } from "@/components/platform/ui"
 import { BUILD_WRITEUP_SECTION_MIN_CHARS } from "@/lib/config/program"
 import { cx } from "@/lib/cx"
+import { formatUsd } from "@/lib/money"
 import { ModalTitle } from "./Modal"
 import { SubmissionReelPicker } from "./SubmissionReelPicker"
 import { SubmissionAcknowledgements, SubmitNotice } from "./submit-parts"
@@ -222,7 +223,7 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 				</Chip>
 				{!isBuild && (
 					<Chip tone="teal">
-						<IconCheck className="text-[0.9rem]" /> BOM ${bomTotal.toFixed(2)} · tier {tier}
+						<IconCheck className="text-[0.9rem]" /> BOM {formatUsd(bomTotal)} · tier {tier}
 					</Chip>
 				)}
 				<Chip tone={demoReady ? "teal" : "muted"}>

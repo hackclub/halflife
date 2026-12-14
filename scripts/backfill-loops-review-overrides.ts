@@ -27,19 +27,17 @@ type Row = z.infer<typeof RowSchema>
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first.")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first.")
+	
 
 	const writable = await existingColumns(config, YSWS_SUBMISSION.tableId, Object.values(LOOPS_REVIEW_OVERRIDE))
 	const missing = Object.values(LOOPS_REVIEW_OVERRIDE).filter(field => !writable.has(field))
-	if (missing.length > 0) {
-		console.error(
+	if (missing.length > 0) 
+		throw new Error(
 			`Create these single-line text fields on ${YSWS_SUBMISSION.tableId} first:\n  ${missing.join("\n  ")}`,
 		)
-		process.exit(1)
-	}
+	
 
 	const sourceName = YSWS_SUBMISSION.fields.projectName.name
 	const sourceWeek = YSWS_SUBMISSION.fields.projectWeek.name

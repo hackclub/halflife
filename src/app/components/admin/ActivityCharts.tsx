@@ -13,11 +13,8 @@ import {
 	YAxis,
 } from "@/app/components/admin/chart-geometry"
 import { EmptyState } from "@/app/components/ui"
-import { fmtInt } from "@/lib/numbers"
+import { fmtHours, fmtInt } from "@/lib/numbers"
 import type { ActiveDay, DayActivity } from "@/lib/queries/admin-analytics"
-
-/** Hours to the one decimal the strip chart's axis and legend are read at. */
-const fmtHours = (h: number) => `${h.toLocaleString("en-US", { maximumFractionDigits: 1 })}h`
 
 interface ProgrammeFilter {
 	/** Whether the charts leave out every day before the programme's first one. */

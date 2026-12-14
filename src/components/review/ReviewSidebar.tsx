@@ -9,11 +9,10 @@ import { toggleRail, useRailCollapse, useRailHidden } from "@/components/review/
 import { Icon } from "@/components/review/ui"
 import { HardLink } from "@/components/site/HardLink"
 import { signOut } from "@/lib/auth-client"
-import { printerById } from "@/lib/config/printers"
-import { ParticipantGoal } from "@/lib/enums"
-import { fmtHours } from "@/lib/numbers"
+import { fmtHours, fmtInt, plural } from "@/lib/numbers"
 import { PLATFORM_HOME } from "@/lib/routes"
 import { useStore } from "@/lib/store"
+import { useGoalReading } from "@/lib/use-goal-reading"
 import logoArt from "../../../public/art/logo.png"
 
 /**
@@ -73,11 +72,7 @@ export function ReviewSidebar({ admin }: { admin: boolean }) {
 
 /** The platform's goal tracker, read-only: the machine and the pace to it, or the coins for someone here for the funding. */
 function RailGoal() {
-	const { coins, goalId, participantGoal, printerFund } = useStore()
-	const goal = printerById(goalId)
-	// Null means the question has not been answered yet; like the platform's tracker, it shows the machine until it is.
-	const chasing = participantGoal === null || participantGoal === ParticipantGoal.PRINTER
-	const pct = goal.coins <= 0 ? 0 : Math.min(100, Math.round((printerFund / goal.coins) * 100))
+	const { chasing, coins, goal, pct, printerFund } = useGoalReading()
 
 	return (
 		<section className="review-rail__box">
@@ -93,7 +88,7 @@ function RailGoal() {
 						<PrinterPhoto className="review-rail__photo" id={goal.id} sizes="64px" />
 					</div>
 					<div
-						aria-label={`${printerFund.toLocaleString()} / ${goal.coins.toLocaleString()}`}
+						aria-label={`${fmtInt(printerFund)} / ${fmtInt(goal.coins)}`}
 						aria-valuemax={goal.coins}
 						aria-valuemin={0}
 						aria-valuenow={printerFund}
@@ -103,7 +98,7 @@ function RailGoal() {
 						<span className="review-rail__bar" style={{ width: `${pct}%` }} />
 					</div>
 					<p className="review-rail__meta">
-						{printerFund.toLocaleString()} / {goal.coins.toLocaleString()} coins
+						{fmtInt(printerFund)} / {fmtInt(goal.coins)} coins
 					</p>
 				</>
 			) : (
@@ -111,7 +106,7 @@ function RailGoal() {
 					<p>
 						Here for the <span className="review-rail__strong">funding</span>
 					</p>
-					<p className="review-rail__meta">{coins.toLocaleString()} coins earned</p>
+					<p className="review-rail__meta">{plural(coins, "coin")} earned</p>
 				</>
 			)}
 		</section>
@@ -152,7 +147,7 @@ function RailAccount() {
 				<span>
 					<span className="docs-rail__name">{viewer.name}</span>
 					<span className="docs-rail__meta">
-						{coins.toLocaleString()} {coins === 1 ? "coin" : "coins"} · {streak}-day streak
+						{plural(coins, "coin")} · {streak}-day streak
 					</span>
 				</span>
 			</HardLink>

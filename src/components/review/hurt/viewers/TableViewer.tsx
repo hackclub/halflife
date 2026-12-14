@@ -284,7 +284,7 @@ export default function TableViewer({ file, source }: ViewerProps) {
                 </tbody>
               </table>
               {sheet.rows.length >= ROW_LIMIT && (
-                <p className="hurt-text__note">Showing the first {ROW_LIMIT.toLocaleString()} rows.</p>
+                <p className="hurt-text__note">Showing the first {ROW_LIMIT.toLocaleString("en-US")} rows.</p>
               )}
             </div>
           ) : (

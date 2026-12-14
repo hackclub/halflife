@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import { configuredOrigin } from "../src/lib/origin"
-import db from "../src/lib/prisma8"
 import { liveRowIdsByProject, recordStarterCards, supersedeLiveCards } from "../src/lib/starter-card-records"
 import { parseConfirmedTotals, refusedTotal } from "../src/lib/starter-funding-confirm"
 import { type StarterCardRow, starterCardCsv } from "../src/lib/starter-funding-csv"
 import { type StarterFundingDecision, starterFundingDecisions } from "../src/lib/starter-funding-export"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * The Week 1 starter export, in three modes.
@@ -218,11 +218,4 @@ function main(): Promise<void> {
 	return exportMode(args)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err instanceof Error ? err.message : err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

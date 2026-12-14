@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { z } from "zod"
 import { Badge, type BadgeTone, Button, Callout, Field, Select, TextInput } from "@/app/components/ui"
 import { ShopPurchaseStatus } from "@/lib/enums"
+import { formatCents } from "@/lib/money"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { useAction } from "@/lib/use-action"
 
@@ -67,9 +68,6 @@ function statusFrom(value: string, fallback: PurchaseStatus): PurchaseStatus {
 	const parsed = purchaseStatusSchema.safeParse(value)
 	return parsed.success ? parsed.data : fallback
 }
-
-const formatCost = (cents: number | null, currency: string | null): string =>
-	cents === null || currency === null ? "No cost recorded" : `${(cents / 100).toFixed(2)} ${currency}`
 
 /** The vendor orders that cover one shop order: each one's status and details, and a way to record another. */
 export function OrderPurchases({ orderId }: Readonly<{ orderId: string }>) {
@@ -168,7 +166,8 @@ function PurchaseEditor({ purchase, onSaved }: Readonly<{ purchase: PurchaseJson
 					<span>{purchase.vendorOrderRef || "No vendor reference"}</span>
 				)}
 				<span className="hl-hint">
-					Covers {purchase.quantity} × this item · {formatCost(purchase.costCents, purchase.currency)}
+					Covers {purchase.quantity} × this item ·{" "}
+					{formatCents(purchase.costCents, purchase.currency, "No cost recorded")}
 				</span>
 			</div>
 			{error ? <Callout tone="danger">{error}</Callout> : null}

@@ -4,6 +4,7 @@ import { PhaseStatus } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { returnExtensionUntil } from "../src/lib/review-extension"
 import { formatDbTimestamp, parseDbTimestamp } from "../src/lib/time"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Give the projects already sitting on "needs changes" the week a return now grants.
@@ -28,7 +29,7 @@ function waitingPhases(project: { buildStatus: PhaseStatus; designStatus: PhaseS
 	return phases
 }
 
-async function main() {
+async function main(): Promise<void> {
 	const now = new Date()
 	const candidates = await db.orm.public.ThemeProject.where({ deletedAt: null })
 		.where(project =>
@@ -74,11 +75,4 @@ async function main() {
 	console.log(`extended ${written} project(s)`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

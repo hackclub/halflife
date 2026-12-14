@@ -1,7 +1,6 @@
 import "server-only"
-import { PhaseStatus } from "@/lib/enums"
 import { isIdentityVerified } from "@/lib/hca-profile"
-import db from "@/lib/prisma8"
+import { hasApprovedDesign } from "@/lib/program"
 
 /**
  * How long one answer about a maker's identity is reused before HCA is asked again.
@@ -36,13 +35,6 @@ export async function identityNeeded(userId: string): Promise<boolean> {
  * Approved work is the case the reminder is for: an approved design is what the grant waits on, and grants and shop orders are refused until the check passes. Makers without an approved design are not asked at all, so the check costs nothing for them.
  */
 export async function identityReminderNeeded(userId: string): Promise<boolean> {
-	const approved = await db.orm.public.ThemeProject.where({
-		deletedAt: null,
-		designStatus: PhaseStatus.approved,
-		userId,
-	})
-		.select("id")
-		.first()
-	if (!approved) return false
+	if (!(await hasApprovedDesign(userId))) return false
 	return identityNeeded(userId)
 }

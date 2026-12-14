@@ -23,6 +23,7 @@ import { projectUrl } from "@/lib/app-url"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { projectDisplayTitle, scheduledWeekFor } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import { countsTowardJournalHours, finiteHours } from "@/lib/hours-rollup"
 import { round2 } from "@/lib/money"
 import type { DecryptedAddress } from "@/lib/pii"
@@ -397,7 +398,7 @@ export async function mirrorReviewDecision(
 		)
 	} catch (err) {
 		// The reads before the write can fail too (settings, the row's id), and the promise above is that nothing here reaches the caller: a throw would surface as a 5xx on a decision that has already been applied.
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		await recordMirrorFailure(themeProjectId, phase, status, `could not set the review status: ${message}`, false)
 		return
 	}
@@ -465,7 +466,7 @@ export async function markHeldApproval(themeProjectId: string, phase: Phase, dec
 			statusOnly.ok,
 		)
 	} catch (err) {
-		await recordMirrorFailure(themeProjectId, phase, status, err instanceof Error ? err.message : String(err), false)
+		await recordMirrorFailure(themeProjectId, phase, status, messageOf(err), false)
 	}
 }
 

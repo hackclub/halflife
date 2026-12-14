@@ -1,6 +1,7 @@
 import db from "../src/lib/prisma8"
 import { containsPattern } from "../src/lib/text"
 import { listUploadedObjects } from "../src/lib/uploads/r2"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Repoint stored journal image URLs at the object that actually exists.
@@ -94,7 +95,7 @@ function plural(count: number, one: string, many = `${one}s`): string {
 	return `${count} ${count === 1 ? one : many}`
 }
 
-async function main() {
+async function main(): Promise<void> {
 	const base = publicBase()
 	if (!base) {
 		process.exitCode = 1
@@ -204,11 +205,4 @@ function printMissing(urls: string[]) {
 	if (urls.length > 10) console.warn(`  and ${urls.length - 10} more`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exit(1)
-} finally {
-	await db.close()
-}
+await runBackfill(main)

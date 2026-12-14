@@ -1,8 +1,9 @@
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
-import { decodeCursor, encodeCursor, paginationQuery } from "@/lib/pagination"
+import { decodeCursor, pageResult, paginationQuery } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { getShopAccess } from "@/lib/program"
+import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { cuid } from "@/lib/schemas/common"
 import {
@@ -20,7 +21,7 @@ import {
 	shopOrderPublicFields,
 	toShopOrderPublic,
 } from "@/lib/shop"
-import { formatDbTimestamp } from "@/lib/time"
+import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 /**
  * The participant shop: catalogue read, orders list, purchase, cancel, delivery change and region preference.
@@ -61,10 +62,8 @@ export const shopRouter = {
 	cancelOrder: writeProcedure.input(cancelOrderSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		const order = await cancelOrder(input.id, context.gate.user.id, input.reason ?? null)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_CANCEL_ORDER,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				orderNumber: order.orderNumber,
 				reason: input.reason ?? null,
@@ -103,10 +102,8 @@ export const shopRouter = {
 			input.note ?? null,
 		)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_PLACE_ORDER,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				deliveryPreference: order.deliveryPreference,
 				quantity: order.quantity,
@@ -157,11 +154,14 @@ export const shopRouter = {
 			// The buyer's own view of the order, shared with the purchase response so the two cannot drift.
 			.select(...shopOrderPublicFields)
 			.all()
-		const items = rows.slice(0, input.limit).map(toShopOrderPublic)
-		const last = items.at(-1)
+		const page = pageResult(rows, input.limit, {
+			at: row => parseDbTimestamp(row.placedAt),
+			column: "placedAt",
+			direction: "desc",
+		})
 		return {
-			items: items.map(wireOrder),
-			nextCursor: rows.length > input.limit && last ? encodeCursor({ at: last.placedAt, id: last.id }) : null,
+			items: page.items.map(toShopOrderPublic).map(wireOrder),
+			nextCursor: page.nextCursor,
 		}
 	}),
 
@@ -170,8 +170,10 @@ export const shopRouter = {
 	 */
 	setRegion: writeProcedure.input(shopRegionPreferenceSchema).handler(async ({ context, input }) => {
 		if (input.regionId !== null) {
-			const region = await db.orm.public.ShopRegion.whereUnique({ id: input.regionId }).select("active").first()
-			if (!region) throw new HttpError("NOT_FOUND", "Region not found")
+			const region = mustFound(
+				await db.orm.public.ShopRegion.whereUnique({ id: input.regionId }).select("active").first(),
+				"Region not found",
+			)
 			if (!region.active) throw new HttpError("CONFLICT", "That region is not available right now")
 		}
 

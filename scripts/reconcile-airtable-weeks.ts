@@ -122,10 +122,9 @@ async function writeTickUpdates(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
+	
 
 	const projects = await db.orm.public.ThemeProject.select("deletedAt", "id", "theme", "title", "userId")
 		.include("submissions", submissions => submissions.select("phase", "scheduledWeek"))
@@ -333,6 +332,7 @@ async function main() {
 	console.log(
 		`\nDeleted ${deleted}/${ghosts.length} ghost rows (${deleteFailed} failed). Updated ${ticks.written}/${updates.size} Signups rows (${ticks.failed} failed).`,
 	)
+	if (deleteFailed > 0 || ticks.failed > 0) process.exitCode = 1
 }
 
 await runBackfill(main)

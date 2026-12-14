@@ -2,7 +2,7 @@ import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
 import { PostStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { bumpPostCount } from "@/lib/feed-shared"
+import { bumpPostCount, commentUnhideFields, postUnhideFields } from "@/lib/feed-shared"
 import { lockKey } from "@/lib/locks"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { sanitize } from "@/lib/sanitize"
@@ -88,15 +88,7 @@ export async function restorePost(postId: string): Promise<void> {
 		status: PostStatus.HIDDEN,
 	})
 		.where(post => post.hiddenByBanAt.isNull())
-		.updateAndCount({
-			autoHiddenAt: null,
-			autoHideReportCount: null,
-			hiddenAt: null,
-			hiddenByBanAt: null,
-			hiddenById: null,
-			hiddenReason: null,
-			status: PostStatus.PUBLISHED,
-		})
+		.updateAndCount(postUnhideFields)
 	if (count === 0) throw new HttpError("NOT_FOUND", "Post not found")
 }
 
@@ -144,13 +136,7 @@ export async function restoreComment(commentId: string): Promise<void> {
 		const count = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId })
 			.where(target => target.hiddenAt.isNotNull())
 			.where(target => target.hiddenByBanAt.isNull())
-			.updateAndCount({
-				autoHiddenAt: null,
-				autoHideReportCount: null,
-				hiddenAt: null,
-				hiddenById: null,
-				hiddenReason: null,
-			})
+			.updateAndCount(commentUnhideFields)
 		if (count === 0) throw new HttpError("NOT_FOUND", "Comment not found")
 		const comment = await tx.orm.public.PostComment.whereUnique({ id: commentId }).select("postId").firstOrThrow()
 		await bumpPostCount(tx, comment.postId, "commentCount", count)

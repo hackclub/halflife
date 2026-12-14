@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, EmptyState, Field, Panel, TextInput } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
+import { plural } from "@/lib/numbers"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { useAction } from "@/lib/use-action"
 
@@ -115,14 +116,7 @@ function VendorPanel({ vendor }: Readonly<{ vendor: ShopVendorRow }>) {
 	}
 
 	return (
-		<Panel
-			actions={
-				<span className="hl-hint">
-					{vendor.purchaseCount === 1 ? "1 purchase" : `${vendor.purchaseCount} purchases`}
-				</span>
-			}
-			title={vendor.name}
-		>
+		<Panel actions={<span className="hl-hint">{plural(vendor.purchaseCount, "purchase")}</span>} title={vendor.name}>
 			{error ? <Callout tone="danger">{error}</Callout> : null}
 			<div className="hl-field-pair hl-field-pair--wide">
 				<Field label="Name">

@@ -1,5 +1,6 @@
 import { mock } from "bun:test"
 import { HttpError } from "@/lib/errors"
+import { parseCalendarDay } from "@/lib/time"
 import { dbState } from "./test-mocks-state"
 
 /**
@@ -62,7 +63,7 @@ export function installAdminMocks(): void {
 	}))
 	void mock.module("@/lib/ledger-filters", () => ({
 		ledgerKindFrom: (kind: string | undefined) => kind,
-		utcDay: (value: string | undefined) => (value ? new Date(`${value}T00:00:00Z`) : undefined),
+		utcDay: (value: string | undefined) => (value === undefined ? undefined : (parseCalendarDay(value) ?? undefined)),
 	}))
 	void mock.module("@/lib/moderation", () => ({
 		banUser: (args: { [_: string]: unknown }) => {

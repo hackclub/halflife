@@ -2,6 +2,7 @@ import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
 import { displayName } from "@/lib/display-name"
 import { LegacyShopDmStatus, type ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import {
 	groupLegacyShopBuyers,
 	type LegacyShopBuyer,
@@ -149,7 +150,7 @@ export async function listLegacyShopPreview(): Promise<LegacyShopPreview> {
 }
 
 function errorText(err: unknown): string {
-	return (err instanceof Error ? err.message : String(err)).slice(0, 500)
+	return messageOf(err).slice(0, 500)
 }
 
 /** Opens the buyer's DM and posts the message, answering the channel and timestamp a later click needs. */

@@ -42,16 +42,14 @@ interface Target {
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
+	
 
 	const t1Field = YSWS_SUBMISSION.fields.t1Reviewer
-	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, t1Field.name))) {
-		console.error(`Create the \`${t1Field.name}\` single-line text field on ${YSWS_SUBMISSION.tableId} first.`)
-		process.exit(1)
-	}
+	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, t1Field.name))) 
+		throw new Error(`Create the \`${t1Field.name}\` single-line text field on ${YSWS_SUBMISSION.tableId} first.`)
+	
 	const t2Field = YSWS_SUBMISSION.fields.t2Reviewer
 	const hasT2 = await columnExists(config, YSWS_SUBMISSION.tableId, t2Field.name)
 	if (!hasT2) console.warn(`No \`${t2Field.name}\` column on ${YSWS_SUBMISSION.tableId}; filling T1 only.`)

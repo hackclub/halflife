@@ -2,6 +2,7 @@ import { hasBuildFailureWriteup, submissionReelKey } from "../src/lib/config/pro
 import { Phase, PostStatus } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { parseDbTimestamp } from "../src/lib/time"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Copy each legacy build's closing-reel video onto its hand-in.
@@ -15,7 +16,7 @@ import { parseDbTimestamp } from "../src/lib/time"
 
 const commit = process.argv.includes("--commit")
 
-async function main() {
+async function main(): Promise<void> {
 	const submissions = await db.orm.public.PhaseSubmission.where({ phase: Phase.BUILD })
 		.where(submission => submission.demoVideoKey.isNull())
 		.orderBy(submission => submission.createdAt.asc())
@@ -82,11 +83,4 @@ async function main() {
 	console.log(`updated ${plan.length} hand-ins`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exit(1)
-} finally {
-	await db.close()
-}
+await runBackfill(main)

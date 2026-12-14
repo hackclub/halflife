@@ -1,8 +1,7 @@
 import { CHART_H, EDGE, GridLines, niceTicks, PAD_B, PAD_T, pct, YAxis } from "@/app/components/admin/chart-geometry"
-import { fmtHours } from "@/app/components/admin/overview-format"
 import { EmptyState } from "@/app/components/ui"
 import { Phase } from "@/lib/enums"
-import { fmtInt } from "@/lib/numbers"
+import { fmtHours, fmtInt } from "@/lib/numbers"
 import type { WeekHoursCluster, WeekProjectCluster } from "@/lib/queries/admin-journey"
 
 /** The four columns every cluster is split into, in the order they are drawn. */

@@ -2,7 +2,7 @@ import { rehostScreenshot } from "@/lib/airtable/warmup-import"
 import { AuditAction, logAuditTx } from "@/lib/audit"
 import { parseCsvRecords } from "@/lib/csv"
 import { HoursSource, Phase, PhaseStatus, Theme } from "@/lib/enums"
-import { HttpError } from "@/lib/errors"
+import { HttpError, messageOf } from "@/lib/errors"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
 import { normalizeRepo } from "@/lib/repo"
@@ -386,7 +386,7 @@ export async function importMacondoProjects(actor: ImportActor, csv: string): Pr
 			outcomes.push({
 				email: row.email,
 				projectId: row.projectId,
-				reason: err instanceof Error ? err.message : String(err),
+				reason: messageOf(err),
 				status: "failed",
 				title: row.title,
 			})

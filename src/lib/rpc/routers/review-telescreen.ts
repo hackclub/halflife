@@ -5,7 +5,7 @@ import { HttpError } from "@/lib/errors"
 import { hasRole, Permission, Role } from "@/lib/permissions"
 import { loadReviewableProject } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
-import { cuid } from "@/lib/schemas/common"
+import { idInput } from "@/lib/schemas/common"
 import {
 	isRobertConfigured,
 	isSporkConfigured,
@@ -40,51 +40,47 @@ export const reviewTelescreenRouter = {
 	 *
 	 * Held to the review screen's rules: REVIEW_SUBMISSIONS, and a 404 for your own work.
 	 */
-	robertAction: reviewWrite
-		.input(z.object({ id: cuid }).strict().and(robertBodySchema))
-		.handler(async ({ context, input }) => {
-			const { id, ...body } = input
-			const project = await loadReviewableProject(id, context.gate.user.id)
-			if (!isRobertConfigured()) throw new HttpError("NOT_CONFIGURED", "Robert isn't set up. Add ROBERT_API_KEY first.")
+	robertAction: reviewWrite.input(idInput.and(robertBodySchema)).handler(async ({ context, input }) => {
+		const { id, ...body } = input
+		const project = await loadReviewableProject(id, context.gate.user.id)
+		if (!isRobertConfigured()) throw new HttpError("NOT_CONFIGURED", "Robert isn't set up. Add ROBERT_API_KEY first.")
 
-			try {
-				if (body.action === "send") {
-					await submitToRobert(project.id, displayName(context.gate.user, "Reviewer"))
-					await refreshFromRobert(project.id)
-					return { ok: true }
-				}
-				if (!hasRole(context.gate.roles, Role.ADMIN))
-					throw new HttpError("FORBIDDEN", "Only admins record outcomes in Robert")
-				await recordRobertOutcome(project.id, body.status, body.reason ?? null)
+		try {
+			if (body.action === "send") {
+				await submitToRobert(project.id, displayName(context.gate.user, "Reviewer"))
+				await refreshFromRobert(project.id)
 				return { ok: true }
-			} catch (err) {
-				if (err instanceof TelescreenError) throw new HttpError("CONFLICT", err.message)
-				throw err
 			}
-		}),
+			if (!hasRole(context.gate.roles, Role.ADMIN))
+				throw new HttpError("FORBIDDEN", "Only admins record outcomes in Robert")
+			await recordRobertOutcome(project.id, body.status, body.reason ?? null)
+			return { ok: true }
+		} catch (err) {
+			if (err instanceof TelescreenError) throw new HttpError("CONFLICT", err.message)
+			throw err
+		}
+	}),
 	/**
 	 * The review screen's Spork card: screen the repo again, after the response because a big STEP model takes minutes, or mark the flag real or false (null clears the mark).
 	 *
 	 * Held to the review screen's rules: REVIEW_SUBMISSIONS, and a 404 for your own work.
 	 */
-	sporkAction: reviewWrite
-		.input(z.object({ id: cuid }).strict().and(sporkBodySchema))
-		.handler(async ({ context, input }) => {
-			const { id, ...body } = input
-			const project = await loadReviewableProject(id, context.gate.user.id)
+	sporkAction: reviewWrite.input(idInput.and(sporkBodySchema)).handler(async ({ context, input }) => {
+		const { id, ...body } = input
+		const project = await loadReviewableProject(id, context.gate.user.id)
 
-			if (body.action === "verdict") {
-				await setSporkVerdict(project.id, body.verdict, displayName(context.gate.user, "Reviewer"))
-				return { ok: true }
+		if (body.action === "verdict") {
+			await setSporkVerdict(project.id, body.verdict, displayName(context.gate.user, "Reviewer"))
+			return { ok: true }
+		}
+		if (!isSporkConfigured()) throw new HttpError("NOT_CONFIGURED", "Spork isn't set up. Add SPORK_API_KEY first.")
+		after(async () => {
+			try {
+				await screenWithSpork(project.id)
+			} catch (err) {
+				console.error("[spork] screen failed:", err)
 			}
-			if (!isSporkConfigured()) throw new HttpError("NOT_CONFIGURED", "Spork isn't set up. Add SPORK_API_KEY first.")
-			after(async () => {
-				try {
-					await screenWithSpork(project.id)
-				} catch (err) {
-					console.error("[spork] screen failed:", err)
-				}
-			})
-			return { queued: true }
-		}),
+		})
+		return { queued: true }
+	}),
 }

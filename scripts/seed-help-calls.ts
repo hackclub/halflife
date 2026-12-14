@@ -2,6 +2,7 @@ import { DEFAULT_EVENT_START_DATE, DEFAULT_PROGRAM_TIMEZONE, TOTAL_WEEKS } from 
 import { EventColour } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * `bun run seed-help-calls [--write]` – puts the hardware help call rota on the programme calendar for every week.
@@ -91,7 +92,7 @@ function wallInstant(dayOffset: number, time: string, timeZone: string): Date {
 	return new Date(wall - zoneOffsetMs(first, timeZone))
 }
 
-async function main() {
+async function main(): Promise<void> {
 	const write = process.argv.includes("--write")
 	const timeZone = DEFAULT_PROGRAM_TIMEZONE
 	let created = 0
@@ -138,11 +139,4 @@ async function main() {
 	console.log(write ? `created ${created}, skipped ${skipped} already there` : "dry run: pass --write to create")
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

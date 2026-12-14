@@ -4,6 +4,7 @@ import "server-only"
 import { projectUrl } from "@/lib/app-url"
 import { Phase } from "@/lib/enums"
 import type { FileUpdate } from "@/lib/forge-write"
+import { formatUsd, round2 } from "@/lib/money"
 
 /**
  * A project's devlog, rendered as markdown that lands in the maker's repository, and its parts list as the CSV a spreadsheet expects.
@@ -81,9 +82,9 @@ function row(...cells: (string | number | null | undefined)[]): string {
  *
  * The quoting is not cosmetic. A parts link is a query string, and those are full of commas – unquoted, a link lets a seventh cell into the row and every spreadsheet mis-parses it. So a cell holding a comma, a quote or a newline is wrapped and its quotes doubled, per RFC 4180.
  */
-/** `$12.30` – dollars, two places, the way the BOM page shows them. */
+/** `$12.30` – dollars, two places, the way the BOM page shows them. Rounded as the money module rounds, so a half-cent product lands where every other figure agrees it lands. */
 function usd(n: number): string {
-	return `$${n.toFixed(2)}`
+	return formatUsd(round2(n))
 }
 
 /**

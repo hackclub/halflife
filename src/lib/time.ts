@@ -6,8 +6,9 @@
  * The string form is `YYYY-MM-DD`. `en-CA` is the one Intl locale that formats it that way, so it sorts as a string and reads as a date without being parsed back.
  */
 
-export const DAY_MS = 24 * 60 * 60 * 1000
-export const HOUR_MS = 60 * 60 * 1000
+export const MINUTE_MS = 60_000
+export const HOUR_MS = 60 * MINUTE_MS
+export const DAY_MS = 24 * HOUR_MS
 
 /** A wait in the coarsest unit that still reads: minutes, hours, then days. Null (no wait measured) reads as the em dash placeholder. */
 export const formatAgoMs = (ms: number | null): string => {
@@ -52,6 +53,17 @@ export function parseTimestampFields<T extends object, K extends keyof T>(
 	return out as Omit<T, K> & { [P in K]: ParsedTimestamp<T[P]> }
 }
 
+/**
+ * A moment as a person reads it: medium date, short time, in the viewer's locale-but-fixed en-US.
+ *
+ * The one spelling for stamps shown to people (ban and suspension ends, extension expiry, offline
+ * pack times). Bare `toLocaleString()` depended on each viewer's ambient locale, so the same
+ * deadline read differently per browser; en-US is the programme's fixed reading.
+ */
+export function formatDateTime(value: Date | string): string {
+	return new Date(value).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+}
+
 /** The `YYYY-MM-DD` a moment falls on in `timeZone`. */
 export function calendarDay(at: Date, timeZone: string): string {
 	return new Intl.DateTimeFormat("en-CA", {
@@ -68,6 +80,20 @@ export function calendarDay(at: Date, timeZone: string): string {
  * Kept because the program's own code reads as "effective date" – the day a journal entry counts for – while the calendar surfaces read as "calendar day".
  */
 export { calendarDay as effectiveDateFor }
+
+/**
+ * A `YYYY-MM-DD` day as midnight UTC, or null when it is not one.
+ *
+ * Impossible days are refused rather than rolled over: `new Date("2026-02-30T00:00:00Z")` parses fine and
+ * lands on 2 March, so only the day that round-trips back to the input is a real one. Five callers had
+ * copies of this check; the fulfilment sheet's copy had lost the round-trip and silently moved an
+ * impossible date input into the next month instead of dropping it.
+ */
+export function parseCalendarDay(value: string): Date | null {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+	const day = new Date(`${value}T00:00:00Z`)
+	return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value ? day : null
+}
 
 /** Days since the epoch for a moment's calendar date in `timeZone`. */
 export function calendarDayNumber(at: Date, timeZone: string): number {
@@ -94,6 +120,21 @@ export function wallClockFields(at: Date, timeZone: string): [number, number, nu
 	}).formatToParts(at)
 	const value = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(part => part.type === type)?.value ?? 0)
 	return [value("year"), value("month") - 1, value("day"), value("hour"), value("minute"), value("second")]
+}
+
+/**
+ * Seconds as a player's clock: `00:07`, `01:29`, `1:02:10`.
+ *
+ * Minutes are padded whenever there is no hour to carry them – the media-clock reading both players
+ * (reels and the review timelapse player) now share, instead of one padding and one not.
+ */
+const pad2 = (n: number): string => n.toString().padStart(2, "0")
+
+export function formatClock(seconds: number): string {
+	const s = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0
+	const h = Math.floor(s / 3600)
+	const m = Math.floor((s % 3600) / 60)
+	return h > 0 ? `${h}:${pad2(m)}:${pad2(s % 60)}` : `${pad2(m)}:${pad2(s % 60)}`
 }
 
 /** How far ahead of UTC a timezone's wall clock is at an instant, in ms. */

@@ -327,10 +327,9 @@ async function diagnoseUser(userId: string, hasAnyAddress: boolean): Promise<str
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
+	
 
 	const keys: { [_ in FieldKey]: string } = {
 		addressLine1: fieldKey(YSWS_SUBMISSION.fields.addressLine1),

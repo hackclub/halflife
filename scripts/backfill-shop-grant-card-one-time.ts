@@ -15,6 +15,7 @@ import {
 	oneTimeDecision,
 } from "../src/lib/shop-grant-card-one-time-policy"
 import { shopCardTargetCents } from "../src/lib/shop-grant-card-topup-policy"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Turns the live shop cards issued before every new card was one-time into one-time cards, where the rule allows it.
@@ -156,6 +157,7 @@ async function main(): Promise<void> {
 		return
 	}
 
+	let failed = 0
 	let flipped = 0
 	for (const row of flips.slice(0, limit)) {
 		const card = cards.find(candidate => candidate.id === row.cardId)
@@ -170,11 +172,13 @@ async function main(): Promise<void> {
 		try {
 			answered = await updateCardGrantOneTimeUse(row.grantId, true)
 		} catch (err) {
+			failed += 1
 			console.error(`HCB refused to make ${row.grantId} one-time: ${messageOf(err)}`)
 			continue
 		}
 		// Only a card HCB reads back as one-time is recorded as one-time.
 		if (answered.oneTimeUse !== true) {
+			failed += 1
 			console.error(
 				`HCB did not confirm ${row.grantId} is one-time (it reads ${answered.oneTimeUse}). Nothing was recorded`,
 			)
@@ -199,6 +203,7 @@ async function main(): Promise<void> {
 				})
 			})
 		} catch (err) {
+			failed += 1
 			// HCB has already changed, so say so loudly. A re-run repeats the flip, which HCB accepts again.
 			console.error(
 				`HCB is one-time but the row was not recorded: card ${row.cardId}, grant ${row.grantId}. Re-run to record it. ${messageOf(err)}`,
@@ -209,13 +214,7 @@ async function main(): Promise<void> {
 		console.log(`flipped ${row.cardId} (${row.grantId})`)
 	}
 	console.error(`made ${flipped} card(s) one-time`)
+	if (failed > 0) process.exitCode = 1
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

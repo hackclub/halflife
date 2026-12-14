@@ -5,6 +5,8 @@ import { readBoundedBody } from "@/lib/bounded-body"
 import { FORGES } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet } from "@/lib/github"
 import { isGithubRepo, isReviewRepo, repoSite } from "@/lib/review-platform/repo"
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time"
+import { isRecordObject as isRecord } from "@/lib/unknown"
 
 /**
  * The repository reads behind the review file viewer – Fabricate's `RepoFilesService`, on Half Life's GitHub client, with its GitLab.com and Codeberg services (`repoFilesFor` picks one).
@@ -14,9 +16,9 @@ import { isGithubRepo, isReviewRepo, repoSite } from "@/lib/review-platform/repo
  * Fabricate caches in Rails.cache; here it is a small per-instance map. Snapshots and compares are keyed by commit sha, so they never go stale – only the head lookup is short-lived.
  */
 
-const BRANCH_TTL_MS = 60 * 60 * 1000
-const HEAD_TTL_MS = 60 * 1000
-const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000
+const BRANCH_TTL_MS = HOUR_MS
+const HEAD_TTL_MS = MINUTE_MS
+const SNAPSHOT_TTL_MS = DAY_MS
 const COMPARE_FILE_LIMIT = 300
 const PATCH_LIMIT = 100 * 1024
 const COMMIT_PAGE = 100
@@ -78,9 +80,6 @@ async function apiJson(path: string): Promise<unknown> {
 		throw err
 	}
 }
-
-const isRecord = (value: unknown): value is { [_: string]: unknown } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 export interface SnapshotFile {
 	path: string
@@ -263,7 +262,10 @@ export class RepoFiles {
 				},
 			)
 			if (!res.ok) return null
-			html = await res.text()
+			// The forge cap rather than BODY_LIMIT: rendered markup over a near-1MiB README runs past 1MiB.
+			const read = await readBoundedBody(res, 16 * 1024 * 1024)
+			if (read.reason !== undefined) return null
+			html = new TextDecoder().decode(read.body)
 		} catch {
 			return null
 		}

@@ -190,6 +190,8 @@ export const withHoursJustification = (text: string, reason: string): string =>
 const shortDate = (iso: string): string =>
 	new Date(iso).toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" })
 
+// One decimal in the prose, deliberately unlike fmtHours in the breakdowns: this text is Fabricate's
+// justification format verbatim (see the module doc), pinned by its tests.
 const fromSeconds = (seconds: number): string => (seconds / 3600).toFixed(1)
 
 const fromHours = (hours: number): string => hours.toFixed(1)

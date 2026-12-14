@@ -7,7 +7,8 @@ import { IconFilm, IconPlay, IconVolume, IconVolumeOff } from "@/components/plat
 import { cx } from "@/lib/cx"
 import type { FeedItem } from "@/lib/feed"
 import { prefersStill } from "@/lib/reduced-motion"
-import { ago, clock } from "./format"
+import { formatClock } from "@/lib/time"
+import { ago } from "./format"
 import { sendLike } from "./ReelCard"
 import { StagePlayer } from "./StagePlayer"
 import { useSlidePlayer } from "./useSlidePlayer"
@@ -275,7 +276,7 @@ export function StageSlide({
 					aria-valuemax={Math.round(time.total)}
 					aria-valuemin={0}
 					aria-valuenow={Math.round(time.now)}
-					aria-valuetext={`${clock(time.now)} of ${clock(time.total)}`}
+					aria-valuetext={`${formatClock(time.now)} of ${formatClock(time.total)}`}
 					className="group/seek absolute inset-x-0 bottom-0 z-[5] flex h-3.5 cursor-pointer touch-none items-end focus-visible:outline-none"
 					onKeyDown={e => {
 						const el = video.current

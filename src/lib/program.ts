@@ -222,6 +222,23 @@ export function deadlinePassedFor(
 }
 
 /**
+ * Whether this maker has an approved design (on a project that still exists).
+ *
+ * The shipping-address and identity reminders both gate on exactly this – an approved design is what
+ * grants and shop orders wait on – so the existence query lives here once rather than in each reminder.
+ */
+export async function hasApprovedDesign(userId: string): Promise<boolean> {
+	const approved = await db.orm.public.ThemeProject.where({
+		deletedAt: null,
+		designStatus: PhaseStatus.approved,
+		userId,
+	})
+		.select("id")
+		.first()
+	return Boolean(approved)
+}
+
+/**
  * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
  */
 export async function assertDesignOpen(): Promise<void> {

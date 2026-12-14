@@ -2,11 +2,13 @@
 
 import Link from "next/link"
 import { useState } from "react"
-import { formatDollars, formatHours } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import { formatUsd } from "@/lib/money"
+import { fmtHours } from "@/lib/numbers"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 export function DecidedPanel({
 	detail,
@@ -58,7 +60,7 @@ export function DecidedPanel({
 			})
 			runtime.refresh()
 		} catch (err) {
-			onErrors([err instanceof Error ? err.message : "Couldn't undo this decision"])
+			onErrors([rpcErrorMessage(err, "Couldn't undo this decision")])
 		} finally {
 			setBusy(false)
 		}
@@ -79,7 +81,7 @@ export function DecidedPanel({
 						<dd>
 							Tier {decision?.tier ?? project.tier ?? "—"}
 							{decision?.grantUsd !== null && decision?.grantUsd !== undefined
-								? ` · ${formatDollars(decision.grantUsd)} grant`
+								? ` · ${formatUsd(decision.grantUsd)} grant`
 								: ""}
 						</dd>
 					</>
@@ -87,7 +89,7 @@ export function DecidedPanel({
 				{decision?.hours !== null && decision?.hours !== undefined ? (
 					<>
 						<dt>Hours</dt>
-						<dd>{formatHours(decision.hours)}</dd>
+						<dd>{fmtHours(decision.hours)}</dd>
 					</>
 				) : null}
 				{decision?.deflationReason ? (

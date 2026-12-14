@@ -48,20 +48,17 @@ async function signupRows(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
-	}
+	if (!config) 
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
+	
 
 	const wanted = WEEKS.map(LOOPS_FIELDS.submitted)
 	const writable = await existingColumns(config, RSVP_TABLE_ID, wanted)
 	const columns = wanted.filter(c => writable.has(c))
-	if (columns.length === 0) {
-		console.error(
+	if (columns.length === 0)
+		throw new Error(
 			`None of the ${wanted.map(c => `\`${c}\``).join(", ")} columns are on ${RSVP_TABLE_ID}; create them in Airtable before backfilling.`,
 		)
-		process.exit(1)
-	}
 	if (columns.length < wanted.length)
 		console.log(`Only ${columns.length}/10 submitted columns exist; backfilling those and skipping the rest.`)
 
@@ -160,6 +157,7 @@ async function main() {
 		}
 	}
 	console.log(`updated: ${updated}, failed: ${failed}`)
+	if (failed > 0) process.exitCode = 1
 }
 
 await runBackfill(main)

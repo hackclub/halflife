@@ -1,5 +1,5 @@
-import db from "../src/lib/prisma8"
 import { recomputeAllStreaks } from "../src/lib/streak"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Rebuild every user's streak from the devlogs and reels already stored.
@@ -8,17 +8,10 @@ import { recomputeAllStreaks } from "../src/lib/streak"
  *
  * Run with `bun run streaks:recompute`.
  */
-async function main() {
+async function main(): Promise<void> {
 	const started = Date.now()
 	const users = await recomputeAllStreaks()
 	console.log(`recomputed streaks for ${users} users in ${((Date.now() - started) / 1000).toFixed(1)}s`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exit(1)
-} finally {
-	await db.close()
-}
+await runBackfill(main)

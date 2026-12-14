@@ -2,7 +2,7 @@
 
 import { IconPause, IconPlay, IconVolume, IconVolumeOff } from "@/components/platform/icons"
 import { cx } from "@/lib/cx"
-import { clock } from "./format"
+import { formatClock } from "@/lib/time"
 import type { SlidePlayer } from "./useSlidePlayer"
 
 /** A small drawn round button, the player strip's one control shape. */
@@ -63,7 +63,7 @@ export function StagePlayer({
 				{playing ? <IconPause className="text-[1rem]" /> : <IconPlay className="ml-0.5 text-[1.05rem]" />}
 			</RoundControl>
 			<p className="hand text-[0.8rem] text-navy-soft tabular-nums">
-				{clock(time.now)} / {clock(time.total)}
+				{formatClock(time.now)} / {formatClock(time.total)}
 			</p>
 
 			<div className="ml-auto flex items-center gap-2">

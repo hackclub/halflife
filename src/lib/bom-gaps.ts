@@ -1,3 +1,4 @@
+import { plural } from "@/lib/numbers"
 import type { RepoCheck } from "@/lib/repo-checks"
 
 /**
@@ -15,8 +16,6 @@ export function bomGaps(lines: readonly { link: string | null; unitCostUsd: numb
 	const unlinked = lines.filter(line => !line.link?.trim()).length
 	return { unlinked, unpriced }
 }
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
 /** The amber row for the gaps, or null when every part has a price and a link. */
 export function bomGapCheck(gaps: BomGaps): RepoCheck | null {

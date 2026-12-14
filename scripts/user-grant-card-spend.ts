@@ -1,6 +1,7 @@
 import { HcbGrantCardStatus } from "../src/lib/enums"
 import { readCardGrantSpend } from "../src/lib/hcb"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Every HCB card grant issued to one maker, with a link to each and how much has been spent on it.
@@ -45,8 +46,4 @@ async function main(): Promise<void> {
 	console.error(`${cards.length} issued grant card(s) for ${user.email}`)
 }
 
-try {
-	await main()
-} finally {
-	await db.close()
-}
+await runBackfill(main)

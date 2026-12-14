@@ -4,7 +4,7 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import { avatarUrl } from "@/lib/avatar"
 import { displayName } from "@/lib/display-name"
 import { type Phase, PhaseStatus, type Theme } from "@/lib/enums"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { containsPattern } from "@/lib/text"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -299,7 +299,12 @@ export async function listProjects(
 		)
 		.all()
 	const resolverNames = await disputeResolverNames(rows.flatMap(row => row.submissions))
-	const items = rows.slice(0, opts.limit).flatMap(row => {
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.updatedAt),
+		column: "updatedAt",
+		direction: "desc",
+	})
+	const items = page.items.flatMap(row => {
 		// An orphaned project is skipped and logged rather than failing the whole directory.
 		if (!row.user) {
 			console.error(`[admin-projects] project ${row.id} has no owner; skipped`)
@@ -339,7 +344,6 @@ export async function listProjects(
 			},
 		]
 	})
-	const last = items.at(-1)
 	// The same rule as the user directory: the owner's contact details leave the server for ADMIN/AUDITOR only. A REVIEWER/FULFILLER gets names and roles, with no email or Slack id to scrape.
 	return {
 		items: includePii
@@ -350,6 +354,6 @@ export async function listProjects(
 						user: Object.assign(row.user, { email: "", slackId: null }),
 					}),
 				),
-		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.updatedAt, id: last.id }) : null,
+		nextCursor: page.nextCursor,
 	}
 }

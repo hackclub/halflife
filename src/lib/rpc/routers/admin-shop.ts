@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import {
@@ -12,6 +12,7 @@ import { dollars } from "@/lib/money"
 import { Permission } from "@/lib/permissions"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { FULFILLMENT_ORDER_STATUSES, fulfillmentStageOf } from "@/lib/queries/fulfillment"
+import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import {
@@ -30,7 +31,7 @@ import {
 	shopVendorSchema,
 	shopVendorUpdateSchema,
 } from "@/lib/schemas/admin"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { fulfillOrder, getStaffOrder, rejectOrder } from "@/lib/shop"
 import { sendShopGrantCardBatch } from "@/lib/shop-grant-card-batch"
 import { runShopGrantCardTopUps, settleStuckTopUp } from "@/lib/shop-grant-card-topup"
@@ -50,8 +51,6 @@ import { formatDbTimestamp } from "@/lib/time"
 const manageShop = writePermissionProcedure(Permission.MANAGE_SHOP)
 const fulfillWrite = writePermissionProcedure(Permission.FULFILL_ORDERS)
 const fulfillRead = permissionProcedure(Permission.FULFILL_ORDERS)
-
-const idInput = z.object({ id: cuid }).strict()
 
 export const adminShopRouter = {
 	/** Cancel a live shop card grant and return its remaining balance to the organisation. */
@@ -86,10 +85,8 @@ export const adminShopRouter = {
 			})
 		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_CREATE_SHOP_ITEM,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					costUsd: item.costUsd,
@@ -130,10 +127,8 @@ export const adminShopRouter = {
 			throw err
 		})
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_CREATE_SHOP_REGION,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { after: { name: region.name } },
 			targetId: region.id,
 			targetType: "ShopRegion",
@@ -150,83 +145,77 @@ export const adminShopRouter = {
 	/**
 	 * Decide an order: fulfil it, reject it with a refund, hold it, or change a hold's reason. HOLD deliberately records no audit, as the route did not.
 	 */
-	decideOrder: fulfillWrite
-		.input(z.object({ id: cuid }).strict().and(orderDecisionSchema))
-		.handler(async ({ context, input }) => {
-			const { id, ...body } = input
+	decideOrder: fulfillWrite.input(idInput.and(orderDecisionSchema)).handler(async ({ context, input }) => {
+		const { id, ...body } = input
 
-			const before = await db.orm.public.ShopOrder.whereUnique({ id }).select("holdReason", "status").first()
-			if (!before) throw new HttpError("NOT_FOUND", "Order not found")
+		const before = mustFound(
+			await db.orm.public.ShopOrder.whereUnique({ id }).select("holdReason", "status").first(),
+			"Order not found",
+		)
 
-			if (body.action === "FULFILL") {
-				const order = await fulfillOrder(id, context.gate.user.id, {
-					carrier: body.trackingCarrier ? sanitize(body.trackingCarrier) : null,
-					number: body.trackingNumber ? sanitize(body.trackingNumber) : null,
-				})
-				await logAudit({
-					action: AuditAction.ADMIN_FULFILL_ORDER,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: { after: { status: order.status }, before: { status: before.status } },
-					targetId: id,
-					targetType: "ShopOrder",
-				})
-				return { order: await getStaffOrder(id) }
-			}
-
-			if (body.action === "REJECT") {
-				const order = await rejectOrder(id, context.gate.user.id, sanitize(body.reason))
-				await logAudit({
-					action: AuditAction.ADMIN_REJECT_ORDER,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: {
-						after: { status: order.status },
-						before: { status: before.status },
-						reason: body.reason,
-						refunded: order.totalCredits,
-					},
-					targetId: id,
-					targetType: "ShopOrder",
-				})
-				return { order: await getStaffOrder(id) }
-			}
-
-			if (body.action === "UPDATE_HOLD") {
-				if (before.status !== ShopOrderStatus.ON_HOLD)
-					throw new HttpError("CONFLICT", "Only an order on hold has a hold reason to change")
-				const reason = sanitize(body.reason)
-				const updated = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.ON_HOLD }).updateAndCount({
-					holdReason: reason,
-					lastActorId: context.gate.user.id,
-				})
-				if (updated !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
-				await logAudit({
-					action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
-					metadata: {
-						after: { holdReason: reason },
-						before: { holdReason: before.holdReason },
-						reason: "Hold reason changed",
-					},
-					targetId: id,
-					targetType: "ShopOrder",
-				})
-				return { order: await getStaffOrder(id) }
-			}
-
-			if (before.status !== ShopOrderStatus.PENDING)
-				throw new HttpError("CONFLICT", "Only a pending order can be put on hold")
-			const held = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.PENDING }).updateAndCount({
-				heldAt: formatDbTimestamp(new Date()),
-				holdReason: sanitize(body.reason),
-				lastActorId: context.gate.user.id,
-				status: ShopOrderStatus.ON_HOLD,
+		if (body.action === "FULFILL") {
+			const order = await fulfillOrder(id, context.gate.user.id, {
+				carrier: body.trackingCarrier ? sanitize(body.trackingCarrier) : null,
+				number: body.trackingNumber ? sanitize(body.trackingNumber) : null,
 			})
-			if (held !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
+			await logGateAudit(context.gate, {
+				action: AuditAction.ADMIN_FULFILL_ORDER,
+				metadata: { after: { status: order.status }, before: { status: before.status } },
+				targetId: id,
+				targetType: "ShopOrder",
+			})
 			return { order: await getStaffOrder(id) }
-		}),
+		}
+
+		if (body.action === "REJECT") {
+			const order = await rejectOrder(id, context.gate.user.id, sanitize(body.reason))
+			await logGateAudit(context.gate, {
+				action: AuditAction.ADMIN_REJECT_ORDER,
+				metadata: {
+					after: { status: order.status },
+					before: { status: before.status },
+					reason: body.reason,
+					refunded: order.totalCredits,
+				},
+				targetId: id,
+				targetType: "ShopOrder",
+			})
+			return { order: await getStaffOrder(id) }
+		}
+
+		if (body.action === "UPDATE_HOLD") {
+			if (before.status !== ShopOrderStatus.ON_HOLD)
+				throw new HttpError("CONFLICT", "Only an order on hold has a hold reason to change")
+			const reason = sanitize(body.reason)
+			const updated = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.ON_HOLD }).updateAndCount({
+				holdReason: reason,
+				lastActorId: context.gate.user.id,
+			})
+			if (updated !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
+			await logGateAudit(context.gate, {
+				action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
+				metadata: {
+					after: { holdReason: reason },
+					before: { holdReason: before.holdReason },
+					reason: "Hold reason changed",
+				},
+				targetId: id,
+				targetType: "ShopOrder",
+			})
+			return { order: await getStaffOrder(id) }
+		}
+
+		if (before.status !== ShopOrderStatus.PENDING)
+			throw new HttpError("CONFLICT", "Only a pending order can be put on hold")
+		const held = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.PENDING }).updateAndCount({
+			heldAt: formatDbTimestamp(new Date()),
+			holdReason: sanitize(body.reason),
+			lastActorId: context.gate.user.id,
+			status: ShopOrderStatus.ON_HOLD,
+		})
+		if (held !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
+		return { order: await getStaffOrder(id) }
+	}),
 
 	/** Issue the HCB card grant this order asked for instead of shipping. One order, one card. */
 	issueOrderGrantCard: fulfillWrite.input(idInput).handler(async ({ context, input }) => ({
@@ -254,16 +243,15 @@ export const adminShopRouter = {
 
 	/** Retire an item, never delete it: orders reference it forever. */
 	retireItem: manageShop.input(idInput).handler(async ({ context, input }) => {
-		const before = await db.orm.public.ShopItem.whereUnique({ id: input.id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Item not found")
+		const before = mustFound(await db.orm.public.ShopItem.whereUnique({ id: input.id }).first(), "Item not found")
 
-		const item = await db.orm.public.ShopItem.where({ id: input.id }).update({ active: false })
-		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
+		const item = mustFound(
+			await db.orm.public.ShopItem.where({ id: input.id }).update({ active: false }),
+			"Item not found",
+		)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_RETIRE_SHOP_ITEM,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { after: { active: false }, before: { active: before.active } },
 			targetId: input.id,
 			targetType: "ShopItem",
@@ -325,10 +313,8 @@ export const adminShopRouter = {
 					await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).update({ priceCredits })
 				}
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_SET_REGION_PRICE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: priceCredits ?? item.priceCredits,
 					before: before?.priceCredits ?? item.priceCredits,
@@ -384,10 +370,8 @@ export const adminShopRouter = {
 				.select("fulfillmentMethod", "fulfillmentStage", "id", "status")
 				.firstOrThrow()
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: { method: order.fulfillmentMethod, stage: fulfillmentStageOf(order) },
 					before: { method: before.fulfillmentMethod, stage: fulfillmentStageOf(before) },
@@ -405,8 +389,7 @@ export const adminShopRouter = {
 	updateItem: manageShop.input(shopItemUpdateSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		const { id, ...data } = input
 
-		const before = await db.orm.public.ShopItem.whereUnique({ id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Item not found")
+		const before = mustFound(await db.orm.public.ShopItem.whereUnique({ id }).first(), "Item not found")
 
 		const { grantCardMerchants, ...fields } = data
 		const item = await db.transaction(async tx => {
@@ -422,10 +405,8 @@ export const adminShopRouter = {
 		})
 		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_SHOP_ITEM,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					active: item.active,
@@ -483,16 +464,12 @@ export const adminShopRouter = {
 	updateRegion: manageShop.input(shopRegionUpdateSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		const { id, ...data } = input
 
-		const before = await db.orm.public.ShopRegion.whereUnique({ id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Region not found")
+		const before = mustFound(await db.orm.public.ShopRegion.whereUnique({ id }).first(), "Region not found")
 
-		const region = await db.orm.public.ShopRegion.where({ id }).update(data)
-		if (!region) throw new HttpError("NOT_FOUND", "Region not found")
+		const region = mustFound(await db.orm.public.ShopRegion.where({ id }).update(data), "Region not found")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_SHOP_REGION,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: { active: region.active, name: region.name, sortOrder: region.sortOrder },
 				before: { active: before.active, name: before.name, sortOrder: before.sortOrder },

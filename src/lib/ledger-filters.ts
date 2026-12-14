@@ -1,4 +1,5 @@
 import { LedgerKind } from "@/lib/enums"
+import { parseCalendarDay } from "@/lib/time"
 
 /**
  * The ledger page's URL filters, read as values the query can use.
@@ -8,12 +9,7 @@ import { LedgerKind } from "@/lib/enums"
 
 /** A date input's `YYYY-MM-DD` as midnight UTC; anything else is dropped. */
 export function utcDay(value: string | undefined): Date | undefined {
-	if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined
-	const day = new Date(`${value}T00:00:00Z`)
-	if (Number.isNaN(day.getTime())) return undefined
-	// Impossible days roll over rather than failing to parse (`2026-02-30` is 2 March), so only the day that
-	// round-trips back to the input is a real one.
-	return day.toISOString().slice(0, 10) === value ? day : undefined
+	return value === undefined ? undefined : (parseCalendarDay(value) ?? undefined)
 }
 
 /** The chosen kind, or nothing when the URL names one the ledger does not record. An unknown kind reads as "any kind". */

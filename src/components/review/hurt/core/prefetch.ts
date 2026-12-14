@@ -76,10 +76,6 @@ export function noteSniffedFile(file: HurtFile, match: boolean) {
   if (noteSniffed(file, match)) notify()
 }
 
-export function prepStatus(source: FileSource, path: string) {
-  return statuses.get(`${source.id}|${path}`)
-}
-
 export function prepSummary(source: FileSource) {
   let total = 0
   let ready = 0

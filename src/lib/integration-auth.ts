@@ -1,14 +1,7 @@
 import "server-only"
-import { timingSafeEqual } from "node:crypto"
 import type { NextRequest, NextResponse } from "next/server"
 import { type ApiErrorBody, fail } from "@/lib/api"
-
-function matches(presented: string, expected: string): boolean {
-	const a = Buffer.from(presented)
-	const b = Buffer.from(expected)
-	// timingSafeEqual throws on a length mismatch, so check length first. The length of a bearer token is not the secret.
-	return a.length === b.length && timingSafeEqual(a, b)
-}
+import { secretsMatch } from "@/lib/secrets"
 
 /**
  * Returns null when the caller is authorised, or the response to send back.
@@ -24,7 +17,7 @@ export function requireBearerAuth(request: NextRequest, envVars: string[]): Next
 	if (!match?.[1]) return fail("UNAUTHENTICATED", "Missing bearer token")
 
 	const presented = match[1].trim()
-	if (!expected.some(token => matches(presented, token))) return fail("UNAUTHENTICATED", "Invalid bearer token")
+	if (!expected.some(token => secretsMatch(token, presented))) return fail("UNAUTHENTICATED", "Invalid bearer token")
 	return null
 }
 
@@ -51,7 +44,7 @@ export function requireExportAuth(
 	if (!match?.[1]) return { denied: fail("UNAUTHENTICATED", "Missing bearer token") }
 
 	const presented = match[1].trim()
-	if (internal && matches(presented, internal)) return { scope: "internal" }
-	if (partner && matches(presented, partner)) return { scope: "partner" }
+	if (internal && secretsMatch(internal, presented)) return { scope: "internal" }
+	if (partner && secretsMatch(partner, presented)) return { scope: "partner" }
 	return { denied: fail("UNAUTHENTICATED", "Invalid bearer token") }
 }

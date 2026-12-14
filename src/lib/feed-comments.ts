@@ -3,7 +3,7 @@ import { avatarUrl } from "@/lib/avatar"
 import { displayName } from "@/lib/display-name"
 import { HttpError } from "@/lib/errors"
 import { bumpPostCount, visible } from "@/lib/feed-shared"
-import { decodeCursor, encodeCursor } from "@/lib/pagination"
+import { decodeCursor, pageResult } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { sanitize } from "@/lib/sanitize"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -42,20 +42,23 @@ export async function getComments(
 		// The Slack id is read for the avatar, exactly as the feed's author above.
 		.include("user", user => user.select("displayName", "id", "image", "name", "slackId"))
 		.all()
-	const items = rows.slice(0, opts.limit).map(c => {
-		if (!c.user) throw new Error(`comment ${c.id} has no author`)
-		return {
-			author: { id: c.user.id, image: avatarUrl(c.user), name: displayName(c.user) },
-			body: c.body,
-			createdAt: parseDbTimestamp(c.createdAt),
-			id: c.id,
-			mine: c.user.id === viewerId,
-		}
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "desc",
 	})
-	const last = items.at(-1)
 	return {
-		items,
-		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+		items: page.items.map(c => {
+			if (!c.user) throw new Error(`comment ${c.id} has no author`)
+			return {
+				author: { id: c.user.id, image: avatarUrl(c.user), name: displayName(c.user) },
+				body: c.body,
+				createdAt: parseDbTimestamp(c.createdAt),
+				id: c.id,
+				mine: c.user.id === viewerId,
+			}
+		}),
+		nextCursor: page.nextCursor,
 	}
 }
 

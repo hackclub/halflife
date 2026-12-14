@@ -3,7 +3,7 @@ import { ClaimTimer } from "@/components/review/ClaimTimer"
 import { DisputePaper } from "@/components/review/DisputePaper"
 import { EarlierShips } from "@/components/review/EarlierShips"
 import { ExperienceCheck, type ExperienceResult } from "@/components/review/ExperienceCheck"
-import { ageTone, formatDollars, formatHours } from "@/components/review/format"
+import { ageTone } from "@/components/review/format"
 import { ImageGallery } from "@/components/review/ImageGallery"
 import { Notices } from "@/components/review/Notices"
 import { ReviewNotes } from "@/components/review/ReviewNotes"
@@ -12,6 +12,8 @@ import { ShipTable } from "@/components/review/ShipTable"
 import { TelescreenCards, TelescreenTags } from "@/components/review/TelescreenCards"
 import { Paper, SafeLink, StatusTag, TierTag, TypedText } from "@/components/review/ui"
 import { HardLink } from "@/components/site/HardLink"
+import { formatUsd } from "@/lib/money"
+import { fmtHours } from "@/lib/numbers"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 /**
@@ -115,10 +117,9 @@ export function SubmissionTab({
 						<div>
 							<dt>Hours</dt>
 							<dd>
-								{formatHours(breakdown.journalHoursClaimed)} journal claimed · {formatHours(breakdown.journalHours)}{" "}
-								counted
-								{breakdown.hackatimeHours > 0 ? ` · ${formatHours(breakdown.hackatimeHours)} Hackatime` : ""}
-								{lapseLabel} · <strong>{formatHours(breakdown.effectiveHours)} total</strong>
+								{fmtHours(breakdown.journalHoursClaimed)} journal claimed · {fmtHours(breakdown.journalHours)} counted
+								{breakdown.hackatimeHours > 0 ? ` · ${fmtHours(breakdown.hackatimeHours)} Hackatime` : ""}
+								{lapseLabel} · <strong>{fmtHours(breakdown.effectiveHours)} total</strong>
 							</dd>
 						</div>
 						{design ? (
@@ -131,8 +132,8 @@ export function SubmissionTab({
 												project.requestedTier === null
 													? "No tier requested"
 													: `Tier ${project.requestedTier} requested`,
-												ship.requestedBomUsd === null ? null : `${formatDollars(ship.requestedBomUsd)} BOM`,
-												ship.fundingCapUsd === null ? null : `capped at ${formatDollars(ship.fundingCapUsd)}`,
+												ship.requestedBomUsd === null ? null : `${formatUsd(ship.requestedBomUsd)} BOM`,
+												ship.fundingCapUsd === null ? null : `capped at ${formatUsd(ship.fundingCapUsd)}`,
 												ship.partialFundingAccepted ? "accepts partial funding" : null,
 											]
 												.filter(Boolean)

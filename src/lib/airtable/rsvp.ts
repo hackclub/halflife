@@ -11,6 +11,7 @@ import {
 } from "@/lib/airtable/client"
 import { existingColumns } from "@/lib/airtable/field-probe"
 import { fieldKey, formulaRef, RSVP } from "@/lib/airtable/schema"
+import { messageOf } from "@/lib/errors"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { formatDbTimestamp } from "@/lib/time"
 
@@ -241,7 +242,7 @@ export async function drainRsvpBuffer(limit = 50, opts: { dryRun?: boolean } = {
 			result.failed++
 			// Prisma 8 has no increment: one raw statement rather than read-modify-write, so concurrent drains cannot lose an attempt.
 			const bump = db.raw
-				.sql`UPDATE "rsvp_buffer" SET "syncAttempts" = "syncAttempts" + 1, "lastSyncError" = ${err instanceof Error ? err.message : String(err)} WHERE "id" = ${row.id}`
+				.sql`UPDATE "rsvp_buffer" SET "syncAttempts" = "syncAttempts" + 1, "lastSyncError" = ${messageOf(err)} WHERE "id" = ${row.id}`
 				.affectedCount()
 				.build()
 			await db.execute(bump)

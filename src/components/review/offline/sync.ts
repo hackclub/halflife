@@ -2,6 +2,7 @@
 
 import { claim, decide, ReviewApiError, releaseQuietly, request, saveSessionHours } from "@/components/review/api"
 import { type QueuedReview, readViewer, removePack, updateOutbox } from "@/components/review/offline/store"
+import { formatDateTime } from "@/lib/time"
 
 /**
  * Sends a review made offline, through the routes an online review uses – claim, hours, decision – so every rule they enforce holds and Airtable, Loops, Slack and the ledger hear about it as usual.
@@ -37,9 +38,7 @@ export async function checkConflicts(id: string, queued: QueuedReview): Promise<
 	const soft: string[] = []
 	const { submission } = state
 	if (submission.resolvedAt)
-		hard.push(
-			`Already ${String(submission.resolvedResult).toLowerCase()} (${new Date(submission.resolvedAt).toLocaleString()}).`,
-		)
+		hard.push(`Already ${String(submission.resolvedResult).toLowerCase()} (${formatDateTime(submission.resolvedAt)}).`)
 	const { claim: held } = submission
 	if (held && held.reviewerId !== viewer?.id && Date.parse(held.expiresAt) > Date.now())
 		hard.push(`${held.reviewer?.displayName ?? held.reviewer?.name ?? "Another reviewer"} is reviewing this now.`)

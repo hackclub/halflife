@@ -1,6 +1,7 @@
 import crypto from "node:crypto"
 import { z } from "zod"
 import { readBoundedText } from "@/lib/api"
+import { secretsMatch } from "@/lib/secrets"
 import { jsonOrNull } from "@/lib/unknown"
 
 /**
@@ -429,9 +430,7 @@ export function verifySlackRequest(rawBody: string, timestamp: string | null, si
 	const base = `v0:${timestamp}:${rawBody}`
 	const expected = `v0=${crypto.createHmac("sha256", signingSecret).update(base, "utf8").digest("hex")}`
 
-	const a = Buffer.from(expected, "utf8")
-	const b = Buffer.from(signature, "utf8")
-	return a.length === b.length && crypto.timingSafeEqual(a, b)
+	return secretsMatch(expected, signature)
 }
 
 export type VerifiedSlackRequest = { ok: true; rawBody: string } | { ok: false; status: 413 | 401 }

@@ -10,6 +10,33 @@ import type { DbOrTx } from "@/lib/prisma8"
  */
 export const visible = () => ({ deletedAt: null, status: PostStatus.PUBLISHED }) as const
 
+/**
+ * Clearing a moderation hide: every stamp the hide wrote, back to null, and the post back to published.
+ *
+ * Written once because the list is the safety-critical part – a stamp left set here is a post that stays
+ * hidden (or worse, stays auto-hide-armed) after a moderator restored it. The comment form has no status
+ * to restore. Both restore paths (a moderator undoing one hide, an unban undoing a ban's hides) clear
+ * exactly these fields.
+ */
+export const postUnhideFields = {
+	autoHiddenAt: null,
+	autoHideReportCount: null,
+	hiddenAt: null,
+	hiddenByBanAt: null,
+	hiddenById: null,
+	hiddenReason: null,
+	status: PostStatus.PUBLISHED,
+} as const
+
+export const commentUnhideFields = {
+	autoHiddenAt: null,
+	autoHideReportCount: null,
+	hiddenAt: null,
+	hiddenByBanAt: null,
+	hiddenById: null,
+	hiddenReason: null,
+} as const
+
 /** Atomically add `delta` to a post counter, returning the new value. Prisma 8 has no `increment`, so this is one raw statement rather than read-modify-write. The column is fixed per branch because a column name cannot be interpolated. */
 export async function bumpPostCount(
 	tx: DbOrTx,

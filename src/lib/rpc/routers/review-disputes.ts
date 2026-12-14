@@ -10,7 +10,7 @@ import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
-import { boundedText, cuid } from "@/lib/schemas/common"
+import { boundedText, cuid, idInput } from "@/lib/schemas/common"
 import { addTimelineComment, removeTimelineComment } from "@/lib/timeline-comments"
 
 /**
@@ -21,7 +21,6 @@ import { addTimelineComment, removeTimelineComment } from "@/lib/timeline-commen
 const reviewWrite = writePermissionProcedure(Permission.REVIEW_SUBMISSIONS)
 const overrideWrite = writePermissionProcedure(Permission.OVERRIDE_DECISIONS)
 
-const idInput = z.object({ id: cuid }).strict()
 const closeDisputeInput = idInput.extend({ outcome: z.enum(["stood", "superseded"]).optional() })
 
 export const reviewDisputesRouter = {

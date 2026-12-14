@@ -1,10 +1,10 @@
-import { z } from "zod"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { hideComment, hidePost, restoreComment, restorePost } from "@/lib/feed"
 import { Permission } from "@/lib/permissions"
 import { decideReport } from "@/lib/report-decisions"
+import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { moderatePostSchema } from "@/lib/schemas/feed"
 
 /**
@@ -14,7 +14,6 @@ import { moderatePostSchema } from "@/lib/schemas/feed"
  */
 
 const manageFeed = writePermissionProcedure(Permission.MANAGE_FEED)
-const idInput = z.object({ id: cuid }).strict()
 
 export const adminModerationRouter = {
 	/** Close a report as no violation. */
@@ -26,10 +25,8 @@ export const adminModerationRouter = {
 	hideComment: manageFeed.input(moderatePostSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		await hideComment(input.id, context.gate.user.id, input.reason)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_HIDE_COMMENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { reason: input.reason },
 			targetId: input.id,
 			targetType: "PostComment",
@@ -42,10 +39,8 @@ export const adminModerationRouter = {
 	hidePost: manageFeed.input(moderatePostSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		await hidePost(input.id, context.gate.user.id, input.reason)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_HIDE_POST,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { reason: input.reason },
 			targetId: input.id,
 			targetType: "Post",
@@ -63,10 +58,8 @@ export const adminModerationRouter = {
 	restoreComment: manageFeed.input(idInput).handler(async ({ context, input }) => {
 		await restoreComment(input.id)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_RESTORE_COMMENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			targetId: input.id,
 			targetType: "PostComment",
 		})
@@ -78,10 +71,8 @@ export const adminModerationRouter = {
 	restorePost: manageFeed.input(idInput).handler(async ({ context, input }) => {
 		await restorePost(input.id)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_RESTORE_POST,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			targetId: input.id,
 			targetType: "Post",
 		})

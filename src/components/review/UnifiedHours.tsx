@@ -1,6 +1,7 @@
 import { cache } from "react"
-import { formatDuration, formatHours } from "@/components/review/format"
+import { formatDuration } from "@/components/review/format"
 import { SafeLink } from "@/components/review/ui"
+import { fmtHours } from "@/lib/numbers"
 import { getReviewDetail } from "@/lib/review-platform/queries"
 import type { ReviewViewer } from "@/lib/review-platform/types"
 
@@ -39,11 +40,11 @@ export async function UnifiedHours({ submissionId }: { submissionId: string }) {
 	return (
 		<section aria-label="Hours" className="unified-hours">
 			<h2 className="unified__reviewer-head">
-				Hours · {formatHours(claimed)} claimed → {formatHours(approved)} approved
+				Hours · {fmtHours(claimed)} claimed → {fmtHours(approved)} approved
 			</h2>
 			{projectHours === null ? null : (
 				<div className="unified-hours__deflation">
-					<strong>Whole project deflated to {formatHours(projectHours)}</strong>
+					<strong>Whole project deflated to {fmtHours(projectHours)}</strong>
 					{decision?.deflationReason ? <p>{decision.deflationReason}</p> : null}
 				</div>
 			)}

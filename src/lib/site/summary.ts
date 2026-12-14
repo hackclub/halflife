@@ -62,6 +62,12 @@ export function boardSection(title: string, total: number, lines: readonly strin
 /** How wide a share bar is, in characters. Fixed, so every row is the same length and the counts line up. */
 export const SHARE_BAR_WIDTH = 20
 
+/** One share bar: `share` of SHARE_BAR_WIDTH cells filled. */
+export function shareBar(share: number): string {
+	const filled = Math.round(share * SHARE_BAR_WIDTH)
+	return "█".repeat(filled) + "░".repeat(SHARE_BAR_WIDTH - filled)
+}
+
 /**
  * A leaderboard with the share chart merged into each row: ` 1. ████████████░░░░░░░░  Bunny Pranav  164  29%`.
  *
@@ -77,9 +83,7 @@ export function rankedShareBoard(title: string, items: { name: string; count: nu
 		"```",
 		...shown.map((item, index) => {
 			const share = total === 0 ? 0 : item.count / total
-			const filled = Math.round(share * SHARE_BAR_WIDTH)
-			const bar = "█".repeat(filled) + "░".repeat(SHARE_BAR_WIDTH - filled)
-			return `${`${index + 1}.`.padStart(rankWidth)} ${bar}  ${item.name.padEnd(nameWidth)} ${`${item.count}`.padStart(countWidth)} ${`${Math.round(share * 100)}%`.padStart(4)}`
+			return `${`${index + 1}.`.padStart(rankWidth)} ${shareBar(share)}  ${item.name.padEnd(nameWidth)} ${`${item.count}`.padStart(countWidth)} ${`${Math.round(share * 100)}%`.padStart(4)}`
 		}),
 		"```",
 	]

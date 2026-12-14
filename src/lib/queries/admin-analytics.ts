@@ -5,7 +5,7 @@ import { GOAL_OPTIONS } from "@/lib/config/goal"
 import { type ParticipantGoal, type Phase, ShopOrderStatus } from "@/lib/enums"
 import { emptyRecordings, type LinkRow, recordingsByOwner, rollUpHours, type SessionRow } from "@/lib/hours"
 import { journalHoursOf } from "@/lib/hours-rollup"
-import { round1 } from "@/lib/numbers"
+import { median, round1 } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
 import { countryOfTimezone, REGIONS, type RegionId, regionOfTimezone } from "@/lib/regions"
@@ -460,21 +460,11 @@ export async function getHoursDistribution(): Promise<HoursDistribution> {
 	}
 
 	const totalHours = perUser.reduce((n, h) => n + h, 0)
-	const middle = Math.floor(perUser.length / 2)
-	const middleValue = perUser[middle]
-	const priorValue = perUser[middle - 1]
-	const median =
-		middleValue === undefined
-			? null
-			: perUser.length % 2 === 1
-				? middleValue
-				: priorValue === undefined
-					? null
-					: (priorValue + middleValue) / 2
+	const middle = median(perUser)
 
 	return {
 		buckets,
-		median: median === null ? null : round1(median),
+		median: middle === null ? null : round1(middle),
 		overlapUnknownPhases: byUser.overlapUnknownPhases,
 		totalHours: round1(totalHours),
 		withHours: perUser.length,

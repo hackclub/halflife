@@ -1,5 +1,6 @@
 import "server-only"
 import db from "@/lib/prisma8"
+import { DAY_MS } from "@/lib/time"
 import { deleteObject, listUploadedObjects, UPLOAD_FOLDERS, type UploadedObjectSummary } from "@/lib/uploads/r2"
 
 /**
@@ -17,7 +18,7 @@ import { deleteObject, listUploadedObjects, UPLOAD_FOLDERS, type UploadedObjectS
  */
 
 /** How long an unconfirmed object may sit before it is debris: a day, against a 5-minute presign TTL. */
-export const UNCONFIRMED_GRACE_MS = 24 * 60 * 60 * 1000
+export const UNCONFIRMED_GRACE_MS = DAY_MS
 
 /** The most one run deletes. The backlog drains a capped batch an hour; a runaway listing cannot purge the bucket. */
 export const MAX_SWEEP_DELETIONS_PER_RUN = 200

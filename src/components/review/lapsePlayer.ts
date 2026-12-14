@@ -8,14 +8,6 @@ export const IDLE_MS = 2500
 
 export const clamp = (x: number, min: number, max: number): number => Math.min(Math.max(x, min), max)
 
-export function clock(seconds: number): string {
-	const s = Number.isFinite(seconds) ? Math.max(Math.floor(seconds), 0) : 0
-	const h = Math.floor(s / 3600)
-	const m = Math.floor((s % 3600) / 60)
-	const sec = String(s % 60).padStart(2, "0")
-	return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`
-}
-
 export const span = (seconds: number): string =>
 	seconds < 60 ? `${Math.max(Math.floor(seconds), 0)}s` : formatDuration(seconds)
 

@@ -10,6 +10,7 @@ import {
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { recordIdsFromSyncEvents } from "@/lib/airtable/sync"
 import { Phase } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import db from "@/lib/prisma8"
 import { fundingGivenPatch } from "@/lib/starter-funding"
 
@@ -75,7 +76,7 @@ export async function setStarterFundingGiven(recordId: string, totalUsd: number)
 		)
 		return null
 	} catch (err) {
-		return err instanceof Error ? err.message : String(err)
+		return messageOf(err)
 	}
 }
 

@@ -3,7 +3,7 @@ import { and, or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { displayName } from "@/lib/display-name"
 import type { LedgerKind } from "@/lib/enums"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { containsPattern } from "@/lib/text"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -88,23 +88,26 @@ export async function listLedgerEntries(
 			.all(),
 		totals,
 	])
-	const items = rows.slice(0, opts.limit).map(row => {
-		// The foreign key is required, so a missing holder is a data-integrity error rather than a row to render without one.
-		if (!row.user) throw new Error(`ledger entry ${row.id} has no user`)
-		return {
-			amount: row.amount,
-			createdAt: parseDbTimestamp(row.createdAt),
-			id: row.id,
-			kind: row.kind,
-			note: row.note,
-			user: { id: row.user.id, name: displayName(row.user) },
-		}
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "desc",
 	})
-	const last = items.at(-1)
 	return {
 		count: sums.count,
-		items,
-		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+		items: page.items.map(row => {
+			// The foreign key is required, so a missing holder is a data-integrity error rather than a row to render without one.
+			if (!row.user) throw new Error(`ledger entry ${row.id} has no user`)
+			return {
+				amount: row.amount,
+				createdAt: parseDbTimestamp(row.createdAt),
+				id: row.id,
+				kind: row.kind,
+				note: row.note,
+				user: { id: row.user.id, name: displayName(row.user) },
+			}
+		}),
+		nextCursor: page.nextCursor,
 		total: sums.total ?? 0,
 	}
 }

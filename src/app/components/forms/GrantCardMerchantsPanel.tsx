@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout, EmptyState, Field, Panel, TextArea, TextInput } from "@/app/components/ui"
 import { useConfirm } from "@/app/components/ui/useConfirm"
+import { plural } from "@/lib/numbers"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { useAction } from "@/lib/use-action"
 
@@ -138,10 +139,7 @@ function MerchantPanel({ merchant }: Readonly<{ merchant: GrantCardMerchantRow }
 	}
 
 	return (
-		<Panel
-			actions={<span className="hl-hint">{merchant.itemCount === 1 ? "1 item" : `${merchant.itemCount} items`}</span>}
-			title={merchant.name}
-		>
+		<Panel actions={<span className="hl-hint">{plural(merchant.itemCount, "item")}</span>} title={merchant.name}>
 			{error ? <Callout tone="danger">{error}</Callout> : null}
 			{saved ? <Callout>Saved. Linked items were recomputed.</Callout> : null}
 			<div className="hl-field-pair hl-field-pair--wide">

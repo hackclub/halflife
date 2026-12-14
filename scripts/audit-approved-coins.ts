@@ -4,6 +4,7 @@ import { getTier } from "../src/lib/config/tiers"
 import { LedgerKind, Phase, PhaseStatus, ReviewResult, Theme } from "../src/lib/enums"
 import { buildCoinsFor, designCoinsFor } from "../src/lib/hours"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 import {
 	fundedHoursForFrozen,
 	latestLiveApproval,
@@ -32,7 +33,7 @@ import {
  *
  * Run with `bun --conditions=react-server scripts/audit-approved-coins.ts`.
  */
-async function main() {
+async function main(): Promise<void> {
 	const projects = await db.orm.public.ThemeProject.where({ deletedAt: null })
 		.where(project => or(project.designStatus.eq(PhaseStatus.approved), project.buildStatus.eq(PhaseStatus.approved)))
 		.select(
@@ -206,11 +207,4 @@ async function main() {
 		console.log(`  ${reason}: ${count}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

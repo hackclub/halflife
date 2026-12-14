@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { DisputeCommentButton } from "@/components/disputes/DisputeCommentButton"
-import { formatDateTime } from "@/components/review/format"
 import type { ReviewTimelineComment } from "@/lib/review-platform/types"
+import { formatDateTime } from "@/lib/time"
 
 /**
  * The staff-only comment bubble and section under one entry of the dispute paper: the count button at the right of the entry, and – when expanded – the comments themselves and the little form for adding one.
