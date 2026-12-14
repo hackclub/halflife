@@ -1,7 +1,10 @@
 import "server-only"
 import { displayName } from "@/lib/display-name"
+import { buildHelpTicketOverview, type HelpTicketOverview } from "@/lib/help-ticket-overview"
 import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
+import { getProgramSettings } from "@/lib/program"
+import { getSlackUserNames } from "@/lib/site/slack"
 import { DAY_MS, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /** Which tickets a list shows: still waiting, answered, or both. */
@@ -124,4 +127,56 @@ export async function countHelpTickets(since?: Date): Promise<{ closed: number; 
 		closedTickets.aggregate(a => ({ count: a.count() })),
 	])
 	return { closed: closed.count, open: open.count }
+}
+
+/** The overview figures with the names to dress them in: every Slack ID on the board, labelled and linked where an account holds it. */
+export interface HelpTicketOverviewData {
+	/** Account name, then (for helpers, whose Slack names are fetched) Slack display name, then the Slack ID itself. */
+	labelFor(slackId: string): string
+	overview: HelpTicketOverview
+	personFor(slackId: string): HelpTicketPerson | null
+}
+
+/**
+ * Everything the admin overview's help-tickets tab reads: every ticket on file, reduced by `buildHelpTicketOverview`
+ * (which owns the windows and the recent-backlog rule), with each board member named.
+ *
+ * Names follow the tickets list itself: the account behind a Slack ID where one holds it. Helpers additionally fall
+ * back to their Slack display name, fetched only for closers – a board of a handful of staff, unlike every asker who
+ * has ever passed through the channel. A failed Slack lookup comes back as a `<@id>` mention, which only renders in
+ * Slack, so it is treated as no name.
+ */
+export async function getHelpTicketOverview(now: Date = new Date()): Promise<HelpTicketOverviewData> {
+	const [{ programTimezone }, rows] = await Promise.all([
+		getProgramSettings(),
+		db.orm.public.HelpTicket.select("authorSlackId", "createdAt", "id", "resolvedAt", "resolvedBy").all(),
+	])
+	const overview = buildHelpTicketOverview(
+		rows.map(row => ({
+			authorSlackId: row.authorSlackId,
+			closedBySlackId: row.resolvedBy,
+			createdAt: parseDbTimestamp(row.createdAt),
+			id: row.id,
+			resolvedAt: parseNullableTimestamp(row.resolvedAt),
+		})),
+		now,
+		programTimezone,
+	)
+
+	const slackIds = [...new Set([...overview.helpers.map(h => h.slackId), ...overview.askers.map(a => a.slackId)])]
+	const people = await peopleBySlackId(slackIds)
+	const slackNames = await getSlackUserNames(overview.helpers.map(h => h.slackId).filter(id => !people.has(id)))
+
+	function labelFor(slackId: string): string {
+		const accountName = people.get(slackId)?.name
+		if (accountName) return accountName
+		const slackName = slackNames.get(slackId)
+		return slackName && !slackName.startsWith("<@") ? slackName : slackId
+	}
+
+	return {
+		labelFor,
+		overview,
+		personFor: slackId => people.get(slackId) ?? null,
+	}
 }
