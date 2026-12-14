@@ -81,7 +81,6 @@
 	},
 	"overrides": {
 		"@prisma/orm-toolchain": "8.0.0-rc.28",
-		"jsdom": "31.0.1",
 		"tar": "^8.0.0",
 		"zod": "^4.6.7"
 	},
@@ -137,6 +136,7 @@
 	},
 	"packageManager": "bun@1.4.5",
 	"patchedDependencies": {
-		"@tracespace/plotter@5.0.0-alpha.0": "patches/@tracespace%2Fplotter@5.0.0-alpha.0.patch"
+		"@tracespace/plotter@5.0.0-alpha.0": "patches/@tracespace%2Fplotter@5.0.0-alpha.0.patch",
+		"jsdom@31.3.0": "patches/jsdom@31.3.0.patch"
 	}
 }
