@@ -3,7 +3,8 @@ import { and, or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { avatarUrl } from "@/lib/avatar"
 import { displayName } from "@/lib/display-name"
-import { type Phase, PhaseStatus, type Theme } from "@/lib/enums"
+import { Phase, PhaseStatus, type Theme } from "@/lib/enums"
+import { hasFundingIssued } from "@/lib/funding-state"
 import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { containsPattern } from "@/lib/text"
@@ -27,9 +28,13 @@ export interface ProjectFilters {
 /** One row of the admin project directory, with its owner's directory fields. Timestamps are Dates, parsed from the PostgreSQL text Prisma 8 returns. */
 export interface ProjectDirectoryRow {
 	buildStatus: Models.public_ThemeProject["buildStatus"]
+	/** Whether the maker declined parts funding on the newest design hand-in. Null until a design has been handed in. */
+	designFundingDeclined: boolean | null
 	designStatus: Models.public_ThemeProject["designStatus"]
 	/** The disputes raised on this project's hand-ins, oldest hand-in first. Empty for most projects. */
 	disputes: ProjectDirectoryDispute[]
+	/** Whether the design's funding has already been issued, so its funding choice can no longer change. */
+	fundingIssued: boolean
 	githubRepo: string | null
 	grantSent: boolean
 	grantUsd: number | null
@@ -273,9 +278,11 @@ export async function listProjects(
 				.where({ phase: "DESIGN" })
 				.where(topUp => topUp.sentAt.isNotNull()),
 		)
+		.include("hcbCardGrantExports", exports => exports.select("id").where(row => row.supersededAt.isNull()))
+		.include("hcbGrantCards", cards => cards.select("status").where({ phase: Phase.DESIGN }))
 		.include("submissions", submissions =>
 			submissions
-				.select("id", "phase")
+				.select("fundingDeclined", "id", "phase")
 				.include("dispute", dispute =>
 					dispute
 						.select("createdAt", "id", "note", "outcome", "resolvedAt", "resolvedById")
@@ -310,14 +317,22 @@ export async function listProjects(
 			console.error(`[admin-projects] project ${row.id} has no owner; skipped`)
 			return []
 		}
+		// Hand-ins arrive oldest first, so the last design one is the hand-in the funding choice lives on.
+		const designSubmission = row.submissions.findLast(submission => submission.phase === Phase.DESIGN)
 		return [
 			{
 				buildStatus: row.buildStatus,
+				designFundingDeclined: designSubmission?.fundingDeclined ?? null,
 				designStatus: row.designStatus,
 				disputes: projectDisputesOf(row.submissions, resolverNames, {
 					id: row.user.id,
 					image: avatarUrl(row.user),
 					name: displayName(row.user),
+				}),
+				fundingIssued: hasFundingIssued({
+					cardStatuses: row.hcbGrantCards.map(card => card.status),
+					exported: row.hcbCardGrantExports.length > 0,
+					topUpSent: row.hcbGrantTopUps.length > 0,
 				}),
 				githubRepo: row.githubRepo,
 				grantSent: row.hcbGrantTopUps.length > 0,

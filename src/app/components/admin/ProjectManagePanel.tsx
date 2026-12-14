@@ -23,11 +23,15 @@ export interface ProjectManageDispute {
 /** What a project's manage panel acts on. Both the projects list and a user's themed projects hand this to the same panel. */
 export interface ProjectManageData {
 	buildStatus: string
+	/** Whether the maker declined parts funding on the newest design hand-in. Null until a design has been handed in, when the panel leaves its section out. */
+	designFundingDeclined: boolean | null
 	designStatus: string
 	/** Every dispute on the project, oldest first. The panel leaves the section out when it is absent. */
 	disputes?: ProjectManageDispute[]
 	/** ISO string, so the extension form edits the same instant the server holds. */
 	extension: string | null
+	/** Whether the design's funding has already been issued, so its funding choice can no longer change. */
+	fundingIssued: boolean
 	grantSent: boolean
 	grantUsd: number | null
 	id: string

@@ -15,8 +15,9 @@ import {
 	snapshotFromImport,
 } from "@/lib/bom-sync"
 import { bomUndoBlock } from "@/lib/bom-sync-model"
-import { HcbGrantCardStatus, Phase, PhaseStatus, Theme } from "@/lib/enums"
+import { Phase, PhaseStatus, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { ISSUED_CARD_STATUSES } from "@/lib/funding-state"
 import { sendLegacyShopDms, sendLegacyShopTest } from "@/lib/legacy-shop-dm"
 import { Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
@@ -73,14 +74,7 @@ function projectFor(id: string): Promise<{
 async function fundingIssuedReason(themeProjectId: string): Promise<string | null> {
 	const message = "Funding has already been issued for this design, so whether it was declined can no longer change"
 	const issuedCard = await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId })
-		.where(card =>
-			card.status.in([
-				HcbGrantCardStatus.AMBIGUOUS,
-				HcbGrantCardStatus.ISSUED,
-				HcbGrantCardStatus.PENDING,
-				HcbGrantCardStatus.RETURNED,
-			]),
-		)
+		.where(card => card.status.in([...ISSUED_CARD_STATUSES]))
 		.select("id")
 		.first()
 	if (issuedCard) return message

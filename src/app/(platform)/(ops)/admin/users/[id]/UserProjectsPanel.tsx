@@ -63,9 +63,11 @@ export function UserProjectsPanel({
 								?? project.hcbGrantCards.find(card => card.status === HcbGrantCardStatus.RETURNED)
 								?? null,
 							designFunding: fundingByProject.get(project.id) ?? null,
+							designFundingDeclined: project.designFundingDeclined,
 							designStatus: project.designStatus,
 							disputes: toManageDisputes(project.disputes),
 							extension: project.submissionExtensionUntil?.toISOString() ?? null,
+							fundingIssued: project.fundingIssued,
 							grantSent: project.hcbGrantTopUps.length > 0,
 							// A grant is decided with the design, so one on an undecided project is an artefact of an import rather than money owed.
 							grantUsd: project.designStatus === PhaseStatus.approved ? project.grantUsd : null,
