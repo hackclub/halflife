@@ -4,8 +4,9 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import { avatarUrl } from "@/lib/avatar"
 import { type Balances, getBalances, type LedgerEntryRow } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
-import type { Role } from "@/lib/enums"
+import { Phase, type Role } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { hasFundingIssued } from "@/lib/funding-state"
 import { pageResult, readCursor } from "@/lib/pagination"
 import { getPrinterQualification, type PrinterAwardResponse, type PrinterQualification } from "@/lib/printer"
 import db from "@/lib/prisma8"
@@ -146,8 +147,12 @@ export interface UserDetail {
 		designBankedCoins: number | null
 		designSpendableCoins: number | null
 		designStatus: Models.public_ThemeProject["designStatus"]
+		/** Whether the maker declined parts funding on the newest design hand-in. Null until a design has been handed in. */
+		designFundingDeclined: boolean | null
 		/** The disputes raised on this project's hand-ins, oldest hand-in first. */
 		disputes: ProjectDirectoryDispute[]
+		/** Whether the design's funding has already been issued, so its funding choice can no longer change. */
+		fundingIssued: boolean
 		grantUsd: number | null
 		hcbGrantCards: { hcbCardGrantId: string | null; id: string; status: string }[]
 		hcbGrantTopUps: { id: string }[]
@@ -258,9 +263,10 @@ export async function getUserDetail(
 						.where({ phase: "DESIGN" })
 						.where(topUp => topUp.sentAt.isNotNull()),
 				)
+				.include("hcbCardGrantExports", exports => exports.select("id").where(entry => entry.supersededAt.isNull()))
 				.include("submissions", submissions =>
 					submissions
-						.select("id", "phase")
+						.select("fundingDeclined", "id", "phase")
 						.include("dispute", dispute =>
 							dispute
 								.select("createdAt", "id", "note", "outcome", "resolvedAt", "resolvedById")
@@ -309,16 +315,26 @@ export async function getUserDetail(
 		slackDisplayName: row.slackDisplayName,
 		slackId: row.slackId,
 		submissionExtensionUntil: parseNullableTimestamp(row.submissionExtensionUntil),
-		themeProjects: row.themeProjects.map(({ submissions, ...project }) => ({
-			...project,
-			disputes: projectDisputesOf(submissions, resolverNames, {
-				id: row.id,
-				image: avatarUrl(row),
-				name: displayName(row),
-			}),
-			latestSubmissionId: submissions.at(-1)?.id ?? null,
-			submissionExtensionUntil: parseNullableTimestamp(project.submissionExtensionUntil),
-		})),
+		themeProjects: row.themeProjects.map(({ submissions, ...project }) => {
+			// Hand-ins arrive oldest first, so the last design one is the hand-in the funding choice lives on.
+			const designSubmission = submissions.findLast(submission => submission.phase === Phase.DESIGN)
+			return {
+				...project,
+				designFundingDeclined: designSubmission?.fundingDeclined ?? null,
+				disputes: projectDisputesOf(submissions, resolverNames, {
+					id: row.id,
+					image: avatarUrl(row),
+					name: displayName(row),
+				}),
+				fundingIssued: hasFundingIssued({
+					cardStatuses: project.hcbGrantCards.map(card => card.status),
+					exported: project.hcbCardGrantExports.length > 0,
+					topUpSent: project.hcbGrantTopUps.length > 0,
+				}),
+				latestSubmissionId: submissions.at(-1)?.id ?? null,
+				submissionExtensionUntil: parseNullableTimestamp(project.submissionExtensionUntil),
+			}
+		}),
 		verificationStatus: row.verificationStatus,
 		weekExtensions: row.weekExtensions.map(extension => ({
 			submissionExtensionUntil: parseDbTimestamp(extension.submissionExtensionUntil),
@@ -348,9 +364,11 @@ export async function getUserDetail(
 					approvedHours: null,
 					buildCoins: null,
 					designBankedCoins: null,
+					designFundingDeclined: null,
 					designSpendableCoins: null,
 					// Dispute authors are other people: their Slack IDs are contact details too, not part of this profile's.
 					disputes: redactDisputeAuthorSlackIds(project.disputes),
+					fundingIssued: false,
 					grantUsd: null,
 				})),
 				verificationStatus: null,

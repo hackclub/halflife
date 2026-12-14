@@ -8,7 +8,7 @@ import type { ReviewViewer } from "@/lib/review-platform/types"
 /** How T2 reads a hand-in with the review screen's own query, and what it may do on the shared Journal & hours tab. */
 export const T2_VIEWER: ReviewViewer = Object.freeze({
 	canOverride: false,
-	// So the journal offers re-deflation, which T2 may do until it sends the approval on (see `adjustApprovedHours`).
+	// So the journal offers re-deflation, which T2 may do until it sends the approval on (see `adjustDecidedHours`).
 	canReviewHours: true,
 	canReviewUnified: true,
 	canSetGrant: false,

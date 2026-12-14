@@ -23,11 +23,15 @@ export interface ProjectManageDispute {
 /** What a project's manage panel acts on. Both the projects list and a user's themed projects hand this to the same panel. */
 export interface ProjectManageData {
 	buildStatus: string
+	/** Whether the maker declined parts funding on the newest design hand-in. Null until a design has been handed in, when the panel leaves its section out. */
+	designFundingDeclined: boolean | null
 	designStatus: string
 	/** Every dispute on the project, oldest first. The panel leaves the section out when it is absent. */
 	disputes?: ProjectManageDispute[]
 	/** ISO string, so the extension form edits the same instant the server holds. */
 	extension: string | null
+	/** Whether the design's funding has already been issued, so its funding choice can no longer change. */
+	fundingIssued: boolean
 	grantSent: boolean
 	grantUsd: number | null
 	id: string
@@ -62,6 +66,7 @@ export function hasProjectActions(data: ProjectManageData, flags: ProjectManageF
 		|| flags.canMoveTheme
 		|| flags.canSyncBom
 		|| (flags.canEditHours && data.journal.length > 0)
+		|| (flags.canOverride && data.designFundingDeclined !== null)
 		|| (flags.canOverride && overrideAvailable(data))
 	)
 }
@@ -94,6 +99,8 @@ export function ProjectManageSections({
 	// Once a phase is in review, the withdraw section is the route; before that, force submit hands it in.
 	const designForce = flags.canOverride && canHandIn(data.designStatus)
 	const buildForce = flags.canOverride && canHandIn(data.buildStatus)
+	// The funding choice lives on the newest design hand-in, so it is only there to correct once one exists.
+	const fundingChoice = flags.canOverride && data.designFundingDeclined !== null
 
 	return (
 		<>
@@ -131,6 +138,38 @@ export function ProjectManageSections({
 			{hoursAction ? (
 				<ManageSection title="Journal hours">
 					<JournalHoursEditor entries={data.journal} />
+				</ManageSection>
+			) : null}
+			{fundingChoice ? (
+				<ManageSection title="Parts funding">
+					<div className="hl-stack hl-stack--tight">
+						<p className="hl-hint" style={{ marginTop: 0 }}>
+							{data.designFundingDeclined
+								? "The maker declined parts funding on this design hand-in."
+								: "The maker requested parts funding on this design hand-in."}{" "}
+							{data.fundingIssued
+								? "Funding has already been issued for this design, so this choice can no longer change."
+								: "Correcting it before the design is decided changes the grant an approval mints. Once a decision has frozen the grant, this changes the record only: un-approve and review again to move the money."}
+						</p>
+						{data.fundingIssued ? null : (
+							<ActionButton
+								action={(body: { reason: string }) =>
+									rpc.admin.setDesignFundingDeclined({
+										fundingDeclined: !data.designFundingDeclined,
+										id: data.id,
+										reason: body.reason,
+									})
+								}
+								confirm={
+									data.designFundingDeclined
+										? "Record the maker as requesting parts funding on this design hand-in? Recorded in the audit log."
+										: "Record the maker as having declined parts funding on this design hand-in? Approval then mints no grant. Recorded in the audit log."
+								}
+								label={data.designFundingDeclined ? "Record funding as requested" : "Record funding as declined"}
+								reasonPrompt="Why is the maker's funding choice being changed?"
+							/>
+						)}
+					</div>
 				</ManageSection>
 			) : null}
 			{designOverride || buildOverride ? (

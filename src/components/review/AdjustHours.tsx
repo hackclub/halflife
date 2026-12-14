@@ -8,7 +8,7 @@ import { useReviewRuntime } from "@/components/review/runtime"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { HackatimeLinkHours } from "@/lib/hours"
 import { fmtHours } from "@/lib/numbers"
-import type { ReviewEntry } from "@/lib/review-platform/types"
+import type { ReviewEntry, ReviewStatus } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
 
 interface Edit {
@@ -32,23 +32,78 @@ const changed = (entry: ReviewEntry, edit: Edit | undefined): edit is Edit =>
 
 const noSaves = (): void => undefined
 
+/** What saving a decided ship's new deflation says and does, by its decision: an applied approval is re-paid, one held for T2 has paid nothing yet and T2 applies the new figure, and a return or rejection only keeps the times. `at` leads the new figure in the title. */
+export function adjustCopy(
+	status: ReviewStatus,
+	what: "hours" | "time",
+	held: boolean,
+): {
+	at: string
+	button: string
+	confirm: string
+	confirmLabel: string
+	done(approvedHours: number | null, unrecovered: number): string
+	failed: string
+	title(change: string): string
+} {
+	if (status === "approved" && held)
+		return {
+			at: "to",
+			button: `Save new ${what}`,
+			confirm: `The approval stays held for T2 and the maker isn't messaged. Nothing has been paid yet: T2 applies the new ${what === "hours" ? "total" : "time"}. The unified justification is written again from it, replacing any hand edits to it.`,
+			confirmLabel: "Save",
+			done: hours => `Saved at ${hours === null ? "—" : fmtHours(hours)}. T2 applies it.`,
+			failed: `Couldn't change this approval's ${what}`,
+			title: change => `Change this approval's ${what} ${change}?`,
+		}
+	if (status === "approved")
+		return {
+			at: "at",
+			button: `Re-pay at new ${what}`,
+			confirm: `The approval stays and the maker isn't messaged. Their coins for it are reconciled to the new ${what === "hours" ? "total" : "time"}, and the unified justification is written again from it, replacing any hand edits to it.`,
+			confirmLabel: "Re-pay",
+			done: (hours, unrecovered) =>
+				`Re-paid at ${hours === null ? "—" : fmtHours(hours)}.${unrecovered > 0 ? ` ${unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
+			failed: "Couldn't re-pay this approval",
+			title: change => `Re-pay this approval ${change}?`,
+		}
+	const decision = status === "rejected" ? "rejection" : "return"
+	return {
+		at: "to",
+		button: `Save new ${what}`,
+		confirm: `The ${decision} stays and the maker isn't messaged. The next review of this phase starts from these ${what === "hours" ? "hours" : "times"}.`,
+		confirmLabel: "Save",
+		done: () => "Saved.",
+		failed: `Couldn't change this ${decision}'s ${what}`,
+		title: change => `Change this ${decision}'s ${what} ${change}?`,
+	}
+}
+
 /**
- * The journal of the viewer's own standing approval, with each entry's deflation editable and one button that re-pays the approval at the new total (see `adjustApprovedHours`).
+ * The journal of a standing decision the viewer may adjust, with each entry's deflation editable and one button that saves the change, re-paying an approval at the new total (see `adjustDecidedHours`).
  *
- * Unlike the pending screen's autosave, nothing is written until the reviewer re-pays: every write here moves the maker's coins and writes a ledger row they can see, so it happens once, for the whole change.
+ * Unlike the pending screen's autosave, nothing is written until the reviewer saves: on an approval every write moves the maker's coins and writes a ledger row they can see, so it happens once, for the whole change. `fromProject` is a decision deflated as a whole project that the reviewer has switched back to its entries, which the save makes.
  */
 export function AdjustableJournal({
 	approvedHours,
 	entries,
+	fromProject,
+	held,
 	links,
 	shipId,
+	status,
 }: {
 	approvedHours: number | null
 	entries: readonly ReviewEntry[]
-	/** The phase's linked Hackatime projects, re-deflated in the same re-pay. */
+	fromProject: boolean
+	/** An approval held for T2, which has paid nothing yet. */
+	held: boolean
+	/** The phase's linked Hackatime projects, re-deflated in the same save. */
 	links: readonly HackatimeLinkHours[]
 	shipId: string
+	status: ReviewStatus
 }) {
+	const copy = adjustCopy(status, "hours", held)
 	const runtime = useReviewRuntime()
 	const { confirm, dialog } = useReviewConfirm()
 	const [edits, setEdits] = useState<{ [_: string]: Edit }>({})
@@ -63,16 +118,18 @@ export function AdjustableJournal({
 			&& !Object.is(typedSeconds(linkEdits[link.id] ?? ""), typedSeconds(savedLinkTime(link))),
 	)
 	const changes = pending.length + pendingLinks.length
+	const changeLabel = fromProject
+		? `${copy.at} its entries' total`
+		: `with ${changes} ${changes === 1 ? "change" : "changes"}`
 	const invalid =
 		pending.some(entry => Number.isNaN(typedSeconds(edits[entry.id]?.time ?? "")))
 		|| pendingLinks.some(link => Number.isNaN(typedSeconds(linkEdits[link.id] ?? "")))
 
 	async function repay(): Promise<void> {
 		const sure = await confirm({
-			confirmLabel: "Re-pay",
-			message:
-				"The approval stays and the maker isn't messaged. Their coins for it are reconciled to the new total, and the unified justification is written again from the new hours, replacing any hand edits to it.",
-			title: `Re-pay this approval with ${changes} ${changes === 1 ? "change" : "changes"}?`,
+			confirmLabel: copy.confirmLabel,
+			message: copy.confirm,
+			title: copy.title(changeLabel),
 		})
 		// Null on cancel; confirming with no input field gives the empty string.
 		if (sure === null) return
@@ -87,7 +144,8 @@ export function AdjustableJournal({
 					const seconds = typedSeconds(edit.time) ?? entry.secondsSpent
 					return { comments: edit.note, hoursApproved: secondsToHours(seconds), id: entry.id }
 				}),
-				undefined,
+				// Switching back from a whole-project time drops it; otherwise the mode stays.
+				fromProject ? null : undefined,
 				pendingLinks.map(link => {
 					// An empty box counts the computed time again.
 					const seconds = typedSeconds(linkEdits[link.id] ?? "") ?? link.claimedSeconds
@@ -96,13 +154,10 @@ export function AdjustableJournal({
 			)
 			setEdits({})
 			setLinkEdits({})
-			setMessage({
-				error: false,
-				text: `Re-paid at ${fmtHours(outcome.approvedHours)}.${outcome.unrecovered > 0 ? ` ${outcome.unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
-			})
+			setMessage({ error: false, text: copy.done(outcome.approvedHours, outcome.unrecovered) })
 			runtime.refresh()
 		} catch (err) {
-			setMessage({ error: true, text: rpcErrorMessage(err, "Couldn't re-pay this approval") })
+			setMessage({ error: true, text: rpcErrorMessage(err, copy.failed) })
 		} finally {
 			setBusy(false)
 		}
@@ -113,16 +168,20 @@ export function AdjustableJournal({
 			{dialog}
 			<div className="form__actions">
 				<span className="field__hint">
-					Approved at {approvedHours === null ? "—" : fmtHours(approvedHours)}. Change what entries count as, then
-					re-pay the approval.
+					{status === "approved"
+						? held
+							? `Approved at ${approvedHours === null ? "—" : fmtHours(approvedHours)}, held for T2. Change what entries count as, then save; T2 applies the new total.`
+							: `Approved at ${approvedHours === null ? "—" : fmtHours(approvedHours)}. Change what entries count as, then re-pay the approval.`
+						: "Change what entries count as, then save. The next review of this phase starts from them."}
+					{fromProject ? " Saving drops the whole-project time." : ""}
 				</span>
 				<button
 					className="btn btn--sm"
-					disabled={busy || invalid || changes === 0}
+					disabled={busy || invalid || (changes === 0 && !fromProject)}
 					onClick={() => void repay()}
 					type="button"
 				>
-					Re-pay at new hours
+					{copy.button}
 				</button>
 				{message ? (
 					<span className={message.error ? "field__error" : "field__hint"} role={message.error ? "alert" : "status"}>

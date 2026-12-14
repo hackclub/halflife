@@ -1,5 +1,6 @@
 import "server-only"
-import { REVIEW_GOAL, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
+import { or } from "@prisma/orm-postgres/orm-client"
+import { REVIEW_PUSHES, type ReviewPush, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
 import { median } from "@/lib/numbers"
@@ -477,26 +478,85 @@ export interface GoalReviewer {
 	total: number
 }
 
-export interface ReviewGoalMetrics {
+/** A push's checkpoint: the hand-ins that were in the queue at a moment, and how many of them have been decided since. */
+export interface ReviewCheckpoint {
+	at: Date
+	/** Decided, so off the queue. */
+	done: number
 	endsAt: Date
-	perReviewer: number
+	phase?: Phase
+	/** Still waiting, oldest hand-in first. */
+	remaining: { handedInAt: Date; id: string; phase: Phase; project: string }[]
+	total: number
+}
+
+export interface ReviewGoalMetrics {
+	checkpoint: ReviewCheckpoint | null
+	endsAt: Date
+	perReviewer?: number
 	/** Busiest first. */
 	reviewers: GoalReviewer[]
-	target: number
+	reward?: string
+	target?: number
+	title: string
 	total: number
 }
 
 /**
- * The review team's progress on `REVIEW_GOAL`: live final-pass decisions since the announcement, per reviewer, staff left out.
+ * The review team's progress on each of `REVIEW_PUSHES`, newest first: live final-pass decisions in the push's window, per reviewer, staff left out.
  *
  * A decision taken back and redone counts once, because the taken-back one is invalidated; so does one overturned on a dispute or reopened by an admin. Reviewers are keyed by email as on the leaderboard.
  */
-export async function getReviewGoalMetrics(): Promise<ReviewGoalMetrics | null> {
-	if (!REVIEW_GOAL) return null
-	const { lastDay, perReviewer, start, target } = REVIEW_GOAL
+export async function getReviewGoalMetrics(): Promise<ReviewGoalMetrics[]> {
 	const { programTimezone } = await getProgramSettings()
-	const [year, month, date] = lastDay.split("-").map(Number)
-	const endsAt = zonedWallTime(Date.UTC(year ?? 0, (month ?? 1) - 1, (date ?? 1) + 1), programTimezone)
+	return Promise.all(REVIEW_PUSHES.map(push => pushMetrics(push, programTimezone)))
+}
+
+/** The end of a `YYYY-MM-DD` day in the program timezone. */
+function dayEnd(day: string, programTimezone: string): Date {
+	const [year, month, date] = day.split("-").map(Number)
+	return zonedWallTime(Date.UTC(year ?? 0, (month ?? 1) - 1, (date ?? 1) + 1), programTimezone)
+}
+
+/**
+ * The hand-ins that were open at `at` – handed in by then and not yet resolved by then – on projects that still exist, and which of them are still unresolved. A hand-in decided since counts as done whatever the outcome; one whose decision was later undone (a void or a reopen) is waiting again.
+ */
+async function checkpointMetrics(
+	{ at, lastDay, phase }: NonNullable<ReviewPush["checkpoint"]>,
+	programTimezone: string,
+): Promise<ReviewCheckpoint> {
+	const atText = formatDbTimestamp(at)
+	const rows = await db.orm.public.PhaseSubmission.where(submission => submission.createdAt.lte(atText))
+		.where(submission => or(submission.resolvedAt.isNull(), submission.resolvedAt.gt(atText)))
+		.where(submission => submission.themeProject.some(project => project.deletedAt.isNull()))
+		.select("createdAt", "id", "phase", "resolvedAt")
+		.include("themeProject", project => project.select("title"))
+		.all()
+	const set = phase ? rows.filter(row => row.phase === phase) : rows
+	const remaining = set
+		.filter(row => row.resolvedAt === null)
+		.map(row => ({
+			handedInAt: parseDbTimestamp(row.createdAt),
+			id: row.id,
+			phase: row.phase,
+			project: row.themeProject?.title || "Untitled project",
+		}))
+		.toSorted((a, b) => a.handedInAt.getTime() - b.handedInAt.getTime())
+	return {
+		at,
+		done: set.length - remaining.length,
+		endsAt: dayEnd(lastDay, programTimezone),
+		phase,
+		remaining,
+		total: set.length,
+	}
+}
+
+async function pushMetrics(
+	{ checkpoint, lastDay, perReviewer, reward, start, target, title }: ReviewPush,
+	programTimezone: string,
+): Promise<ReviewGoalMetrics> {
+	const endsAt = dayEnd(lastDay, programTimezone)
 
 	const reviews = await db.orm.public.SubmissionReview.where({ invalidated: false, pass: ReviewPass.FINAL })
 		.where(review => review.createdAt.gte(formatDbTimestamp(start)))
@@ -520,10 +580,13 @@ export async function getReviewGoalMetrics(): Promise<ReviewGoalMetrics | null> 
 		.toSorted((a, b) => b.total - a.total || a.name.localeCompare(b.name))
 
 	return {
+		checkpoint: checkpoint ? await checkpointMetrics(checkpoint, programTimezone) : null,
 		endsAt,
 		perReviewer,
 		reviewers,
+		reward,
 		target,
+		title,
 		total: reviewers.reduce((n, r) => n + r.total, 0),
 	}
 }

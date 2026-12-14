@@ -37,6 +37,8 @@ beforeEach(() => {
 		startsAt: "2026-01-02 00:00:00",
 		title: "Office hours",
 	}
+	dbState.fundingCardRow = null
+	dbState.submission = null
 	dbState.ledgerRows = [
 		{
 			amount: 10,
@@ -302,6 +304,43 @@ describe("admin ops", () => {
 		})
 		expect(forced.submission.id).toBe("sub-1")
 		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_FORCE_SUBMIT_PHASE"])
+	})
+
+	test("setDesignFundingDeclined flips the newest design hand-in and audits it", async () => {
+		dbState.submission = { fundingDeclined: false, id: "sub-design", phase: "DESIGN", themeProjectId: "project-1" }
+		const result = await client.admin.setDesignFundingDeclined({
+			fundingDeclined: true,
+			id: "project-1",
+			reason: "maker confirmed they are covering the parts",
+		})
+		expect(result).toEqual({ fundingDeclined: true, submissionId: "sub-design" })
+		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_SET_FUNDING_DECLINED"])
+	})
+
+	test("setDesignFundingDeclined refuses your own project and a hand-in already recording the choice", async () => {
+		dbState.submission = { fundingDeclined: false, id: "sub-design", phase: "DESIGN", themeProjectId: "project-1" }
+		if (dbState.projectFull) dbState.projectFull.userId = "user-admin"
+		const own = await capture(() =>
+			client.admin.setDesignFundingDeclined({ fundingDeclined: true, id: "project-1", reason: "admin exercising" }),
+		)
+		expect(orpcCode(own)).toBe("FORBIDDEN")
+
+		if (dbState.projectFull) dbState.projectFull.userId = "maker-1"
+		const same = await capture(() =>
+			client.admin.setDesignFundingDeclined({ fundingDeclined: false, id: "project-1", reason: "admin exercising" }),
+		)
+		expect(orpcCode(same)).toBe("VALIDATION_FAILED")
+		expect(auditState.entries).toEqual([])
+	})
+
+	test("setDesignFundingDeclined refuses once funding has been issued", async () => {
+		dbState.submission = { fundingDeclined: false, id: "sub-design", phase: "DESIGN", themeProjectId: "project-1" }
+		dbState.fundingCardRow = { id: "card-1", status: "ISSUED", themeProjectId: "project-1" }
+		const err = await capture(() =>
+			client.admin.setDesignFundingDeclined({ fundingDeclined: true, id: "project-1", reason: "admin exercising" }),
+		)
+		expect(orpcCode(err)).toBe("CONFLICT")
+		expect(auditState.entries).toEqual([])
 	})
 
 	test("syncThemeProjectToAirtable refuses a draft phase and reports a skip", async () => {

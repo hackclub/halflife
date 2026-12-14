@@ -6,6 +6,7 @@ import {
 	overlapFromCache,
 	overlapWindowsFor,
 	parseCachedOverlap,
+	parseCachedPairOverlap,
 	type RecordingsCoverage,
 } from "@/lib/hours-overlap"
 import { round2 } from "@/lib/money"
@@ -36,6 +37,12 @@ export interface SessionRow {
 export interface LinkRow {
 	/** The Hackatime seconds measured inside each recording window that names this link. See parseCachedOverlap. */
 	cachedOverlap?: unknown
+	/**
+	 * The seconds measured in the stretch both phases count, on a BUILD link whose tracked project also backs
+	 * DESIGN. Only BUILD rows carry it (DESIGN keeps the shared seconds); a caller that does not select it gets
+	 * no subtraction, exactly as a caller that passes no recordings gets no Lapse deduplication.
+	 */
+	cachedPairOverlap?: unknown
 	cachedSeconds: number | null
 	/** The Hackatime project's name, which is how a recording is paired with this link. */
 	hackatimeProject?: string
@@ -104,6 +111,14 @@ export function rollUpHours(
 	 * True when a link has a recording under its name but its cached measurement does not cover that recording – so the subtraction did not run and the total still carries the overlap. The counterpart of `HoursBreakdown.hackatimeOverlapUnknown`, and for the same reason: a caller that shows this number cannot otherwise tell a deduplicated total from one that quietly was not.
 	 */
 	hackatimeOverlapUnknown: boolean
+	/** Seconds taken off BUILD links because DESIGN already counts them – the shared stretch, paid once. */
+	hackatimePairOverlapSeconds: number
+	/**
+	 * True when a link carries a pair measurement this did not write, so nothing was taken off for the shared
+	 * stretch and the total may carry it twice. The counterpart of `hackatimeOverlapUnknown` for the pair cache;
+	 * an absent measurement is not unknown here, because this pure function cannot see the sibling link.
+	 */
+	hackatimePairOverlapUnknown: boolean
 	computedTotal: number
 	effectiveHours: number
 } {
@@ -113,6 +128,8 @@ export function rollUpHours(
 	let hackatimeHours = 0
 	let hackatimeOverlapSeconds = 0
 	let hackatimeOverlapUnknown = false
+	let hackatimePairOverlapSeconds = 0
+	let hackatimePairOverlapUnknown = false
 	for (const link of links) {
 		// A reviewer override is a human decision against a breakdown that already showed the overlap. Untouched, exactly as in getHoursBreakdown.
 		if (isOverride(link.hoursApproved)) {
@@ -120,6 +137,17 @@ export function rollUpHours(
 			continue
 		}
 		let seconds = finiteHours(link.cachedSeconds)
+		// The shared stretch comes off first, before any Lapse subtraction: the pair measurement and a recording
+		// measured against the remainder are disjoint stretches, and taking the pair first caps the Lapse
+		// subtraction at what is actually left. Only BUILD rows carry a pair measurement.
+		const pair = parseCachedPairOverlap(link.cachedPairOverlap)
+		if (link.cachedPairOverlap !== undefined && link.cachedPairOverlap !== null && pair === null)
+			hackatimePairOverlapUnknown = true
+		else if (pair) {
+			const subtracted = capSubtraction(seconds, pair.seconds)
+			hackatimePairOverlapSeconds += subtracted
+			seconds -= subtracted
+		}
 		if (recordings.unwindowed) hackatimeOverlapUnknown = true
 		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject ?? "")
 		if (windows.length > 0) {
@@ -142,6 +170,8 @@ export function rollUpHours(
 		hackatimeHours: round2(hackatimeHours),
 		hackatimeOverlapSeconds,
 		hackatimeOverlapUnknown,
+		hackatimePairOverlapSeconds,
+		hackatimePairOverlapUnknown,
 		journalHours: round2(journalHours),
 	}
 }

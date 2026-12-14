@@ -1,0 +1,182 @@
+[
+  {
+    "id": "column.public.hackatime_link.cachedPairOverlap",
+    "label": "Add column \"cachedPairOverlap\" to \"hackatime_link\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "cachedPairOverlap",
+        "table": "hackatime_link"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"cachedPairOverlap\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "cachedPairOverlap"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"cachedPairOverlap\" on \"hackatime_link\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"cachedPairOverlap\"",
+        "sql": "ALTER TABLE \"public\".\"hackatime_link\" ADD COLUMN \"cachedPairOverlap\" jsonb"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"cachedPairOverlap\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "cachedPairOverlap"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"cachedPairOverlap\" on \"hackatime_link\""
+        }
+      },
+      {
+        "description": "verify column \"cachedPairOverlap\" has type \"jsonb\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "cachedPairOverlap",
+          "jsonb"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.hackatime_link.pairOverlapError",
+    "label": "Add column \"pairOverlapError\" to \"hackatime_link\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "pairOverlapError",
+        "table": "hackatime_link"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"pairOverlapError\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "pairOverlapError"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"pairOverlapError\" on \"hackatime_link\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"pairOverlapError\"",
+        "sql": "ALTER TABLE \"public\".\"hackatime_link\" ADD COLUMN \"pairOverlapError\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"pairOverlapError\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "pairOverlapError"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"pairOverlapError\" on \"hackatime_link\""
+        }
+      },
+      {
+        "description": "verify column \"pairOverlapError\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "pairOverlapError",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.hackatime_link.pairOverlapFetchedAt",
+    "label": "Add column \"pairOverlapFetchedAt\" to \"hackatime_link\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "pairOverlapFetchedAt",
+        "table": "hackatime_link"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"pairOverlapFetchedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "pairOverlapFetchedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"pairOverlapFetchedAt\" on \"hackatime_link\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"pairOverlapFetchedAt\"",
+        "sql": "ALTER TABLE \"public\".\"hackatime_link\" ADD COLUMN \"pairOverlapFetchedAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"pairOverlapFetchedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "pairOverlapFetchedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"pairOverlapFetchedAt\" on \"hackatime_link\""
+        }
+      },
+      {
+        "description": "verify column \"pairOverlapFetchedAt\" has type \"timestamp(3) without time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "pairOverlapFetchedAt",
+          "timestamp(3) without time zone"
+        ]
+      }
+    ]
+  }
+]

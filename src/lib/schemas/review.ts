@@ -29,6 +29,8 @@ export const decisionSchema = z.discriminatedUnion("result", [
 			/** A whole-project deflation's time (see `SubmissionReview.projectHours`). On an approval it is the hours override, and `deflationReason` says what was cut. */
 			projectHours: z.number().min(0).max(MAX_APPROVED_HOURS).optional(),
 			reason: boundedText(8000).optional(),
+			/** This follows the reviewer taking back their decision on this hand-in (the `takeBack` route), so the maker is told what it replaces. */
+			replaced: z.literal(true).optional(),
 			result: z.literal(ReviewResult.APPROVED),
 			/** Replace the reviewer's own standing decision on this ship with this one (see `takeBackDecision`). */
 			takeBack: z.literal(true).optional(),
@@ -45,6 +47,7 @@ export const decisionSchema = z.discriminatedUnion("result", [
 			feedback: boundedText(8000, 1),
 			projectHours: z.number().min(0).max(MAX_APPROVED_HOURS).optional(),
 			reason: boundedText(8000).optional(),
+			replaced: z.literal(true).optional(),
 			result: z.literal(ReviewResult.RETURNED),
 			takeBack: z.literal(true).optional(),
 		})
@@ -53,6 +56,7 @@ export const decisionSchema = z.discriminatedUnion("result", [
 		.object({
 			feedback: boundedText(8000, 1),
 			reason: boundedText(8000, 1),
+			replaced: z.literal(true).optional(),
 			result: z.literal(ReviewResult.REJECTED),
 			takeBack: z.literal(true).optional(),
 		})
@@ -108,7 +112,7 @@ export const reviewNoteSchema = z
 	})
 	.strict()
 
-/** Re-deflating journal entries, or a whole-project deflation's time, on an approval that already stands (see `adjustApprovedHours`). */
+/** Re-deflating journal entries or a whole-project time on a decision that still stands, or switching between the two (see `adjustDecidedHours`). */
 export const adjustHoursSchema = z
 	.object({
 		entries: z
@@ -128,9 +132,11 @@ export const adjustHoursSchema = z
 			.array(z.object({ hoursApproved: z.number().min(0).max(MAX_APPROVED_HOURS), id: cuid }).strict())
 			.max(50)
 			.default([]),
+		/** A whole-project time and its account; null goes back to the entries' total, and leaving it out keeps the decision's mode. */
 		project: z
 			.object({ hours: z.number().min(0).max(MAX_APPROVED_HOURS), note: boundedText(2000, 1) })
 			.strict()
+			.nullable()
 			.optional(),
 	})
 	.strict()

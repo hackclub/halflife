@@ -1,13 +1,14 @@
 "use client"
 
 import { useState } from "react"
+import { adjustCopy } from "@/components/review/AdjustHours"
 import { EntryBody, EntryLapses, EntryTime } from "@/components/review/EntryParts"
 import { formatDuration, parseDuration, secondsToHours } from "@/components/review/format"
 import { useDraft } from "@/components/review/hooks"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
-import { fmtHours, plural } from "@/lib/numbers"
+import { plural } from "@/lib/numbers"
 import type { ReviewDetail, ReviewEntry } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
 
@@ -26,7 +27,7 @@ export function useProjectDeflation(detail: ReviewDetail): {
 	setTime(text: string): void
 	time: string
 } {
-	const carried = detail.ship.carriedDeflation ?? null
+	const carried = detail.ship.carriedDeflation ?? decidedDeflation(detail)
 	const draft = (field: string): string => `submission:${detail.ship.id}:${field}`
 	const [mode, setMode, clearMode] = useDraft(draft("deflation-mode"), carried ? "project" : "")
 	const [time, setTime, clearTime] = useDraft(
@@ -46,9 +47,17 @@ export function useProjectDeflation(detail: ReviewDetail): {
 	}
 }
 
-/** The decision's hours justification, which a whole-project deflation's account is. Starts from a carried deflation's account. */
-export const useHoursJustification = (detail: ReviewDetail): readonly [string, (value: string) => void, () => void] =>
-	useDraft(`submission:${detail.ship.id}:hours-justification`, detail.ship.carriedDeflation?.note ?? "")
+/** The decision's hours justification, which a whole-project deflation's account is. Starts from a carried deflation's account, or the decided one's when the decision is being changed. */
+export const useHoursJustification = (detail: ReviewDetail): readonly [string, (value: string) => void, () => void] => {
+	const start = detail.ship.carriedDeflation ?? decidedDeflation(detail)
+	return useDraft(`submission:${detail.ship.id}:hours-justification`, start?.note ?? "")
+}
+
+/** A decided ship's whole-project time and account, which changing the decision starts from, so the new decision doesn't drop it unseen. */
+function decidedDeflation({ ship }: ReviewDetail): { hours: number; note: string } | null {
+	const hours = ship.status === "pending" ? null : (ship.decision?.projectHours ?? null)
+	return hours === null ? null : { hours, note: ship.decision?.deflationReason ?? "" }
+}
 
 /** The seconds a box holds: null when empty, NaN when it isn't a time. */
 const typedSeconds = (time: string): number | null => (time.trim() === "" ? null : (parseDuration(time) ?? Number.NaN))
@@ -161,22 +170,35 @@ export function ProjectTimeReview({
 }
 
 /**
- * The whole project's time on a decided ship: what it was approved at and why, and – on the viewer's own approval, until T2 sends it on – a new time and account that re-pay it (see `adjustApprovedHours`).
+ * The whole project's time on a decided ship: what it counted as and why, and – where the viewer may adjust the decision (see `canAdjustHours`) – a new time and account, which re-pay an approval (see `adjustDecidedHours`).
  *
- * Nothing is written until the reviewer re-pays, as on the per-entry journal: every write moves the maker's coins.
+ * Nothing is written until the reviewer saves, as on the per-entry journal: on an approval every write moves the maker's coins. `fromEntries` is a decision deflated per entry that the reviewer has switched to a whole-project time, which the save makes.
  */
-export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetail; lapseLabel: string }) {
+export function ProjectTimeDecided({
+	detail,
+	fromEntries = false,
+	lapseLabel,
+}: {
+	detail: ReviewDetail
+	fromEntries?: boolean
+	lapseLabel: string
+}) {
 	const runtime = useReviewRuntime()
 	const { confirm, dialog } = useReviewConfirm()
 	const { decision } = detail.ship
-	const savedSeconds = Math.round((decision?.projectHours ?? 0) * 3600)
-	const savedNote = decision?.deflationReason ?? ""
+	const copy = adjustCopy(
+		detail.ship.status,
+		"time",
+		detail.ship.status === "approved" && detail.project.phaseStatus === "in_review",
+	)
+	const savedSeconds = Math.round((fromEntries ? detail.breakdown.computedTotal : (decision?.projectHours ?? 0)) * 3600)
+	const savedNote = fromEntries ? "" : (decision?.deflationReason ?? "")
 	const [time, setTime] = useState(formatDuration(savedSeconds))
 	const [note, setNote] = useState(savedNote)
 	const [busy, setBusy] = useState(false)
 	const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null)
 	const seconds = typedSeconds(time)
-	const changed = !Object.is(seconds, savedSeconds) || note !== savedNote
+	const changed = fromEntries || !Object.is(seconds, savedSeconds) || note !== savedNote
 	const invalid = seconds === null || Number.isNaN(seconds) || !note.trim()
 
 	if (!detail.ship.canAdjustHours)
@@ -192,10 +214,9 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 	async function repay(): Promise<void> {
 		if (seconds === null || Number.isNaN(seconds)) return
 		const sure = await confirm({
-			confirmLabel: "Re-pay",
-			message:
-				"The approval stays and the maker isn't messaged. Their coins for it are reconciled to the new time, and the unified justification is written again from it, replacing any hand edits to it.",
-			title: `Re-pay this approval at ${formatDuration(seconds)}?`,
+			confirmLabel: copy.confirmLabel,
+			message: copy.confirm,
+			title: copy.title(`${copy.at} ${formatDuration(seconds)}`),
 		})
 		// Null on cancel; confirming with no input field gives the empty string.
 		if (sure === null) return
@@ -206,13 +227,10 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 				hours: secondsToHours(seconds),
 				note: note.trim(),
 			})
-			setMessage({
-				error: false,
-				text: `Re-paid at ${fmtHours(outcome.approvedHours)}.${outcome.unrecovered > 0 ? ` ${outcome.unrecovered} coins were already spent and couldn't be taken back.` : ""}`,
-			})
+			setMessage({ error: false, text: copy.done(outcome.approvedHours, outcome.unrecovered) })
 			runtime.refresh()
 		} catch (err) {
-			setMessage({ error: true, text: rpcErrorMessage(err, "Couldn't re-pay this approval") })
+			setMessage({ error: true, text: rpcErrorMessage(err, copy.failed) })
 		} finally {
 			setBusy(false)
 		}
@@ -239,7 +257,7 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 					onClick={() => void repay()}
 					type="button"
 				>
-					Re-pay at new time
+					{copy.button}
 				</button>
 				{message ? (
 					<span className={message.error ? "field__error" : "field__hint"} role={message.error ? "alert" : "status"}>

@@ -21,6 +21,7 @@ export const dbState = {
 	dispute: null as { [_: string]: unknown } | null,
 	emailTaken: null as { [_: string]: unknown } | null,
 	eventRow: null as { [_: string]: unknown } | null,
+	fundingCardRow: null as { [_: string]: unknown } | null,
 	hackatimeClash: null as { [_: string]: unknown } | null,
 	hackatimeFirst: null as { [_: string]: unknown } | null,
 	hackatimeLinkRow: null as { [_: string]: unknown } | null,

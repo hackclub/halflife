@@ -89,5 +89,6 @@ export const useOfflineRuntime = ({
 				})
 			},
 			sendDisputeBack: needsConnection,
+			takeBack: needsConnection,
 		}
 	}, [loadOpen, open, openId, packs, reload])

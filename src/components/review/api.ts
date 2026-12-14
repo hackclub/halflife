@@ -114,7 +114,7 @@ export const saveHackatimeHours = (link: { hoursApproved: number; id: string }, 
 		}),
 	)
 
-/** `takeBack` replaces the reviewer's own standing decision with this one, in the same request. */
+/** `takeBack` replaces the reviewer's own standing decision with this one, in the same request; `replaced` says the reviewer took their decision on this hand-in back first (see `takeBack`), so the maker is told what this replaces. */
 export type DecisionBody = (
 	| {
 			/** A whole-project deflation's account, with `projectHours`. */
@@ -133,18 +133,21 @@ export type DecisionBody = (
 	  }
 	| { deflationReason?: string; feedback: string; projectHours?: number; reason?: string; result: "RETURNED" }
 	| { feedback: string; reason: string; result: "REJECTED" }
-) & { takeBack?: true }
+) & { replaced?: true; takeBack?: true }
 
 export const decide = (submissionId: string, body: DecisionBody) =>
 	rpcCall(rpc.review.decide({ ...body, id: submissionId }))
 
-/** Re-deflate entries on your own approval, or its whole-project time, and re-pay it at the new total. */
+/** Take back your own decision that moved nothing the maker holds (a held approval, a return or a rejection): the ship goes back into review, claimed by you. */
+export const takeBack = (submissionId: string) => rpcCall(rpc.review.takeBack({ id: submissionId }))
+
+/** Re-deflate a standing decision's entries or whole-project time, or switch between the two (`project` null goes back to the entries); an approval is re-paid at the new total. */
 export const adjustHours = (
 	submissionId: string,
 	entries: { comments: string; hoursApproved: number; id: string }[],
-	project?: { hours: number; note: string },
+	project?: { hours: number; note: string } | null,
 	hackatime: { hoursApproved: number; id: string }[] = [],
-): Promise<{ approvedHours: number; unrecovered: number }> =>
+): Promise<{ approvedHours: number | null; unrecovered: number }> =>
 	rpcCall(rpc.review.adjustHours({ entries, hackatime, id: submissionId, project }))
 
 export const overrideDecision = (
@@ -199,8 +202,7 @@ export const addReviewNote = (body: { body: string; flag: boolean; submissionId:
 export const removeReviewNote = (id: string) => rpcCall(rpc.review.removeNote({ id }))
 
 export type RobertActionBody =
-	| { action: "send" }
-	| { action: "outcome"; reason?: string; status: "approved" | "rejected" }
+	{ action: "send" } | { action: "outcome"; reason?: string; status: "approved" | "rejected" }
 
 /** Send a project to Robert, or record our outcome in it once its fraud review has passed. */
 export const robertAction = (submissionId: string, body: RobertActionBody) =>

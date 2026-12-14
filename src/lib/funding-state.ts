@@ -5,6 +5,7 @@
  *
  * Pure, so the grid and the project page can both name it. Callers decide whether the project has a grant to wait on at all.
  */
+import { HcbGrantCardStatus } from "@/lib/enums"
 
 export type FundingState = "queued" | "awaiting_funding" | "funded"
 
@@ -22,6 +23,28 @@ export function fundingState(input: { cardIssued: boolean; inUnified: boolean | 
 	if (input.cardIssued) return "funded"
 	if (input.inUnified === null) return null
 	return input.inUnified ? "awaiting_funding" : "queued"
+}
+
+/**
+ * Card statuses under which a design's funding is live, in flight, out or handed back – a returned card was paid once, so it counts the same as an issued one here.
+ */
+export const ISSUED_CARD_STATUSES: readonly HcbGrantCardStatus[] = [
+	HcbGrantCardStatus.AMBIGUOUS,
+	HcbGrantCardStatus.ISSUED,
+	HcbGrantCardStatus.PENDING,
+	HcbGrantCardStatus.RETURNED,
+]
+
+/**
+ * Whether a design's funding has already been issued: a card grant in one of those statuses, a top-up already sent, or a live CSV export row claiming the project for payment. Once any of those holds, the money is out or claimed and the maker's funding choice is history.
+ */
+export function hasFundingIssued(input: {
+	cardStatuses: readonly HcbGrantCardStatus[]
+	exported: boolean
+	topUpSent: boolean
+}): boolean {
+	if (input.exported || input.topUpSent) return true
+	return input.cardStatuses.some(status => ISSUED_CARD_STATUSES.includes(status))
 }
 
 /** The chip tone for a stage: queued is quiet, waiting is gold, funded is teal like an approval. */

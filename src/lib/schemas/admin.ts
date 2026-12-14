@@ -66,6 +66,16 @@ export const sessionHoursSchema = z
 	})
 	.strict()
 
+/**
+ * Correcting whether the maker declined parts funding on their newest design hand-in. The reason is required, because the audit row is the only record of why an admin rewrote the maker's own choice.
+ */
+export const fundingDeclinedSchema = z
+	.object({
+		fundingDeclined: z.boolean(),
+		reason: boundedText(1000, 1),
+	})
+	.strict()
+
 /** A reply in a dispute thread. Required and non-empty: a blank reply answers nothing. */
 export const disputeMessageSchema = z.object({ body: boundedText(2000, 1) }).strict()
 

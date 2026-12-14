@@ -101,10 +101,12 @@ export function toProjectRow(project: ProjectDirectoryRow, now: Date): ProjectRo
 			: null
 	return {
 		buildStatus: project.buildStatus,
+		designFundingDeclined: project.designFundingDeclined,
 		designStatus: project.designStatus,
 		disputes: toManageDisputes(project.disputes),
 		extension: project.submissionExtensionUntil?.toISOString() ?? null,
 		extensionLabel: project.submissionExtensionUntil ? formatUtcDateTime(project.submissionExtensionUntil) : null,
+		fundingIssued: project.fundingIssued,
 		githubRepo: project.githubRepo,
 		grantSent: project.grantSent,
 		grantUsd: project.designStatus === PhaseStatus.approved ? project.grantUsd : null,

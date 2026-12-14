@@ -365,7 +365,7 @@ const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.
 /**
  * Put a ship a reviewer decided back into review, claimed by them, as the first step of changing the decision.
  *
- * Only the decision route calls this, right before it records the new decision, so a take-back never leaves a ship sitting in the queue on its own. Ari's requeue on a reviewer's own say-so: an approval or rejection is unwound by `unapprovePhase`/`reopenPhase` (with their guards on money that has already moved), then the decision is invalidated and the phase goes back to `in_review`. Only the reviewer's own standing decision on the latest hand-in, while the phase still holds it, and not once T2 has sent it on. The maker has already been told; the new decision tells them again.
+ * A decision that moved nothing the maker holds – an approval still held for T2, a return, a rejection – is taken back on its own (`unpaidOnly`, the `takeBack` route), and the ship is then reviewed like any other. An approval already paid is taken back only by the decision route, right before it records the new decision, so its coins are never gone without a word why. Ari's requeue on a reviewer's own say-so: an approval or rejection is unwound by `unapprovePhase`/`reopenPhase` (with their guards on money that has already moved), then the decision is invalidated and the phase goes back to `in_review`. Only the reviewer's own standing decision on the latest hand-in, while the phase still holds it, and not once T2 has sent it on. The maker has already been told; the new decision tells them again.
  *
  * The checks, the reversal and the status move all run in one transaction, so a step that refuses leaves the decision standing as it was. The audit rows and the claim follow the commit: a failed audit write should not undo a reversal that has already been applied.
  */
@@ -374,6 +374,8 @@ export async function takeBackDecision(
 	reviewer: { email: string | null; id: string },
 	/** An admin with OVERRIDE_DECISIONS may change anyone's decision, not only their own. */
 	anyReviewer = false,
+	/** Refuse an approval that has already paid the maker: that one is only taken back on the way to its replacement. */
+	unpaidOnly = false,
 ): Promise<{ feedback: string; phase: Phase; takenBack: ReviewResult; themeProjectId: string }> {
 	const reason = "Taken back by its reviewer"
 	const taken = await db.transaction(async tx => {
@@ -400,6 +402,8 @@ export async function takeBackDecision(
 		const heldApproval = expected === PhaseStatus.approved && current === PhaseStatus.in_review
 		if (current !== expected && !heldApproval)
 			throw new HttpError("CONFLICT", "The project has moved on since this decision")
+		if (unpaidOnly && expected === PhaseStatus.approved && !heldApproval)
+			throw new HttpError("CONFLICT", "This approval has already been paid. Change it from the decision form instead")
 		const latest = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId })
 			.orderBy(row => row.createdAt.desc())
 			.select("id")

@@ -231,12 +231,18 @@ function installCoreMocks(): void {
 					return { ...chain, include: () => chain }
 				},
 			},
+			HcbCardGrantExportRow: {
+				where: () => fakeChain(() => null),
+			},
 			HcbGrantCard: {
 				where: () =>
 					fakeChain(
-						() => null,
+						() => dbState.fundingCardRow,
 						() => [],
 					),
+			},
+			HcbGrantTopUp: {
+				where: () => fakeChain(() => null),
 			},
 			PhaseSubmission: {
 				where: () =>
@@ -593,7 +599,7 @@ function installReviewMocks(): void {
 		reviewViewerFor: () => ({ displayName: "Admin" }),
 	}))
 	void mock.module("@/lib/review-hours", () => ({
-		adjustApprovedHours: (submissionId: string, reviewer: unknown, entries: unknown, options: unknown) => {
+		adjustDecidedHours: (submissionId: string, reviewer: unknown, entries: unknown, options: unknown) => {
 			adjustState.calls.push({ entries, options, reviewer, submissionId })
 			return Promise.resolve({
 				approvedHours: 5,

@@ -5,6 +5,7 @@ import { useState } from "react"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import { writeStored } from "@/lib/browser-state"
 import { formatUsd } from "@/lib/money"
 import { fmtHours } from "@/lib/numbers"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
@@ -20,7 +21,7 @@ export function DecidedPanel({
 	detail: ReviewDetail
 	errors: string[]
 	onErrors(errors: string[]): void
-	/** Open the decision form to replace this decision. Nothing changes until the new decision is sent. */
+	/** Open the decision form to replace an approval that has already paid the maker. Nothing changes until the new decision is sent. */
 	onRedecide(): void
 	viewer: ReviewViewer
 }) {
@@ -37,6 +38,34 @@ export function DecidedPanel({
 				: null
 
 	const { confirm, dialog: reverseDialog } = useReviewConfirm()
+	// An approval already applied has paid the maker, so it is only taken back on the way to its replacement. Anything else – an approval still held for T2, a return, a rejection – goes back into review and is decided again like any other ship.
+	const paid = ship.status === "approved" && project.phaseStatus === "approved"
+
+	async function takeBack(): Promise<void> {
+		const sure = await confirm({
+			confirmLabel: "Take back",
+			message:
+				ship.status === "approved"
+					? "The ship goes back into review, claimed by you, with your message ready to edit. Nothing was paid yet and the maker hasn't been told about the approval, so they hear only your new decision."
+					: "The ship goes back into review, claimed by you, with your message ready to edit. The maker isn't told until you decide again, and that decision says what it replaces.",
+			title: "Take back this decision?",
+		})
+		// Null on cancel; confirming with no input field gives the empty string.
+		if (sure === null) return
+		onErrors([])
+		setBusy(true)
+		try {
+			const { feedback, takenBack } = await runtime.takeBack(ship.id)
+			// Into the decision panel's drafts (see `useDraft`): the message to edit, and – when the maker was told about the decision – what the next one replaces.
+			writeStored(`halflife:review-draft:submission:${ship.id}:feedback`, feedback || null)
+			writeStored(`halflife:review-draft:submission:${ship.id}:replaces`, takenBack === "APPROVED" ? null : takenBack)
+			runtime.refresh()
+		} catch (err) {
+			onErrors([err instanceof Error ? err.message : "Couldn't take this decision back"])
+		} finally {
+			setBusy(false)
+		}
+	}
 
 	async function reverse(action: "unapprove" | "reopen"): Promise<void> {
 		const reason = await confirm({
@@ -151,9 +180,13 @@ export function DecidedPanel({
 				<button
 					className="btn btn--outline btn--sm"
 					disabled={busy}
-					onClick={onRedecide}
+					onClick={paid ? onRedecide : () => void takeBack()}
 					style={{ marginLeft: undo ? "var(--space-1)" : undefined, marginTop: "var(--space-1)" }}
-					title="Replace this decision with a new one. Nothing changes until you send it."
+					title={
+						paid
+							? "Replace this decision with a new one. Nothing changes until you send it."
+							: "Put this ship back into review, claimed by you, and decide it again"
+					}
 					type="button"
 				>
 					Change decision

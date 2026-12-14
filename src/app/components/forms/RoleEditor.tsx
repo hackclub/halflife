@@ -3,7 +3,7 @@ import { Button, Callout } from "@/app/components/ui"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { useAction } from "@/lib/use-action"
 
-const ROLES = ["ADMIN", "REVIEWER", "FULFILLER", "AUDITOR"] as const
+const ROLES = ["ADMIN", "REVIEWER", "FULFILLER", "AUDITOR", "TRUSTED"] as const
 
 export function RoleEditor({ userId, current }: Readonly<{ userId: string; current: string[] }>) {
 	const { busy, error, run } = useAction()

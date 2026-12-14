@@ -6,22 +6,154 @@ import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { Panel, Stat, Table } from "@/app/components/ui"
 import type { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
-import { getReviewerMetrics, getReviewGoalMetrics, getReviewQueueMetrics } from "@/lib/queries/admin-review-metrics"
+import { fmtDate, fmtDateTime } from "@/lib/projects"
+import {
+	getReviewerMetrics,
+	getReviewGoalMetrics,
+	getReviewQueueMetrics,
+	type ReviewCheckpoint,
+	type ReviewGoalMetrics,
+} from "@/lib/queries/admin-review-metrics"
 import { requestTime } from "@/lib/request-time"
+import { listReviewerTallies } from "@/lib/review-platform/reviewers"
 import { formatAgoMs } from "@/lib/time"
 
 const PHASE_LABEL: { [_ in Phase]: string } = { BUILD: "Build", DESIGN: "Design" }
 
 const windowLabel = (days: number) => (days === 1 ? "Today" : `Last ${days} days`)
 
+const timeLeft = (endsAt: Date, now: number) => (endsAt.getTime() > now ? formatAgoMs(endsAt.getTime() - now) : "Ended")
+
+/** A progress bar out of `max`, teal once it is reached. */
+function Bar({ max, value }: { max: number; value: number }) {
+	return (
+		<div className="h-2 overflow-hidden rounded-full bg-(--color-surface-sunken)">
+			<div
+				className="h-full rounded-full"
+				style={{
+					background: value >= max ? "var(--color-teal)" : "var(--color-accent)",
+					width: `${Math.min(100, (value / Math.max(1, max)) * 100)}%`,
+				}}
+			/>
+		</div>
+	)
+}
+
+/** A push's queue checkpoint: how many of the hand-ins waiting at the time have been decided, and the ones still waiting, folded away. */
+function CheckpointBody({ checkpoint, now }: { checkpoint: ReviewCheckpoint; now: number }) {
+	const { at, done, endsAt, phase, remaining, total } = checkpoint
+	const what = phase ? `${PHASE_LABEL[phase].toLowerCase()} hand-in` : "hand-in"
+	return (
+		<div className="hl-stack hl-stack--tight">
+			<h3 style={{ fontSize: "0.95rem", margin: 0 }}>
+				Every {what} in the queue at {fmtDateTime(at.getTime())}, reviewed by the end of {fmtDate(endsAt.getTime() - 1)}
+			</h3>
+			<div className="hl-row">
+				<Stat label="Reviewed" value={`${fmtInt(done)} / ${fmtInt(total)}`} />
+				<Stat label="To go" value={fmtInt(remaining.length)} />
+				<Stat label="Time left" value={timeLeft(endsAt, now)} />
+			</div>
+			<Bar max={total} value={done} />
+			{remaining.length > 0 ? (
+				<details>
+					<summary className="cursor-pointer">Still to review ({fmtInt(remaining.length)})</summary>
+					<Table head={["Project", "Phase", "Handed in", "Waiting"]}>
+						{remaining.map(r => (
+							<tr key={r.id}>
+								<td>
+									<Link className="hl-entity-name" href={`/reviews/${r.id}`}>
+										{r.project}
+									</Link>
+								</td>
+								<td>{PHASE_LABEL[r.phase]}</td>
+								<td>{fmtDate(r.handedInAt.getTime())}</td>
+								<td className="hl-mono">{formatAgoMs(now - r.handedInAt.getTime())}</td>
+							</tr>
+						))}
+					</Table>
+				</details>
+			) : null}
+		</div>
+	)
+}
+
+/**
+ * One review push's stats and per-reviewer table. A push with no target or incentive leaves those columns out, and its bars run against the busiest reviewer.
+ *
+ * `earned` is the reviewers who already reached an earlier push's incentive; when given, a Reward column says what this push earns each of them.
+ */
+function PushBody({ earned, goal, now }: { earned?: Set<string>; goal: ReviewGoalMetrics; now: number }) {
+	const { perReviewer, reward, target } = goal
+	const barMax = perReviewer ?? Math.max(1, ...goal.reviewers.map(r => r.total))
+	const showReward = Boolean(perReviewer && earned && earned.size > 0)
+	return (
+		<>
+			<div className="hl-row">
+				<Stat label="Team reviews" value={target ? `${fmtInt(goal.total)} / ${fmtInt(target)}` : fmtInt(goal.total)} />
+				{target ? <Stat label="To go" value={fmtInt(Math.max(0, target - goal.total))} /> : null}
+				{perReviewer ? (
+					<Stat
+						label={`Reviewers at ${perReviewer}+`}
+						value={fmtInt(goal.reviewers.filter(r => r.total >= perReviewer).length)}
+					/>
+				) : (
+					<Stat label="Reviewers" value={fmtInt(goal.reviewers.length)} />
+				)}
+				<Stat label="Time left" value={timeLeft(goal.endsAt, now)} />
+			</div>
+			{goal.checkpoint ? <CheckpointBody checkpoint={goal.checkpoint} now={now} /> : null}
+			<Table
+				head={[
+					"#",
+					"Reviewer",
+					"Reviews",
+					perReviewer ? `Towards ${perReviewer}` : "Share of the busiest",
+					...(perReviewer ? ["To go"] : []),
+					...(showReward ? ["Reward"] : []),
+				]}
+			>
+				{goal.reviewers.map(r => (
+					<tr key={r.key}>
+						<td className="hl-mono">{1 + goal.reviewers.filter(o => o.total > r.total).length}</td>
+						<td>{r.name}</td>
+						<td className="hl-mono">{fmtInt(r.total)}</td>
+						<td className="w-1/3">
+							<Bar max={barMax} value={r.total} />
+						</td>
+						{perReviewer ? (
+							<td className="hl-mono">{r.total >= perReviewer ? "Done" : fmtInt(perReviewer - r.total)}</td>
+						) : null}
+						{showReward ? <td>{earned?.has(r.key) ? "Embroidery" : "Hoodie"}</td> : null}
+					</tr>
+				))}
+			</Table>
+			<p className="hl-hint hl-note">
+				Final-pass decisions in the push&apos;s window that still stand, staff (@hackclub.com) left out. A decision the
+				reviewer took back and redid counts once.
+				{perReviewer && reward ? ` ${perReviewer} earns ${reward}.` : null}
+				{goal.checkpoint
+					? " A checkpoint hand-in counts as reviewed once it has a decision, whatever the outcome; one whose decision was undone is waiting again."
+					: null}
+			</p>
+		</>
+	)
+}
+
 /** Reviews: who is reviewing, how fast the queues move, and what is waiting. */
 export async function ReviewsTab() {
 	const now = (await requestTime()).getTime()
-	const [queues, reviewers, goal] = await Promise.all([
+	const [queues, reviewers, [current, ...past], tallies] = await Promise.all([
 		getReviewQueueMetrics(),
 		getReviewerMetrics(),
 		getReviewGoalMetrics(),
+		listReviewerTallies(),
 	])
+	// Whoever reached an earlier push's incentive already has its reward, so this push's earns them the follow-on.
+	const earned = new Set(
+		past.flatMap(goal =>
+			goal.reviewers.filter(r => goal.perReviewer !== undefined && r.total >= goal.perReviewer).map(r => r.key),
+		),
+	)
 	const open = queues.phases.reduce((sum, p) => sum + p.open, 0)
 	const claimed = queues.phases.reduce((sum, p) => sum + p.claimed, 0)
 	const week = queues.windows.find(w => w.days === 7)
@@ -35,47 +167,38 @@ export async function ReviewsTab() {
 
 	return (
 		<>
-			{goal ? (
-				<Panel title={`Team goal: ${fmtInt(goal.target)} reviews`}>
-					<div className="hl-row">
-						<Stat label="Team reviews" value={`${fmtInt(goal.total)} / ${fmtInt(goal.target)}`} />
-						<Stat label="To go" value={fmtInt(Math.max(0, goal.target - goal.total))} />
-						<Stat
-							label={`Reviewers at ${goal.perReviewer}+`}
-							value={fmtInt(goal.reviewers.filter(r => r.total >= goal.perReviewer).length)}
-						/>
-						<Stat
-							label="Time left"
-							value={goal.endsAt.getTime() > now ? formatAgoMs(goal.endsAt.getTime() - now) : "Ended"}
-						/>
-					</div>
-					<Table head={["#", "Reviewer", "Reviews", `Towards ${goal.perReviewer}`, "To go"]}>
-						{goal.reviewers.map(r => (
-							<tr key={r.key}>
-								<td className="hl-mono">{1 + goal.reviewers.filter(o => o.total > r.total).length}</td>
-								<td>{r.name}</td>
-								<td className="hl-mono">{fmtInt(r.total)}</td>
-								<td className="w-1/3">
-									<div className="h-2 overflow-hidden rounded-full bg-(--color-surface-sunken)">
-										<div
-											className="h-full rounded-full"
-											style={{
-												background: r.total >= goal.perReviewer ? "var(--color-teal)" : "var(--color-accent)",
-												width: `${Math.min(100, (r.total / goal.perReviewer) * 100)}%`,
-											}}
-										/>
-									</div>
-								</td>
-								<td className="hl-mono">{r.total >= goal.perReviewer ? "Done" : fmtInt(goal.perReviewer - r.total)}</td>
-							</tr>
-						))}
-					</Table>
-					<p className="hl-hint hl-note">
-						Final-pass decisions since the announcement that still stand, staff (@hackclub.com) left out. A decision the
-						reviewer took back and redid counts once. A reviewer needs {goal.perReviewer} for a hoodie.
-					</p>
+			{current ? (
+				<Panel title={current.title}>
+					<PushBody earned={earned} goal={current} now={now} />
 				</Panel>
 			) : null}
+			{past.map(goal => (
+				<details className="hl-panel hl-stack hl-stack--tight" key={goal.title}>
+					<summary className="cursor-pointer" style={{ fontSize: "1.05rem", fontWeight: 700 }}>
+						{goal.title}
+						<span className="hl-hint"> · ended {fmtDate(goal.endsAt.getTime() - 1)}</span>
+					</summary>
+					<PushBody goal={goal} now={now} />
+				</details>
+			))}
+
+			<Panel title="Since sign-off">
+				<Table head={["Reviewer", "Signed off", "Since sign-off", "All reviews"]}>
+					{tallies.map(r => (
+						<tr key={r.id}>
+							<td>{r.name}</td>
+							<td>{r.signedOffAt ? fmtDate(r.signedOffAt.getTime()) : "Not yet"}</td>
+							<td className="hl-mono">{r.signedOffAt ? fmtInt(r.sinceSignOff) : "-"}</td>
+							<td className="hl-mono">{fmtInt(r.total)}</td>
+						</tr>
+					))}
+				</Table>
+				<p className="hl-hint hl-note">
+					Final-pass decisions by everyone holding the reviewer or trusted role, admins left out, voided reviews left
+					out. Signing off is the trusted role, granted on the user&apos;s admin page; the grant date is the sign-off
+					date.
+				</p>
+			</Panel>
 
 			<Panel title="Queue, last 28 days">
 				<QueueHistoryChart days={queues.queue} />

@@ -16,6 +16,10 @@ export function Notices({ detail }: { detail: ReviewDetail }) {
 		notes.push(
 			"Hackatime overlap with timelapse recordings couldn't be checked, so approving is refused until it resolves, unless you set an hours override.",
 		)
+	if (breakdown.hackatimePairOverlapUnknown)
+		notes.push(
+			"The stretch of this Hackatime project that the design phase also counts couldn't be measured apart, so approving is refused until it resolves, unless you set an hours override.",
+		)
 	if (!detail.ship.reviewable && detail.ship.status === "pending")
 		notes.push(
 			`This project's ${detail.ship.kind} phase is ${detail.project.phaseStatus.replaceAll("_", " ")}, not in review, so it can't be decided here.`,

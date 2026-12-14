@@ -84,7 +84,14 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 					.where(post => post.status.eq(PostStatus.PUBLISHED)),
 			)
 			.include("hackatimeLinks", links =>
-				links.select("cachedOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "phase"),
+				links.select(
+					"cachedOverlap",
+					"cachedPairOverlap",
+					"cachedSeconds",
+					"hackatimeProject",
+					"hoursApproved",
+					"phase",
+				),
 			)
 			.include("workSessions", sessions =>
 				sessions

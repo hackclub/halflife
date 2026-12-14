@@ -41,7 +41,7 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 		else updated++
 	}
 
-	// The Hackatime overlap the deduplication depends on, warmed here rather than only when a recording is attached or a reviewer approves. Without this the seconds above are fresh while the overlap stays unmeasured, and every screen that reads the cache in between reports the same sitting twice – which is the complaint this run exists to end.
+	// The Hackatime overlap the deduplication depends on, warmed here rather than only when a recording is attached or a reviewer approves. Without this the seconds above are fresh while the overlap stays unmeasured, and every screen that reads the cache in between reports the same sitting twice – which is the complaint this run exists to end. The same warm measures the stretch both phases count for a twice-linked project, whose seconds would otherwise do the same double duty across phases.
 	const overlap = await warmLinkOverlap(
 		// The FK makes themeProject non-null in the database, but the contract types every relation as nullable; an orphan row (which the FK forbids) is skipped rather than warming against an empty id.
 		links.flatMap(l =>
@@ -66,6 +66,8 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 		limited: links.length === BATCH_SIZE,
 		overlapFailed: overlap.failed,
 		overlapWarmed: overlap.warmed,
+		pairFailed: overlap.pairFailed,
+		pairWarmed: overlap.pairWarmed,
 		scanned: links.length,
 		updated,
 	}

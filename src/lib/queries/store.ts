@@ -252,8 +252,16 @@ async function loadStoreRows(userId: string) {
 		db.orm.public.HackatimeLink.where(link =>
 			link.themeProject.some(project => and(project.deletedAt.isNull(), project.userId.eq(userId))),
 		)
-			// cachedOverlap comes along because `rollUpHours` is what the ledger uses, and a trail that reported a different Hackatime total from the one a reviewer approves is the disagreement this file already warns about – the same minutes must not be payable twice on one screen and once off it.
-			.select("cachedOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "phase", "themeProjectId")
+			// cachedOverlap and cachedPairOverlap come along because `rollUpHours` is what the ledger uses, and a trail that reported a different Hackatime total from the one a reviewer approves is the disagreement this file already warns about – the same minutes must not be payable twice on one screen and once off it.
+			.select(
+				"cachedOverlap",
+				"cachedPairOverlap",
+				"cachedSeconds",
+				"hackatimeProject",
+				"hoursApproved",
+				"phase",
+				"themeProjectId",
+			)
 			.all(),
 		db.orm.public.Post.where({ deletedAt: null, userId })
 			.orderBy(post => post.createdAt.asc())
@@ -435,13 +443,23 @@ function recordPhase(input: {
 
 	// What the phase is worth, minus what its entries already account for. `rollUpHours` is the function the ledger uses, so the trail's gates and the reviewer's totals cannot answer this differently.
 	const frozen = phase === Phase.DESIGN ? project.designApprovedHours : project.approvedHours
-	const { effectiveHours, hackatimeOverlapUnknown } = rollUpHours(phaseSessions, phaseLinks, frozen, recordings)
+	const { effectiveHours, hackatimeOverlapUnknown, hackatimePairOverlapUnknown } = rollUpHours(
+		phaseSessions,
+		phaseLinks,
+		frozen,
+		recordings,
+	)
 	// A HACKATIME_TRACKED entry contributes zero to `effectiveHours`, so it must contribute zero here too, or the subtraction double-counts it.
 	const entryHours = phaseSessions.reduce((n, s) => n + (countsTowardJournalHours(s) ? minutesOf(s) / 60 : 0), 0)
 	const offBook = Math.max(0, round2(effectiveHours - entryHours))
 	if (week !== undefined) offBookHours[week] = offBook
-	// Collected rather than warned about here: this snapshot feeds the trail and every project page, and the thing a participant needs to know is on the week total they are reading, not in a log.
-	if (hackatimeOverlapUnknown && week !== undefined && !overlapUncheckedWeeks.includes(week))
+	// Collected rather than warned about here: this snapshot feeds the trail and every project page, and the thing a participant needs to know is on the week total they are reading, not in a log. An unmeasured shared
+	// stretch is unchecked in the same sense as an unmeasured Lapse overlap, so it badges the week the same way.
+	if (
+		(hackatimeOverlapUnknown || hackatimePairOverlapUnknown)
+		&& week !== undefined
+		&& !overlapUncheckedWeeks.includes(week)
+	)
 		overlapUncheckedWeeks.push(week)
 	return offBook
 }
