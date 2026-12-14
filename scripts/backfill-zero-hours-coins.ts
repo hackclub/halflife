@@ -5,6 +5,7 @@ import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult, Theme } from 
 import { buildCoinsFor, designCoinsFor } from "../src/lib/hours"
 import { round2 } from "../src/lib/money"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 import { fundedHoursForFrozen, latestLiveApproval, ledgerTotal } from "./lib/approved-coins"
 
 /**
@@ -32,7 +33,7 @@ import { fundedHoursForFrozen, latestLiveApproval, ledgerTotal } from "./lib/app
  * made the tier step down to no parts money); restoring that is a separate financial decision
  * for staff, not something a coin backfill should do silently.
  */
-async function main() {
+async function main(): Promise<void> {
 	const apply = process.argv.includes("--apply")
 
 	const submissions = await db.orm.public.PhaseSubmission.where({ resolvedResult: ReviewResult.APPROVED })
@@ -237,11 +238,4 @@ async function main() {
 	if (due.length > 0 && apply) console.log("Applied.")
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)

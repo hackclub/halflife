@@ -2,6 +2,7 @@ import { getStarterProject } from "../src/lib/config/onboarding"
 import { PhaseStatus, Theme } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { parseDbTimestamp } from "../src/lib/time"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Move the Music projects that were handed Starbie as week 3's starter onto the MIDI keyboard.
@@ -17,13 +18,13 @@ import { parseDbTimestamp } from "../src/lib/time"
 
 const commit = process.argv.includes("--commit")
 
-async function main() {
+async function main(): Promise<void> {
 	const starbie = getStarterProject("starbie")
 	const midi = getStarterProject("midi")
-	if (!starbie || !midi) {
-		console.error("Starbie and the MIDI keyboard both have to be in STARTER_PROJECTS for this repair to mean anything.")
-		process.exit(1)
-	}
+	if (!starbie || !midi)
+		throw new Error(
+			"Starbie and the MIDI keyboard both have to be in STARTER_PROJECTS for this repair to mean anything.",
+		)
 
 	const projects = await db.orm.public.ThemeProject.where({
 		deletedAt: null,
@@ -77,11 +78,4 @@ async function main() {
 	console.log(`updated: ${updated}, left alone: ${started}`)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	await db.close()
-}
+await runBackfill(main)
