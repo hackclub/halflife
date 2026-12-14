@@ -91,8 +91,8 @@ export interface AskerStats {
 }
 
 export interface HelpTicketOverview {
-	/** Open tickets opened in the last 30 days, by how long they have waited: under a day, 1-3 days, 3-7 days, a week or more. */
-	ages: [number, number, number, number]
+	/** Open tickets opened in the last 30 days, by how long they have waited: under a day, 1-3 days, 3-7 days, a week to a month, a month or more. The last bucket is unreachable while the backlog is windowed at 30 days; it stays so both age bars read the same. */
+	ages: [number, number, number, number, number]
 	/** Askers, busiest in the last 30 days first. */
 	askers: AskerStats[]
 	closed30: number
@@ -170,8 +170,9 @@ export function buildHelpTicketOverview(
 	const openRecent = opened30List.filter(ticket => ticket.resolvedAt === null)
 
 	const waits = openRecent.map(ticket => nowMs - ticket.createdAt.getTime())
-	const ages: [number, number, number, number] = [0, 0, 0, 0]
-	for (const wait of waits) ages[wait < DAY_MS ? 0 : wait < 3 * DAY_MS ? 1 : wait < 7 * DAY_MS ? 2 : 3] += 1
+	const ages: [number, number, number, number, number] = [0, 0, 0, 0, 0]
+	for (const wait of waits)
+		ages[wait < DAY_MS ? 0 : wait < 3 * DAY_MS ? 1 : wait < 7 * DAY_MS ? 2 : wait < 30 * DAY_MS ? 3 : 4] += 1
 
 	const windows: TicketWindow[] = [1, 7, 30].map(days => {
 		const from = days === 1 ? todayStart : nowMs - days * DAY_MS
