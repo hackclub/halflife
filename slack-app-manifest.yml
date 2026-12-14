@@ -38,6 +38,12 @@ oauth_config:
             # that channel – the read the tickets-channel "mark as helped" button
             # makes to find the thread reminder it rewrites (lib/site/slack.getThreadReplies).
             - channels:history
+            # conversations.history on the private tickets channel, which only the
+            # clobbered-reminder audit (scripts/audit-clobbered-ticket-reminders.ts)
+            # reads, to find a ticket's mirror message. channels:history covers
+            # public channels only, so without this the audit fails with
+            # missing_scope and runs without mirror evidence.
+            - groups:history
             # Required for member_joined_channel on public channels – the trigger for
             # the auto-invite. Without it the event never arrives.
             - channels:read

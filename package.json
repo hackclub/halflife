@@ -52,6 +52,7 @@
 		"p8:verify": "bun --conditions=react-server scripts/verify-prisma8.ts",
 		"reviews:backfill-return-extensions": "bun --conditions=react-server scripts/backfill-return-extensions.ts",
 		"seed-help-calls": "bun --conditions=react-server scripts/seed-help-calls.ts",
+		"slack:audit-clobbered-reminders": "bun --conditions=react-server scripts/audit-clobbered-ticket-reminders.ts",
 		"slack:backfill-tickets": "bun --conditions=react-server scripts/backfill-slack-tickets.ts",
 		"start": "next start",
 		"start:e2e": "next start -p 3100",
