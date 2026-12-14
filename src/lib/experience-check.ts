@@ -8,6 +8,7 @@ import { FORGES } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet } from "@/lib/github"
 import db from "@/lib/prisma8"
 import { repoRefFromLink } from "@/lib/repo-ref"
+import { preview } from "@/lib/text"
 import { parseDbTimestamp } from "@/lib/time"
 import { jsonOrNull } from "@/lib/unknown"
 
@@ -234,10 +235,6 @@ async function currentRepoName(name: string): Promise<string | null> {
 const same = (a: string | null | undefined, b: string | null | undefined): boolean =>
 	(a ?? "").toLowerCase() === (b ?? "").toLowerCase()
 const date = (value: string | null | undefined): string => value?.slice(0, 10) || "unknown"
-const squish = (value: string | null | undefined, limit: number): string => {
-	const text = (value ?? "").replaceAll(/\s+/g, " ").trim()
-	return text.length > limit ? `${text.slice(0, limit - 1)}…` : text
-}
 const githubName = (link: string | null): string | null => {
 	const ref = repoRefFromLink(link)
 	return ref?.forge.id === "github" ? ref.fullName : null
@@ -302,9 +299,9 @@ async function run(makerId: string, projectId: string): Promise<ExperienceCheck>
 		if (err instanceof ForgeUnavailableError) return { kind: "error", message: err.message }
 		if (err instanceof Anthropic.RateLimitError) return { kind: "error", message: "Claude is rate limited." }
 		if (err instanceof Anthropic.APIError)
-			return { kind: "error", message: `Claude failed: ${err.status ?? ""} ${squish(err.message, 300)}` }
+			return { kind: "error", message: `Claude failed: ${err.status ?? ""} ${preview(err.message, 300)}` }
 		console.error("[experience-check]", err)
-		return { kind: "error", message: err instanceof Error ? squish(err.message, 300) : "Something went wrong." }
+		return { kind: "error", message: err instanceof Error ? preview(err.message, 300) : "Something went wrong." }
 	}
 }
 
@@ -499,7 +496,7 @@ class Check {
 		return [
 			"The Half Life project being reviewed:",
 			`- Name: ${projectName(this.project)} (${themeLabel(this.project.theme)} week)`,
-			`- Description: ${squish(this.project.description, 600) || "(none)"}`,
+			`- Description: ${preview(this.project.description ?? "", 600) || "(none)"}`,
 			`- Repo: ${this.repoName}${repo ? `, created ${date(repo.created_at)}` : ""}${repo?.fork ? ", a fork" : ""}`,
 			`- Half Life project started ${this.started}`,
 			hardware.length > 0 ? `- Hardware files in its repo: ${hardware.slice(0, PATH_SAMPLE).join(", ")}${more}` : null,
@@ -528,7 +525,7 @@ class Check {
 				return [
 					`<repo name="${r.full_name}">`,
 					`Created ${date(r.created_at)}, last pushed ${date(r.pushed_at)}${r.archived ? ", archived" : ""}. Language: ${r.language ?? "none"}. Topics: ${(r.topics ?? []).join(", ") || "none"}.`,
-					`Description: ${squish(r.description, 300) || "(none)"}`,
+					`Description: ${preview(r.description ?? "", 300) || "(none)"}`,
 					`Hardware files: ${e.files.map(([label, n]) => `${label} (${n})`).join(", ") || "none found"}`,
 					matching.length > 0 ? `Some of them: ${matching.slice(0, PATH_SAMPLE).join(", ")}` : null,
 					readme ? `Start of the README:\n<readme>\n${readme}\n</readme>` : null,
@@ -551,7 +548,7 @@ class Check {
 		const rest = this.ownRepos.filter(r => !shown.has(r.full_name))
 		if (rest.length === 0) return null
 		const lines = rest.slice(0, OTHER_REPO_LIMIT).map(r => {
-			const about = r.description ? `: ${squish(r.description, 80)}` : ""
+			const about = r.description ? `: ${preview(r.description ?? "", 80)}` : ""
 			return `- ${r.full_name} (${r.language ?? "no language"}, created ${date(r.created_at)})${about}`
 		})
 		if (rest.length > OTHER_REPO_LIMIT) lines.push(`- (${rest.length - OTHER_REPO_LIMIT} more)`)

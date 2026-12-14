@@ -5,7 +5,7 @@ import { createReadStream, createWriteStream } from "node:fs"
 import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
+import { sleep } from "@/lib/concurrency"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 /**

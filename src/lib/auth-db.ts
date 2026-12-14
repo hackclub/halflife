@@ -2,6 +2,7 @@ import "server-only"
 import { Kysely, PostgresDialect } from "kysely"
 import { Pool, types } from "pg"
 import { describeDatabaseError } from "@/lib/db-error"
+import { parseDbTimestamp } from "@/lib/time"
 
 declare global {
 	// Cached on globalThis so Next's dev-mode module reloading does not open a new pool on every edit.
@@ -22,10 +23,8 @@ declare global {
  */
 const BUILD_TIME_DATABASE_URL = "postgresql://placeholder:placeholder@localhost:5432/placeholder"
 
-const parseUtcTimestamp = (value: string): Date => new Date(`${value.replace(" ", "T")}Z`)
-
 // pg reads `timestamp without time zone` as local time by default; the schema stores every instant as UTC, so the parser is replaced for this process. `builtins.TIMESTAMP` is PostgreSQL's OID for that type (1114).
-types.setTypeParser(types.builtins.TIMESTAMP, parseUtcTimestamp)
+types.setTypeParser(types.builtins.TIMESTAMP, parseDbTimestamp)
 
 const createPool = () => {
 	const connectionString = process.env.DATABASE_URL
