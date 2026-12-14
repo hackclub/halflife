@@ -25,7 +25,7 @@ import {
 } from "@/lib/program"
 import { assertNoOwedReel } from "@/lib/reel-gate"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { assertPhaseEditable, logGateAudit, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import { assertPhaseEditable, logGateAudit, mustFound, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { cuid } from "@/lib/schemas/common"
@@ -63,8 +63,7 @@ export const projectSessionsRouter = {
 	 * One transaction: a session and the streak it feeds have to land together, or a rolled-back write leaves an inflated streak with nothing behind it. The gates above the transaction are the fast fail; the phase and week are re-read inside it immediately before the write.
 	 */
 	createSession: writeProcedure.input(sessionCreateSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(db, context.gate.user.id, input.id).first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(await ownProjectQuery(db, context.gate.user.id, input.id).first(), "Project not found")
 
 		const access = await getSubmissionAccess(context.gate.user.id, input.id)
 		if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)

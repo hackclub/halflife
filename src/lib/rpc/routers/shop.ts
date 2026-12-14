@@ -3,7 +3,7 @@ import { HttpError } from "@/lib/errors"
 import { decodeCursor, pageResult, paginationQuery } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { getShopAccess } from "@/lib/program"
-import { logGateAudit } from "@/lib/rpc/router-helpers"
+import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { cuid } from "@/lib/schemas/common"
 import {
@@ -170,8 +170,10 @@ export const shopRouter = {
 	 */
 	setRegion: writeProcedure.input(shopRegionPreferenceSchema).handler(async ({ context, input }) => {
 		if (input.regionId !== null) {
-			const region = await db.orm.public.ShopRegion.whereUnique({ id: input.regionId }).select("active").first()
-			if (!region) throw new HttpError("NOT_FOUND", "Region not found")
+			const region = mustFound(
+				await db.orm.public.ShopRegion.whereUnique({ id: input.regionId }).select("active").first(),
+				"Region not found",
+			)
 			if (!region.active) throw new HttpError("CONFLICT", "That region is not available right now")
 		}
 

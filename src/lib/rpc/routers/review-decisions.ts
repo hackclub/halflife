@@ -17,6 +17,7 @@ import { type FinalizeInput, type FinalizeOutcome, finalizeReview } from "@/lib/
 import { signedJustification } from "@/lib/review-platform/justification"
 import { publishHeldApproval, publishReviewDecision } from "@/lib/review-publish"
 import { reopenPhase, takeBackDecision, unapprovePhase } from "@/lib/review-reversal"
+import { mustFound } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { cuid, idInput } from "@/lib/schemas/common"
@@ -179,8 +180,10 @@ export const reviewDecisionsRouter = {
 			throw new HttpError("VALIDATION_FAILED", "Only a design un-approval carries a grant")
 
 		// Same rule as the other admin actions on a project: an admin cannot reverse a decision on their own work, which would also hand them a week's extension on it.
-		const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id }).select("userId").first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(
+			await db.orm.public.ThemeProject.where({ deletedAt: null, id }).select("userId").first(),
+			"Project not found",
+		)
 		if (project.userId === context.gate.user.id)
 			throw new HttpError("FORBIDDEN", "You cannot override a decision on your own project")
 

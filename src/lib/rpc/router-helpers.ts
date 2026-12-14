@@ -10,6 +10,12 @@ import type { RpcGate } from "@/lib/rpc/server"
  * The guards every maker-and-reviewer router was re-writing per procedure: the phase lock pair, the owned-project lookup, the in-memory rate limit, and the reviewable-ship lookup. One spelling each, so a change to what "locked" or "yours" means lands in one place instead of a dozen copies drifting apart.
  */
 
+/** The row, or the not-found refusal: the guard half the routers were writing after every lookup. */
+export function mustFound<T>(row: T | null | undefined, message: string): T {
+	if (!row) throw new HttpError("NOT_FOUND", message)
+	return row
+}
+
 /** Refuse while the phase is in review or already decided. `undefined` (a row that vanished between reads) passes: the caller's own not-found handling owns that case. */
 export function assertPhaseEditable(
 	status: PhaseStatus | undefined,

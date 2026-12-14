@@ -17,7 +17,13 @@ import { assertWeekStarted, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } fr
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { disableRepoSync, enableRepoSync, getRepoSyncState, runProjectSync } from "@/lib/repo-sync"
 import { HELP_CHANNEL_URL } from "@/lib/routes"
-import { assertNotRateLimited, assertPhaseEditable, logGateAudit, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import {
+	assertNotRateLimited,
+	assertPhaseEditable,
+	logGateAudit,
+	mustFound,
+	ownProjectQuery,
+} from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
@@ -263,8 +269,10 @@ export const projectCollabsRouter = {
 		const user = await db.orm.public.User.whereUnique({ id: context.gate.user.id }).select("hackatimeUserId").first()
 		if (!user?.hackatimeUserId) throw new HttpError("HACKATIME_NOT_LINKED", "Link your Hackatime account first")
 
-		const project = await ownProjectQuery(db, context.gate.user.id, input.projectId).select("theme").first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(
+			await ownProjectQuery(db, context.gate.user.id, input.projectId).select("theme").first(),
+			"Project not found",
+		)
 
 		const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.projectId)
 		return { projects: await listUserProjects(user.hackatimeUserId, window ?? undefined) }
@@ -321,8 +329,7 @@ export const projectCollabsRouter = {
 	 * Switch the repo sync on or off. Turning it on writes the first commit before the setting takes, so a repo the token cannot push to is refused here rather than failing silently on every entry afterwards.
 	 */
 	setRepoSync: writeProcedure.input(repoSyncSettingsSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const owned = await ownProjectQuery(db, context.gate.user.id, input.id).select("id").first()
-		if (!owned) throw new HttpError("NOT_FOUND", "Project not found")
+		mustFound(await ownProjectQuery(db, context.gate.user.id, input.id).select("id").first(), "Project not found")
 
 		if (!input.enabled) {
 			await disableRepoSync(input.id, context.gate.user.id)

@@ -5,7 +5,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { maybeAutoHideReportedContent } from "@/lib/report-takedown"
 import { REPORT_TARGET_LABELS } from "@/lib/reports"
-import { assertNotRateLimited, logGateAudit } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { createReportSchema } from "@/lib/schemas/report"
 
@@ -39,12 +39,16 @@ export const reportsRouter = {
 			if (comment.hiddenAt) throw new HttpError("CONFLICT", "That comment was already taken down")
 			authorId = comment.userId
 		} else if (target === "PROJECT") {
-			const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id: targetId }).select("userId").first()
-			if (!project) throw new HttpError("NOT_FOUND", "That project no longer exists")
+			const project = mustFound(
+				await db.orm.public.ThemeProject.where({ deletedAt: null, id: targetId }).select("userId").first(),
+				"That project no longer exists",
+			)
 			authorId = project.userId
 		} else if (target === "USER") {
-			const user = await db.orm.public.User.whereUnique({ id: targetId }).select("id").first()
-			if (!user) throw new HttpError("NOT_FOUND", "That user no longer exists")
+			const user = mustFound(
+				await db.orm.public.User.whereUnique({ id: targetId }).select("id").first(),
+				"That user no longer exists",
+			)
 			authorId = user.id
 		} else {
 			const session = await db.orm.public.WorkSession.where({ deletedAt: null, id: targetId })

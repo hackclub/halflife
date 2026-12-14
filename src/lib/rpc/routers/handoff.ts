@@ -1,8 +1,7 @@
 import QRCode from "qrcode"
 import { requireAppBaseUrl } from "@/lib/app-url"
-import { HttpError } from "@/lib/errors"
 import { claimHandoff, createHandoff, getHandoffStatus, HANDOFF_TTL_MINUTES } from "@/lib/handoff"
-import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, mustFound } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { idInput } from "@/lib/schemas/common"
 
@@ -17,8 +16,7 @@ import { idInput } from "@/lib/schemas/common"
 export const handoffRouter = {
 	/** Mark a handoff as picked up, so the desktop stops polling it. */
 	claim: writeProcedure.input(idInput).handler(async ({ context, input }) => {
-		const claimed = await claimHandoff(input.id, context.gate.user.id)
-		if (!claimed) throw new HttpError("NOT_FOUND", "No such handoff")
+		mustFound(await claimHandoff(input.id, context.gate.user.id), "No such handoff")
 		return { claimed: true }
 	}),
 
@@ -58,8 +56,7 @@ export const handoffRouter = {
 
 	/** Polled by the desktop while it waits for the phone. */
 	poll: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
-		const status = await getHandoffStatus(input.id, context.gate.user.id)
-		if (!status) throw new HttpError("NOT_FOUND", "No such handoff")
+		const status = mustFound(await getHandoffStatus(input.id, context.gate.user.id), "No such handoff")
 		return status.state === "waiting" ? { ...status, expiresAt: status.expiresAt.toISOString() } : status
 	}),
 }

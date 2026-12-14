@@ -5,7 +5,7 @@ import { importMacondoProjects } from "@/lib/macondo-projects-csv"
 import { Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
-import { logGateAudit } from "@/lib/rpc/router-helpers"
+import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { programEventCreateSchema, programEventUpdateSchema, programSettingsSchema } from "@/lib/schemas/admin"
 import { cuid, idInput } from "@/lib/schemas/common"
@@ -103,8 +103,7 @@ export const adminProgramRouter = {
 
 	/** Remove one occurrence, for good. */
 	deleteEvent: manageProgram.input(idInput).handler(async ({ context, input }) => {
-		const before = await db.orm.public.ProgramEvent.whereUnique({ id: input.id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Event not found")
+		const before = mustFound(await db.orm.public.ProgramEvent.whereUnique({ id: input.id }).first(), "Event not found")
 
 		await db.orm.public.ProgramEvent.where({ id: input.id }).delete()
 
@@ -143,8 +142,7 @@ export const adminProgramRouter = {
 		.handler(async ({ context, input }) => {
 			const { id, ...data } = input
 
-			const before = await db.orm.public.ProgramEvent.whereUnique({ id }).first()
-			if (!before) throw new HttpError("NOT_FOUND", "Event not found")
+			const before = mustFound(await db.orm.public.ProgramEvent.whereUnique({ id }).first(), "Event not found")
 
 			const startsAt = data.startsAt ?? parseDbTimestamp(before.startsAt)
 			const endsAt = data.endsAt === undefined ? (before.endsAt ? parseDbTimestamp(before.endsAt) : null) : data.endsAt

@@ -24,7 +24,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { starterProblem } from "@/lib/project-starter"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { assertNotRateLimited, logGateAudit } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import {
 	bomRepoSyncSchema,
@@ -70,8 +70,7 @@ export const adminOpsRouter = {
 	bomState: permissionProcedure(Permission.MANAGE_PROGRAM)
 		.input(idInput)
 		.handler(async ({ input }) => {
-			const project = await projectFor(input.id)
-			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+			const project = mustFound(await projectFor(input.id), "Project not found")
 
 			const latest = await latestBomEvent(db, input.id)
 			const current = await currentBomLines(db, input.id)
@@ -110,8 +109,10 @@ export const adminOpsRouter = {
 	forceSubmitPhase: overrideDecisions
 		.input(phaseReasonSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first()
-			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+			const project = mustFound(
+				await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first(),
+				"Project not found",
+			)
 			if (project.userId === context.gate.user.id)
 				throw new HttpError("FORBIDDEN", "You cannot force a hand-in on your own project")
 
@@ -149,8 +150,10 @@ export const adminOpsRouter = {
 	forceUnsubmitPhase: overrideDecisions
 		.input(phaseReasonSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first()
-			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+			const project = mustFound(
+				await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first(),
+				"Project not found",
+			)
 			if (project.userId === context.gate.user.id)
 				throw new HttpError("FORBIDDEN", "You cannot unsubmit your own project")
 
@@ -195,8 +198,7 @@ export const adminOpsRouter = {
 	 * Replace a project's parts list with the `bom*.csv` in its repo, writing the snapshot audit row in the same transaction so the row exists exactly when the change does.
 	 */
 	syncBomFromRepo: manageProgram.input(bomRepoSyncSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const project = await projectFor(input.id)
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(await projectFor(input.id), "Project not found")
 
 		const lock = bomLockReason(project)
 		const result = await readRepoBom(project.githubRepo, MAX_BOM_ITEMS)
@@ -292,8 +294,10 @@ export const adminOpsRouter = {
 	 * Put back the parts list an admin's repo sync replaced. Refused unless the sync is still the newest parts-list event and the list still holds what the sync wrote.
 	 */
 	undoBomSync: manageProgram.input(bomUndoSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const exists = await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("id").first()
-		if (!exists) throw new HttpError("NOT_FOUND", "Project not found")
+		mustFound(
+			await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("id").first(),
+			"Project not found",
+		)
 
 		const restored = await db.transaction(async tx => {
 			const fresh = await tx.orm.public.ThemeProject.whereUnique({ id: input.id })

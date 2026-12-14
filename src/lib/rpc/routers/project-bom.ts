@@ -10,7 +10,7 @@ import { dollars, round2 } from "@/lib/money"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { assertDesignOpen, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { ownProjectQuery } from "@/lib/rpc/router-helpers"
+import { mustFound, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { cuid, idInput } from "@/lib/schemas/common"
@@ -64,8 +64,7 @@ async function guardBomItem(userId: string, id: string, itemId: string) {
 }
 
 async function assertBomWritable(userId: string, id: string) {
-	const project = await ownBomProject(db, userId, id)
-	if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+	const project = mustFound(await ownBomProject(db, userId, id), "Project not found")
 
 	await assertBomOpen(userId, id, project)
 	return project
@@ -77,8 +76,10 @@ async function assertBomWritable(userId: string, id: string) {
  * one, and both must agree that the list is still writable.
  */
 async function freshLockedProject(tx: DbOrTx, userId: string, id: string) {
-	const fresh = await ownProjectQuery(tx, userId, id).select("buildStatus", "designStatus").first()
-	if (!fresh) throw new HttpError("NOT_FOUND", "Project not found")
+	const fresh = mustFound(
+		await ownProjectQuery(tx, userId, id).select("buildStatus", "designStatus").first(),
+		"Project not found",
+	)
 	const freshLock = bomLockReason(fresh)
 	if (freshLock) throw new HttpError("PHASE_LOCKED", freshLock)
 	return fresh
@@ -143,8 +144,7 @@ export const projectBomRouter = {
 
 	/** The parts list as the submit sheet reads it to price the hand-in. */
 	getBom: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
-		const project = await ownBomProject(db, context.gate.user.id, input.id)
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(await ownBomProject(db, context.gate.user.id, input.id), "Project not found")
 
 		return {
 			items: wireBom(await listBom(project.id)),
@@ -245,8 +245,10 @@ export const projectBomRouter = {
 			})
 			if (claimed !== 1) throw new HttpError("NOT_FOUND", "Project not found")
 
-			const row = await tx.orm.public.ThemeProject.whereUnique({ id: input.id }).select("bomTaxShippingUsd").first()
-			if (!row) throw new HttpError("NOT_FOUND", "Project not found")
+			const row = mustFound(
+				await tx.orm.public.ThemeProject.whereUnique({ id: input.id }).select("bomTaxShippingUsd").first(),
+				"Project not found",
+			)
 			return row
 		})
 

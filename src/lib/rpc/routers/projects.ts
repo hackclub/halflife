@@ -28,7 +28,7 @@ import { deleteBlockReason } from "@/lib/project-delete"
 import { createWarmupProject, ensureThemeProject } from "@/lib/provisioning"
 import { checkRepo, type RepoCheck } from "@/lib/repo-checks"
 import { getRepoSyncState, scheduleRepoSync } from "@/lib/repo-sync"
-import { logGateAudit, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import { logGateAudit, mustFound, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { boundedText, cuid, idInput, phaseSchema } from "@/lib/schemas/common"
@@ -409,8 +409,7 @@ export const projectsRouter = {
 
 		if (Object.keys(data).length === 0) throw new HttpError("VALIDATION_FAILED", "Nothing to change")
 
-		const project = await ownProjectQuery(db, context.gate.user.id, id).first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+		const project = mustFound(await ownProjectQuery(db, context.gate.user.id, id).first(), "Project not found")
 
 		const changing = changedProjectKeys(project, data)
 		if (changing.length === 0) return { project: withoutReviewerIds(project) }

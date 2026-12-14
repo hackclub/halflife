@@ -18,7 +18,7 @@ import { listLedgerEntries } from "@/lib/queries/admin-ledger"
 import { listProjects } from "@/lib/queries/admin-projects"
 import { listUsers, USER_STATES } from "@/lib/queries/admin-users"
 import { listFulfillmentOrders } from "@/lib/queries/fulfillment"
-import { logGateAudit, logGateAuditTx } from "@/lib/rpc/router-helpers"
+import { logGateAudit, logGateAuditTx, mustFound } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import {
@@ -84,8 +84,7 @@ export const adminUsersRouter = {
 		.handler(async ({ context, input }) => {
 			const { amount, bucket, reason, userId } = input
 
-			const target = await db.orm.public.User.whereUnique({ id: userId }).select("id").first()
-			if (!target) throw new HttpError("NOT_FOUND", "User not found")
+			mustFound(await db.orm.public.User.whereUnique({ id: userId }).select("id").first(), "User not found")
 			if (userId === context.gate.user.id) throw new HttpError("FORBIDDEN", "You cannot adjust your own credit")
 
 			if (amount > 0 && !(await isIdentityVerified(userId)))
@@ -201,8 +200,7 @@ export const adminUsersRouter = {
 	grantRole: writePermissionProcedure(Permission.MANAGE_ROLES)
 		.input(roleChangeSchema.extend({ id: cuid }))
 		.handler(async ({ context, input }) => {
-			const user = await db.orm.public.User.whereUnique({ id: input.id }).select("id").first()
-			if (!user) throw new HttpError("NOT_FOUND", "User not found")
+			mustFound(await db.orm.public.User.whereUnique({ id: input.id }).select("id").first(), "User not found")
 
 			const existing = await db.orm.public.UserRole.where({
 				role: input.role,
@@ -332,8 +330,7 @@ export const adminUsersRouter = {
 			// that bars adjusting your own credit bars it, and another admin can grant it instead.
 			if (id === context.gate.user.id) throw new HttpError("FORBIDDEN", "You cannot grant yourself a week extension")
 
-			const user = await db.orm.public.User.whereUnique({ id }).select("id").first()
-			if (!user) throw new HttpError("NOT_FOUND", "User not found")
+			mustFound(await db.orm.public.User.whereUnique({ id }).select("id").first(), "User not found")
 
 			const before = await db.orm.public.WeekExtension.whereUnique({ userId: id, week })
 				.select("submissionExtensionUntil")

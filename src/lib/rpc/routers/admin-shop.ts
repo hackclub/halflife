@@ -12,7 +12,7 @@ import { dollars } from "@/lib/money"
 import { Permission } from "@/lib/permissions"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { FULFILLMENT_ORDER_STATUSES, fulfillmentStageOf } from "@/lib/queries/fulfillment"
-import { logGateAudit } from "@/lib/rpc/router-helpers"
+import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import {
@@ -148,8 +148,10 @@ export const adminShopRouter = {
 	decideOrder: fulfillWrite.input(idInput.and(orderDecisionSchema)).handler(async ({ context, input }) => {
 		const { id, ...body } = input
 
-		const before = await db.orm.public.ShopOrder.whereUnique({ id }).select("holdReason", "status").first()
-		if (!before) throw new HttpError("NOT_FOUND", "Order not found")
+		const before = mustFound(
+			await db.orm.public.ShopOrder.whereUnique({ id }).select("holdReason", "status").first(),
+			"Order not found",
+		)
 
 		if (body.action === "FULFILL") {
 			const order = await fulfillOrder(id, context.gate.user.id, {
@@ -241,11 +243,12 @@ export const adminShopRouter = {
 
 	/** Retire an item, never delete it: orders reference it forever. */
 	retireItem: manageShop.input(idInput).handler(async ({ context, input }) => {
-		const before = await db.orm.public.ShopItem.whereUnique({ id: input.id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Item not found")
+		const before = mustFound(await db.orm.public.ShopItem.whereUnique({ id: input.id }).first(), "Item not found")
 
-		const item = await db.orm.public.ShopItem.where({ id: input.id }).update({ active: false })
-		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
+		const item = mustFound(
+			await db.orm.public.ShopItem.where({ id: input.id }).update({ active: false }),
+			"Item not found",
+		)
 
 		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_RETIRE_SHOP_ITEM,
@@ -386,8 +389,7 @@ export const adminShopRouter = {
 	updateItem: manageShop.input(shopItemUpdateSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		const { id, ...data } = input
 
-		const before = await db.orm.public.ShopItem.whereUnique({ id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Item not found")
+		const before = mustFound(await db.orm.public.ShopItem.whereUnique({ id }).first(), "Item not found")
 
 		const { grantCardMerchants, ...fields } = data
 		const item = await db.transaction(async tx => {
@@ -462,11 +464,9 @@ export const adminShopRouter = {
 	updateRegion: manageShop.input(shopRegionUpdateSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		const { id, ...data } = input
 
-		const before = await db.orm.public.ShopRegion.whereUnique({ id }).first()
-		if (!before) throw new HttpError("NOT_FOUND", "Region not found")
+		const before = mustFound(await db.orm.public.ShopRegion.whereUnique({ id }).first(), "Region not found")
 
-		const region = await db.orm.public.ShopRegion.where({ id }).update(data)
-		if (!region) throw new HttpError("NOT_FOUND", "Region not found")
+		const region = mustFound(await db.orm.public.ShopRegion.where({ id }).update(data), "Region not found")
 
 		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_SHOP_REGION,
