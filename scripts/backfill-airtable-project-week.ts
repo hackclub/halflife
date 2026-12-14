@@ -36,17 +36,15 @@ async function currentColumns(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) 
-		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-	
+	if (!config) throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
 
 	const weekField = YSWS_SUBMISSION.fields.projectWeek
 	// Probed by name, because `columnExists` reads Airtable's `UNKNOWN_FIELD_NAME` refusal; written by `fieldKey`, which is the id once the base is written by id.
-	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, weekField.name))) 
+	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, weekField.name)))
 		throw new Error(
 			`The \`${weekField.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 		)
-	
+
 	const weekKey = fieldKey(weekField)
 
 	const projects = await db.orm.public.ThemeProject.select("id", "theme", "title").all()
