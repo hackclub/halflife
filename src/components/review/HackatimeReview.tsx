@@ -48,10 +48,17 @@ export function HackatimeReview({
 				>
 					<p className="field__hint">
 						{formatDuration(link.trackedSeconds)} tracked in the phase&rsquo;s week
-						{link.overlapSeconds > 0 ? `, less ${formatDuration(link.overlapSeconds)} a timelapse already covers` : ""}.{" "}
+						{link.overlapSeconds > 0 ? `, less ${formatDuration(link.overlapSeconds)} a timelapse already covers` : ""}
+						{link.pairOverlapSeconds > 0
+							? `, less ${formatDuration(link.pairOverlapSeconds)} the design phase already counts`
+							: ""}
+						.{" "}
 						{link.overlapChecked
 							? null
 							: "No timelapse is filed under this Hackatime project, so nothing was taken off for time the journal also claims. "}
+						{link.pairChecked
+							? null
+							: "The stretch the design phase also counts could not be measured apart, so nothing was taken off for it. "}
 						Check it against the journal: a coding entry claimed by hand is often the same time.
 					</p>
 					{renderCount ? (

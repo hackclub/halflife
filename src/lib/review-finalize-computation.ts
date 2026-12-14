@@ -67,6 +67,18 @@ export function assertHackatimeCurrent(input: FinalizeInput, approving: boolean,
 			"HACKATIME_OVERLAP_UNKNOWN",
 			"Hackatime overlap with timelapse recordings could not be checked. Attach the recording to a journal entry or retry, or set an explicit hours override.",
 		)
+	// The pair unknown is the same shape across phases: BUILD carries seconds DESIGN also counts, and nothing
+	// measured the shared stretch out. The live read above measures it fresh, so this fires only when that
+	// measurement could not be made – the approval waits, or a reviewer sets the hours explicitly.
+	if (
+		approving
+		&& (input.hoursOverride === null || input.hoursOverride === undefined)
+		&& live.hackatimePairOverlapUnknown
+	)
+		throw new HttpError(
+			"HACKATIME_PAIR_OVERLAP_UNKNOWN",
+			"The stretch of Hackatime time both phases count could not be measured apart. Retry, or set an explicit hours override.",
+		)
 }
 
 /**

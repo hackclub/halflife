@@ -141,7 +141,8 @@ export function rollUpHours(
 		// measured against the remainder are disjoint stretches, and taking the pair first caps the Lapse
 		// subtraction at what is actually left. Only BUILD rows carry a pair measurement.
 		const pair = parseCachedPairOverlap(link.cachedPairOverlap)
-		if (link.cachedPairOverlap != null && pair === null) hackatimePairOverlapUnknown = true
+		if (link.cachedPairOverlap !== undefined && link.cachedPairOverlap !== null && pair === null)
+			hackatimePairOverlapUnknown = true
 		else if (pair) {
 			const subtracted = capSubtraction(seconds, pair.seconds)
 			hackatimePairOverlapSeconds += subtracted

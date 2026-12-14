@@ -211,13 +211,11 @@ export async function getHoursBreakdown(
 			// subtraction caps at what the pair left.
 			let pairSubtracted = 0
 			let pairChecked = true
-			if (pairedNames.has(link.hackatimeProject)) {
-				if (pairWindowMissing) pairChecked = false
-				else if (pairIntersection) {
-					const pair = pairOverlapSeconds(link.cachedPairOverlap, pairIntersection)
-					if (pair === null) pairChecked = false
-					else pairSubtracted = capSubtraction(tracked, pair)
-				}
+			if (pairedNames.has(link.hackatimeProject) && pairWindowMissing) pairChecked = false
+			else if (pairedNames.has(link.hackatimeProject) && pairIntersection) {
+				const pair = pairOverlapSeconds(link.cachedPairOverlap, pairIntersection)
+				if (pair === null) pairChecked = false
+				else pairSubtracted = capSubtraction(tracked, pair)
 			}
 			const cached = windows.length > 0 ? overlapFromCache(windows, parseCachedOverlap(link.cachedOverlap)) : null
 			const subtracted = cached === null ? 0 : capSubtraction(tracked - pairSubtracted, cached)
@@ -267,30 +265,28 @@ export async function getHoursBreakdown(
 		const paired = pairedNames.has(link.hackatimeProject)
 		let pairChecked = true
 		let pairSubtracted = 0
-		if (paired) {
-			if (pairWindowMissing) {
+		if (paired && pairWindowMissing) {
+			pairChecked = false
+			hackatimePairOverlapUnknown = true
+		} else if (paired && pairIntersection) {
+			let pairSeconds: number | null = null
+			if (live && hackatimeUserId) {
+				const measured = await measurePairOverlap(link.id)
+				if (
+					!measured.unknown
+					&& measured.seconds !== null
+					&& measured.intersection?.fromSeconds === pairIntersection.fromSeconds
+					&& measured.intersection?.toSeconds === pairIntersection.toSeconds
+				)
+					pairSeconds = measured.seconds
+			} else pairSeconds = pairOverlapSeconds(link.cachedPairOverlap, pairIntersection)
+			if (pairSeconds === null) {
 				pairChecked = false
 				hackatimePairOverlapUnknown = true
-			} else if (pairIntersection) {
-				let pairSeconds: number | null = null
-				if (live && hackatimeUserId) {
-					const measured = await measurePairOverlap(link.id)
-					if (
-						!measured.unknown
-						&& measured.seconds !== null
-						&& measured.intersection?.fromSeconds === pairIntersection.fromSeconds
-						&& measured.intersection?.toSeconds === pairIntersection.toSeconds
-					)
-						pairSeconds = measured.seconds
-				} else pairSeconds = pairOverlapSeconds(link.cachedPairOverlap, pairIntersection)
-				if (pairSeconds === null) {
-					pairChecked = false
-					hackatimePairOverlapUnknown = true
-				} else {
-					pairSubtracted = capSubtraction(linkSeconds, pairSeconds)
-					hackatimePairOverlapSeconds += pairSubtracted
-					linkSeconds -= pairSubtracted
-				}
+			} else {
+				pairSubtracted = capSubtraction(linkSeconds, pairSeconds)
+				hackatimePairOverlapSeconds += pairSubtracted
+				linkSeconds -= pairSubtracted
 			}
 		}
 

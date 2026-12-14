@@ -354,10 +354,10 @@ export async function measurePairOverlap(linkId: string): Promise<PairOverlapRes
 		return { ...NO_PAIR, buildLinkId: buildLink.id }
 	}
 
-	const themeProject = link.themeProject
+	const { id: themeProjectId, theme, userId } = link.themeProject
 	const [buildWindow, designWindow] = await Promise.all([
-		phaseWeekWindow(themeProject.theme, Phase.BUILD, themeProject.userId, themeProject.id),
-		phaseWeekWindow(themeProject.theme, Phase.DESIGN, themeProject.userId, themeProject.id),
+		phaseWeekWindow(theme, Phase.BUILD, userId, themeProjectId),
+		phaseWeekWindow(theme, Phase.DESIGN, userId, themeProjectId),
 	])
 	if (!buildWindow || !designWindow) {
 		const error = "A phase of this project has no week to scope its Hackatime hours to"
@@ -371,7 +371,7 @@ export async function measurePairOverlap(linkId: string): Promise<PairOverlapRes
 		return { ...NO_PAIR, buildLinkId: buildLink.id }
 	}
 
-	const hackatimeUserId = themeProject.user?.hackatimeUserId ?? null
+	const hackatimeUserId = link.themeProject.user?.hackatimeUserId ?? null
 	if (!hackatimeUserId) {
 		const error = "user has no linked Hackatime account"
 		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({ pairOverlapError: error })

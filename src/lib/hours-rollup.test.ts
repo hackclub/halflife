@@ -32,7 +32,7 @@ describe("rollUpHours pair overlap", () => {
 	})
 
 	test("caps the pair subtraction at what is there", () => {
-		const result = rollUpHours([], [{ ...link, cachedPairOverlap: { from: 0, seconds: 99999, to: 9 } }], null)
+		const result = rollUpHours([], [{ ...link, cachedPairOverlap: { from: 0, seconds: 99_999, to: 9 } }], null)
 		expect(result.hackatimeHours).toBe(0)
 		expect(result.hackatimePairOverlapSeconds).toBe(seconds)
 	})
