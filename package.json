@@ -85,7 +85,7 @@
 		"zod": "^4.6.7"
 	},
 	"dependencies": {
-		"@anthropic-ai/sdk": "^1.19.0",
+		"@anthropic-ai/sdk": "^1.20.0",
 		"@better-auth/kysely-adapter": "1.7.30",
 		"@orpc/client": "2.0.0-beta.55",
 		"@orpc/server": "2.0.0-beta.55",
@@ -113,14 +113,14 @@
 		"react-dom": "^19.3.1",
 		"server-only": "^0.0.1",
 		"three": "0.187.0",
-		"three-mesh-bvh": "0.10.0",
+		"three-mesh-bvh": "0.10.1",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.10",
-		"@playwright/test": "^1.65.2",
+		"@playwright/test": "^1.66.0",
 		"@tailwindcss/postcss": "^4.3.5",
-		"@types/node": "^26.6.11",
+		"@types/node": "^26.6.12",
 		"@types/papaparse": "5.5.2",
 		"@types/pg": "^8.23.1",
 		"@types/qrcode": "^1.5.6",
