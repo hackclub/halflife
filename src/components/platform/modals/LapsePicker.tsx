@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { IconArrowRight, IconCheck, IconClock, IconFilm, IconWarning } from "@/components/platform/icons"
 import { Button, Chip } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
@@ -61,13 +61,19 @@ export function LapsePicker({
 	const [leaving, setLeaving] = useState(false)
 	const [signInError, setSignInError] = useState<string | null>(null)
 
+	// Only the latest load may set state: a slow first response (for the previous session, or before a retry)
+	// must not overwrite the list a newer load already showed.
+	const loadSeq = useRef(0)
 	const refresh = useCallback(async () => {
+		const seq = ++loadSeq.current
 		setLoad({ state: "loading" })
 		try {
 			const page = await fetchPage(undefined, forSession)
+			if (seq !== loadSeq.current) return
 			if ("unlinked" in page) setLoad({ state: "unlinked" })
 			else setLoad({ items: page.timelapses, nextCursor: page.nextCursor, state: "ready" })
 		} catch (err) {
+			if (seq !== loadSeq.current) return
 			setLoad({ message: messageOf(err), state: "error" })
 		}
 	}, [forSession])
@@ -80,9 +86,11 @@ export function LapsePicker({
 
 	async function loadMore() {
 		if (load.state !== "ready" || !load.nextCursor) return
+		const seq = ++loadSeq.current
 		setMore(true)
 		try {
 			const page = await fetchPage(load.nextCursor, forSession)
+			if (seq !== loadSeq.current) return
 			if ("unlinked" in page) setLoad({ state: "unlinked" })
 			else
 				setLoad({
@@ -91,9 +99,10 @@ export function LapsePicker({
 					state: "ready",
 				})
 		} catch (err) {
+			if (seq !== loadSeq.current) return
 			setLoad({ message: messageOf(err), state: "error" })
 		} finally {
-			setMore(false)
+			if (seq === loadSeq.current) setMore(false)
 		}
 	}
 
