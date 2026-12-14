@@ -21,6 +21,14 @@ export const pctOf = (part: number, whole: number): number => (whole === 0 ? 0 :
 /** Whole people and counts with thousands separators: 1234 -> "1,234". The admin charts each defined this inline until a change to the locale had to be found in four files. */
 export const fmtInt = (n: number): string => n.toLocaleString("en-US")
 
+/**
+ * A count and its regular noun: `1 coin`, `1,234 coins`.
+ *
+ * The `n === 1 ? "" : "s"` suffix was inlined at some thirty sites; irregulars (person/people,
+ * body/bodies) stay written out where they are, since a helper that regularises them would lie.
+ */
+export const plural = (n: number, word: string): string => `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`
+
 /** Hours, two decimals at most and never a trailing zero: 7.5h, 9h, 9.55h. The programme's one reading of an hours figure. */
 export const fmtHours = (h: number): string => `${round2(h)}h`
 
@@ -30,6 +38,26 @@ export const median = (values: number[]): number | null => {
 	const sorted = values.toSorted((a, b) => a - b)
 	const mid = Math.floor(sorted.length / 2)
 	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+}
+
+/**
+ * A byte count as a person reads it: `512 B`, `1.5 KB`, `12 MB`, `1.2 TB`.
+ *
+ * Three copies of this existed (1024-based, decimal, and one stopping at GB), so the same file read
+ * three sizes depending on the surface. One decimal under ten of a unit, none above, as the uploads
+ * page already drew it.
+ */
+export function formatBytes(bytes: number): string {
+	if (!Number.isFinite(bytes) || bytes <= 0) return "0 B"
+	if (bytes < 1024) return `${bytes} B`
+	const units = ["KB", "MB", "GB", "TB", "PB"]
+	let value = bytes / 1024
+	let unit = units[0] ?? "KB"
+	for (let i = 1; i < units.length && value >= 1024; i++) {
+		value /= 1024
+		unit = units[i] ?? unit
+	}
+	return `${value.toFixed(value >= 10 ? 0 : 1)} ${unit}`
 }
 
 /** Hours and minutes, the way a person says a sitting's length: 45m, 2h, 2h 30m. */

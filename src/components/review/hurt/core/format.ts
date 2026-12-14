@@ -1,10 +1,6 @@
-export function formatBytes(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
-}
+// Half Life's one byte-size reading (lib/numbers): the tree's own copy stopped at GB and rounded
+// differently, so the same file read three sizes across surfaces. The one deliberate cross-import.
+export { formatBytes } from '@/lib/numbers'
 
 export function relativeTime(iso: string | null) {
   if (!iso) return ''
@@ -20,7 +16,8 @@ export function relativeTime(iso: string | null) {
   return new Date(then).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
+// Likewise Half Life's one count-and-noun reading, grouped in en-US rather than the viewer's locale.
+export { plural } from '@/lib/numbers'
 
 export function formatNumber(n: number) {
   if (!Number.isFinite(n)) return String(n)

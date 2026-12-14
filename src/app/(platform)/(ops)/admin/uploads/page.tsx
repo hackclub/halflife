@@ -1,6 +1,7 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
 import { Callout, EmptyState, Field, FilterBar, PageHeader, Panel, Select, Table } from "@/app/components/ui"
+import { formatBytes } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
@@ -32,18 +33,6 @@ const modifiedFormat = new Intl.DateTimeFormat("en-US", {
 	dateStyle: "medium",
 	timeStyle: "short",
 })
-
-function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`
-	const units = ["KB", "MB", "GB", "TB"]
-	let value = bytes / 1024
-	let [unit] = units
-	for (let i = 1; i < units.length && value >= 1024; i++) {
-		value /= 1024
-		unit = units[i]
-	}
-	return `${value.toFixed(value >= 10 ? 0 : 1)} ${unit}`
-}
 
 function keyParts(key: string): { folder: string; name: string; owner: string } {
 	const [folder = "", owner = "", ...rest] = key.split("/")

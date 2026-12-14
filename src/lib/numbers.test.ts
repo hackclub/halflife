@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { fmtHours, fmtHoursMinutes, fmtInt, pctOf, round1 } from "@/lib/numbers"
+import { fmtHours, fmtHoursMinutes, fmtInt, formatBytes, pctOf, plural, round1 } from "@/lib/numbers"
 
 describe("round1", () => {
 	test("rounds to one decimal place", () => {
@@ -53,5 +53,29 @@ describe("fmtHoursMinutes", () => {
 
 	test("carries a rounded-up minute into the hour", () => {
 		expect(fmtHoursMinutes(2.999)).toBe("3h")
+	})
+})
+
+describe("formatBytes", () => {
+	test("reads bytes, then 1024-based units with one decimal under ten", () => {
+		expect(formatBytes(0)).toBe("0 B")
+		expect(formatBytes(512)).toBe("512 B")
+		expect(formatBytes(1536)).toBe("1.5 KB")
+		expect(formatBytes(12 * 1024 * 1024)).toBe("12 MB")
+		expect(formatBytes(1024 ** 3)).toBe("1.0 GB")
+		expect(formatBytes(1024 ** 4)).toBe("1.0 TB")
+	})
+
+	test("guards the impossible inputs", () => {
+		expect(formatBytes(-1)).toBe("0 B")
+		expect(formatBytes(Number.NaN)).toBe("0 B")
+	})
+})
+
+describe("plural", () => {
+	test("singularises one and groups the count", () => {
+		expect(plural(1, "coin")).toBe("1 coin")
+		expect(plural(0, "coin")).toBe("0 coins")
+		expect(plural(1234, "coin")).toBe("1,234 coins")
 	})
 })
