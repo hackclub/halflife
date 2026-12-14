@@ -52,7 +52,7 @@ export function ExperienceCheck({ result }: { result: ExperienceResult }) {
 	if (result.kind === "off")
 		return (
 			<Paper title={TITLE}>
-				<p className="field__hint">Experience check is off. Set ANTHROPIC_API_KEY to turn it on.</p>
+				<p className="field__hint">Experience check is off. Set CLAUDE_PROXY_URL or ANTHROPIC_API_KEY to turn it on.</p>
 			</Paper>
 		)
 	if (result.kind === "no-repo")

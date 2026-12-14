@@ -266,9 +266,27 @@ export function experienceCheck(makerId: string, projectId: string): Promise<Exp
 	return next
 }
 
-async function run(makerId: string, projectId: string): Promise<ExperienceCheck> {
+/** Fabricate's Claude proxy (bin/claude-proxy, at CLAUDE_PROXY_URL) first, answering with a Claude Code login, then the API key as a fallback. */
+function claudeClients(): Anthropic[] {
+	const clients: Anthropic[] = []
+	const proxyUrl = process.env.CLAUDE_PROXY_URL
+	if (proxyUrl)
+		clients.push(
+			new Anthropic({
+				apiKey: process.env.CLAUDE_PROXY_PASSWORD || "claude-proxy",
+				baseURL: proxyUrl,
+				maxRetries: 0,
+				timeout: 600_000,
+			}),
+		)
 	const apiKey = process.env.ANTHROPIC_API_KEY
-	if (!apiKey) return { kind: "off" }
+	if (apiKey) clients.push(new Anthropic({ apiKey, maxRetries: 2, timeout: 90_000 }))
+	return clients
+}
+
+async function run(makerId: string, projectId: string): Promise<ExperienceCheck> {
+	const clients = claudeClients()
+	if (clients.length === 0) return { kind: "off" }
 	const projects: Project[] = await db.orm.public.ThemeProject.where({ deletedAt: null, userId: makerId })
 		.select("createdAt", "description", "githubRepo", "id", "namedAt", "theme", "title")
 		.all()
@@ -292,7 +310,7 @@ async function run(makerId: string, projectId: string): Promise<ExperienceCheck>
 		if (last && stored.success && stored.data.digest === digest)
 			return { check: stored.data.check, checkedAt: parseDbTimestamp(last.createdAt).toISOString(), kind: "done" }
 
-		const result = await check.run(apiKey)
+		const result = await check.run(clients)
 		await db.orm.public.SyncRunLog.create({ actorId: null, result: { check: result, digest }, syncKey })
 		return { check: result, checkedAt: new Date().toISOString(), kind: "done" }
 	} catch (err) {
@@ -374,17 +392,29 @@ class Check {
 			.digest("hex")
 	}
 
-	async run(apiKey: string): Promise<ExperienceData> {
+	async run(clients: Anthropic[]): Promise<ExperienceData> {
 		if (!this.account) return this.meta([], "no_account")
 		const evidence = await this.evidence()
 		if (evidence.length === 0) return this.meta(evidence, "no_hardware")
 
-		const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 90_000 })
+		const content = await this.prompt(evidence)
+		for (const [i, client] of clients.entries())
+			try {
+				const result = await Check.ask(client, content)
+				return { ...this.meta(evidence), ...this.cited(result, evidence) }
+			} catch (err) {
+				if (i === clients.length - 1) throw err
+				console.warn("[experience-check] Claude proxy failed, using ANTHROPIC_API_KEY:", err)
+			}
+		throw new Error("No Claude client")
+	}
+
+	private static async ask(client: Anthropic, content: string): Promise<z.infer<typeof ClaudeResult>> {
 		const message = await client.beta.messages.create({
 			betas: ["server-side-fallback-2026-07-01"],
 			fallbacks: "default",
 			max_tokens: 4000,
-			messages: [{ content: await this.prompt(evidence), role: "user" }],
+			messages: [{ content, role: "user" }],
 			model: MODEL,
 			output_config: { effort: "low", format: { schema: SCHEMA, type: "json_schema" } },
 			system: [{ cache_control: { type: "ephemeral" }, text: SYSTEM, type: "text" }],
@@ -392,8 +422,7 @@ class Check {
 		if (message.stop_reason !== "end_turn") throw new Error(`Claude stopped early (${message.stop_reason})`)
 		const text = message.content.find(block => block.type === "text")?.text
 		if (!text) throw new Error("Claude returned no text")
-		const result = ClaudeResult.parse(JSON.parse(text))
-		return { ...this.meta(evidence), ...this.cited(result, evidence) }
+		return ClaudeResult.parse(JSON.parse(text))
 	}
 
 	/** A repo's file list, read once per check however many times it is asked for. */
