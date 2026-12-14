@@ -34,7 +34,7 @@ type WindowKey = (typeof WINDOWS)[number]["key"]
 
 const MEDAL = ["var(--color-coin)", "var(--color-ink-muted)", "var(--color-flame)"]
 
-function RankMark({ rank }: { rank: number | null }) {
+export function RankMark({ rank }: { rank: number | null }) {
 	if (rank === null) return <span className="text-(--color-ink-muted)">–</span>
 	const medal = MEDAL[rank - 1]
 	return medal ? (
