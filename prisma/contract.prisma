@@ -1664,6 +1664,7 @@ namespace public {
     REVIEWER = "REVIEWER"
     FULFILLER = "FULFILLER"
     AUDITOR = "AUDITOR"
+    TRUSTED = "TRUSTED"
   }
 
   native_enum AuditAction {

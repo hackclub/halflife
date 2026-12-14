@@ -337,6 +337,7 @@ export const Role = {
 	AUDITOR: "AUDITOR",
 	FULFILLER: "FULFILLER",
 	REVIEWER: "REVIEWER",
+	TRUSTED: "TRUSTED",
 } as const satisfies { [K in Members<"Role">]: K }
 
 export type Role = (typeof Role)[keyof typeof Role]

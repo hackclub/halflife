@@ -52,6 +52,8 @@ const ROLE_PERMISSIONS: { [_ in Role]: Permission[] } = {
 		Permission.VIEW_USERS,
 		Permission.VIEW_UPLOADS,
 	],
+	// A marker, not a seat: a reviewer who has been signed off. Its grant date is the sign-off date `/reviews/reviewers` counts from.
+	[Role.TRUSTED]: [],
 }
 
 export function permissionsFor(roles: Role[]): Permission[] {
