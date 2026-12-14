@@ -77,20 +77,25 @@ export function projectSecondsFrom(body: unknown, project: string): HackatimeFet
  *
  * Pass `window` to count only time in that span (a phase's scheduled week): without it the endpoint returns the project's all-time total, which is what let one block of tracked time back every theme and warm-up at once. Hackatime's stats endpoint honours `start_date`/`end_date` (see its StatsController); when the week is unknown (warm-up, week 0) omit the window and the all-time total is returned, with cross-project uniqueness as the remaining guard.
  */
+/** The stats URL both reads below share; `window` scopes it to one phase's week. */
+function statsUrl(hackatimeUserId: string, window?: { fromSeconds: number; toSeconds: number }): URL {
+	const url = new URL(`${BASE}/api/v1/users/${encodeURIComponent(hackatimeUserId)}/stats`)
+	url.searchParams.set("features", "projects")
+	// Hackatime parses these with Time.zone.parse, so an ISO instant is unambiguous where a bare date would be read in the server's zone.
+	if (window) {
+		url.searchParams.set("start_date", new Date(window.fromSeconds * 1000).toISOString())
+		url.searchParams.set("end_date", new Date(window.toSeconds * 1000).toISOString())
+	}
+	return url
+}
+
 export async function fetchProjectSeconds(
 	hackatimeUserId: string,
 	project: string,
 	window?: { fromSeconds: number; toSeconds: number },
 ): Promise<HackatimeFetch> {
 	try {
-		const url = new URL(`${BASE}/api/v1/users/${encodeURIComponent(hackatimeUserId)}/stats`)
-		url.searchParams.set("features", "projects")
-		// Hackatime parses these with Time.zone.parse, so an ISO instant is unambiguous where a bare date would be read in the server's zone.
-		if (window) {
-			url.searchParams.set("start_date", new Date(window.fromSeconds * 1000).toISOString())
-			url.searchParams.set("end_date", new Date(window.toSeconds * 1000).toISOString())
-		}
-		const res = await fetchWithRetry(url, {
+		const res = await fetchWithRetry(statsUrl(hackatimeUserId, window), {
 			cache: "no-store",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		})
@@ -112,13 +117,10 @@ export async function listUserProjects(
 	window?: { fromSeconds: number; toSeconds: number },
 ): Promise<{ name: string; totalSeconds: number }[]> {
 	try {
-		const url = new URL(`${BASE}/api/v1/users/${encodeURIComponent(hackatimeUserId)}/stats`)
-		url.searchParams.set("features", "projects")
-		if (window) {
-			url.searchParams.set("start_date", new Date(window.fromSeconds * 1000).toISOString())
-			url.searchParams.set("end_date", new Date(window.toSeconds * 1000).toISOString())
-		}
-		const res = await fetchWithRetry(url, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) })
+		const res = await fetchWithRetry(statsUrl(hackatimeUserId, window), {
+			cache: "no-store",
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+		})
 		if (!res.ok) return []
 		const parsed = StatsProjectsBody.safeParse(await res.json())
 		if (!parsed.success) return []
