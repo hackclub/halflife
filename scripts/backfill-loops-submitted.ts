@@ -160,6 +160,7 @@ async function main() {
 		}
 	}
 	console.log(`updated: ${updated}, failed: ${failed}`)
+	if (failed > 0) process.exitCode = 1
 }
 
 await runBackfill(main)

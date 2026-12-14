@@ -333,6 +333,7 @@ async function main() {
 	console.log(
 		`\nDeleted ${deleted}/${ghosts.length} ghost rows (${deleteFailed} failed). Updated ${ticks.written}/${updates.size} Signups rows (${ticks.failed} failed).`,
 	)
+	if (deleteFailed > 0 || ticks.failed > 0) process.exitCode = 1
 }
 
 await runBackfill(main)

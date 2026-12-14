@@ -62,7 +62,13 @@ export interface CellUpdate {
 	recordId: string
 }
 
-/** Write each planned update in order, counting landed, gone and failed; failures are named as they happen. */
+/**
+ * Write each planned update in order, counting landed, gone and failed; failures are named as they happen.
+ *
+ * Any failure also sets the process exit code: these are one-shot jobs whose only alarm is their exit
+ * status, and a backfill that logged its failures but exited 0 asked to be re-run by someone who never
+ * saw the log. (runBackfill preserves an exitCode set inside main.)
+ */
 export async function applyCellUpdates(
 	updates: readonly CellUpdate[],
 ): Promise<{ failed: number; gone: number; updated: number }> {
@@ -78,6 +84,7 @@ export async function applyCellUpdates(
 			console.error(`  ${update.label} failed: ${written.reason}`)
 		}
 	}
+	if (failed > 0) process.exitCode = 1
 	return { failed, gone, updated }
 }
 

@@ -443,6 +443,7 @@ async function main() {
 			? `no-email: statuses updated: ${statusesMoved}, notes cleared: ${notesCleared}, technical features updated: ${featuresMoved}, left alone: ${unsafeSkipped}; row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`
 			: `updated: ${updated}, note failed: ${noteFailed}, row gone: ${rowGone}, failed: ${failed}; dispute cells: ${disputed}, dispute cells failed: ${disputeFailed}`,
 	)
+	if (failed > 0 || noteFailed > 0 || disputeFailed > 0) process.exitCode = 1
 }
 
 await runBackfill(main)
