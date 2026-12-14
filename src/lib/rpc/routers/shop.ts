@@ -1,6 +1,6 @@
 import { AuditAction, logAudit } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
-import { decodeCursor, encodeCursor, paginationQuery } from "@/lib/pagination"
+import { decodeCursor, pageResult, paginationQuery } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { getShopAccess } from "@/lib/program"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
@@ -20,7 +20,7 @@ import {
 	shopOrderPublicFields,
 	toShopOrderPublic,
 } from "@/lib/shop"
-import { formatDbTimestamp } from "@/lib/time"
+import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 /**
  * The participant shop: catalogue read, orders list, purchase, cancel, delivery change and region preference.
@@ -157,11 +157,14 @@ export const shopRouter = {
 			// The buyer's own view of the order, shared with the purchase response so the two cannot drift.
 			.select(...shopOrderPublicFields)
 			.all()
-		const items = rows.slice(0, input.limit).map(toShopOrderPublic)
-		const last = items.at(-1)
+		const page = pageResult(rows, input.limit, {
+			at: row => parseDbTimestamp(row.placedAt),
+			column: "placedAt",
+			direction: "desc",
+		})
 		return {
-			items: items.map(wireOrder),
-			nextCursor: rows.length > input.limit && last ? encodeCursor({ at: last.placedAt, id: last.id }) : null,
+			items: page.items.map(toShopOrderPublic).map(wireOrder),
+			nextCursor: page.nextCursor,
 		}
 	}),
 

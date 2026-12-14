@@ -1,7 +1,7 @@
 import "server-only"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import type { ShopOrderStatus } from "@/lib/enums"
-import { decodeCursor, encodeCursor } from "@/lib/pagination"
+import { decodeCursor, pageResult } from "@/lib/pagination"
 import type { PrinterAwardResponse } from "@/lib/printer"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -78,7 +78,12 @@ export async function listOrders(opts: {
 		.include("shopItem", item => item.select("id", "name"))
 		.include("user", user => user.select("displayName", "id", "name"))
 		.all()
-	const items = rows.slice(0, opts.limit).map(row => {
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.placedAt),
+		column: "placedAt",
+		direction: "desc",
+	})
+	const items = page.items.map(row => {
 		if (!row.shopItem) throw new Error(`order ${row.id} has no item`)
 		if (!row.user) throw new Error(`order ${row.id} has no buyer`)
 		return {
@@ -113,10 +118,9 @@ export async function listOrders(opts: {
 			userId: row.userId,
 		}
 	})
-	const last = items.at(-1)
 	return {
 		items,
-		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.placedAt, id: last.id }) : null,
+		nextCursor: page.nextCursor,
 	}
 }
 

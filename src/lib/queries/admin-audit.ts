@@ -1,7 +1,7 @@
 import "server-only"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { AuditAction } from "@/lib/enums"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -32,11 +32,9 @@ export async function listAuditLog(opts: {
 				.limit(opts.limit + 1)
 				.all()
 		: await base.limit(opts.limit + 1).all()
-	const items = rows.slice(0, opts.limit)
-	const last = items.at(-1)
-	return {
-		items,
-		nextCursor:
-			rows.length > opts.limit && last ? encodeCursor({ at: parseDbTimestamp(last.createdAt), id: last.id }) : null,
-	}
+	return pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "desc",
+	})
 }

@@ -1,6 +1,6 @@
 import "server-only"
 import { displayName } from "@/lib/display-name"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { DAY_MS, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
@@ -81,24 +81,24 @@ export async function listHelpTickets(
 		...rows.map(row => row.authorSlackId),
 		...rows.flatMap(row => (row.resolvedBy ? [row.resolvedBy] : [])),
 	])
-	const items = rows.slice(0, limit).map(row => ({
-		author: people.get(row.authorSlackId) ?? null,
-		authorSlackId: row.authorSlackId,
-		closedBy: row.resolvedBy ? (people.get(row.resolvedBy) ?? null) : null,
-		closedBySlackId: row.resolvedBy,
-		createdAt: parseDbTimestamp(row.createdAt),
-		helpChannel: row.helpChannel,
-		helpTs: row.helpTs,
-		id: row.id,
-		resolvedAt: parseNullableTimestamp(row.resolvedAt),
-	}))
-	const last = items.at(-1)
+	const page = pageResult(rows, limit, {
+		at: row => (state === "closed" ? parseNullableTimestamp(row.resolvedAt) : parseDbTimestamp(row.createdAt)),
+		column: state === "closed" ? "resolvedAt" : "createdAt",
+		direction: state === "open" ? "asc" : "desc",
+	})
 	return {
-		items,
-		nextCursor:
-			rows.length > limit && last
-				? encodeCursor({ at: state === "closed" ? last.resolvedAt : last.createdAt, id: last.id })
-				: null,
+		items: page.items.map(row => ({
+			author: people.get(row.authorSlackId) ?? null,
+			authorSlackId: row.authorSlackId,
+			closedBy: row.resolvedBy ? (people.get(row.resolvedBy) ?? null) : null,
+			closedBySlackId: row.resolvedBy,
+			createdAt: parseDbTimestamp(row.createdAt),
+			helpChannel: row.helpChannel,
+			helpTs: row.helpTs,
+			id: row.id,
+			resolvedAt: parseNullableTimestamp(row.resolvedAt),
+		})),
+		nextCursor: page.nextCursor,
 	}
 }
 

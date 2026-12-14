@@ -9,7 +9,7 @@ import {
 	ShopOrderStatus,
 } from "@/lib/enums"
 import { buildFulfillmentOverview, type FulfillmentOverview } from "@/lib/fulfillment-overview"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import { safeDecrypt } from "@/lib/pii"
 import db from "@/lib/prisma8"
 import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
@@ -167,7 +167,12 @@ export async function listFulfillmentOrders(
 		.include("shopItem", item => item.select("costUsd", "id"))
 		.include("user", user => user.select("displayName", "encryptedAddressCountry", "id", "name"))
 		.all()
-	const models = rows.slice(0, opts.limit).flatMap(row => {
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.placedAt),
+		column: "placedAt",
+		direction: "desc",
+	})
+	const models = page.items.flatMap(row => {
 		if (!row.shopItem) {
 			console.error(`[fulfillment] order ${row.id} has no item; skipped`)
 			return []
@@ -204,8 +209,6 @@ export async function listFulfillmentOrders(
 			},
 		]
 	})
-	const last = models.at(-1)
-
 	const items = models.map(({ grantCards, shopItem, user, unitCostUsd, ...order }) => {
 		// Orders from before the item had a cost fall back to today's.
 		const unit = unitCostUsd ?? shopItem.costUsd
@@ -222,7 +225,7 @@ export async function listFulfillmentOrders(
 	})
 	return {
 		items,
-		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.placedAt, id: last.id }) : null,
+		nextCursor: page.nextCursor,
 	}
 }
 

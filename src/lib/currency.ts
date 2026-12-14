@@ -2,7 +2,7 @@ import "server-only"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { CoinBucket, LedgerKind, type ShopItemCategory } from "@/lib/enums"
 import { lockKey } from "@/lib/locks"
-import { decodeCursor, encodeCursor } from "@/lib/pagination"
+import { decodeCursor, pageResult } from "@/lib/pagination"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { withFields } from "@/lib/rows"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -238,11 +238,14 @@ export async function getLedgerPage(
 			"userId",
 		)
 		.all()
-	const items = rows.slice(0, limit).map(row => withFields(row, { createdAt: parseDbTimestamp(row.createdAt) }))
-	const last = items.at(-1)
+	const page = pageResult(rows, limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "desc",
+	})
 	return {
-		items,
-		nextCursor: rows.length > limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+		items: page.items.map(row => withFields(row, { createdAt: parseDbTimestamp(row.createdAt) })),
+		nextCursor: page.nextCursor,
 	}
 }
 

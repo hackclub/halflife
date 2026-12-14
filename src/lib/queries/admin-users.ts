@@ -6,7 +6,7 @@ import { type Balances, getBalances, type LedgerEntryRow } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
 import type { Role } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import { getPrinterQualification, type PrinterAwardResponse, type PrinterQualification } from "@/lib/printer"
 import db from "@/lib/prisma8"
 import {
@@ -106,8 +106,12 @@ export async function listUsers(
 		)
 		.include("roles", roles => roles.select("role"))
 		.all()
-	const items = rows.slice(0, opts.limit).map(row => withFields(row, { createdAt: parseDbTimestamp(row.createdAt) }))
-	const last = items.at(-1)
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "desc",
+	})
+	const items = page.items.map(row => withFields(row, { createdAt: parseDbTimestamp(row.createdAt) }))
 	// Contact + risk fields only leave the server for ADMIN/AUDITOR. REVIEWER/FULFILLER get the directory (names + roles) with no emails, Slack ids or fraud flags to scrape. Callers pass includePii explicitly; the default is stripped.
 	return {
 		items: includePii
@@ -115,7 +119,7 @@ export async function listUsers(
 			: items.map(row =>
 					Object.assign(row, { email: "", fraudFlagged: false, slackId: null, verificationStatus: null }),
 				),
-		nextCursor: rows.length > opts.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+		nextCursor: page.nextCursor,
 	}
 }
 

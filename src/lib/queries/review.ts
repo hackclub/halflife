@@ -6,7 +6,7 @@ import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
 import { Phase, TimelineCommentTargetKind } from "@/lib/enums"
 import { getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp, parseTimestampFields } from "@/lib/time"
 import { timelineCommentsFor } from "@/lib/timeline-comments"
@@ -66,14 +66,17 @@ export async function getReviewQueue(opts: {
 		filtered.where({ phase: Phase.BUILD }).aggregate(a => ({ count: a.count() })),
 	])
 
-	const items = rows.slice(0, opts.limit)
-	const last = items.at(-1)
+	const page = pageResult(rows, opts.limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "asc",
+	})
 	const now = Date.now()
 
 	return {
 		counts: { build: build.count, design: design.count },
 		// Orphaned rows are skipped and logged: one submission whose project or author vanished must not empty the whole queue.
-		items: items.flatMap(row => {
+		items: page.items.flatMap(row => {
 			const project = row.themeProject
 			if (!project) {
 				console.error(`[review-queue] submission ${row.id} has no project; skipped`)
@@ -108,8 +111,7 @@ export async function getReviewQueue(opts: {
 				},
 			]
 		}),
-		nextCursor:
-			rows.length > opts.limit && last ? encodeCursor({ at: parseDbTimestamp(last.createdAt), id: last.id }) : null,
+		nextCursor: page.nextCursor,
 	}
 }
 

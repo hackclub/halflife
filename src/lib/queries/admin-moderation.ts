@@ -1,7 +1,7 @@
 import "server-only"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import type { ReportStatus, ReportTarget } from "@/lib/enums"
-import { encodeCursor, readCursor } from "@/lib/pagination"
+import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
@@ -331,12 +331,14 @@ export async function listContentReports(
 		.include("targetUser", user => user.select("displayName", "id", "name"))
 		.all()
 	const counts = await openReportCountsFor(rows)
-	const items = rows.slice(0, limit).map(row => ({ ...row, openReports: openReportsFor(row, counts) }))
-	const last = items.at(-1)
+	const page = pageResult(rows, limit, {
+		at: row => parseDbTimestamp(row.createdAt),
+		column: "createdAt",
+		direction: "desc",
+	})
 	return {
-		items,
-		nextCursor:
-			rows.length > limit && last ? encodeCursor({ at: parseDbTimestamp(last.createdAt), id: last.id }) : null,
+		items: page.items.map(row => ({ ...row, openReports: openReportsFor(row, counts) })),
+		nextCursor: page.nextCursor,
 	}
 }
 
