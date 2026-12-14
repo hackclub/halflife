@@ -1,3 +1,4 @@
+import { csvRow } from "@/lib/csv"
 import { GRANT_CARD_INVITE_MESSAGE, grantCardInstructions, grantCardPurpose } from "@/lib/grant-card-policy"
 
 /**
@@ -31,29 +32,20 @@ export const GRANT_CARD_CSV_HEADER = [
 ]
 
 /**
- * One field as CSV: quoted when it holds a comma, quote or newline, inner quotes doubled.
- *
- * A project title with a comma lands in `instructions`, so this is not a nice-to-have: an unquoted comma would
- * shift every column after it and HCB would read the wrong amount.
- */
-export function quoteField(field: string): string {
-	if (!/[",\n\r]/.test(field)) return field
-	return `"${field.replaceAll('"', '""')}"`
-}
-
-/**
  * Render the import file for prepared rows.
  *
  * The organisation's template pre-fills from Cash, one grant per line. Cards are reusable (`one_time_use` and
  * `pre_authorization_required` stay false), so there are no locks or banned lists: the line is one grant, called
- * with the same words the v4 create would send.
+ * with the same words the v4 create would send. Fields go through the shared `csvRow`: a project title with a
+ * comma lands in `instructions`, so quoting is not a nice-to-have – an unquoted comma would shift every column
+ * after it and HCB would read the wrong amount.
  */
 export function grantCardCsv(rows: readonly GrantCardCsvRow[], origin: string | null): string {
 	const lines = [GRANT_CARD_CSV_HEADER.join(",")]
 	for (const row of rows) {
 		const fields = [
 			row.email,
-			String(row.amountCents),
+			row.amountCents,
 			grantCardPurpose(row.title),
 			grantCardInstructions(row.title, row.projectId, origin),
 			"false",
@@ -65,7 +57,7 @@ export function grantCardCsv(rows: readonly GrantCardCsvRow[], origin: string | 
 			"",
 			"",
 		]
-		lines.push(fields.map(quoteField).join(","))
+		lines.push(csvRow(fields))
 	}
 	return `${lines.join("\n")}\n`
 }
