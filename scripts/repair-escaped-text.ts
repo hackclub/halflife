@@ -41,45 +41,58 @@ const unescapeText = (value: string): string =>
 const DECODED: { [table: string]: readonly string[] } = Object.freeze({ work_session: ["content"] })
 
 const commit = process.argv.includes("--commit")
-const url = process.env.DATABASE_URL
-if (!url) throw new Error("DATABASE_URL is not set")
-const client = new Client({ connectionString: url })
-await client.connect()
 
-const existing = await client.query<{ column_name: string; table_name: string }>(
-	`select table_name, column_name from information_schema.columns
+async function main(): Promise<void> {
+	const url = process.env.DATABASE_URL
+	if (!url) throw new Error("DATABASE_URL is not set")
+	const client = new Client({ connectionString: url })
+	try {
+		await client.connect()
+
+		const existing = await client.query<{ column_name: string; table_name: string }>(
+			`select table_name, column_name from information_schema.columns
 	 where table_schema = 'public' and data_type in ('text', 'character varying')`,
-)
-const present = new Set(existing.rows.map(row => `${row.table_name}.${row.column_name}`))
-
-const passes = [
-	...Object.entries(COLUMNS).map(([table, columns]) => ({ columns, repair: sanitize, table })),
-	...Object.entries(DECODED).map(([table, columns]) => ({ columns, repair: unescapeText, table })),
-]
-
-let changed = 0
-for (const { columns, repair, table } of passes)
-	for (const column of columns) {
-		if (!present.has(`${table}.${column}`)) continue
-		// Identifiers from the list above, checked against the schema, so quoting them is enough.
-		const rows = await client.query<{ id: string; value: string }>(
-			`select "id", "${column}" as value from "${table}" where "${column}" ~ $1`,
-			[ESCAPED],
 		)
-		for (const row of rows.rows) {
-			const fixed = repair(row.value)
-			if (fixed === row.value) continue
-			changed++
-			// Around the first escape, so a long journal entry shows what changes rather than how it opens.
-			const at = Math.max(0, row.value.search(/&(amp|lt|gt|nbsp);/) - 30)
-			console.log(
-				`${table}.${column} ${row.id}: ${JSON.stringify(row.value.slice(at, at + 80))} → ${JSON.stringify(fixed.slice(at, at + 70))}`,
-			)
-			if (commit) await client.query(`update "${table}" set "${column}" = $1 where "id" = $2`, [fixed, row.id])
-		}
-	}
+		const present = new Set(existing.rows.map(row => `${row.table_name}.${row.column_name}`))
 
-console.log(
-	`${changed} value${changed === 1 ? "" : "s"} ${commit ? "repaired" : "to repair (dry run; pass --commit to write)"}`,
-)
-await client.end()
+		const passes = [
+			...Object.entries(COLUMNS).map(([table, columns]) => ({ columns, repair: sanitize, table })),
+			...Object.entries(DECODED).map(([table, columns]) => ({ columns, repair: unescapeText, table })),
+		]
+
+		let changed = 0
+		for (const { columns, repair, table } of passes)
+			for (const column of columns) {
+				if (!present.has(`${table}.${column}`)) continue
+				// Identifiers from the list above, checked against the schema, so quoting them is enough.
+				const rows = await client.query<{ id: string; value: string }>(
+					`select "id", "${column}" as value from "${table}" where "${column}" ~ $1`,
+					[ESCAPED],
+				)
+				for (const row of rows.rows) {
+					const fixed = repair(row.value)
+					if (fixed === row.value) continue
+					changed++
+					// Around the first escape, so a long journal entry shows what changes rather than how it opens.
+					const at = Math.max(0, row.value.search(/&(amp|lt|gt|nbsp);/) - 30)
+					console.log(
+						`${table}.${column} ${row.id}: ${JSON.stringify(row.value.slice(at, at + 80))} → ${JSON.stringify(fixed.slice(at, at + 70))}`,
+					)
+					if (commit) await client.query(`update "${table}" set "${column}" = $1 where "id" = $2`, [fixed, row.id])
+				}
+			}
+
+		console.log(
+			`${changed} value${changed === 1 ? "" : "s"} ${commit ? "repaired" : "to repair (dry run; pass --commit to write)"}`,
+		)
+	} finally {
+		await client.end()
+	}
+}
+
+try {
+	await main()
+} catch (err) {
+	console.error(err)
+	process.exitCode = 1
+}
