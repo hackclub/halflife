@@ -10,6 +10,7 @@ import {
 	type PendingReturn,
 	PRE_ACTIVATION_STATUS,
 } from "@/lib/hcb-buffer-topups"
+import { formatUsd } from "@/lib/money"
 import db, { type DbOrTx } from "@/lib/prisma8"
 
 /**
@@ -270,7 +271,7 @@ export async function syncGrantReturnCoins(input: {
 			if (sibling) return { entry: null }
 			return reconcileGrant(tx, {
 				kind: LedgerKind.GRANT_RETURN_COINS,
-				note: `Unspent grant for ${project.title} paid as coins: $${fresh.capUsd} cap less $${(spentCents / 100).toFixed(2)} spent`,
+				note: `Unspent grant for ${project.title} paid as coins: ${formatUsd(fresh.capUsd)} cap less ${formatUsd(spentCents / 100)} spent`,
 				target: fresh.target,
 				themeProjectId: project.id,
 				userId,
@@ -403,7 +404,7 @@ async function paySyncLegacyReturns(
 			if (!fresh) return { entry: null }
 			return reconcileGrant(tx, {
 				kind: LedgerKind.GRANT_RETURN_COINS,
-				note: `Return coins for ${project.title} set to ${fresh.target}: $${fresh.capUsd} cap less $${(spentCents / 100).toFixed(2)} spent across ${copiesText} (${LEGACY_NOTE_MARK})`,
+				note: `Return coins for ${project.title} set to ${fresh.target}: ${formatUsd(fresh.capUsd)} cap less ${formatUsd(spentCents / 100)} spent across ${copiesText} (${LEGACY_NOTE_MARK})`,
 				target: fresh.target,
 				themeProjectId: project.id,
 				userId: project.userId,

@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto"
 import { z } from "zod"
 import { PhaseStatus } from "@/lib/enums"
 import { lapseTimelapseUrl } from "@/lib/lapse"
+import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { type RobertProject, robertProjectSchema, webhookSchema } from "@/lib/telescreen-schema"
 import { type CheckRow, checkFor, json, nowText, TelescreenError, USER_AGENT } from "@/lib/telescreen-shared"
@@ -83,7 +84,7 @@ async function robertPayload(themeProjectId: string): Promise<object> {
 		seen.set(`${title}|${loggedAt}`, repeat)
 		return {
 			content: [session.content ?? "", ...timelapses.map(url => `Timelapse: ${url}`)].filter(Boolean).join("\n\n"),
-			hours: Math.round(session.hoursClaimed * 100) / 100,
+			hours: round2(session.hoursClaimed),
 			// Half Life journals keep their pictures inline in the markdown, so those are sent as Robert's images too.
 			images: [
 				...new Set([

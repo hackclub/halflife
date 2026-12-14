@@ -92,7 +92,7 @@ export function starterFundingFor(input: StarterFundingInput): StarterFunding {
 /** The PATCH body that sets `Funding given` on one design row. Rounded to cents, so Airtable gets the same figure the site recorded. */
 export function fundingGivenPatch(recordId: string, fieldName: string, totalUsd: number): string {
 	return JSON.stringify({
-		records: [{ fields: { [fieldName]: Math.round(totalUsd * 100) / 100 }, id: recordId }],
+		records: [{ fields: { [fieldName]: round2(totalUsd) }, id: recordId }],
 		typecast: false,
 	})
 }

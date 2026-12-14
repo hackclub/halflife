@@ -14,7 +14,7 @@ import { Phase, PhaseStatus, ReviewResult, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { getHoursBreakdown } from "@/lib/hours"
 import { lockKey } from "@/lib/locks"
-import { round2 } from "@/lib/money"
+import { formatUsd, round2 } from "@/lib/money"
 import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import {
@@ -303,7 +303,7 @@ export async function submitPhase(
 	if (fundingAgreementMissing(funding, { fundingDeclined, partialFundingAccepted }))
 		throw new HttpError(
 			"UNPROCESSABLE",
-			`Your parts list is $${funding.totalUsd.toFixed(2)} and this tier funds $${funding.capUsd}, so $${funding.shortfallUsd.toFixed(2)} of it is yours to pay. Confirm you understand that before submitting, or decline parts funding.`,
+			`Your parts list is ${formatUsd(funding.totalUsd)} and this tier funds ${formatUsd(funding.capUsd)}, so ${formatUsd(funding.shortfallUsd)} of it is yours to pay. Confirm you understand that before submitting, or decline parts funding.`,
 			{ details: funding },
 		)
 

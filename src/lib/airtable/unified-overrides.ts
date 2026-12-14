@@ -2,6 +2,7 @@ import { z } from "zod"
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { type BuildFailureWriteup, hasBuildFailureWriteup } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
+import { round2 } from "@/lib/money"
 
 /**
  * What an admin changed at T2, kept on the approval (`SubmissionReview.unifiedOverrides`) and laid over every later write of the row.
@@ -67,7 +68,7 @@ export function parseUnifiedOverrides(value: unknown): UnifiedOverrides {
 export function hoursCell(text: string): number | null {
 	if (text.trim() === "") return null
 	const hours = Number(text)
-	return Number.isFinite(hours) && hours >= 0 ? Math.round(hours * 100) / 100 : null
+	return Number.isFinite(hours) && hours >= 0 ? round2(hours) : null
 }
 
 /**
