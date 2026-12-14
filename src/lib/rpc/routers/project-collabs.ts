@@ -7,7 +7,7 @@ import { Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { type Forge, forgeById } from "@/lib/forge"
 import { forgeCredentials, listWritableRepos, type WritableRepo } from "@/lib/forge-write"
-import { fetchProjectSeconds, listUserProjects, phaseWeekWindow, windowsOverlap } from "@/lib/hackatime"
+import { fetchProjectSeconds, listUserProjects, measurePairOverlap, phaseWeekWindow } from "@/lib/hackatime"
 import { warmLinkOverlap } from "@/lib/hours"
 import { lockKey } from "@/lib/locks"
 import { notifyStaffDispute } from "@/lib/notifications"
@@ -86,7 +86,7 @@ export const projectCollabsRouter = {
 	/**
 	 * Link a Hackatime project to a phase, so its tracked hours fold into the week.
 	 *
-	 * Scoped to the phase's week as extended by any extension the maker was granted. That scoping is what lets one tracked project back both phases of the same project: each link counts only its own week's seconds, so disjoint weeks count nothing twice. The link is still refused on a second of the maker's projects – build weeks share one window, so the same tracked time would count again there – and on the other phase of this project when their windows overlap, which an extension reaching across the design deadline could otherwise cause.
+	 * Scoped to the phase's week as extended by any extension the maker was granted. That scoping is what lets one tracked project back both phases of the same project: each link counts only its own week's seconds, and where an extension makes the weeks overlap, the seconds in the shared stretch are measured and taken off BUILD at breakdown time (see `measurePairOverlap`), so they are paid once, as DESIGN. The link is still refused on a second of the maker's projects – build weeks share one window, so the same tracked time would count again there with no phase boundary to measure a pair against – and on the other phase when one of the two has no week to scope to at all, since an all-time total cannot be measured apart.
 	 */
 	linkHackatimeProject: writeProcedure
 		.input(hackatimeLinkSchema.extend({ id: cuid }))
@@ -176,7 +176,12 @@ export const projectCollabsRouter = {
 						"That Hackatime project was just linked to this phase of this project. Unlink it there first, or link a different Hackatime project.",
 					)
 
-				// The other phase may carry the same tracked project, but only when the two links count separate weeks: each caches its own window's seconds, and overlapping windows would pay the shared seconds in both phases. A phase with no window cannot be scoped apart at all, which is the same refusal. Checked under the lock, like the duplicate above: two concurrent links of one tracked project to DESIGN and BUILD would both pass an unlocked check and both commit.
+				// The other phase may carry the same tracked project even when the two windows overlap – an
+				// extension reaching into the build block makes them – because the shared seconds are measured
+				// and taken off BUILD (lib/hours). What still refuses is a phase with no window at all: an
+				// all-time total cannot be measured apart. Checked under the lock, like the duplicate above: two
+				// concurrent links of one tracked project to DESIGN and BUILD would both pass an unlocked check
+				// and both commit.
 				const otherPhase = input.phase === Phase.DESIGN ? Phase.BUILD : Phase.DESIGN
 				const otherPhaseLink = await tx.orm.public.HackatimeLink.where({
 					hackatimeProject: input.hackatimeProject,
@@ -186,10 +191,10 @@ export const projectCollabsRouter = {
 				if (otherPhaseLink) {
 					const currentWindow = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.id)
 					const otherWindow = await phaseWeekWindow(project.theme, otherPhase, context.gate.user.id, input.id)
-					if (!currentWindow || !otherWindow || windowsOverlap(currentWindow, otherWindow))
+					if (!currentWindow || !otherWindow)
 						throw new HttpError(
 							"CONFLICT",
-							"That Hackatime project was just linked to the other phase of this project, and the two phases' hours cannot be scoped to separate weeks, so the same tracked time would count twice. Unlink it there first, or link a different Hackatime project.",
+							"That Hackatime project was just linked to the other phase of this project, and one of the two phases has no week to scope its hours to, so the time both phases would count cannot be measured apart. Unlink it there first, or link a different Hackatime project.",
 						)
 				}
 
@@ -223,6 +228,8 @@ export const projectCollabsRouter = {
 				targetType: "HackatimeLink",
 			})
 
+			// The warm resolves a twice-linked pair from either side, so linking DESIGN after BUILD measures the
+			// BUILD link's shared stretch here as well as the new link's own Lapse overlap.
 			after(() =>
 				warmLinkOverlap([
 					{
@@ -422,6 +429,25 @@ export const projectCollabsRouter = {
 				)
 				.deleteAndCount()
 			if (removed !== 1) throw new HttpError("PHASE_LOCKED", "This phase moved while its link was being removed")
+
+			// Removing the DESIGN link ends the pair: the BUILD sibling's stored shared stretch must go with it,
+			// or BUILD stays short seconds DESIGN no longer counts. Re-measuring the sibling does exactly that –
+			// with no DESIGN link left it clears the pair (and the Lapse cache taken against the remainder).
+			// Best effort, like the warms: the next sync or live read clears it again, and a stale subtraction
+			// underpays rather than double-pays in between.
+			if (link.phase === Phase.DESIGN) {
+				const buildSibling = await db.orm.public.HackatimeLink.where({
+					hackatimeProject: link.hackatimeProject,
+					phase: Phase.BUILD,
+					themeProjectId: input.id,
+				})
+					.select("id")
+					.first()
+				if (buildSibling)
+					await measurePairOverlap(buildSibling.id).catch(err =>
+						console.error("[unlink hackatime] pair clear failed:", err),
+					)
+			}
 
 			await logGateAudit(context.gate, {
 				action: AuditAction.USER_UNLINK_HACKATIME,

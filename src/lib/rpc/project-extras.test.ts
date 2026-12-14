@@ -13,6 +13,7 @@ beforeEach(() => {
 	projectsState.bomLock = null
 	projectsState.disputeDuplicate = false
 	projectsState.hackatimeNotFound = false
+	projectsState.hackatimeWindowMissing = false
 	projectsState.hackatimeWindowsOverlap = false
 	projectsState.notifyCalls = []
 	projectsState.repoBom = {
@@ -251,7 +252,9 @@ describe("hackatime links", () => {
 		expect(err instanceof Error ? err.message : "").toContain("already linked to this phase")
 	})
 
-	test("linkHackatimeProject refuses the other phase when the weeks overlap", async () => {
+	test("linkHackatimeProject allows the other phase when the weeks overlap", async () => {
+		// Overlapping windows are no longer a refusal: the shared seconds are measured and taken off BUILD at
+		// breakdown time, so linking BUILD second succeeds exactly as it does on disjoint weeks.
 		dbState.themeProjectRow = {
 			buildStatus: "draft",
 			designStatus: "draft",
@@ -261,11 +264,30 @@ describe("hackatime links", () => {
 		}
 		dbState.hackatimeFirst = { hackatimeProject: "proj-a", phase: "DESIGN" }
 		projectsState.hackatimeWindowsOverlap = true
+		const result = await client.projects.linkHackatimeProject({
+			hackatimeProject: "proj-a",
+			id: "project-1",
+			phase: "BUILD",
+		})
+		expect(result.link.id).toBe("link-1")
+		expect(result.link.phase).toBe("BUILD")
+	})
+
+	test("linkHackatimeProject refuses the other phase when a phase has no week to scope to", async () => {
+		dbState.themeProjectRow = {
+			buildStatus: "draft",
+			designStatus: "draft",
+			theme: "PCB",
+			user: { hackatimeUserId: "hca-u" },
+			userId: "user-admin",
+		}
+		dbState.hackatimeFirst = { hackatimeProject: "proj-a", phase: "DESIGN" }
+		projectsState.hackatimeWindowMissing = true
 		const err = await capture(() =>
 			client.projects.linkHackatimeProject({ hackatimeProject: "proj-a", id: "project-1", phase: "BUILD" }),
 		)
 		expect(orpcCode(err)).toBe("CONFLICT")
-		expect(err instanceof Error ? err.message : "").toContain("just linked to the other phase")
+		expect(err instanceof Error ? err.message : "").toContain("no week to scope its hours to")
 	})
 
 	test("linkHackatimeProject still refuses a project linked to another of the maker's projects", async () => {

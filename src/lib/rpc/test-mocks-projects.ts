@@ -36,6 +36,7 @@ export const projectsState = {
 	disputeDuplicate: false,
 	ensureCalls: [] as { [_: string]: unknown }[],
 	hackatimeNotFound: false,
+	hackatimeWindowMissing: false,
 	hackatimeWindowsOverlap: false,
 	notifyCalls: [] as string[],
 	propagateCalls: [] as string[],
@@ -187,12 +188,35 @@ export function installProjectsMocks(): void {
 					: { error: null, notFound: false, seconds: 3600, stale: false },
 			),
 		listUserProjects: () => Promise.resolve([{ name: "proj-a", totalSeconds: 3600 }]),
+		measurePairOverlap: () => Promise.resolve({ buildLinkId: null, intersection: null, seconds: null, unknown: false }),
 		phaseWeekWindow: (_theme: string, phase: string) =>
 			Promise.resolve(
-				projectsState.hackatimeWindowsOverlap || phase !== "BUILD"
-					? { fromSeconds: 0, toSeconds: 100 }
-					: { fromSeconds: 200, toSeconds: 300 },
+				projectsState.hackatimeWindowMissing && phase === "DESIGN"
+					? null
+					: projectsState.hackatimeWindowsOverlap || phase !== "BUILD"
+						? { fromSeconds: 0, toSeconds: 100 }
+						: { fromSeconds: 200, toSeconds: 300 },
 			),
+		windowIntersection: (
+			a: { fromSeconds: number; toSeconds: number },
+			b: { fromSeconds: number; toSeconds: number },
+		) => {
+			const fromSeconds = Math.max(a.fromSeconds, b.fromSeconds)
+			const toSeconds = Math.min(a.toSeconds, b.toSeconds)
+			return fromSeconds <= toSeconds ? { fromSeconds, toSeconds } : null
+		},
+		windowRemainder: (
+			window: { fromSeconds: number; toSeconds: number },
+			cut: { fromSeconds: number; toSeconds: number } | null,
+		) => {
+			if (!cut) return [window]
+			const parts: { fromSeconds: number; toSeconds: number }[] = []
+			if (window.fromSeconds < cut.fromSeconds)
+				parts.push({ fromSeconds: window.fromSeconds, toSeconds: Math.min(window.toSeconds, cut.fromSeconds - 1) })
+			if (cut.toSeconds < window.toSeconds)
+				parts.push({ fromSeconds: Math.max(window.fromSeconds, cut.toSeconds + 1), toSeconds: window.toSeconds })
+			return parts.filter(part => part.fromSeconds <= part.toSeconds)
+		},
 		windowsOverlap: (
 			a: { fromSeconds: number; toSeconds: number },
 			b: { fromSeconds: number; toSeconds: number },
