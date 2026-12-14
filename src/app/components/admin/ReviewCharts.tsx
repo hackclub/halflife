@@ -15,7 +15,8 @@ export const AGE_BUCKETS = [
 	{ color: "var(--color-teal)", label: "< 1d" },
 	{ color: "var(--color-coin)", label: "1–3d" },
 	{ color: "var(--color-flame)", label: "3–7d" },
-	{ color: "var(--color-magenta)", label: "7d+" },
+	{ color: "var(--color-magenta)", label: "7–30d" },
+	{ color: "var(--color-ink-strong)", label: "30d+" },
 ] as const
 
 function Swatch({ color, line = false }: { color: string; line?: boolean }) {
@@ -121,13 +122,19 @@ export function ReviewFlowChart({ days }: { days: ThroughputDay[] }) {
 	)
 }
 
-/** One queue's open hand-ins as a single bar split by how long each has waited. */
-export function AgeBar({ ages }: { ages: readonly number[] }) {
+/** One queue's open hand-ins as a single bar split by how long each has waited. A caller whose buckets are not the review ages (fulfilment's day windows) passes its own, so a segment's tooltip names the range it counts. */
+export function AgeBar({
+	ages,
+	buckets = AGE_BUCKETS,
+}: {
+	ages: readonly number[]
+	buckets?: readonly { color: string; label: string }[]
+}) {
 	const total = ages.reduce((n, a) => n + a, 0)
 	if (total === 0) return <div className="h-3 rounded-full bg-(--color-surface-sunken)" />
 	return (
 		<div className="flex h-3 gap-[2px] overflow-hidden rounded-full">
-			{AGE_BUCKETS.map((bucket, i) => {
+			{buckets.map((bucket, i) => {
 				const count = ages[i] ?? 0
 				return count > 0 ? (
 					<div

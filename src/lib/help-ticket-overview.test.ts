@@ -41,7 +41,7 @@ describe("buildHelpTicketOverview", () => {
 			NOW,
 			"UTC",
 		)
-		expect(overview.ages).toEqual([1, 1, 1, 1])
+		expect(overview.ages).toEqual([1, 1, 1, 1, 0])
 		expect(overview.openNow).toBe(4)
 		expect(overview.oldestWaitMs).toBe(9 * DAY_MS)
 		// Waits of 0.2, 2, 5 and 9 days: the median is the mean of the middle two.
@@ -210,7 +210,7 @@ describe("buildHelpTicketOverview", () => {
 
 	test("is empty rather than failing when there are no tickets", () => {
 		const overview = buildHelpTicketOverview([], NOW, "UTC")
-		expect(overview.ages).toEqual([0, 0, 0, 0])
+		expect(overview.ages).toEqual([0, 0, 0, 0, 0])
 		expect(overview.askers).toEqual([])
 		expect(overview.closeSpeed.every(b => b.count === 0)).toBe(true)
 		expect(overview.daily).toHaveLength(TICKET_OVERVIEW_DAYS)
