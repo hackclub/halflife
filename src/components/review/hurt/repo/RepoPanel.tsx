@@ -4,6 +4,7 @@ import { loadCommits, type RepoEndpoints } from '../core/api'
 import { useLoad } from '../core/useLoad'
 import { useSizeVersion } from '../core/source'
 import { formatBytes, plural, relativeTime } from '../core/format'
+import { useCopied } from '../core/useCopied'
 import { ToolButton } from '../ui/parts'
 import HurtIcon, { type HurtIconName } from '../ui/HurtIcon'
 import Viewer from '../viewers/Viewer'
@@ -82,7 +83,7 @@ export default function RepoPanel({
   const dir = file ? file.dir : path
   const listing = useMemo(() => (file ? null : listDir(source.files, dir)), [source, dir, file])
   const parts = path ? path.split('/') : []
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopied()
 
   const bar = (
     <div className={file ? 'hurt-repo__top is-file' : 'hurt-repo__top'}>
@@ -109,12 +110,7 @@ export default function RepoPanel({
             <ToolButton
               icon={copied ? 'check' : 'copy'}
               label="Copy path"
-              onClick={() => {
-                void navigator.clipboard.writeText(path).then(() => {
-                  setCopied(true)
-                  setTimeout(() => setCopied(false), 1500)
-                })
-              }}
+              onClick={() => void copy(path)}
             />
           )}
         </nav>

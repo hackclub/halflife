@@ -7,6 +7,7 @@ import PanZoom, { type PanZoomHandle } from '../../ui/PanZoom'
 import TextViewer from '../TextViewer'
 import { prepareIbom, type IbomFrame, type IbomPart, type IbomView } from './load'
 import { svgDataUrl } from '../../core/svg'
+import { useCopied } from '../../core/useCopied'
 import { partAt, type Side } from './geometry'
 
 type Layer = keyof IbomView['layers']
@@ -81,7 +82,7 @@ function Bom({ view, file, tools }: { view: IbomView; file: HurtFile; tools: Rea
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
   const [hover, setHover] = useState<Target | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopied()
   const stages = useRef<Partial<Record<Side, PanZoomHandle | null>>>({})
   const table = useRef<HTMLDivElement>(null)
 
@@ -139,9 +140,7 @@ function Bom({ view, file, tools }: { view: IbomView; file: HurtFile; tools: Rea
       ],
       { escapeFormulae: true },
     )
-    await navigator.clipboard.writeText(csv)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    await copy(csv)
   }
 
   const meta = [

@@ -21,24 +21,26 @@ export function useCopyState(resetMs = 1800): {
 		setFailedKey(null)
 	}, [])
 
-	useEffect(() => {
-		if (copiedKey === null && failedKey === null) return
-		timer.current = window.setTimeout(clear, resetMs)
-		return () => window.clearTimeout(timer.current)
-	}, [copiedKey, failedKey, resetMs, clear])
-
 	useEffect(() => () => window.clearTimeout(timer.current), [])
 
-	const copy = useCallback(async (text: string, key = ""): Promise<void> => {
-		try {
-			await navigator.clipboard.writeText(text)
-			setFailedKey(null)
-			setCopiedKey(key)
-		} catch {
-			setCopiedKey(null)
-			setFailedKey(key)
-		}
-	}, [])
+	// The timer restarts here rather than in an effect on the key: copying the same key twice leaves the
+	// state value unchanged, so an effect would not rerun and the feedback could clear moments after the
+	// second click.
+	const copy = useCallback(
+		async (text: string, key = ""): Promise<void> => {
+			try {
+				await navigator.clipboard.writeText(text)
+				setFailedKey(null)
+				setCopiedKey(key)
+			} catch {
+				setCopiedKey(null)
+				setFailedKey(key)
+			}
+			window.clearTimeout(timer.current)
+			timer.current = window.setTimeout(clear, resetMs)
+		},
+		[clear, resetMs],
+	)
 
 	return { copiedKey, copy, failedKey }
 }

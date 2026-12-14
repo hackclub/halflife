@@ -3,6 +3,7 @@ import type { LanguageFn } from 'highlight.js'
 import type { ViewerProps } from '../types'
 import { useLoad } from '../core/useLoad'
 import { formatBytes, plural } from '../core/format'
+import { useCopied } from '../core/useCopied'
 import { decodeText } from '../core/text'
 import { codeCadOf } from '../core/codecad'
 import { Gate, ToolButton, Toolbar } from '../ui/parts'
@@ -124,7 +125,7 @@ async function highlight(text: string, language: string | undefined) {
 export default function TextViewer({ file, source, onOpen, tools }: ViewerProps & { tools?: ReactNode }) {
   const [wrap, setWrap] = useState(false)
   const [pretty, setPretty] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopied()
   const state = useLoad(
     async ({ signal, progress }) => {
       const bytes = await source.read(file.path, {
@@ -183,12 +184,7 @@ export default function TextViewer({ file, source, onOpen, tools }: ViewerProps 
         <ToolButton
           icon={copied ? 'check' : 'copy'}
           label="Copy contents"
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(() => {
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            })
-          }}
+          onClick={() => void copy(text)}
         />
         {tools}
       </Toolbar>
