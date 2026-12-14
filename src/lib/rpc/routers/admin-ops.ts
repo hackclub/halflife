@@ -1,3 +1,4 @@
+import { or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { syncSubmissionToYsws } from "@/lib/airtable/sync"
@@ -14,7 +15,7 @@ import {
 	snapshotFromImport,
 } from "@/lib/bom-sync"
 import { bomUndoBlock } from "@/lib/bom-sync-model"
-import { PhaseStatus, Theme } from "@/lib/enums"
+import { HcbGrantCardStatus, Phase, PhaseStatus, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { sendLegacyShopDms, sendLegacyShopTest } from "@/lib/legacy-shop-dm"
 import { Permission } from "@/lib/permissions"
@@ -29,6 +30,7 @@ import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import {
 	bomRepoSyncSchema,
 	bomUndoSchema,
+	fundingDeclinedSchema,
 	legacyShopDmSendSchema,
 	legacyShopDmTestSchema,
 	phaseReasonSchema,
@@ -63,6 +65,35 @@ function projectFor(id: string): Promise<{
 	return db.orm.public.ThemeProject.where({ deletedAt: null, id })
 		.select("buildStatus", "designStatus", "githubRepo", "id")
 		.first()
+}
+
+/**
+ * Why a design's funding choice can no longer change, or null when it still can: the money has already gone out. A card grant that is live, in flight, issued or returned, a top-up HCB answered for (its sent stamp, or only its transaction id when that write failed), and a live CSV export row all mean the project has been paid or claimed for payment, on the same marks the grant batch and the un-approval path read.
+ */
+async function fundingIssuedReason(themeProjectId: string): Promise<string | null> {
+	const message = "Funding has already been issued for this design, so whether it was declined can no longer change"
+	const issuedCard = await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId })
+		.where(card =>
+			card.status.in([
+				HcbGrantCardStatus.AMBIGUOUS,
+				HcbGrantCardStatus.ISSUED,
+				HcbGrantCardStatus.PENDING,
+				HcbGrantCardStatus.RETURNED,
+			]),
+		)
+		.select("id")
+		.first()
+	if (issuedCard) return message
+	const sentTopUp = await db.orm.public.HcbGrantTopUp.where({ phase: Phase.DESIGN, themeProjectId })
+		.where(topUp => or(topUp.sentAt.isNotNull(), topUp.transactionId.isNotNull()))
+		.select("id")
+		.first()
+	if (sentTopUp) return message
+	const exported = await db.orm.public.HcbCardGrantExportRow.where({ themeProjectId })
+		.where(row => row.supersededAt.isNull())
+		.select("id")
+		.first()
+	return exported ? message : null
 }
 
 export const adminOpsRouter = {
@@ -193,6 +224,61 @@ export const adminOpsRouter = {
 
 		return { result: await sendLegacyShopTest(input.slackId, context.gate.user.id) }
 	}),
+
+	/**
+	 * Correct whether the maker declined parts funding on the project's newest design hand-in. Before that hand-in is decided the choice is the one the decision reads, so flipping it changes the grant an approval mints. Once funding has been issued it cannot change at all: the money is out, and the maker's choice is history.
+	 */
+	setDesignFundingDeclined: overrideDecisions
+		.input(fundingDeclinedSchema.extend({ id: cuid }))
+		.handler(async ({ context, input }) => {
+			const project = mustFound(
+				await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id }).select("userId").first(),
+				"Project not found",
+			)
+			if (project.userId === context.gate.user.id)
+				throw new HttpError("FORBIDDEN", "You cannot change the funding choice on your own project")
+
+			const submission = await db.orm.public.PhaseSubmission.where({ phase: Phase.DESIGN, themeProjectId: input.id })
+				.orderBy(row => row.createdAt.desc())
+				.select("fundingDeclined", "id")
+				.first()
+			if (!submission)
+				throw new HttpError(
+					"VALIDATION_FAILED",
+					"This project has no design hand-in yet, so there is no funding choice to change",
+				)
+			if (submission.fundingDeclined === input.fundingDeclined)
+				throw new HttpError(
+					"VALIDATION_FAILED",
+					input.fundingDeclined
+						? "This design hand-in already records funding as declined"
+						: "This design hand-in already records funding as requested",
+				)
+
+			const issued = await fundingIssuedReason(input.id)
+			if (issued) throw new HttpError("CONFLICT", issued)
+
+			// Conditional on the value just read, so a second admin's flip in between makes this write match nothing and is refused rather than overwritten.
+			const changed = await db.orm.public.PhaseSubmission.where({ id: submission.id })
+				.where(row => row.fundingDeclined.eq(submission.fundingDeclined))
+				.updateAndCount({ fundingDeclined: input.fundingDeclined })
+			if (changed !== 1)
+				throw new HttpError("CONFLICT", "This design hand-in changed while it was being updated. Try again")
+
+			await logGateAudit(context.gate, {
+				action: AuditAction.ADMIN_SET_FUNDING_DECLINED,
+				metadata: {
+					after: input.fundingDeclined,
+					before: submission.fundingDeclined,
+					reason: input.reason,
+					submissionId: submission.id,
+				},
+				targetId: input.id,
+				targetType: "ThemeProject",
+			})
+
+			return { fundingDeclined: input.fundingDeclined, submissionId: submission.id }
+		}),
 
 	/**
 	 * Replace a project's parts list with the `bom*.csv` in its repo, writing the snapshot audit row in the same transaction so the row exists exactly when the change does.

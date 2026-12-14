@@ -231,12 +231,18 @@ function installCoreMocks(): void {
 					return { ...chain, include: () => chain }
 				},
 			},
+			HcbCardGrantExportRow: {
+				where: () => fakeChain(() => null),
+			},
 			HcbGrantCard: {
 				where: () =>
 					fakeChain(
-						() => null,
+						() => dbState.fundingCardRow,
 						() => [],
 					),
+			},
+			HcbGrantTopUp: {
+				where: () => fakeChain(() => null),
 			},
 			PhaseSubmission: {
 				where: () =>
