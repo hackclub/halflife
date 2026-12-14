@@ -11,6 +11,7 @@ import {
 	PRE_ACTIVATION_STATUS,
 } from "@/lib/hcb-buffer-topups"
 import { formatUsd } from "@/lib/money"
+import { plural } from "@/lib/numbers"
 import db, { type DbOrTx } from "@/lib/prisma8"
 
 /**
@@ -397,7 +398,7 @@ async function paySyncLegacyReturns(
 			result.coinsWritten += delta
 			continue
 		}
-		const copiesText = copies.length === 1 ? "1 grant" : `${copies.length} grants`
+		const copiesText = plural(copies.length, "grant")
 		const { entry } = await db.transaction(async tx => {
 			await lockUserCredit(tx, project.userId)
 			const fresh = await freshReturnTarget(tx, project.id, spentCents)
