@@ -167,6 +167,50 @@ export function parseCachedOverlap(value: unknown): MeasuredWindow[] | null {
  *
  * Null is "unchecked", not zero. A window with no measurement could carry the same minutes the recording already claimed, and nothing here can say whether it does.
  */
+/**
+ * What a link has cached about the stretch both its phases count: the inclusive bounds it was measured for and
+ * the seconds Hackatime tracked inside them. Stored only on the BUILD link of a twice-linked project (DESIGN
+ * keeps the shared seconds); see `measurePairOverlap` in lib/hackatime.
+ */
+// oxlint-disable-next-line typescript/consistent-type-definitions
+export type CachedPairOverlap = {
+	from: number
+	seconds: number
+	to: number
+}
+
+/**
+ * Read a stored pair measurement, or null if it is not something that was written.
+ *
+ * Strict like `parseCachedOverlap`: a row that does not parse is no measurement at all, so the shared seconds
+ * read as unchecked rather than as a number somebody guessed. A one-second intersection (`to` equals `from`)
+ * is a real measurement, unlike a recording window, so only a backwards span is refused.
+ */
+export function parseCachedPairOverlap(value: unknown): CachedPairOverlap | null {
+	if (!isRecord(value)) return null
+	const { from, seconds, to } = value
+	if (typeof from !== "number" || typeof to !== "number" || typeof seconds !== "number") return null
+	if (!Number.isFinite(from) || !Number.isFinite(to) || !Number.isFinite(seconds)) return null
+	if (to < from || seconds < 0) return null
+	return { from, seconds, to }
+}
+
+/**
+ * The stored seconds for exactly this intersection, or null when there is no measurement for it.
+ *
+ * Null is "unchecked", not zero – the same rule as `overlapFromCache`. A measurement taken for last month's
+ * bounds does not stand for this month's: an extension granted after both links were made moves the
+ * intersection, and the moved stretch has not been measured yet.
+ */
+export function pairOverlapSeconds(
+	stored: unknown,
+	intersection: { fromSeconds: number; toSeconds: number },
+): number | null {
+	const pair = parseCachedPairOverlap(stored)
+	if (!pair) return null
+	return pair.from === intersection.fromSeconds && pair.to === intersection.toSeconds ? pair.seconds : null
+}
+
 export function overlapFromCache(
 	windows: readonly Interval[],
 	measured: readonly MeasuredWindow[] | null,

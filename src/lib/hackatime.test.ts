@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import { THEMES } from "@/lib/config/program"
 import { Phase, Theme } from "@/lib/enums"
-import { phaseWeekWindowSeconds, projectSecondsFrom, projectsByName, windowsOverlap } from "@/lib/hackatime"
+import {
+	phaseWeekWindowSeconds,
+	projectSecondsFrom,
+	projectsByName,
+	windowIntersection,
+	windowRemainder,
+	windowsOverlap,
+} from "@/lib/hackatime"
 
 describe("projectSecondsFrom", () => {
 	test("adds every entry Hackatime lists under one name", () => {
@@ -75,6 +82,48 @@ describe("windowsOverlap", () => {
 		expect(windowsOverlap(design, { fromSeconds: 100, toSeconds: 200 })).toBe(true)
 		expect(windowsOverlap(design, { fromSeconds: 50, toSeconds: 60 })).toBe(true)
 		expect(windowsOverlap(design, design)).toBe(true)
+	})
+})
+
+describe("windowIntersection", () => {
+	test("is null for separate weeks, in either order", () => {
+		expect(windowIntersection({ fromSeconds: 0, toSeconds: 100 }, { fromSeconds: 200, toSeconds: 300 })).toBeNull()
+		expect(windowIntersection({ fromSeconds: 200, toSeconds: 300 }, { fromSeconds: 0, toSeconds: 100 })).toBeNull()
+	})
+
+	test("is the shared stretch for a partial overlap, containment and touching", () => {
+		expect(windowIntersection({ fromSeconds: 0, toSeconds: 100 }, { fromSeconds: 60, toSeconds: 200 })).toEqual({
+			fromSeconds: 60,
+			toSeconds: 100,
+		})
+		expect(windowIntersection({ fromSeconds: 200, toSeconds: 300 }, { fromSeconds: 0, toSeconds: 1000 })).toEqual({
+			fromSeconds: 200,
+			toSeconds: 300,
+		})
+		expect(windowIntersection({ fromSeconds: 0, toSeconds: 100 }, { fromSeconds: 100, toSeconds: 200 })).toEqual({
+			fromSeconds: 100,
+			toSeconds: 100,
+		})
+	})
+})
+
+describe("windowRemainder", () => {
+	test("leaves the window alone without a cut", () => {
+		expect(windowRemainder({ fromSeconds: 10, toSeconds: 20 }, null)).toEqual([{ fromSeconds: 10, toSeconds: 20 }])
+	})
+
+	test("a cut through the middle leaves both sides, off the cut's own seconds", () => {
+		expect(windowRemainder({ fromSeconds: 0, toSeconds: 100 }, { fromSeconds: 40, toSeconds: 60 })).toEqual([
+			{ fromSeconds: 0, toSeconds: 39 },
+			{ fromSeconds: 61, toSeconds: 100 },
+		])
+	})
+
+	test("a cut covering the start – the build block's shape – leaves only the tail", () => {
+		expect(windowRemainder({ fromSeconds: 100, toSeconds: 300 }, { fromSeconds: 100, toSeconds: 200 })).toEqual([
+			{ fromSeconds: 201, toSeconds: 300 },
+		])
+		expect(windowRemainder({ fromSeconds: 100, toSeconds: 300 }, { fromSeconds: 0, toSeconds: 400 })).toEqual([])
 	})
 })
 

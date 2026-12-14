@@ -187,6 +187,41 @@ export const windowsOverlap = (
 ): boolean => a.fromSeconds <= b.toSeconds && b.fromSeconds <= a.toSeconds
 
 /**
+ * The stretch both windows count, inclusive at both ends like the windows themselves, or null when they are apart.
+ *
+ * One tracked project linked to both phases of a project is allowed to overlap, so the shared stretch is measured
+ * once – Hackatime asked for exactly this span – and taken off the phase that loses it (BUILD; DESIGN keeps it).
+ * Touching at a second is an intersection of that second, matching `windowsOverlap`.
+ */
+export function windowIntersection(
+	a: { fromSeconds: number; toSeconds: number },
+	b: { fromSeconds: number; toSeconds: number },
+): { fromSeconds: number; toSeconds: number } | null {
+	const fromSeconds = Math.max(a.fromSeconds, b.fromSeconds)
+	const toSeconds = Math.min(a.toSeconds, b.toSeconds)
+	return fromSeconds <= toSeconds ? { fromSeconds, toSeconds } : null
+}
+
+/**
+ * What is left of a window once a cut is taken out of it, as one or two inclusive windows.
+ *
+ * The losing phase's Lapse overlap is measured against this remainder rather than the whole week, so seconds
+ * inside the shared stretch are not subtracted twice – once as the other phase's and once as a recording's.
+ */
+export function windowRemainder(
+	window: { fromSeconds: number; toSeconds: number },
+	cut: { fromSeconds: number; toSeconds: number } | null,
+): { fromSeconds: number; toSeconds: number }[] {
+	if (!cut) return [window]
+	const parts: { fromSeconds: number; toSeconds: number }[] = []
+	if (window.fromSeconds < cut.fromSeconds)
+		parts.push({ fromSeconds: window.fromSeconds, toSeconds: Math.min(window.toSeconds, cut.fromSeconds - 1) })
+	if (cut.toSeconds < window.toSeconds)
+		parts.push({ fromSeconds: Math.max(window.fromSeconds, cut.toSeconds + 1), toSeconds: window.toSeconds })
+	return parts.filter(part => part.fromSeconds <= part.toSeconds)
+}
+
+/**
  * The seconds window a phase's Hackatime link counts, extensions included when they apply.
  *
  * The picker's prices and a replayed link both come from here, so a maker whose extension runs past the scheduled

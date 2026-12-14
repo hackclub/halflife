@@ -5,7 +5,9 @@ import {
 	mergeIntervals,
 	overlapFromCache,
 	overlapWindowsFor,
+	pairOverlapSeconds,
 	parseCachedOverlap,
+	parseCachedPairOverlap,
 	timelapseWindow,
 	windowsForLink,
 } from "@/lib/hours-overlap"
@@ -145,6 +147,26 @@ describe("parseCachedOverlap / overlapFromCache", () => {
 			),
 		).toBe(65)
 		expect(overlapFromCache([], cache)).toBe(0)
+	})
+
+	test("a malformed pair measurement is no measurement", () => {
+		expect(parseCachedPairOverlap(null)).toBeNull()
+		expect(parseCachedPairOverlap({ seconds: 5, to: 9 })).toBeNull()
+		expect(parseCachedPairOverlap({ from: 9, seconds: 5, to: 1 })).toBeNull()
+		expect(parseCachedPairOverlap({ from: 1, seconds: -5, to: 9 })).toBeNull()
+		expect(parseCachedPairOverlap({ from: "1", seconds: 5, to: 9 })).toBeNull()
+	})
+
+	test("a one-second pair measurement stands", () => {
+		expect(parseCachedPairOverlap({ from: 100, seconds: 1, to: 100 })).toEqual({ from: 100, seconds: 1, to: 100 })
+	})
+
+	test("pair seconds are read back only for the exact intersection measured", () => {
+		const stored = { from: 100, seconds: 40, to: 200 }
+		expect(pairOverlapSeconds(stored, { fromSeconds: 100, toSeconds: 200 })).toBe(40)
+		// An extension moved the intersection: the moved stretch was never measured.
+		expect(pairOverlapSeconds(stored, { fromSeconds: 100, toSeconds: 300 })).toBeNull()
+		expect(pairOverlapSeconds(null, { fromSeconds: 100, toSeconds: 200 })).toBeNull()
 	})
 
 	test("a window that was never measured is unchecked, not zero", () => {
