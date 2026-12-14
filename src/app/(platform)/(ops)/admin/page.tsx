@@ -6,6 +6,7 @@ import { requireAnyPermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { ActivityTab } from "./ActivityTab"
+import { HelpTicketsTab } from "./HelpTicketsTab"
 import { JobsTab } from "./JobsTab"
 import { PeopleTab } from "./PeopleTab"
 import { ReviewsTab } from "./ReviewsTab"
@@ -22,6 +23,7 @@ const TABS = [
 	{ id: "summary", label: "Summary" },
 	{ id: "people", label: "People" },
 	{ id: "reviews", label: "Reviews" },
+	{ id: "help", label: "Help tickets" },
 	{ id: "activity", label: "Activity" },
 	{ id: "jobs", label: "Jobs" },
 ] as const
@@ -58,6 +60,7 @@ export default async function AdminOverviewPage({ searchParams }: Props) {
 			{tab === "summary" ? <SummaryTab /> : null}
 			{tab === "people" ? <PeopleTab /> : null}
 			{tab === "reviews" ? <ReviewsTab /> : null}
+			{tab === "help" ? <HelpTicketsTab /> : null}
 			{tab === "activity" ? <ActivityTab /> : null}
 			{tab === "jobs" ? <JobsTab /> : null}
 		</div>

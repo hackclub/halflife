@@ -48,8 +48,8 @@ function reviewerName(user: Reviewer | undefined): string | null {
 }
 
 export interface QueuePhaseMetrics {
-	/** Open hand-ins by how long they have waited: under a day, 1-3 days, 3-7 days, a week or more. */
-	ages: [number, number, number, number]
+	/** Open hand-ins by how long they have waited: under a day, 1-3 days, 3-7 days, a week to a month, a month or more. */
+	ages: [number, number, number, number, number]
 	/** Open hand-ins a reviewer holds a live claim on. */
 	claimed: number
 	medianWaitMs: number | null
@@ -175,8 +175,9 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 	const phases = [Phase.DESIGN, Phase.BUILD].map(phase => {
 		const rows = open.filter(row => row.phase === phase)
 		const waits = rows.map(row => nowMs - parseDbTimestamp(row.createdAt).getTime())
-		const ages: [number, number, number, number] = [0, 0, 0, 0]
-		for (const wait of waits) ages[wait < DAY_MS ? 0 : wait < 3 * DAY_MS ? 1 : wait < 7 * DAY_MS ? 2 : 3] += 1
+		const ages: [number, number, number, number, number] = [0, 0, 0, 0, 0]
+		for (const wait of waits)
+			ages[wait < DAY_MS ? 0 : wait < 3 * DAY_MS ? 1 : wait < 7 * DAY_MS ? 2 : wait < 30 * DAY_MS ? 3 : 4] += 1
 		return {
 			ages,
 			claimed: rows.filter(row => row.claim && parseDbTimestamp(row.claim.expiresAt).getTime() > nowMs).length,

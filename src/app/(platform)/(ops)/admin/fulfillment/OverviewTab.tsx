@@ -102,7 +102,13 @@ export function FulfillmentOverviewTab({ overview }: Readonly<{ overview: Fulfil
 				>
 					{hasOpen ? (
 						<>
-							<AgeBar ages={overview.ages} />
+							<AgeBar
+								ages={overview.ages}
+								buckets={AGE_LABELS.map((label, i) => ({
+									color: AGE_BUCKETS[i]?.color ?? "var(--color-accent)",
+									label,
+								}))}
+							/>
 							<ul className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 p-0 text-[0.78rem] text-(--color-ink-muted)">
 								{OVERVIEW_AGE_WINDOWS.map((window, i) => (
 									<li className="list-none" key={AGE_LABELS[i]}>
