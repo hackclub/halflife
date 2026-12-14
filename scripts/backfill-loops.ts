@@ -33,8 +33,7 @@ async function listSignupEmails(
 async function main() {
 	const config = getAirtableConfig()
 	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
 	}
 
 	const { byEmail: recordByEmail, total } = await listSignupEmails(config)

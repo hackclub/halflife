@@ -209,8 +209,7 @@ async function applyNoEmailUpdates(
 async function main() {
 	const config = getAirtableConfig()
 	if (!config) {
-		console.error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-		process.exit(1)
+		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
 	}
 
 	const statusField = YSWS_SUBMISSION.fields.reviewStatus
@@ -221,10 +220,9 @@ async function main() {
 	// Probed by name, because `columnExists` reads Airtable's `UNKNOWN_FIELD_NAME` refusal; written by `fieldKey`, which is the id once the base is written by id.
 	for (const field of [statusField, notesField, disputeStatusField, disputeRaisedField])
 		if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) {
-			console.error(
+			throw new Error(
 				`The \`${field.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 			)
-			process.exit(1)
 		}
 	const statusKey = fieldKey(statusField)
 	const notesKey = fieldKey(notesField)
