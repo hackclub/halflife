@@ -1,6 +1,6 @@
 import "server-only"
 import { Phase } from "@/lib/enums"
-import { fetchProjectSeconds, phaseWeekWindow } from "@/lib/hackatime"
+import { fetchProjectSeconds, measurePairOverlap, phaseWeekWindow } from "@/lib/hackatime"
 import {
 	capSubtraction,
 	clipWindow,
@@ -438,8 +438,8 @@ const key = (projectId: string, phase: Phase) => `${projectId}/${phase}`
  */
 export async function warmLinkOverlap(
 	targets: readonly OverlapWarmTarget[],
-): Promise<{ warmed: number; failed: number }> {
-	if (targets.length === 0) return { failed: 0, warmed: 0 }
+): Promise<{ warmed: number; failed: number; pairWarmed: number; pairFailed: number }> {
+	if (targets.length === 0) return { failed: 0, pairFailed: 0, pairWarmed: 0, warmed: 0 }
 	const projectIds = [...new Set(targets.map(t => t.themeProjectId))]
 	const userIds = [...new Set(targets.map(t => t.userId))]
 
@@ -477,7 +477,41 @@ export async function warmLinkOverlap(
 		if (outcome === "warmed") warmed += 1
 		if (outcome === "failed") failed += 1
 	}
-	return { failed, warmed }
+
+	// The shared stretch of a twice-linked project is warmed in the same batch, for the same reason the Lapse
+	// overlap is: a screen that reads the cache between the link and the approval must not report the shared
+	// seconds twice, and an approval must not meet the pair measurement cold. Only a BUILD link whose name also
+	// sits on DESIGN has a pair to measure, found from the batch projects' links read once here.
+	const pairRows =
+		projectIds.length === 0
+			? []
+			: await db.orm.public.HackatimeLink.where(link => link.themeProjectId.in(projectIds))
+					.select("hackatimeProject", "id", "phase", "themeProjectId")
+					.all()
+	const phasesByName = new Map<string, Set<Phase>>()
+	const buildByName = new Map<string, string>()
+	for (const row of pairRows) {
+		const k = `${row.themeProjectId}/${row.hackatimeProject}`
+		if (!phasesByName.has(k)) phasesByName.set(k, new Set())
+		phasesByName.get(k)?.add(row.phase)
+		if (row.phase === Phase.BUILD) buildByName.set(k, row.id)
+	}
+	let pairWarmed = 0
+	let pairFailed = 0
+	for (const [k, phases] of phasesByName) {
+		if (!(phases.has(Phase.BUILD) && phases.has(Phase.DESIGN))) continue
+		const buildId = buildByName.get(k)
+		if (!buildId) continue
+		try {
+			const measured = await measurePairOverlap(buildId)
+			if (measured.unknown) pairFailed += 1
+			else pairWarmed += 1
+		} catch (err) {
+			pairFailed += 1
+			console.error("[hours] pair overlap warm failed:", err)
+		}
+	}
+	return { failed, pairFailed, pairWarmed, warmed }
 }
 
 /**

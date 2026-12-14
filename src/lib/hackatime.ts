@@ -1,9 +1,10 @@
 import "server-only"
 import { z } from "zod"
 import { scheduledWeekFor } from "@/lib/config/program"
-import type { Phase, Theme } from "@/lib/enums"
+import { Phase, type Theme } from "@/lib/enums"
 import { messageOf } from "@/lib/errors"
 import { fetchWithRetry } from "@/lib/fetch-retry"
+import { parseCachedPairOverlap } from "@/lib/hours-overlap"
 import db from "@/lib/prisma8"
 import { getProgramSettings, weekCloseFor, weekDateRange } from "@/lib/program"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -285,4 +286,122 @@ export async function refreshLinkCache(linkId: string): Promise<HackatimeFetch> 
 		lastFetchError: null,
 	})
 	return result
+}
+
+/**
+ * What measuring the shared stretch of a twice-linked tracked project came back with.
+ *
+ * `unknown` is the pair counterpart of an unchecked Lapse overlap: both phases link the name and their windows
+ * meet, but the seconds in the meeting stretch could not be measured (a failed fetch, or a phase with no week
+ * to scope to), so nothing may be taken off and an approval that leans on the total waits.
+ */
+export interface PairOverlapResult {
+	/** The BUILD link the measurement belongs to, or null when no BUILD link carries this name on this project. */
+	buildLinkId: string | null
+	error?: string
+	/** The bounds both phases count, when each phase has a window; null with no sibling or no meeting stretch. */
+	intersection: { fromSeconds: number; toSeconds: number } | null
+	seconds: number | null
+	unknown: boolean
+}
+
+const NO_PAIR: Omit<PairOverlapResult, "buildLinkId"> = { intersection: null, seconds: null, unknown: false }
+
+/**
+ * Clear a BUILD link's pair measurement, and its Lapse cache with it when there was one.
+ *
+ * The Lapse measurements were taken against the week minus the shared stretch; with the pair gone the week is
+ * whole again, so a cache measured against the remainder would under-subtract until it is re-warmed.
+ */
+async function clearPairOverlap(buildLink: { cachedPairOverlap: unknown; id: string }): Promise<void> {
+	const hadPair = parseCachedPairOverlap(buildLink.cachedPairOverlap) !== null
+	await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({
+		cachedPairOverlap: null,
+		pairOverlapError: null,
+		pairOverlapFetchedAt: null,
+		...(hadPair ? { cachedOverlap: null, overlapFetchError: null, overlapFetchedAt: null } : {}),
+	})
+}
+
+/**
+ * Measure, and store on the BUILD link, the Hackatime seconds in the stretch both phases count.
+ *
+ * DESIGN keeps the shared seconds and BUILD gives them back at breakdown time (lib/hours), so the measurement
+ * lives on the BUILD row and nowhere else. Called with either phase's link id: the sibling on the other phase
+ * is resolved here, which is what lets the link route warm the pair whichever phase was linked second. With no
+ * sibling carrying the name, or with windows that have moved apart, any stored measurement is cleared – an
+ * extension revoked or a DESIGN link removed must not leave BUILD short. When the bounds move, the Lapse cache
+ * goes too (see `clearPairOverlap`): it was measured against the old remainder.
+ */
+export async function measurePairOverlap(linkId: string): Promise<PairOverlapResult> {
+	const link = await db.orm.public.HackatimeLink.whereUnique({ id: linkId })
+		.include("themeProject", project => project.include("user", user => user.select("hackatimeUserId")))
+		.first()
+	if (!link?.themeProject?.user) return { ...NO_PAIR, buildLinkId: null }
+
+	const siblingOn = (phase: Phase) =>
+		db.orm.public.HackatimeLink.where({
+			hackatimeProject: link.hackatimeProject,
+			phase,
+			themeProjectId: link.themeProjectId,
+		}).first()
+	const buildLink = link.phase === Phase.BUILD ? link : await siblingOn(Phase.BUILD)
+	if (!buildLink) return { ...NO_PAIR, buildLinkId: null }
+
+	const designLink = link.phase === Phase.DESIGN ? link : await siblingOn(Phase.DESIGN)
+	if (!designLink) {
+		await clearPairOverlap(buildLink)
+		return { ...NO_PAIR, buildLinkId: buildLink.id }
+	}
+
+	const themeProject = link.themeProject
+	const [buildWindow, designWindow] = await Promise.all([
+		phaseWeekWindow(themeProject.theme, Phase.BUILD, themeProject.userId, themeProject.id),
+		phaseWeekWindow(themeProject.theme, Phase.DESIGN, themeProject.userId, themeProject.id),
+	])
+	if (!buildWindow || !designWindow) {
+		const error = "A phase of this project has no week to scope its Hackatime hours to"
+		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({ pairOverlapError: error })
+		return { buildLinkId: buildLink.id, error, intersection: null, seconds: null, unknown: true }
+	}
+
+	const intersection = windowIntersection(buildWindow, designWindow)
+	if (!intersection) {
+		await clearPairOverlap(buildLink)
+		return { ...NO_PAIR, buildLinkId: buildLink.id }
+	}
+
+	const hackatimeUserId = themeProject.user?.hackatimeUserId ?? null
+	if (!hackatimeUserId) {
+		const error = "user has no linked Hackatime account"
+		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({ pairOverlapError: error })
+		return { buildLinkId: buildLink.id, error, intersection, seconds: null, unknown: true }
+	}
+
+	const fetched = await fetchProjectSeconds(hackatimeUserId, link.hackatimeProject, intersection)
+	// A stale reading that is not "the project logged nothing in this span" tells us nothing about the shared
+	// stretch, so it stays unmeasured rather than becoming a subtraction nobody checked. A measured zero from a
+	// windowed list that omits the name is a real zero, as in lib/hours' measureOverlap.
+	if (fetched.stale && !fetched.notFound) {
+		const error = fetched.error ?? "unknown error"
+		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({ pairOverlapError: error })
+		return { buildLinkId: buildLink.id, error, intersection, seconds: null, unknown: true }
+	}
+
+	const stored = parseCachedPairOverlap(buildLink.cachedPairOverlap)
+	const boundsMoved =
+		stored === null || stored.from !== intersection.fromSeconds || stored.to !== intersection.toSeconds
+	await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({
+		cachedPairOverlap: {
+			from: intersection.fromSeconds,
+			seconds: fetched.seconds,
+			to: intersection.toSeconds,
+		},
+		pairOverlapError: null,
+		pairOverlapFetchedAt: formatDbTimestamp(new Date()),
+		// A moved stretch reopens the Lapse question against a new remainder; the old measurements were taken
+		// against the old one and would subtract seconds the pair already took.
+		...(boundsMoved ? { cachedOverlap: null, overlapFetchError: null, overlapFetchedAt: null } : {}),
+	})
+	return { buildLinkId: buildLink.id, intersection, seconds: fetched.seconds, unknown: false }
 }
