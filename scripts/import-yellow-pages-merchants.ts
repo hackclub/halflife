@@ -25,6 +25,7 @@ const WANTED = [
 	"Alipay",
 	"Robu.in",
 	"RoboCraze",
+	"Allegro",
 ]
 
 const apply = process.argv.includes("--apply")
