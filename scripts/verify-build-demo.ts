@@ -2,6 +2,7 @@ import { Phase, PhaseStatus, Theme } from "../src/lib/enums"
 import { HttpError } from "../src/lib/errors"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { runVerify } from "./lib/airtable-backfill"
 import { createChecker } from "./lib/verify"
 
 /**
@@ -207,16 +208,4 @@ async function main() {
 	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	// Scratch fixtures are deleted even when a check threw mid-run, reverse order so dependents go first.
-	for (const id of scratchUserIds.toReversed())
-		await db.orm.public.User.where({ id })
-			.delete()
-			.catch(() => undefined)
-	await db.close()
-}
+await runVerify(main, scratchUserIds)

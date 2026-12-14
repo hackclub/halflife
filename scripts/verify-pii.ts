@@ -3,6 +3,7 @@ import { auth } from "../src/lib/auth"
 import { Phase, PostKind, PostStatus, Role, Theme } from "../src/lib/enums"
 import db from "../src/lib/prisma8"
 import { formatDbTimestamp } from "../src/lib/time"
+import { runVerify } from "./lib/airtable-backfill"
 import { createChecker } from "./lib/verify"
 
 /**
@@ -231,18 +232,4 @@ async function main() {
 	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exitCode = 1
-} finally {
-	// Scratch fixtures are deleted even when a check threw mid-run.
-	for (const id of scratchUserIds.toReversed())
-		await db.orm.public.User.where({ id })
-			.delete()
-			.catch(() => undefined)
-	await db.close()
-	// Importing the auth module opens its own Prisma pool, so the process would otherwise stay alive after the checks finish.
-	process.exit(process.exitCode ?? 0)
-}
+await runVerify(main, scratchUserIds)

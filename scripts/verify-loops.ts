@@ -1,4 +1,5 @@
 import { resolveSignupRow } from "../src/lib/airtable/loops"
+import { runBackfill } from "./lib/airtable-backfill"
 import { createChecker } from "./lib/verify"
 
 /**
@@ -21,7 +22,7 @@ const divergent = {
 	byUserId: new Map([["cmuser123", row("recSignup")]]),
 }
 
-function main() {
+async function main(): Promise<void> {
 	// The regression: this is the pair that used to match nothing at all, because the account was issued a different address than the one on the sign-up row.
 	check(
 		"id finds the row when the emails disagree",
@@ -121,7 +122,7 @@ function main() {
 	console.log(
 		checker.failureCount() === 0 ? "\nAll Loops join checks passed." : `\n${checker.failureCount()} check(s) failed.`,
 	)
-	process.exit(checker.failureCount() === 0 ? 0 : 1)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
-main()
+await runBackfill(main)

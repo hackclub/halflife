@@ -93,6 +93,30 @@ export async function applyCellUpdates(
  *
  * `lib/auth` leaves a handle open (the OAuth client), so the work finishing is not the process finishing; end explicitly so a scheduled job step does not sit there until its timeout.
  */
+/**
+ * The verify scripts' tail: run the checks, delete the scratch users either way (dependents first, so
+ * reverse creation order), close the database, and exit with the code main set.
+ *
+ * Every scratch-using verify script spelled this out; the deletion loop and the close are the same in
+ * all of them, and one (verify-pii) had already grown runBackfill's explicit exit to escape the auth
+ * pool handle the others drain around.
+ */
+export async function runVerify(main: () => Promise<void>, scratchUserIds: readonly string[]): Promise<never> {
+	try {
+		await main()
+	} catch (err) {
+		console.error(err)
+		process.exitCode = 1
+	} finally {
+		for (const id of scratchUserIds.toReversed())
+			await db.orm.public.User.where({ id })
+				.delete()
+				.catch(() => undefined)
+		await db.close()
+	}
+	process.exit(process.exitCode ?? 0)
+}
+
 export async function runBackfill(main: () => Promise<void>): Promise<never> {
 	try {
 		await main()

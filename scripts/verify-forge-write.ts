@@ -3,6 +3,7 @@ import { HttpError } from "../src/lib/errors"
 import { FORGES } from "../src/lib/forge"
 import { commitFiles, defaultBranchOf } from "../src/lib/forge-write"
 import type { RepoRef } from "../src/lib/repo-ref"
+import { runBackfill } from "./lib/airtable-backfill"
 import { createChecker } from "./lib/verify"
 
 /**
@@ -247,7 +248,7 @@ async function main() {
 	console.log(
 		checker.failureCount() === 0 ? "\nAll forge-write checks passed" : `\n${checker.failureCount()} check(s) failed`,
 	)
-	process.exit(checker.failureCount() === 0 ? 0 : 1)
+	process.exitCode = checker.failureCount() === 0 ? 0 : 1
 }
 
-await main()
+await runBackfill(main)

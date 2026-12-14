@@ -104,7 +104,8 @@ async function main() {
 
 	if (failures > 0) {
 		console.log(`\n${failures} configuration problem(s), not attempting an upload.`)
-		process.exit(1)
+		process.exitCode = 1
+		return
 	}
 
 	// ── The direct-upload path ─────────────────────────────────────────────────
@@ -153,7 +154,8 @@ async function main() {
 	} catch (err) {
 		check("PUT to the bucket", false, err instanceof Error ? err.message : String(err))
 		console.log("\nUpload failed, check the access key, secret and bucket name.")
-		process.exit(1)
+		process.exitCode = 1
+		return
 	}
 
 	const url = publicUrlFor(key)
@@ -190,14 +192,14 @@ async function main() {
 	}
 
 	console.log(failures === 0 ? "\nR2 is wired up correctly." : `\n${failures} check(s) failed.`)
-	process.exit(failures === 0 ? 0 : 1)
+	process.exitCode = failures === 0 ? 0 : 1
 }
 
 try {
 	await main()
 } catch (err) {
 	console.error(err)
-	process.exit(1)
+	process.exitCode = 1
 }
 
 export { main }
