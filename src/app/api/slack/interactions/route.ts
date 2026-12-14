@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server"
 import { z } from "zod"
+import { describeError } from "@/lib/errors"
 import { recordLegacyShopChoice } from "@/lib/legacy-shop-dm"
 import { LEGACY_SHOP_ACTION_PREFIX, parseLegacyShopButtonValue } from "@/lib/legacy-shop-dm-policy"
 import {
@@ -31,6 +32,11 @@ import {
 	ticketHistory,
 	ticketSection,
 } from "@/lib/site/tickets"
+
+/** One log line for a failed Slack side-effect: the action named, the error described in one line. */
+function reportFailure(action: string, err: unknown): void {
+	console.error(`${action}: ${describeError(err)}`)
+}
 
 const BlockActionSchema = z.object({ action_id: z.string(), value: z.string().optional() })
 type BlockAction = z.infer<typeof BlockActionSchema>
@@ -95,7 +101,7 @@ async function respondEphemeral(responseUrl: string, text: string) {
 			signal: AbortSignal.timeout(10_000),
 		})
 	} catch (err) {
-		console.error(`Failed to post ephemeral response: ${String(err)}`)
+		reportFailure("Failed to post ephemeral response", err)
 	}
 }
 
@@ -109,12 +115,12 @@ async function reactResolved(ref: Partial<TicketRef> | null) {
 	try {
 		await removeReaction(ref.helpChannel, ref.helpTs, PENDING_REACTION)
 	} catch (err) {
-		console.error(`Failed to clear the pending reaction: ${String(err)}`)
+		reportFailure("Failed to clear the pending reaction", err)
 	}
 	try {
 		await addReaction(ref.helpChannel, ref.helpTs, RESOLVED_REACTION)
 	} catch (err) {
-		console.error(`Failed to add resolved reaction: ${String(err)}`)
+		reportFailure("Failed to add resolved reaction", err)
 	}
 }
 
@@ -181,14 +187,14 @@ async function handleMarkHelped(payload: InteractionPayload, action: BlockAction
 				)
 			} else console.error(`mark_helped found no reminder to mark helped in thread ${ref.helpTs}`)
 		} catch (err) {
-			console.error(`Failed to mark help thread ${ref.helpTs} as helped: ${String(err)}`)
+			reportFailure(`Failed to mark help thread ${ref.helpTs} as helped`, err)
 		}
 
 		// Best-effort: a database hiccup must not sink the resolution.
 		try {
 			await resolveHelpTicket({ helpChannel: ref.helpChannel, helpTs: ref.helpTs, resolvedBy: payload.user.id })
 		} catch (err) {
-			console.error(`Failed to record ticket resolution for ${ref.helpTs}: ${String(err)}`)
+			reportFailure(`Failed to record ticket resolution for ${ref.helpTs}`, err)
 		}
 	}
 
@@ -200,7 +206,7 @@ async function handleMarkHelped(payload: InteractionPayload, action: BlockAction
 				...resolveBlocks(undefined, payload.user.id),
 			])
 	} catch (err) {
-		console.error(`Failed to clear the tickets-channel message: ${String(err)}`)
+		reportFailure("Failed to clear the tickets-channel message", err)
 	}
 
 	await reactResolved(ref)
@@ -238,7 +244,7 @@ async function handleSelfResolve(payload: InteractionPayload, action: BlockActio
 		try {
 			await resolveHelpTicket({ helpChannel: ref.helpChannel, helpTs: ref.helpTs, resolvedBy: payload.user.id })
 		} catch (err) {
-			console.error(`Failed to record ticket resolution for ${ref.helpTs}: ${String(err)}`)
+			reportFailure(`Failed to record ticket resolution for ${ref.helpTs}`, err)
 		}
 
 	if (ref.ticketsChannel && ref.ticketsTs)
@@ -249,7 +255,7 @@ async function handleSelfResolve(payload: InteractionPayload, action: BlockActio
 					...resolveBlocks(undefined, payload.user.id, "marked it themselves"),
 				])
 		} catch (err) {
-			console.error(`Failed to clear the tickets-channel message: ${String(err)}`)
+			reportFailure("Failed to clear the tickets-channel message", err)
 		}
 
 	await reactResolved(ref)
@@ -304,7 +310,7 @@ async function handleThreadMarkHelped(payload: InteractionPayload, action: Block
 		try {
 			await resolveHelpTicket({ helpChannel: ref.helpChannel, helpTs: ref.helpTs, resolvedBy: payload.user.id })
 		} catch (err) {
-			console.error(`Failed to record ticket resolution for ${ref.helpTs}: ${String(err)}`)
+			reportFailure(`Failed to record ticket resolution for ${ref.helpTs}`, err)
 		}
 
 	if (ref.ticketsChannel && ref.ticketsTs)
@@ -315,7 +321,7 @@ async function handleThreadMarkHelped(payload: InteractionPayload, action: Block
 					...resolveBlocks(undefined, payload.user.id),
 				])
 		} catch (err) {
-			console.error(`Failed to clear the tickets-channel message: ${String(err)}`)
+			reportFailure("Failed to clear the tickets-channel message", err)
 		}
 
 	await reactResolved(ref)
@@ -363,7 +369,7 @@ async function handleReopen(payload: InteractionPayload, action: BlockAction) {
 	try {
 		reopened = await reopenHelpTicket({ helpChannel: ref.helpChannel, helpTs: ref.helpTs })
 	} catch (err) {
-		console.error(`Failed to reopen ticket ${ref.helpTs}: ${String(err)}`)
+		reportFailure(`Failed to reopen ticket ${ref.helpTs}`, err)
 	}
 	if (!reopened) return
 
@@ -407,7 +413,7 @@ async function handleReopen(payload: InteractionPayload, action: BlockAction) {
 				`[slack] reopened ticket mirror post to ${ticketsChannel} failed (${mirror.error ?? "no message ts"})`,
 			)
 	} catch (err) {
-		console.error(`[slack] failed to re-queue reopened ticket ${ref.helpTs}: ${String(err)}`)
+		reportFailure(`[slack] failed to re-queue reopened ticket ${ref.helpTs}`, err)
 	}
 
 	// The thread goes back to exactly the open state: reminders-era buttons rebuilt with the fresh mirror reference, reopen button and resolved note stripped.
@@ -427,7 +433,7 @@ async function handleReopen(payload: InteractionPayload, action: BlockAction) {
 			reopenBlocks(payload.message.blocks, threadRef),
 		)
 	} catch (err) {
-		console.error(`Failed to rewrite reopened thread message ${ref.helpTs}: ${String(err)}`)
+		reportFailure(`Failed to rewrite reopened thread message ${ref.helpTs}`, err)
 	}
 
 	// Reactions swap back: done off, waiting on.
@@ -435,12 +441,12 @@ async function handleReopen(payload: InteractionPayload, action: BlockAction) {
 		try {
 			await removeReaction(ref.helpChannel, ref.helpTs, RESOLVED_REACTION)
 		} catch (err) {
-			console.error(`Failed to clear the resolved reaction: ${String(err)}`)
+			reportFailure("Failed to clear the resolved reaction", err)
 		}
 		try {
 			await addReaction(ref.helpChannel, ref.helpTs, PENDING_REACTION)
 		} catch (err) {
-			console.error(`Failed to re-add the pending reaction: ${String(err)}`)
+			reportFailure("Failed to re-add the pending reaction", err)
 		}
 	}
 }
