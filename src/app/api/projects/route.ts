@@ -41,7 +41,15 @@ export const GET = withSession(async (_req: Request, { gate }) => {
 		db.orm.public.HackatimeLink.where(link =>
 			link.themeProject.some(project => and(project.deletedAt.isNull(), project.userId.eq(gate.user.id))),
 		)
-			.select("cachedOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "phase", "themeProjectId")
+			.select(
+				"cachedOverlap",
+				"cachedPairOverlap",
+				"cachedSeconds",
+				"hackatimeProject",
+				"hoursApproved",
+				"phase",
+				"themeProjectId",
+			)
 			.all(),
 		// Every recording this maker has, on any project, phase or entry, so a link is measured against the sittings filmed under its name wherever they were journalled.
 		makerRecordings(db, gate.user.id),

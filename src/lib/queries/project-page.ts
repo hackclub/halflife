@@ -559,7 +559,7 @@ export async function getPublicProjectPage(id: string): Promise<PublicProjectDat
 				.where({ deletedAt: null, status: PostStatus.PUBLISHED }),
 		)
 		.include("hackatimeLinks", links =>
-			links.select("cachedOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "phase"),
+			links.select("cachedOverlap", "cachedPairOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "phase"),
 		)
 		.include("user", owner => owner.select("bannedAt", "displayName", "id", "name"))
 		.include("workSessions", sessions =>

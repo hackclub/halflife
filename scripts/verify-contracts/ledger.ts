@@ -299,6 +299,38 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		`got ${overriddenUnwindowed.computedTotal}`,
 	)
 
+	// A tracked project linked to both phases: DESIGN keeps the shared stretch, so the BUILD link carries a
+	// pair measurement and those seconds come off BUILD before any Lapse subtraction. The same sitting must not
+	// be paid as design and build.
+	const pairedLink = {
+		cachedOverlap: { windows: [{ end: recordingWindow.end, seconds: 1800, start: recordingWindow.start }] },
+		cachedPairOverlap: { from: recordingWindow.start, seconds: 3600, to: recordingWindow.end },
+		cachedSeconds: 7200,
+		hackatimeProject: "firmware",
+		hoursApproved: null,
+	}
+	const pairedTotal = rollUpHours([], [pairedLink], null, namedRecordings)
+	check(
+		"rollup · the shared stretch comes off BUILD, before the recording deduction",
+		pairedTotal.hackatimeHours === 0.5
+			&& pairedTotal.hackatimePairOverlapSeconds === 3600
+			&& pairedTotal.hackatimeOverlapSeconds === 1800
+			&& !pairedTotal.hackatimePairOverlapUnknown,
+		`got hackatime ${pairedTotal.hackatimeHours}, pair ${pairedTotal.hackatimePairOverlapSeconds}, lapse ${pairedTotal.hackatimeOverlapSeconds}`,
+	)
+	const pairedOverride = rollUpHours([], [{ ...pairedLink, hoursApproved: 5 }], null, namedRecordings)
+	check(
+		"rollup · a reviewer override on a paired link stands untouched",
+		pairedOverride.hackatimeHours === 5 && pairedOverride.hackatimePairOverlapSeconds === 0,
+		`got ${pairedOverride.hackatimeHours}`,
+	)
+	const pairedCold = rollUpHours([], [{ ...pairedLink, cachedPairOverlap: { seconds: "3600" } }], null)
+	check(
+		"rollup · an unreadable pair measurement is unchecked, not subtracted",
+		pairedCold.hackatimePairOverlapUnknown && pairedCold.hackatimePairOverlapSeconds === 0,
+		`unknown=${pairedCold.hackatimePairOverlapUnknown}`,
+	)
+
 	// Genuinely different work on the same project stays additive: an hour of building that was never recorded.
 	const distinct = rollUpHours(
 		devlog,

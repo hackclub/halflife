@@ -73,7 +73,16 @@ const loadRegionInputs = cache(async () => {
 			.include("themeProject", project => project.select("userId"))
 			.all(),
 		db.orm.public.HackatimeLink.where(link => link.themeProject.some(project => project.deletedAt.isNull()))
-			.select("cachedOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "id", "phase", "themeProjectId")
+			.select(
+				"cachedOverlap",
+				"cachedPairOverlap",
+				"cachedSeconds",
+				"hackatimeProject",
+				"hoursApproved",
+				"id",
+				"phase",
+				"themeProjectId",
+			)
 			.include("themeProject", project => project.select("userId"))
 			.all(),
 		recordingsByOwner(db, null),
