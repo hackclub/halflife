@@ -113,7 +113,7 @@ export function AdminSidebar({ groups }: Readonly<{ groups: AdminNavGroup[] }>) 
 								<Link
 									aria-current={active ? "page" : undefined}
 									aria-keyshortcuts={key ? `Alt+${key.toUpperCase()}` : undefined}
-									className={pending ? "hl-admin-link hl-pending" : "hl-admin-link"}
+									className={pending ? "hl-pending" : undefined}
 									href={item.href}
 									key={item.href}
 								>
