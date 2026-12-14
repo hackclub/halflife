@@ -399,6 +399,12 @@ namespace public {
     cachedOverlap    Jsonb?
     overlapFetchedAt TimestampString(3)?
     overlapFetchError String?
+    // Hackatime seconds tracked in the stretch both phases of this project count, measured for the stored
+    // bounds. Written only on the BUILD link when the same tracked project backs both phases: DESIGN keeps
+    // the shared seconds and BUILD gives them back. See measurePairOverlap in lib/hackatime.
+    cachedPairOverlap    Jsonb?
+    pairOverlapFetchedAt TimestampString(3)?
+    pairOverlapError     String?
     // Superseded by cachedOverlap: no longer written or read. Dropped in a later migration.
     cachedSpans      Jsonb?
     spansFetchedAt   TimestampString(3)?
