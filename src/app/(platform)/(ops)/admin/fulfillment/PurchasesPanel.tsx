@@ -2,6 +2,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { Badge, type BadgeTone, Button, EmptyState, Field, Panel, Select, Table } from "@/app/components/ui"
 import type { ShopPurchaseStatus } from "@/lib/enums"
+import { formatCents } from "@/lib/money"
 import type { PurchaseState } from "@/lib/shop-purchase-admin"
 
 export interface PurchaseRow {
@@ -35,9 +36,6 @@ const STATES: { id: PurchaseState; label: string }[] = [
 ]
 
 const day = (timestamp: string | null): string => (timestamp ? timestamp.slice(0, 10) : "—")
-
-const money = (cents: number | null, currency: string | null): string =>
-	cents === null || currency === null ? "—" : `${(cents / 100).toFixed(2)} ${currency}`
 
 /**
  * Every vendor purchase, with the orders it covers. The filters are a plain GET form, so the link and the filter stay the same address: a bookmarked "open, from DigiKey" comes back the same way.
@@ -112,7 +110,7 @@ export function PurchasesPanel({
 								</td>
 								<td className="hl-mono">{day(purchase.orderedAt)}</td>
 								<td className="hl-mono">{day(purchase.deliveredAt)}</td>
-								<td className="hl-num">{money(purchase.costCents, purchase.currency)}</td>
+								<td className="hl-num">{formatCents(purchase.costCents, purchase.currency, "—")}</td>
 								<td className="hl-mono">
 									{purchase.trackingNumber ? (
 										`${purchase.trackingCarrier ?? ""} ${purchase.trackingNumber}`.trim()

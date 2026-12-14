@@ -2,10 +2,10 @@
 
 import Link from "next/link"
 import { useState } from "react"
-import { formatDollars } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import { formatUsd } from "@/lib/money"
 import { fmtHours } from "@/lib/numbers"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
@@ -81,7 +81,7 @@ export function DecidedPanel({
 						<dd>
 							Tier {decision?.tier ?? project.tier ?? "—"}
 							{decision?.grantUsd !== null && decision?.grantUsd !== undefined
-								? ` · ${formatDollars(decision.grantUsd)} grant`
+								? ` · ${formatUsd(decision.grantUsd)} grant`
 								: ""}
 						</dd>
 					</>

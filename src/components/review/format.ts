@@ -29,8 +29,6 @@ export function formatDateTime(iso: string): string {
 	return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
 }
 
-export const formatDollars = (amount: number): string => `$${amount.toFixed(2)}`
-
 export const ageTone = (days: number): "bad" | "warn" | "ok" => (days >= 7 ? "bad" : days >= 3 ? "warn" : "ok")
 
 const VIDEO = /\.(mp4|webm|mov|m4v)(\?|#|$)/i

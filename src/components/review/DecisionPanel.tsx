@@ -3,12 +3,12 @@
 import { useState } from "react"
 import type { DecisionBody } from "@/components/review/api"
 import { ClaimTimer } from "@/components/review/ClaimTimer"
-import { formatDollars } from "@/components/review/format"
 import { MarkdownEditor } from "@/components/review/MarkdownEditor"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Field, FormErrors, Paper } from "@/components/review/ui"
 import { useDecisionDraft } from "@/components/review/useDecisionDraft"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
+import { formatUsd } from "@/lib/money"
 import { fmtHours } from "@/lib/numbers"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
@@ -256,7 +256,7 @@ export function DecisionPanel({
 							<Field
 								hint={
 									picked
-										? `${picked.estimate} · ${formatDollars(picked.grantUsd)} grant`
+										? `${picked.estimate} · ${formatUsd(picked.grantUsd)} grant`
 										: "Pick the tier that matches the scope."
 								}
 								id="tier"
@@ -266,7 +266,7 @@ export function DecisionPanel({
 									<option value="">—</option>
 									{tiers.map(t => (
 										<option disabled={tierCap !== null && t.id > tierCap} key={t.id} value={t.id}>
-											{t.name} · {formatDollars(t.grantUsd)}
+											{t.name} · {formatUsd(t.grantUsd)}
 											{t.id === project.requestedTier ? " (requested)" : ""}
 										</option>
 									))}
@@ -374,7 +374,7 @@ export function DecisionPanel({
 					>
 						Approve · {approveHours(approvedHours, detail.breakdown.hackatimeHours, projectDeflation.on)}
 						{design && picked ? ` · Tier ${picked.id}` : ""}
-						{funded && awardUsd !== null ? ` · ${formatDollars(awardUsd)} grant` : ""}
+						{funded && awardUsd !== null ? ` · ${formatUsd(awardUsd)} grant` : ""}
 					</button>
 					<button
 						className="btn btn--ghost btn--return"

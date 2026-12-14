@@ -1,6 +1,6 @@
-import { formatDollars } from "@/components/review/format"
 import { SafeLink } from "@/components/review/ui"
 import type { BomLine } from "@/lib/bom-schema"
+import { formatUsd } from "@/lib/money"
 
 /**
  * The design's parts list, in Fabricate's review BOM table. Frozen while the phase is in review, so it is what the grant is priced from.
@@ -30,7 +30,7 @@ export function BomSnapshot({ lines, taxShippingUsd }: { lines: BomLine[]; taxSh
 									{line.purpose ? <span className="field__hint"> · {line.purpose}</span> : null}
 								</td>
 								<td className="num">{line.quantity}</td>
-								<td className="num">{formatDollars(line.quantity * line.unitCostUsd)}</td>
+								<td className="num">{formatUsd(line.quantity * line.unitCostUsd)}</td>
 								{showLink ? (
 									<td className="bom-table__link">
 										{line.link ? (
@@ -48,14 +48,14 @@ export function BomSnapshot({ lines, taxShippingUsd }: { lines: BomLine[]; taxSh
 							<tr className="bom-table__total">
 								<th>Tax and shipping</th>
 								<td />
-								<td className="num">{formatDollars(taxShippingUsd)}</td>
+								<td className="num">{formatUsd(taxShippingUsd)}</td>
 								{showLink ? <td /> : null}
 							</tr>
 						) : null}
 						<tr className="bom-table__total">
 							<th>BOM total</th>
 							<td />
-							<td className="num">{formatDollars(parts + taxShippingUsd)}</td>
+							<td className="num">{formatUsd(parts + taxShippingUsd)}</td>
 							{showLink ? <td /> : null}
 						</tr>
 					</tfoot>
