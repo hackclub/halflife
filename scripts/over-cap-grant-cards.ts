@@ -3,6 +3,7 @@ import { displayName } from "../src/lib/display-name"
 import { HcbGrantCardStatus, Phase } from "../src/lib/enums"
 import { grantCardCapUsd } from "../src/lib/grant-card-policy"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Every grant card issued for more than its design's maximum, one line per card: the source, the maker, the project, the amount sent, the maximum, and how far over it went.
@@ -115,8 +116,4 @@ async function main(): Promise<void> {
 	console.error(`${over} card(s) issued over their maximum, out of ${issued.length} card(s) checked`)
 }
 
-try {
-	await main()
-} finally {
-	await db.close()
-}
+await runBackfill(main)

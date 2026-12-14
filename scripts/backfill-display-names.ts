@@ -1,6 +1,7 @@
 import "../src/lib/auth"
 import { syncHcaProfile } from "../src/lib/hca-profile"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Fill in `User.displayName` – HCA's nickname, the name the site shows – for everyone who signed in before the column existed, so the platform stops showing full names only as people happen to come back.
@@ -13,7 +14,7 @@ import db from "../src/lib/prisma8"
  */
 const PACE_MS = 250
 
-async function main() {
+async function main(): Promise<void> {
 	const users = await db.orm.public.User.where({ displayName: null })
 		.where(user => user.accounts.some(account => account.providerId.eq("hca")))
 		.orderBy(user => user.createdAt.asc())
@@ -48,11 +49,4 @@ async function main() {
 	)
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exit(1)
-} finally {
-	await db.close()
-}
+await runBackfill(main)

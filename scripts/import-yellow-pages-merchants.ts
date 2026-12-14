@@ -1,6 +1,7 @@
 import "../src/lib/auth"
 import { merchantSlug } from "../src/lib/grant-card-merchants"
 import db from "../src/lib/prisma8"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Create a grant card merchant for each vendor in the list below, with every Stripe network ID the Yellow Pages file gives it. The file is read from the hackclub/yellow_pages repository.
@@ -48,7 +49,7 @@ async function yellowPagesIds(): Promise<Map<string, string[]>> {
 	return found
 }
 
-async function main() {
+async function main(): Promise<void> {
 	const ids = await yellowPagesIds()
 	const missing = WANTED.filter(name => !ids.has(name))
 	if (missing.length > 0) console.log(`not in Yellow Pages: ${missing.join(", ")}`)
@@ -76,11 +77,4 @@ async function main() {
 	if (!apply) console.log("\ndry run. Pass --apply to write.")
 }
 
-try {
-	await main()
-} catch (err) {
-	console.error(err)
-	process.exit(1)
-} finally {
-	await db.close()
-}
+await runBackfill(main)
