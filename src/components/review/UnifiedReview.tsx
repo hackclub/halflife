@@ -178,10 +178,13 @@ function UnifiedReviewInner({
 
 	const justification = currentValue(JUSTIFICATION_KEY)
 	const reviewerNotes = [
-		reviewerNote("technicalFeatures", "Technical features", technicalFeaturesIn(justification), 4, {
-			onChange: value => setField(JUSTIFICATION_KEY, withTechnicalFeatures(justification, value)),
-			rows: 3,
-		}),
+		// A build's account carries no technical features: it is judged on its demo.
+		detail.kind === "build"
+			? null
+			: reviewerNote("technicalFeatures", "Technical features", technicalFeaturesIn(justification), 4, {
+					onChange: value => setField(JUSTIFICATION_KEY, withTechnicalFeatures(justification, value)),
+					rows: 3,
+				}),
 		reviewerNote("feedback", "Message to the maker", detail.reviewerMessage, 2, { rows: 6 }),
 		reviewerNote("hoursJustification", "Hours justification", hoursJustificationIn(justification), 2, {
 			onChange: value => setField(JUSTIFICATION_KEY, withHoursJustification(justification, value)),
@@ -373,6 +376,7 @@ function UnifiedReviewInner({
 								setSaved(false)
 							}}
 							options={detail.screenshotOptions}
+							previews={detail.screenshotPreviews}
 							value={screenshots}
 						/>
 						{hours}

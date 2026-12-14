@@ -1,6 +1,7 @@
 import "server-only"
-import { or } from "@prisma/orm-postgres/orm-client"
+import { and, or } from "@prisma/orm-postgres/orm-client"
 import { THEME_COMPLETION_BONUS, themeLabel } from "@/lib/config/program"
+import { getTierOrThrow } from "@/lib/config/tiers"
 import { reconcileGrant } from "@/lib/currency"
 import { CoinBucket, HcbGrantCardStatus, LedgerKind, Phase, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
@@ -11,12 +12,14 @@ import type { DecidedValues, DecisionProject, FinalizeInput } from "@/lib/review
 
 /**
  * A design un-approved with its grant kept still has that grant out, and no send path will pay it again. Re-approving it at other terms would leave the maker holding the old grant against a new tier: more than the tier pays, or less with nothing to top it up. So the re-approval is held to the tier and figure the grant was given at, which the un-approval left on the project, and changing them means cancelling the grant first. The cancelled card's spend is then netted off the new one.
+ *
+ * A design whose review was voided (scripts/void-reviewer) is the exception: its new reviewer judges it afresh, so any tier is allowed, and the maker keeps the grant whatever it is. What is returned is the hours that kept grant already bought, so the caller can make sure those hours never also pay coins. Zero everywhere else.
  */
 export async function assertKeptGrantTerms(
 	tx: DbOrTx,
 	themeProjectId: string,
 	terms: { grantUsd: number | null; tier: number | null },
-): Promise<void> {
+): Promise<number> {
 	const liveCard = await tx.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId })
 		.where(card => card.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.AMBIGUOUS]))
 		.select("id")
@@ -27,11 +30,36 @@ export async function assertKeptGrantTerms(
 				.where(topUp => or(topUp.sentAt.isNotNull(), topUp.transactionId.isNotNull()))
 				.select("id")
 				.first()
-	if (!liveCard && !paidTopUp) return
+	const voided = await tx.orm.public.SubmissionReview.where(review => review.voidedAt.isNotNull())
+		.where(review =>
+			review.submission.some(submission =>
+				and(submission.phase.eq(Phase.DESIGN), submission.themeProjectId.eq(themeProjectId)),
+			),
+		)
+		.select("id")
+		.first()
+	if (voided) {
+		// A card the maker handed back was still paid to them once, so it is a kept grant too.
+		const returnedCard =
+			liveCard || paidTopUp
+				? null
+				: await tx.orm.public.HcbGrantCard.where({
+						phase: Phase.DESIGN,
+						status: HcbGrantCardStatus.RETURNED,
+						themeProjectId,
+					})
+						.select("id")
+						.first()
+		if (!liveCard && !paidTopUp && !returnedCard) return 0
+		const kept = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("grantUsd", "tier").first()
+		if (!kept?.tier || (kept.grantUsd ?? 0) <= 0) return 0
+		return getTierOrThrow(kept.tier).fundingHours
+	}
+	if (!liveCard && !paidTopUp) return 0
 	const kept = await tx.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("grantUsd", "tier").first()
 	// No terms on file means nothing was kept: an older un-approval cleared them, and there is nothing to hold the decision to.
-	if (!kept || kept.tier === null) return
-	if (kept.tier === terms.tier && (kept.grantUsd ?? 0) === (terms.grantUsd ?? 0)) return
+	if (!kept || kept.tier === null) return 0
+	if (kept.tier === terms.tier && (kept.grantUsd ?? 0) === (terms.grantUsd ?? 0)) return 0
 	throw new HttpError(
 		"CONFLICT",
 		`This design kept its Tier ${kept.tier} grant (${formatUsd(kept.grantUsd ?? 0)}) when it was un-approved, so it can only be approved again at that tier and grant. To change either, an admin has to cancel the grant on the Grant cards page first`,

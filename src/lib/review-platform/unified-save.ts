@@ -21,6 +21,7 @@ import { HttpError } from "@/lib/errors"
 import { notifyApprovalSentOn } from "@/lib/notifications"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
+import { signedGithubAttachments } from "@/lib/repo-checks"
 import { applyHeldApproval } from "@/lib/review-apply"
 import { airtableProblem, approvalJustification, generatedValues } from "@/lib/review-platform/unified-generated"
 import { publishReviewDecision } from "@/lib/review-publish"
@@ -77,7 +78,9 @@ export async function saveUnifiedReview(
 		.include("submission", handIn =>
 			handIn
 				.select("failureHowToFix", "failureWhatBroke", "notes", "phase", "themeProjectId")
-				.include("themeProject", owned => owned.select("buildStatus", "deletedAt", "designStatus", "userId")),
+				.include("themeProject", owned =>
+					owned.select("buildStatus", "deletedAt", "designStatus", "githubRepo", "userId"),
+				),
 		)
 		.first()
 	const submission = review?.submission
@@ -168,7 +171,11 @@ export async function saveUnifiedReview(
 
 	const cells: { [_: string]: unknown } = {}
 	for (const key of UNIFIED_EDITABLE) cells[fieldKey(YSWS_SUBMISSION.fields[key])] = unifiedCell(key, values[key])
-	cells[fieldKey(YSWS_SUBMISSION.fields.screenshot)] = screenshots.map(url => ({ url }))
+	// A README's pasted GitHub image 404s to Airtable, which fetches the attachment itself; it gets the URL GitHub signs, minted now so it is still good when Airtable reads it.
+	const signed: { [url: string]: string } = await signedGithubAttachments(project.githubRepo, screenshots).catch(
+		() => ({}),
+	)
+	cells[fieldKey(YSWS_SUBMISSION.fields.screenshot)] = screenshots.map(url => ({ url: signed[url] ?? url }))
 	if (input.approve) {
 		cells[fieldKey(YSWS_SUBMISSION.fields.submitToUnified)] = true
 		// The admin sending it on is its T2 Reviewer. Left out on a base without the column, which would refuse the whole write.

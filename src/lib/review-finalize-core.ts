@@ -126,10 +126,10 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 		// A tier's grant buys that tier's funded block of hours, so approved hours below the block step the tier down to the one they earn rather than paying a grant they cannot fund. Under every tier there is no parts grant at all. An explicit grant override is the reviewer's own number and is left alone, and the tier never steps up.
 		const terms = stepTierForHours(input, phase, approving, { grantUsd, tier, tierDef }, approvedHours)
 
-		if (approving && phase === Phase.DESIGN) await assertKeptGrantTerms(tx, project.id, terms)
+		const keptFundedHours = approving && phase === Phase.DESIGN ? await assertKeptGrantTerms(tx, project.id, terms) : 0
 
-		// Both phases mint coins, by different rules. A design pays out only above the hours its grant bought – a declined grant (or a zero override) buys none, so every hour pays. A build has no funded block, so every hour pays. Either way every coin is spendable on anything.
-		const fundedHours = fundedHoursFor(terms)
+		// Both phases mint coins, by different rules. A design pays out only above the hours its grant bought – a declined grant (or a zero override) buys none, so every hour pays. A build has no funded block, so every hour pays. Either way every coin is spendable on anything. A voided design re-approved below the grant it kept still counts the hours that grant bought, so they are not paid twice.
+		const fundedHours = Math.max(fundedHoursFor(terms), keptFundedHours)
 		const decided: DecidedValues = {
 			...terms,
 			approvedHours,

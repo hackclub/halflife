@@ -91,7 +91,8 @@ async function collect(source: FileSource, file: HurtFile, signal: AbortSignal):
   }
   if (file.ext === 'kicad_sch') enqueue(root)
   const companions = (file.ext === 'kicad_pro' ? ['kicad_pcb', 'kicad_sch'] : ['kicad_pro']).flatMap((ext) => {
-    const companion = source.byPath.get(`${base}.${ext}`)
+    const alone = source.files.filter((f) => f.dir === file.dir && f.ext === ext)
+    const companion = source.byPath.get(`${base}.${ext}`) ?? (alone.length === 1 ? alone[0] : undefined)
     return companion ? [{ ext, companion }] : []
   })
   const texts = await Promise.all(companions.map(({ companion }) => read(companion.path)))
@@ -119,7 +120,12 @@ async function collect(source: FileSource, file: HurtFile, signal: AbortSignal):
   const missing = ![...sources.keys()].some((name) => /\.kicad_(sch|pcb)$/.test(name))
   return {
     sources: [...sources].map(([name, text]) => ({ name, text })),
-    stats: missing ? '' : describe(file, sources),
+    stats: missing
+      ? ''
+      : describe(sources, {
+          pcb: file.ext === 'kicad_pcb' ? file.name : companions.find((c) => c.ext === 'kicad_pcb')?.companion.name,
+          sch: file.ext === 'kicad_sch' ? file.name : companions.find((c) => c.ext === 'kicad_sch')?.companion.name,
+        }),
     legacy,
     missing,
   }
@@ -129,10 +135,9 @@ function count(text: string, pattern: RegExp) {
   return text.match(pattern)?.length ?? 0
 }
 
-function describe(file: HurtFile, sources: Map<string, string>) {
-  const stem = file.name.replace(/\.[^.]+$/, '')
+function describe(sources: Map<string, string>, roots: { pcb?: string; sch?: string }) {
   const parts: string[] = []
-  const board = sources.get(`${stem}.kicad_pcb`)
+  const board = roots.pcb && sources.get(roots.pcb)
   if (board) {
     const layers = board.match(/\(layers\s([\s\S]*?)\n\s*\)/)?.[1] ?? ''
     const copper = count(layers, /"[^"]*\.Cu"/g)
@@ -145,7 +150,7 @@ function describe(file: HurtFile, sources: Map<string, string>) {
     const size = boardSize(board)
     if (size) parts.push(size)
   }
-  if (sources.has(`${stem}.kicad_sch`)) {
+  if (roots.sch && sources.has(roots.sch)) {
     const totals = new Map<string, { sheets: number; symbols: number }>()
     const walk = (name: string, open: Set<string>): { sheets: number; symbols: number } => {
       const known = totals.get(name)
@@ -163,7 +168,7 @@ function describe(file: HurtFile, sources: Map<string, string>) {
       totals.set(name, total)
       return total
     }
-    const { sheets, symbols } = walk(`${stem}.kicad_sch`, new Set())
+    const { sheets, symbols } = walk(roots.sch, new Set())
     parts.push(`${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`, `${symbols} symbols`)
   }
   return parts.join(' · ')
@@ -387,7 +392,7 @@ export default function KiCadViewer(props: ViewerProps) {
           message={
             state.value.legacy
               ? 'This file is from KiCad 5 or older. The KiCad viewer reads KiCad 6 and newer, so here is its source.'
-              : 'There is no schematic or board with the same name next to this project, so here is its source.'
+              : 'There is no schematic or board next to this project, so here is its source.'
           }
         />
         <TextViewer {...props} />

@@ -20,6 +20,7 @@ export const GET = withPermission(
 				hasRole(gate.roles, Role.ADMIN)
 				|| hasRole(gate.roles, Role.AUDITOR)
 				|| hasPermission(gate.roles, Permission.REVIEW_HOURS),
+			includeVoided: hasRole(gate.roles, Role.ADMIN) || hasRole(gate.roles, Role.AUDITOR),
 		})
 		if (!detail) return fail("NOT_FOUND", "Submission not found")
 		return ok(detail)

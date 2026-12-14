@@ -1,0 +1,182 @@
+[
+  {
+    "id": "column.public.submission_review.voidReason",
+    "label": "Add column \"voidReason\" to \"submission_review\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "voidReason",
+        "table": "submission_review"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"voidReason\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidReason"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"voidReason\" on \"submission_review\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"voidReason\"",
+        "sql": "ALTER TABLE \"public\".\"submission_review\" ADD COLUMN \"voidReason\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"voidReason\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidReason"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"voidReason\" on \"submission_review\""
+        }
+      },
+      {
+        "description": "verify column \"voidReason\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidReason",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.submission_review.voidedAt",
+    "label": "Add column \"voidedAt\" to \"submission_review\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "voidedAt",
+        "table": "submission_review"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"voidedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"voidedAt\" on \"submission_review\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"voidedAt\"",
+        "sql": "ALTER TABLE \"public\".\"submission_review\" ADD COLUMN \"voidedAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"voidedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"voidedAt\" on \"submission_review\""
+        }
+      },
+      {
+        "description": "verify column \"voidedAt\" has type \"timestamp(3) without time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidedAt",
+          "timestamp(3) without time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.submission_review.voidedById",
+    "label": "Add column \"voidedById\" to \"submission_review\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "voidedById",
+        "table": "submission_review"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"voidedById\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidedById"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"voidedById\" on \"submission_review\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"voidedById\"",
+        "sql": "ALTER TABLE \"public\".\"submission_review\" ADD COLUMN \"voidedById\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"voidedById\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidedById"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"voidedById\" on \"submission_review\""
+        }
+      },
+      {
+        "description": "verify column \"voidedById\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "submission_review",
+          "voidedById",
+          "text"
+        ]
+      }
+    ]
+  }
+]

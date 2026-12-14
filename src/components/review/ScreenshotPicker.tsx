@@ -31,12 +31,15 @@ export function ScreenshotPicker({
 	max,
 	onChange,
 	options,
+	previews,
 	value,
 }: {
 	generated: string[]
 	max: number
 	onChange(urls: string[]): void
 	options: string[]
+	/** A link to show in place of a screenshot's own, when that one will not load in the browser. */
+	previews: { [url: string]: string }
 	value: string[]
 }) {
 	const [drag, setDrag] = useState<Drag | null>(null)
@@ -144,8 +147,8 @@ export function ScreenshotPicker({
 						onDragStart={() => setDrag({ from: "picked", index: i })}
 						{...slot(i)}
 					>
-						<a className="shot-picker__image" href={url} rel="noopener noreferrer" target="_blank">
-							<Thumb url={url} />
+						<a className="shot-picker__image" href={previews[url] ?? url} rel="noopener noreferrer" target="_blank">
+							<Thumb url={previews[url] ?? url} />
 						</a>
 						<div className="shot-picker__bar">
 							<span>{i === 0 ? "Cover" : i + 1}</span>
@@ -226,7 +229,7 @@ export function ScreenshotPicker({
 							title={full ? "Drag onto a slot to swap it in" : "Add"}
 							type="button"
 						>
-							<Thumb url={url} />
+							<Thumb url={previews[url] ?? url} />
 						</button>
 					))}
 				</div>

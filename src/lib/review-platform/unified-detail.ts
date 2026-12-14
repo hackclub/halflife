@@ -5,7 +5,7 @@ import { hasBuildFailureWriteup, projectDisplayTitle } from "@/lib/config/progra
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
-import { readmeImageUrls } from "@/lib/repo-checks"
+import { readmeImageUrls, signedGithubAttachments } from "@/lib/repo-checks"
 import type { UnifiedReviewDetail } from "@/lib/review-platform/types"
 import { airtableProblem, approvalJustification, generatedValues } from "@/lib/review-platform/unified-generated"
 import { unifiedNotesFor } from "@/lib/review-platform/unified-notes"
@@ -108,6 +108,11 @@ export async function getUnifiedReview(
 	])
 	const overrides = parseUnifiedOverrides(review.unifiedOverrides)
 	const screenshots = overrides.screenshots ?? generated.screenshots
+	const pickable = [...new Set([...screenshots, ...generated.screenshots, ...options])]
+	const screenshotPreviews = await signedGithubAttachments(project.githubRepo, pickable).catch((err: unknown) => {
+		console.warn("[unified] README attachments unsigned:", err)
+		return {}
+	})
 
 	const index = queue ? queue.indexOf(review.id) : -1
 	const others = queue ? queue.filter(id => id !== review.id) : []
@@ -136,7 +141,8 @@ export async function getUnifiedReview(
 		reviewedAt: shortStamp(review.createdAt),
 		reviewerMessage: review.feedback.trim(),
 		reviewerName: reviewerSlackName ?? displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
-		screenshotOptions: [...new Set([...screenshots, ...generated.screenshots, ...options])],
+		screenshotOptions: pickable,
+		screenshotPreviews,
 		screenshots,
 		sent: review.unifiedApprovedAt
 			? { at: shortStamp(review.unifiedApprovedAt), by: displayName(review.unifiedApprovedBy) }

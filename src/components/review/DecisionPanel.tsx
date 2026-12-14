@@ -176,7 +176,7 @@ export function DecisionPanel({
 						justification: justificationAt(approvalTime()),
 						...(reason.trim() ? { reason: reason.trim() } : {}),
 						result: "APPROVED",
-						...(technicalFeatures.trim() ? { technicalFeatures: technicalFeatures.trim() } : {}),
+						...(design && technicalFeatures.trim() ? { technicalFeatures: technicalFeatures.trim() } : {}),
 						...(design && picked ? { tier: picked.id } : {}),
 						...deflation,
 					}
@@ -328,18 +328,7 @@ export function DecisionPanel({
 							value={feedback}
 						/>
 					</Field>
-					<Field
-						hint="A quick summary of what the maker actually designed: board, chips, sensors, mechanics. A list or a short sentence both work."
-						id="technical_features"
-						label="Technical features"
-					>
-						<input
-							className="field__input"
-							id="technical_features"
-							onChange={e => setTechnicalFeatures(e.target.value)}
-							value={technicalFeatures}
-						/>
-					</Field>
+					{design ? <FeaturesField onChange={setTechnicalFeatures} value={technicalFeatures} /> : null}
 					<Field
 						hint={hoursJustificationHint(projectDeflation.on, hoursValue, hackatimeCut, deflated)}
 						id="hours_justification"
@@ -444,5 +433,18 @@ export function DecisionPanel({
 				</fieldset>
 			</div>
 		</Paper>
+	)
+}
+
+/** What the maker designed, in the reviewer's words. Only a design is asked for it: a build is judged on its demo. */
+function FeaturesField({ onChange, value }: { onChange(value: string): void; value: string }) {
+	return (
+		<Field
+			hint="A quick summary of what the maker actually designed: board, chips, sensors, mechanics. A list or a short sentence both work."
+			id="technical_features"
+			label="Technical features"
+		>
+			<input className="field__input" id="technical_features" onChange={e => onChange(e.target.value)} value={value} />
+		</Field>
 	)
 }

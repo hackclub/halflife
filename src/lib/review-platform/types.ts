@@ -187,6 +187,8 @@ export interface ReviewShip {
 	claimerName: string | null
 	decision: ReviewDecision | null
 	/** The maker's optional notes about the project, from the submit sheet. */
+	/** A build's demo video, shown on its own above everything else. Missing from offline packs saved before it was sent, which carry it in `imageUrls`. */
+	demoVideoUrl?: string | null
 	extraNotes: string | null
 	/** How the maker would fix it: the second half of a build's failure write-up. Only a split write-up made since the field existed has it. Missing from offline packs saved before it was sent. */
 	failureHowToFix?: string | null
@@ -422,6 +424,8 @@ export interface UnifiedReviewDetail {
 	reviewerMessage: string
 	reviewerName: string
 	screenshotOptions: string[]
+	/** What to show for a screenshot whose own link will not load here: a README's pasted GitHub image, by its freshly signed URL. */
+	screenshotPreviews: { [url: string]: string }
 	screenshots: string[]
 	/** When it reached the unified database, and who sent it from T2 – null for one ticked by hand in the base. Null while it waits. */
 	sent: { at: string; by: string | null } | null
