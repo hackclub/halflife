@@ -1,8 +1,10 @@
 import { rateLimitedInMemory } from "@/lib/api"
+import { type AuditInput, logAudit, logAuditTx } from "@/lib/audit"
 import { PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import db from "@/lib/prisma8"
+import db, { type DbOrTx } from "@/lib/prisma8"
 import { isPhaseDecided } from "@/lib/program"
+import type { RpcGate } from "@/lib/rpc/server"
 
 /**
  * The guards every maker-and-reviewer router was re-writing per procedure: the phase lock pair, the owned-project lookup, the in-memory rate limit, and the reviewable-ship lookup. One spelling each, so a change to what "locked" or "yours" means lands in one place instead of a dozen copies drifting apart.
@@ -16,6 +18,23 @@ export function assertPhaseEditable(
 ): void {
 	if (status === PhaseStatus.in_review) throw new HttpError("PHASE_LOCKED", inReviewMessage)
 	if (status && isPhaseDecided(status)) throw new HttpError("PHASE_LOCKED", decidedMessage)
+}
+
+/** The audit fields a gate supplies itself: every router audit names the caller the same way. */
+type GateAuditInput = Omit<AuditInput, "actorEmail" | "actorId">
+
+/** `logAudit` for the caller on this request, actor fields filled from the gate. */
+export function logGateAudit(gate: RpcGate, input: GateAuditInput): Promise<void> {
+	return logAudit({ ...input, actorEmail: gate.user.email, actorId: gate.user.id })
+}
+
+/** `logAuditTx` for the caller on this request, actor fields filled from the gate. */
+export function logGateAuditTx(
+	tx: DbOrTx,
+	gate: RpcGate,
+	input: GateAuditInput & { ip?: string | null; userAgent?: string | null },
+): Promise<void> {
+	return logAuditTx(tx, { ...input, actorEmail: gate.user.email, actorId: gate.user.id })
 }
 
 /** A caller's own live project, as a query to finish: nobody else's project id resolves, which is what makes another maker's id read as not found. */

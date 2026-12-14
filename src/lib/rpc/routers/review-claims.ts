@@ -1,7 +1,8 @@
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { Permission } from "@/lib/permissions"
 import { claimSubmission, releaseClaim } from "@/lib/review-claims"
+import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { idInput } from "@/lib/schemas/common"
 
@@ -18,10 +19,8 @@ export const reviewClaimsRouter = {
 				{ expiresAt: result.expiresAt, heldBy: result.heldBy },
 			)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.REVIEW_CLAIM,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { expiresAt: result.expiresAt.toISOString() },
 			targetId: input.id,
 			targetType: "PhaseSubmission",
@@ -33,10 +32,8 @@ export const reviewClaimsRouter = {
 	releaseClaim: reviewWrite.input(idInput).handler(async ({ context, input }) => {
 		await releaseClaim(input.id, context.gate.user.id)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.REVIEW_RELEASE,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			targetId: input.id,
 			targetType: "PhaseSubmission",
 		})

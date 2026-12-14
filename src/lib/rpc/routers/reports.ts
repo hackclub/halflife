@@ -5,7 +5,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { maybeAutoHideReportedContent } from "@/lib/report-takedown"
 import { REPORT_TARGET_LABELS } from "@/lib/reports"
-import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, logGateAudit } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { createReportSchema } from "@/lib/schemas/report"
 
@@ -112,10 +112,8 @@ export const reportsRouter = {
 			throw err
 		}
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_CREATE_REPORT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { reason, reportId: report.id },
 			targetId,
 			targetType,

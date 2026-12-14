@@ -4,7 +4,7 @@ import { z } from "zod"
 import { syncLoopsWeekSubmitted } from "@/lib/airtable/loops"
 import { removeSubmissionFromYsws, syncProjectCoverToYsws } from "@/lib/airtable/sync"
 import { markProjectCreated, markSubmission, recomputeActiveDays, recomputeWeek } from "@/lib/analytics"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { listBom } from "@/lib/bom"
 import { bomGapCheck, bomGaps } from "@/lib/bom-gaps"
 import { starterProjectsFor } from "@/lib/config/onboarding"
@@ -28,7 +28,7 @@ import { deleteBlockReason } from "@/lib/project-delete"
 import { createWarmupProject, ensureThemeProject } from "@/lib/provisioning"
 import { checkRepo, type RepoCheck } from "@/lib/repo-checks"
 import { getRepoSyncState, scheduleRepoSync } from "@/lib/repo-sync"
-import { ownProjectQuery } from "@/lib/rpc/router-helpers"
+import { logGateAudit, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { boundedText, cuid, idInput, phaseSchema } from "@/lib/schemas/common"
@@ -138,10 +138,8 @@ export const projectsRouter = {
 
 		after(() => markProjectCreated(project.id, context.gate.user.id))
 		after(() =>
-			logAudit({
+			logGateAudit(context.gate, {
 				action: AuditAction.USER_UPDATE_PROJECT,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { created: WARMUP_THEME.slug, phase: input.phase, requestedTier: input.requestedTier },
 				targetId: project.id,
 				targetType: "ThemeProject",
@@ -218,10 +216,8 @@ export const projectsRouter = {
 		})
 		if (!deleted) throw new HttpError("PHASE_LOCKED", "This project just changed. Reload and try again")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_DELETE_PROJECT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { theme: project.theme, title: project.title },
 			targetId: input.id,
 			targetType: "ThemeProject",
@@ -300,10 +296,8 @@ export const projectsRouter = {
 			.updateAndCount({ githubRepo: syncRepo })
 		if (claimed === 0) throw new HttpError("PHASE_LOCKED", "This project just changed. Reload and try again")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_UPDATE_PROJECT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: { githubRepo: syncRepo },
 				before: { githubRepo: project.githubRepo },
@@ -369,10 +363,8 @@ export const projectsRouter = {
 
 		await markSubmission(context.gate.user.id)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_SUBMIT_PHASE,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				phase: input.phase,
 				submissionId: submission.id,
@@ -395,10 +387,8 @@ export const projectsRouter = {
 	unsubmit: writeProcedure.input(unsubmitSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		await unsubmitPhase(context.gate.user.id, input.id, input.phase)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_UNSUBMIT_PHASE,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { phase: input.phase },
 			targetId: input.id,
 			targetType: "ThemeProject",
@@ -503,10 +493,8 @@ export const projectsRouter = {
 
 		await markProjectCreated(id, context.gate.user.id)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_UPDATE_PROJECT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: { githubRepo: updated.githubRepo, starterProjectId: updated.starterProjectId, title: updated.title },
 				before: { githubRepo: project.githubRepo, starterProjectId: project.starterProjectId, title: project.title },

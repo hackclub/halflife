@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import {
@@ -12,6 +12,7 @@ import { dollars } from "@/lib/money"
 import { Permission } from "@/lib/permissions"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { FULFILLMENT_ORDER_STATUSES, fulfillmentStageOf } from "@/lib/queries/fulfillment"
+import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import {
@@ -84,10 +85,8 @@ export const adminShopRouter = {
 			})
 		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_CREATE_SHOP_ITEM,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					costUsd: item.costUsd,
@@ -128,10 +127,8 @@ export const adminShopRouter = {
 			throw err
 		})
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_CREATE_SHOP_REGION,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { after: { name: region.name } },
 			targetId: region.id,
 			targetType: "ShopRegion",
@@ -159,10 +156,8 @@ export const adminShopRouter = {
 				carrier: body.trackingCarrier ? sanitize(body.trackingCarrier) : null,
 				number: body.trackingNumber ? sanitize(body.trackingNumber) : null,
 			})
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_FULFILL_ORDER,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { after: { status: order.status }, before: { status: before.status } },
 				targetId: id,
 				targetType: "ShopOrder",
@@ -172,10 +167,8 @@ export const adminShopRouter = {
 
 		if (body.action === "REJECT") {
 			const order = await rejectOrder(id, context.gate.user.id, sanitize(body.reason))
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_REJECT_ORDER,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: { status: order.status },
 					before: { status: before.status },
@@ -197,10 +190,8 @@ export const adminShopRouter = {
 				lastActorId: context.gate.user.id,
 			})
 			if (updated !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: { holdReason: reason },
 					before: { holdReason: before.holdReason },
@@ -256,10 +247,8 @@ export const adminShopRouter = {
 		const item = await db.orm.public.ShopItem.where({ id: input.id }).update({ active: false })
 		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_RETIRE_SHOP_ITEM,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { after: { active: false }, before: { active: before.active } },
 			targetId: input.id,
 			targetType: "ShopItem",
@@ -321,10 +310,8 @@ export const adminShopRouter = {
 					await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).update({ priceCredits })
 				}
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_SET_REGION_PRICE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: priceCredits ?? item.priceCredits,
 					before: before?.priceCredits ?? item.priceCredits,
@@ -380,10 +367,8 @@ export const adminShopRouter = {
 				.select("fulfillmentMethod", "fulfillmentStage", "id", "status")
 				.firstOrThrow()
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: { method: order.fulfillmentMethod, stage: fulfillmentStageOf(order) },
 					before: { method: before.fulfillmentMethod, stage: fulfillmentStageOf(before) },
@@ -418,10 +403,8 @@ export const adminShopRouter = {
 		})
 		if (!item) throw new HttpError("NOT_FOUND", "Item not found")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_SHOP_ITEM,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					active: item.active,
@@ -485,10 +468,8 @@ export const adminShopRouter = {
 		const region = await db.orm.public.ShopRegion.where({ id }).update(data)
 		if (!region) throw new HttpError("NOT_FOUND", "Region not found")
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_SHOP_REGION,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: { active: region.active, name: region.name, sortOrder: region.sortOrder },
 				before: { active: before.active, name: before.name, sortOrder: before.sortOrder },

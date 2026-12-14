@@ -1,8 +1,9 @@
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { decodeCursor, pageResult, paginationQuery } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { getShopAccess } from "@/lib/program"
+import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { cuid } from "@/lib/schemas/common"
 import {
@@ -61,10 +62,8 @@ export const shopRouter = {
 	cancelOrder: writeProcedure.input(cancelOrderSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		const order = await cancelOrder(input.id, context.gate.user.id, input.reason ?? null)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_CANCEL_ORDER,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				orderNumber: order.orderNumber,
 				reason: input.reason ?? null,
@@ -103,10 +102,8 @@ export const shopRouter = {
 			input.note ?? null,
 		)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_PLACE_ORDER,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				deliveryPreference: order.deliveryPreference,
 				quantity: order.quantity,

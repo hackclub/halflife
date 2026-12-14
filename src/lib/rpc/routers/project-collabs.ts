@@ -1,7 +1,7 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { z } from "zod"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { participantProjectTitle, projectDisplayTitle, scheduledWeekFor } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
@@ -17,7 +17,7 @@ import { assertWeekStarted, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } fr
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { disableRepoSync, enableRepoSync, getRepoSyncState, runProjectSync } from "@/lib/repo-sync"
 import { HELP_CHANNEL_URL } from "@/lib/routes"
-import { assertNotRateLimited, assertPhaseEditable, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, assertPhaseEditable, logGateAudit, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
@@ -210,10 +210,8 @@ export const projectCollabsRouter = {
 				})
 			})
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_LINK_HACKATIME,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { hackatimeProject: input.hackatimeProject, themeProjectId: input.id },
 				targetId: link.id,
 				targetType: "HackatimeLink",
@@ -328,10 +326,8 @@ export const projectCollabsRouter = {
 
 		if (!input.enabled) {
 			await disableRepoSync(input.id, context.gate.user.id)
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_UPDATE_REPO_SYNC,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { enabled: false },
 				targetId: input.id,
 				targetType: "ThemeProject",
@@ -343,10 +339,8 @@ export const projectCollabsRouter = {
 
 		const { files, repo } = await enableRepoSync(input.id, context.gate.user.id, input.repo)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_UPDATE_REPO_SYNC,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				enabled: true,
 				files: files.map(f => ({ bytes: f.bytes, path: f.path })),
@@ -422,10 +416,8 @@ export const projectCollabsRouter = {
 				.deleteAndCount()
 			if (removed !== 1) throw new HttpError("PHASE_LOCKED", "This phase moved while its link was being removed")
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_UNLINK_HACKATIME,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { hackatimeProject: link.hackatimeProject, themeProjectId: input.id },
 				targetId: input.linkId,
 				targetType: "HackatimeLink",

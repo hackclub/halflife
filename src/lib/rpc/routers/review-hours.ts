@@ -2,7 +2,7 @@ import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { markHeldApproval, mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusForResult } from "@/lib/airtable/sync-labels"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { lockUserCredit } from "@/lib/currency"
 import { Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
@@ -15,6 +15,7 @@ import { composeJustification, signedJustification } from "@/lib/review-platform
 import { getReviewDetail } from "@/lib/review-platform/queries"
 import { reviewViewerFor } from "@/lib/review-platform/viewer"
 import { withFields } from "@/lib/rows"
+import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { cuid } from "@/lib/schemas/common"
@@ -255,10 +256,8 @@ export const reviewHoursRouter = {
 		})
 
 		// No single target: a batch can mix sessions and links across projects, so naming the first change as a WorkSession would misdescribe the rest. The changes themselves are the record.
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.REVIEW_APPROVE_HOURS,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { changes: applied },
 			targetId: null,
 			targetType: null,

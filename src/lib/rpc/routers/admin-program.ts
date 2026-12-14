@@ -1,10 +1,11 @@
 import { z } from "zod"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { importMacondoProjects } from "@/lib/macondo-projects-csv"
 import { Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
+import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { programEventCreateSchema, programEventUpdateSchema, programSettingsSchema } from "@/lib/schemas/admin"
 import { cuid, idInput } from "@/lib/schemas/common"
@@ -34,10 +35,8 @@ export const adminProgramRouter = {
 		if (upcoming.length > 0)
 			await db.orm.public.ProgramEvent.where(event => event.id.in(upcoming.map(row => row.id))).deleteAndCount()
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_DELETE_PROGRAM_EVENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				events: upcoming.map(row => ({
 					id: row.id,
@@ -82,10 +81,8 @@ export const adminProgramRouter = {
 			return rows
 		})
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_CREATE_PROGRAM_EVENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					colour: fields.colour,
@@ -111,10 +108,8 @@ export const adminProgramRouter = {
 
 		await db.orm.public.ProgramEvent.where({ id: input.id }).delete()
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_DELETE_PROGRAM_EVENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				before: {
 					colour: before.colour,
@@ -168,10 +163,8 @@ export const adminProgramRouter = {
 				startsAt: parseDbTimestamp(updated.startsAt).toISOString(),
 			}
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_UPDATE_PROGRAM_EVENT,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: {
 						colour: event.colour,
@@ -219,10 +212,8 @@ export const adminProgramRouter = {
 			submissionsCloseAt: iso(row.submissionsCloseAt),
 		}
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_PROGRAM_SETTINGS,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				after: {
 					airtableSyncEnabled: settings.airtableSyncEnabled,

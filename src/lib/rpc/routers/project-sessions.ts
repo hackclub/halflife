@@ -1,7 +1,7 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import { recomputeActiveDays, recomputeWeek } from "@/lib/analytics"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { scheduledWeekFor } from "@/lib/config/program"
 import { lockUserCredit } from "@/lib/currency"
 import { HoursSource, MediaType, Phase, Theme } from "@/lib/enums"
@@ -25,7 +25,7 @@ import {
 } from "@/lib/program"
 import { assertNoOwedReel } from "@/lib/reel-gate"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { assertPhaseEditable, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import { assertPhaseEditable, logGateAudit, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { cuid } from "@/lib/schemas/common"
@@ -222,10 +222,8 @@ export const projectSessionsRouter = {
 			return { ...full, media: full.media ?? [], timelapses: full.timelapses ?? [] }
 		})
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_CREATE_SESSION,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: {
 				hoursClaimed: input.hoursClaimed,
 				hoursSource: input.hoursSource,
@@ -349,10 +347,8 @@ export const projectSessionsRouter = {
 				return tx.orm.public.WorkSession.whereUnique({ id: sessionId }).firstOrThrow()
 			})
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_UPDATE_SESSION,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: {
 					after: { hoursClaimed: updated.hoursClaimed, timelapses: want ?? [...have], title: updated.title },
 					before: { hoursClaimed: session.hoursClaimed, timelapses: [...have], title: session.title },

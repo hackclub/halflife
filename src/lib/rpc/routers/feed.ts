@@ -18,7 +18,7 @@ import { hasPermission, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { PLATFORM_INFO, readPublicReelLink } from "@/lib/public-reels"
 import { assertNoOwedReel, reelLockReason } from "@/lib/reel-gate"
-import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, logGateAudit } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { cuid, idInput } from "@/lib/schemas/common"
 import { commentSchema, createPostSchema, likeSchema, publicReelLinksSchema } from "@/lib/schemas/feed"
@@ -143,10 +143,8 @@ export const feedRouter = {
 
 		const comment = await addComment(input.id, context.gate.user.id, input.body)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_COMMENT_POST,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { postId: input.id },
 			targetId: comment.id,
 			targetType: "PostComment",
@@ -184,10 +182,8 @@ export const feedRouter = {
 				width: input.width ?? null,
 			})
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.USER_CREATE_POST,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { kind: post.kind, themeProjectId: post.project?.id ?? null },
 				targetId: post.id,
 				targetType: "Post",
@@ -204,10 +200,8 @@ export const feedRouter = {
 	deleteComment: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const commentCount = await deleteOwnComment(input.id, context.gate.user.id)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_DELETE_COMMENT,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			targetId: input.id,
 			targetType: "PostComment",
 		})
@@ -232,10 +226,8 @@ export const feedRouter = {
 
 		await deleteOwnPost(input.id, context.gate.user.id)
 
-		await logAudit({
+		await logGateAudit(context.gate, {
 			action: AuditAction.USER_DELETE_POST,
-			actorEmail: context.gate.user.email,
-			actorId: context.gate.user.id,
 			metadata: { checkpointKey: post.checkpointKey },
 			targetId: input.id,
 			targetType: "Post",

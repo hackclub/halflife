@@ -2,7 +2,7 @@ import { after } from "next/server"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { syncSubmissionToYsws } from "@/lib/airtable/sync"
 import { markSubmission } from "@/lib/analytics"
-import { AuditAction, logAudit } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { bomLockReason, listBom, MAX_BOM_ITEMS, syncBomToAirtable } from "@/lib/bom"
 import { readRepoBom } from "@/lib/bom-import"
 import {
@@ -24,7 +24,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { starterProblem } from "@/lib/project-starter"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, logGateAudit } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import {
 	bomRepoSyncSchema,
@@ -131,10 +131,8 @@ export const adminOpsRouter = {
 
 			await markSubmission(project.userId)
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_FORCE_SUBMIT_PHASE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { ownerId: project.userId, phase: input.phase, reason: input.reason, submissionId: submission.id },
 				targetId: input.id,
 				targetType: "ThemeProject",
@@ -158,10 +156,8 @@ export const adminOpsRouter = {
 
 			const { userId } = await withdrawFromReview(input.id, input.phase)
 
-			await logAudit({
+			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_UNSUBMIT_PHASE,
-				actorEmail: context.gate.user.email,
-				actorId: context.gate.user.id,
 				metadata: { ownerId: userId, phase: input.phase, reason: input.reason },
 				targetId: input.id,
 				targetType: "ThemeProject",
@@ -445,10 +441,8 @@ export const adminOpsRouter = {
 			if (!isTruthy(updated)) throw new HttpError("NOT_FOUND", "Project not found")
 
 			if (data.submissionExtensionUntil !== undefined)
-				await logAudit({
+				await logGateAudit(context.gate, {
 					action: AuditAction.ADMIN_GRANT_EXTENSION,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
 					metadata: {
 						after:
 							updated.submissionExtensionUntil === null
@@ -464,20 +458,16 @@ export const adminOpsRouter = {
 				})
 
 			if (data.theme !== undefined)
-				await logAudit({
+				await logGateAudit(context.gate, {
 					action: AuditAction.ADMIN_MOVE_PROJECT,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
 					metadata: { after: updated.theme, before: before.theme },
 					targetId: id,
 					targetType: "ThemeProject",
 				})
 
 			if (data.starterProjectId !== undefined)
-				await logAudit({
+				await logGateAudit(context.gate, {
 					action: AuditAction.ADMIN_SET_PROJECT_STARTER,
-					actorEmail: context.gate.user.email,
-					actorId: context.gate.user.id,
 					metadata: { after: updated.starterProjectId, before: before.starterProjectId },
 					targetId: id,
 					targetType: "ThemeProject",
