@@ -12,7 +12,7 @@ import { parseDbTimestamp } from "@/lib/time"
  *
  * - A phase in review is on a reviewer's desk; unsubmitting takes it back.
  *
- * - An approved phase, a grant, or a coin in the ledger means money was paid against the project, and the ledger has to keep pointing at a live one.
+ * - An approved phase, a grant, or a net coin in the ledger means money was paid against the project, and the ledger has to keep pointing at a live one. An approval that was taken back and fully reversed nets to zero in every pot, so it does not hold the project on its own – the maker is left where they started, and so is the ledger.
  *
  * - An open dispute is still waiting on a reviewer's second look.
  *
@@ -47,14 +47,19 @@ export async function deleteBlockReason(
 
 	const dbOrTx = client ?? db
 	const [ledger, topUps, cards, disputes] = await Promise.all([
-		dbOrTx.orm.public.LedgerEntry.where({ themeProjectId: project.id }).aggregate(a => ({ count: a.count() })),
+		// Per-pot nets, not a row count: an approval taken back reverses to zero in both pots (the
+		// +10 minted, the -10 clawed back), and a project left holding nothing has nothing for the
+		// ledger to point at. Any pot still holding a net sum – spendable or banked – keeps it live.
+		dbOrTx.orm.public.LedgerEntry.where({ themeProjectId: project.id })
+			.groupBy("bucket")
+			.aggregate(group => ({ total: group.sum("amount") })),
 		dbOrTx.orm.public.HcbGrantTopUp.where({ themeProjectId: project.id }).aggregate(a => ({ count: a.count() })),
 		dbOrTx.orm.public.HcbGrantCard.where({ themeProjectId: project.id }).aggregate(a => ({ count: a.count() })),
 		dbOrTx.orm.public.ReviewDispute.where({ resolvedAt: null })
 			.where(dispute => dispute.submission.some(submission => submission.themeProjectId.eq(project.id)))
 			.aggregate(a => ({ count: a.count() })),
 	])
-	if (ledger.count > 0 || topUps.count > 0 || cards.count > 0)
+	if (ledger.some(row => (row.total ?? 0) !== 0) || topUps.count > 0 || cards.count > 0)
 		return "This project has earned coins or funding, so it can't be deleted"
 	if (disputes.count > 0) return "A reviewer is still taking a second look, so it can't be deleted yet"
 	return null
