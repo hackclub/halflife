@@ -22,7 +22,7 @@ const divergent = {
 	byUserId: new Map([["cmuser123", row("recSignup")]]),
 }
 
-async function main(): Promise<void> {
+function main(): void {
 	// The regression: this is the pair that used to match nothing at all, because the account was issued a different address than the one on the sign-up row.
 	check(
 		"id finds the row when the emails disagree",

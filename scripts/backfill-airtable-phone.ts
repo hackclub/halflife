@@ -87,9 +87,9 @@ async function phoneFor(userId: string): Promise<PhoneLookup> {
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
+	if (!config) 
 		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-	}
+	
 	const key = fieldKey(YSWS_SUBMISSION.fields.phone)
 
 	const projects = await db.orm.public.ThemeProject.where({ deletedAt: null }).select("id", "title", "userId").all()

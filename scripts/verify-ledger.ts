@@ -102,7 +102,7 @@ async function main() {
 		const buildSplit = buildCoinsFor(18)
 		const expectedTotal = buildSplit.spendable + THEME_COMPLETION_BONUS
 
-		async function approve() {
+		const approve = async (): Promise<Awaited<ReturnType<typeof finalizeReview>>> => {
 			const submission = await db.orm.public.PhaseSubmission.create({
 				phase: Phase.BUILD,
 				themeProjectId: project.id,

@@ -20,16 +20,16 @@ const commit = process.argv.includes("--commit")
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
+	if (!config) 
 		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-	}
+	
 
 	const field = YSWS_SUBMISSION.fields.starterProject
-	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) {
+	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) 
 		throw new Error(
 			`The \`${field.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 		)
-	}
+	
 
 	const projects = await db.orm.public.ThemeProject.where({ deletedAt: null })
 		.where(project => project.starterProjectId.isNotNull())

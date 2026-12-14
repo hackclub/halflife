@@ -101,7 +101,7 @@ export async function applyCellUpdates(
  * all of them, and one (verify-pii) had already grown runBackfill's explicit exit to escape the auth
  * pool handle the others drain around.
  */
-export async function runVerify(main: () => Promise<void>, scratchUserIds: readonly string[]): Promise<never> {
+export async function runVerify(main: () => Promise<void> | void, scratchUserIds: readonly string[]): Promise<never> {
 	try {
 		await main()
 	} catch (err) {
@@ -117,7 +117,7 @@ export async function runVerify(main: () => Promise<void>, scratchUserIds: reado
 	process.exit(process.exitCode ?? 0)
 }
 
-export async function runBackfill(main: () => Promise<void>): Promise<never> {
+export async function runBackfill(main: () => Promise<void> | void): Promise<never> {
 	try {
 		await main()
 	} catch (err) {

@@ -39,17 +39,17 @@ async function currentCells(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
+	if (!config) 
 		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-	}
+	
 
 	const field = YSWS_SUBMISSION.fields.additionalJustification
 	// Probed by name, because `columnExists` reads Airtable's `UNKNOWN_FIELD_NAME` refusal; written by `fieldKey`, which is the id once the base is written by id.
-	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) {
+	if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) 
 		throw new Error(
 			`The \`${field.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 		)
-	}
+	
 	const key = fieldKey(field)
 
 	const projects = await db.orm.public.ThemeProject.select("id", "title").all()
@@ -59,11 +59,11 @@ async function main() {
 	}
 
 	// A link to nowhere is worse than no link, so a deployment without a public origin stops here rather than writing `/projects/…`.
-	if (!appBaseUrl()) {
+	if (!appBaseUrl()) 
 		throw new Error(
 			"Set NEXT_PUBLIC_APP_URL (or BETTER_AUTH_URL) to the public origin before backfilling the project link",
 		)
-	}
+	
 
 	const records = await syncedSubmissionRecords(projects.map(p => p.id))
 

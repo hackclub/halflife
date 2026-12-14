@@ -276,7 +276,7 @@ export async function checkRepo(
 		checks.push(
 			table
 				? {
-						detail: `${plural(table.rows, "row")}`,
+						detail: plural(table.rows, "row"),
 						key: "readme_bom",
 						label: "BOM table in README",
 						status: "pass",

@@ -89,17 +89,17 @@ async function currentRows(
 }
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
+	if (!config) 
 		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-	}
+	
 
 	// Probed by name, because `columnExists` reads Airtable's `UNKNOWN_FIELD_NAME` refusal; written by `fieldKey`, which is the id once the base is written by id.
 	for (const field of Object.values(COLUMNS))
-		if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) {
+		if (!(await columnExists(config, YSWS_SUBMISSION.tableId, field.name))) 
 			throw new Error(
 				`The \`${field.name}\` column is not on ${YSWS_SUBMISSION.tableId}; create it in Airtable before backfilling.`,
 			)
-		}
+		
 
 	const keys = new Map<string, string>()
 	for (const [key, field] of Object.entries(COLUMNS)) keys.set(key, fieldKey(field))

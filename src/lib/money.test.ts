@@ -46,7 +46,7 @@ describe("formatUsd", () => {
 describe("formatCents", () => {
 	test("renders cents with their currency code, grouped", () => {
 		expect(formatCents(1040, "USD", "—")).toBe("10.40 USD")
-		expect(formatCents(123450, "EUR", "—")).toBe("1,234.50 EUR")
+		expect(formatCents(123_450, "EUR", "—")).toBe("1,234.50 EUR")
 	})
 
 	test("falls back when either half is unset", () => {

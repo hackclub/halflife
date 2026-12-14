@@ -122,9 +122,9 @@ async function writeTickUpdates(
 
 async function main() {
 	const config = getAirtableConfig()
-	if (!config) {
+	if (!config) 
 		throw new Error("Set AIRTABLE_API_KEY and AIRTABLE_BASE_ID first")
-	}
+	
 
 	const projects = await db.orm.public.ThemeProject.select("deletedAt", "id", "theme", "title", "userId")
 		.include("submissions", submissions => submissions.select("phase", "scheduledWeek"))

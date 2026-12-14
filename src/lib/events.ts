@@ -143,8 +143,8 @@ export function weekLabel(days: readonly string[]): string {
 
 /** Minutes from local midnight to `at` in `timeZone`. */
 export function minutesInDay(at: Date, timeZone: string): number {
-	const [, , , hour, minute] = wallClockFields(at, timeZone)
-	return hour * 60 + minute
+	const fields = wallClockFields(at, timeZone)
+	return (fields[3] ?? 0) * 60 + (fields[4] ?? 0)
 }
 
 /**

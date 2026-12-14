@@ -128,12 +128,13 @@ export function wallClockFields(at: Date, timeZone: string): [number, number, nu
  * Minutes are padded whenever there is no hour to carry them – the media-clock reading both players
  * (reels and the review timelapse player) now share, instead of one padding and one not.
  */
+const pad2 = (n: number): string => n.toString().padStart(2, "0")
+
 export function formatClock(seconds: number): string {
 	const s = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0
 	const h = Math.floor(s / 3600)
 	const m = Math.floor((s % 3600) / 60)
-	const pad = (n: number): string => n.toString().padStart(2, "0")
-	return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`
+	return h > 0 ? `${h}:${pad2(m)}:${pad2(s % 60)}` : `${pad2(m)}:${pad2(s % 60)}`
 }
 
 /** How far ahead of UTC a timezone's wall clock is at an instant, in ms. */
