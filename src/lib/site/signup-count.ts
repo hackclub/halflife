@@ -1,6 +1,6 @@
 import "server-only"
 import { cachedAirtableWalk } from "@/lib/airtable/cache"
-import { type AirtableConfig, AirtableListSchema, airtableFetch, withRateLimitRetry } from "@/lib/airtable/client"
+import { type AirtableConfig, airtablePages } from "@/lib/airtable/client"
 import { fieldKey, RSVP, RSVP_TABLE_ID } from "@/lib/airtable/schema"
 import { messageOf } from "@/lib/errors"
 
@@ -18,9 +18,6 @@ import { messageOf } from "@/lib/errors"
  * `getAirtableConfig()` returning null (no key configured, e.g. a local checkout) is not an error: the caller gets `null` and the page shows no number, which is the same state it is in before the first fetch lands.
  */
 
-/** Airtable's page size. Also the walk's memory bound: one page of addresses. */
-const PAGE_SIZE = 100
-
 /**
  * The number of distinct addresses on the list, or null if Airtable is not configured or does not answer.
  */
@@ -34,21 +31,15 @@ export const countSignups = cachedAirtableWalk(walkSignups)
 async function walkSignups(config: AirtableConfig): Promise<number | null> {
 	const emailField = fieldKey(RSVP.fields.email)
 	const seen = new Set<string>()
-	let offset: string | undefined
 	try {
-		do {
-			const query = `pageSize=${PAGE_SIZE}&fields%5B%5D=${encodeURIComponent(emailField)}${
-				offset ? `&offset=${encodeURIComponent(offset)}` : ""
-			}`
-			const page = await withRateLimitRetry("countSignups", () =>
-				airtableFetch(AirtableListSchema, config, `${encodeURIComponent(RSVP_TABLE_ID)}?${query}`),
-			)
-			for (const record of page.records) {
+		for await (const page of airtablePages(config, RSVP_TABLE_ID, {
+			fields: [emailField],
+			operation: "countSignups",
+		}))
+			for (const record of page) {
 				const email = record.fields[emailField]
 				if (typeof email === "string" && email.trim()) seen.add(email.trim().toLowerCase())
 			}
-			;({ offset } = page)
-		} while (offset)
 	} catch (err) {
 		// The message says what went wrong; a timeout's object dump is 30 lines of DOMException error codes.
 		console.warn(`[signup-count] could not count the sign-up list: ${messageOf(err)}`)

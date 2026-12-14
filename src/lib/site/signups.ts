@@ -1,6 +1,12 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises"
 import path from "node:path"
-import { AirtableCreatedSchema, AirtableListSchema, airtableFetch, withRateLimitRetry } from "@/lib/airtable/client"
+import {
+	AirtableCreatedSchema,
+	AirtableListSchema,
+	airtableFetch,
+	airtablePages,
+	withRateLimitRetry,
+} from "@/lib/airtable/client"
 import { bufferRsvp, recordDirectSignup } from "@/lib/airtable/rsvp"
 import { messageOf } from "@/lib/errors"
 import { rateLimited } from "@/lib/rate-limit"
@@ -58,17 +64,10 @@ async function countAirtableRecords(config: { apiKey: string; baseId: string }, 
 	const now = Date.now()
 	if (cachedSignupCount && cachedSignupCount.table === table && now - cachedSignupCount.at < SIGNUP_COUNT_TTL_MS)
 		return cachedSignupCount.value
+	// `table` here is the raw name (the caller encodes its own copy for the lookup fetch); the walk encodes it.
 	let count = 0
-	let offset: string | undefined
-	do {
-		const params = new URLSearchParams({ "fields[]": "email", pageSize: "100" })
-		if (offset) params.set("offset", offset)
-		const data = await withRateLimitRetry("signup-count", () =>
-			airtableFetch(AirtableListSchema, config, `${table}?${params.toString()}`),
-		)
-		count += data.records?.length ?? 0
-		;({ offset } = data)
-	} while (offset)
+	for await (const page of airtablePages(config, table, { fields: ["email"], operation: "signup-count" }))
+		count += page.length
 	cachedSignupCount = { at: now, table, value: count }
 	return count
 }
@@ -86,7 +85,8 @@ export async function recordSignup(email: string, ip = "unknown", meta: SignupMe
 
 	if (airtableToken && airtableBase) {
 		// The Signups table. It used to default to "Table 1", which is not in the base, so any deployment without AIRTABLE_TABLE_NAME failed every signup; the platform already names this table in AIRTABLE_RSVP_TABLE_ID.
-		const table = encodeURIComponent(process.env.AIRTABLE_TABLE_NAME ?? process.env.AIRTABLE_RSVP_TABLE_ID ?? "Signups")
+		const tableName = process.env.AIRTABLE_TABLE_NAME ?? process.env.AIRTABLE_RSVP_TABLE_ID ?? "Signups"
+		const table = encodeURIComponent(tableName)
 		const config = { apiKey: airtableToken, baseId: airtableBase }
 
 		/**
@@ -150,7 +150,7 @@ export async function recordSignup(email: string, ip = "unknown", meta: SignupMe
 
 		let referralCode: string
 		try {
-			referralCode = String((await countAirtableRecords(config, table)) + 1)
+			referralCode = String((await countAirtableRecords(config, tableName)) + 1)
 		} catch (err) {
 			console.error(`[signup] Airtable count failed: ${messageOf(err)}`)
 			return bufferInstead("count failed")

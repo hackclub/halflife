@@ -1,11 +1,9 @@
 import "server-only"
 import {
 	type AirtableConfig,
-	AirtableListSchema,
 	type AirtableRecord,
-	airtableFetch,
 	getAirtableConfig,
-	withRateLimitRetry,
+	listAllAirtableRecords,
 } from "@/lib/airtable/client"
 import { type FieldDef, fieldKey, YSWS_PENDING_REVIEW, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { projectWeekLabel } from "@/lib/airtable/sync-labels"
@@ -208,19 +206,8 @@ function parseRow(record: AirtableRecord): { ok: true; row: ParsedWarmupRow } | 
 	}
 }
 
-async function listWarmupRecords(config: AirtableConfig): Promise<AirtableRecord[]> {
-	const records: AirtableRecord[] = []
-	let offset: string | undefined
-	do {
-		const params = new URLSearchParams({ pageSize: "100" })
-		if (offset) params.set("offset", offset)
-		const page = await withRateLimitRetry("listWarmupProjects", () =>
-			airtableFetch(AirtableListSchema, config, `${YSWS_SUBMISSION.tableId}?${params.toString()}`),
-		)
-		records.push(...(page.records ?? []))
-		;({ offset } = page)
-	} while (offset)
-	return records
+function listWarmupRecords(config: AirtableConfig): Promise<AirtableRecord[]> {
+	return listAllAirtableRecords(config, YSWS_SUBMISSION.tableId, { operation: "listWarmupProjects" })
 }
 
 // ─── Idempotency ─────────────────────────────────────────────────────────────

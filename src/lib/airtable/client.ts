@@ -151,6 +151,56 @@ export type AirtableRecord = z.infer<typeof AirtableRecordSchema>
 /** A list page: the records plus the cursor for the next one. */
 export const AirtableListSchema = z.object({ offset: z.string().optional(), records: z.array(AirtableRecordSchema) })
 
+/** What one table walk asks for. `operation` names the walk in the rate-limit retry log. */
+export interface AirtableListOptions {
+	fields?: readonly string[]
+	filterByFormula?: string
+	operation: string
+	pageSize?: number
+}
+
+/**
+ * Every page of a table list, in walk order, behind the rate-limit retry.
+ *
+ * The paging loop and the `fields[]` encoding were re-typed at seven call sites (and an eighth in the
+ * backfill skeleton), each with its own spelling – one interpolating the table id unencoded. They live
+ * here so a fix to any of them lands everywhere. A generator, so walkers that aggregate per page (the
+ * signup counter, the referral leaderboard) keep their one-page memory profile; `listAllAirtableRecords`
+ * collects for callers that want the rows whole.
+ */
+export async function* airtablePages(
+	config: AirtableConfig,
+	tableId: string,
+	options: AirtableListOptions,
+): AsyncGenerator<AirtableRecord[]> {
+	const fieldsQs = (options.fields ?? []).map(field => `fields%5B%5D=${encodeURIComponent(field)}`).join("&")
+	let offset: string | undefined
+	do {
+		const page = await withRateLimitRetry(options.operation, () =>
+			airtableFetch(
+				AirtableListSchema,
+				config,
+				`${encodeURIComponent(tableId)}?pageSize=${options.pageSize ?? 100}${fieldsQs ? `&${fieldsQs}` : ""}${
+					options.filterByFormula ? `&filterByFormula=${encodeURIComponent(options.filterByFormula)}` : ""
+				}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
+			),
+		)
+		yield page.records
+		;({ offset } = page)
+	} while (offset)
+}
+
+/** Every record of a table list, collected. The walkers that aggregate per page use `airtablePages` instead. */
+export async function listAllAirtableRecords(
+	config: AirtableConfig,
+	tableId: string,
+	options: AirtableListOptions,
+): Promise<AirtableRecord[]> {
+	const records: AirtableRecord[] = []
+	for await (const page of airtablePages(config, tableId, options)) records.push(...page)
+	return records
+}
+
 /** A create, which reports the id of the row it made. */
 export const AirtableCreatedSchema = z.object({ id: z.string() })
 

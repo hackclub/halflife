@@ -1,6 +1,6 @@
 import "server-only"
 import { cachedAirtableWalk } from "@/lib/airtable/cache"
-import { type AirtableConfig, AirtableListSchema, airtableFetch, withRateLimitRetry } from "@/lib/airtable/client"
+import { type AirtableConfig, airtablePages } from "@/lib/airtable/client"
 import { fieldKey, RSVP, RSVP_TABLE_ID } from "@/lib/airtable/schema"
 
 /**
@@ -19,9 +19,6 @@ import { fieldKey, RSVP, RSVP_TABLE_ID } from "@/lib/airtable/schema"
 const EMAIL_FIELD = fieldKey(RSVP.fields.email)
 const REFERRED_BY_FIELD = fieldKey(RSVP.fields.referredBy)
 const REFERRAL_NUMBER_FIELD = "Loops - halfLifeReferralNumber"
-
-/** Airtable's page size, and the walk's memory bound. */
-const PAGE_SIZE = 100
 
 export interface ReferralLeaderRow {
 	code: string
@@ -52,41 +49,26 @@ function asText(value: unknown): string | null {
 }
 
 async function walkReferrals(config: AirtableConfig): Promise<ReferralLeaderboard | null> {
-	const want = [EMAIL_FIELD, REFERRED_BY_FIELD, REFERRAL_NUMBER_FIELD]
-		.map(field => `fields%5B%5D=${encodeURIComponent(field)}`)
-		.join("&")
+	const fields = [EMAIL_FIELD, REFERRED_BY_FIELD, REFERRAL_NUMBER_FIELD]
 
 	/** code → the email that owns it, for naming the link's author. */
 	const owners = new Map<string, string>()
 	/** Lowercased signup email → the referral code it came through. */
 	const attributed = new Map<string, string>()
 
-	let offset: string | undefined
 	try {
-		do {
-			const page = await withRateLimitRetry("referralLeaderboard", () =>
-				airtableFetch(
-					AirtableListSchema,
-					config,
-					`${encodeURIComponent(RSVP_TABLE_ID)}?pageSize=${PAGE_SIZE}&${want}${
-						offset ? `&offset=${encodeURIComponent(offset)}` : ""
-					}`,
-				),
-			)
-
-			for (const { fields } of page.records) {
-				const email = asText(fields[EMAIL_FIELD])?.toLowerCase() ?? null
+		for await (const page of airtablePages(config, RSVP_TABLE_ID, { fields, operation: "referralLeaderboard" }))
+			for (const { fields: row } of page) {
+				const email = asText(row[EMAIL_FIELD])?.toLowerCase() ?? null
 
 				// The row's own code, so a link can be shown against an address.
-				const code = asText(fields[REFERRAL_NUMBER_FIELD])
+				const code = asText(row[REFERRAL_NUMBER_FIELD])
 				if (code && email && !owners.has(code)) owners.set(code, email)
 
 				// Attribute each person once, and to a real link: a first row with no referrer must not shadow a later one that has it, and the list can hold the same address more than once.
-				const referredBy = asText(fields[REFERRED_BY_FIELD])
+				const referredBy = asText(row[REFERRED_BY_FIELD])
 				if (email && referredBy && !attributed.has(email)) attributed.set(email, referredBy)
 			}
-			;({ offset } = page)
-		} while (offset)
 	} catch (err) {
 		console.warn("[referrals] could not read the sign-up list:", err)
 		return null

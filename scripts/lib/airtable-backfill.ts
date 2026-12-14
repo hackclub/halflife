@@ -1,9 +1,4 @@
-import {
-	type AirtableConfig,
-	AirtableListSchema,
-	airtableFetch,
-	withRateLimitRetry,
-} from "../../src/lib/airtable/client"
+import { type AirtableConfig, airtablePages } from "../../src/lib/airtable/client"
 import { YSWS_SUBMISSION } from "../../src/lib/airtable/schema"
 import { recordIdsFromSyncEvents } from "../../src/lib/airtable/sync"
 import { updateYswsRecord } from "../../src/lib/airtable/ysws"
@@ -31,20 +26,9 @@ export async function listTableCells(
 	keys: readonly string[],
 	label: string,
 ): Promise<Map<string, { [_: string]: unknown }>> {
-	const fieldsQs = keys.map(key => `fields%5B%5D=${encodeURIComponent(key)}`).join("&")
 	const byId = new Map<string, { [_: string]: unknown }>()
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry(label, () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(tableId)}?pageSize=100${fieldsQs ? `&${fieldsQs}` : ""}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const record of page.records) byId.set(record.id, record.fields)
-		;({ offset } = page)
-	} while (offset)
+	for await (const page of airtablePages(config, tableId, { fields: keys, operation: label }))
+		for (const record of page) byId.set(record.id, record.fields)
 	return byId
 }
 

@@ -6,6 +6,7 @@ import {
 	type AirtableRecord,
 	AirtableUpsertSchema,
 	airtableFetch,
+	airtablePages,
 	escapeAirtableValue,
 	getAirtableConfig,
 	withRateLimitRetry,
@@ -27,11 +28,6 @@ import { parseDbTimestamp } from "@/lib/time"
 
 const NPS = NPS_RESPONSES.fields
 
-/** Airtable's page size, and the walk's memory bound. */
-const PAGE_SIZE = 100
-
-const fieldsQs = (cols: readonly string[]) => cols.map(c => `fields%5B%5D=${encodeURIComponent(c)}`).join("&")
-
 /**
  * One round's Net Promoter Score, from the NPS Responses table.
  *
@@ -51,18 +47,15 @@ async function walkRoundScores(config: AirtableConfig, round: NpsRound): Promise
 	const filter = `AND(${formulaRef(NPS.round)}='${escapeAirtableValue(npsRoundLabel(round))}',NOT(${formulaRef(NPS.score)} = BLANK()))`
 	try {
 		const scores: number[] = []
-		let offset: string | undefined
-		do {
-			const query = `pageSize=${PAGE_SIZE}&${fieldsQs([scoreField])}&filterByFormula=${encodeURIComponent(filter)}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`
-			const page = await withRateLimitRetry("getProgrammeNps", () =>
-				airtableFetch(AirtableListSchema, config, `${encodeURIComponent(NPS_RESPONSES.tableId)}?${query}`),
-			)
-			for (const record of page.records) {
+		for await (const page of airtablePages(config, NPS_RESPONSES.tableId, {
+			fields: [scoreField],
+			filterByFormula: filter,
+			operation: "getProgrammeNps",
+		}))
+			for (const record of page) {
 				const score = record.fields[scoreField]
 				if (typeof score === "number") scores.push(score)
 			}
-			;({ offset } = page)
-		} while (offset)
 		return summariseNps(scores)
 	} catch (err) {
 		console.warn(`[nps] could not read ${npsRoundLabel(round)}'s scores:`, err)

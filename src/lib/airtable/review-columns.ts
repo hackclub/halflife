@@ -1,5 +1,5 @@
 import "server-only"
-import { type AirtableConfig, AirtableListSchema, airtableFetch, withRateLimitRetry } from "@/lib/airtable/client"
+import { type AirtableConfig, airtablePages } from "@/lib/airtable/client"
 import { columnExists } from "@/lib/airtable/field-probe"
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 
@@ -43,7 +43,7 @@ export async function currentReviewColumns(config: AirtableConfig): Promise<Map<
 	const hasFeatures = await columnExists(config, YSWS_SUBMISSION.tableId, featuresField.name)
 	const hasDisputeStatus = await columnExists(config, YSWS_SUBMISSION.tableId, disputeStatusField.name)
 	const hasDisputeRaised = await columnExists(config, YSWS_SUBMISSION.tableId, disputeRaisedField.name)
-	const fieldsQs = [
+	const fields = [
 		statusKey,
 		notesKey,
 		...(hasT1 ? [t1Key] : []),
@@ -52,19 +52,12 @@ export async function currentReviewColumns(config: AirtableConfig): Promise<Map<
 		...(hasDisputeStatus ? [disputeStatusKey] : []),
 		...(hasDisputeRaised ? [disputeRaisedKey] : []),
 	]
-		.map(key => `fields%5B%5D=${encodeURIComponent(key)}`)
-		.join("&")
 	const byId = new Map<string, CurrentReviewColumns>()
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listYswsReviewColumns", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(YSWS_SUBMISSION.tableId)}?pageSize=100&${fieldsQs}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		for (const record of page.records)
+	for await (const page of airtablePages(config, YSWS_SUBMISSION.tableId, {
+		fields,
+		operation: "listYswsReviewColumns",
+	}))
+		for (const record of page)
 			byId.set(record.id, {
 				disputeRaisedAt: text(record.fields, disputeRaisedKey, hasDisputeRaised),
 				disputeStatus: text(record.fields, disputeStatusKey, hasDisputeStatus),
@@ -74,7 +67,5 @@ export async function currentReviewColumns(config: AirtableConfig): Promise<Map<
 				t1Reviewer: text(record.fields, t1Key, hasT1),
 				t2Reviewer: text(record.fields, t2Key, hasT2),
 			})
-		;({ offset } = page)
-	} while (offset)
 	return byId
 }

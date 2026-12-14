@@ -6,6 +6,7 @@ import {
 	airtableFetch,
 	escapeAirtableValue,
 	getAirtableConfig,
+	listAllAirtableRecords,
 	withRateLimitRetry,
 } from "@/lib/airtable/client"
 import { columnExists, existingColumns } from "@/lib/airtable/field-probe"
@@ -267,25 +268,11 @@ async function persistRecordLinks(
 }
 
 /** Every record of the Signups table carrying the requested columns. */
-export async function listSignupRecords(
+export function listSignupRecords(
 	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
 	fields: string[],
 ): Promise<AirtableRecord[]> {
-	const fieldsQs = fields.map(f => `fields%5B%5D=${encodeURIComponent(f)}`).join("&")
-	const records: AirtableRecord[] = []
-	let offset: string | undefined
-	do {
-		const page = await withRateLimitRetry("listSignups", () =>
-			airtableFetch(
-				AirtableListSchema,
-				config,
-				`${encodeURIComponent(TABLE)}?pageSize=100${fieldsQs ? `&${fieldsQs}` : ""}${offset ? `&offset=${encodeURIComponent(offset)}` : ""}`,
-			),
-		)
-		records.push(...page.records)
-		;({ offset } = page)
-	} while (offset)
-	return records
+	return listAllAirtableRecords(config, TABLE, { fields, operation: "listSignups" })
 }
 
 /** Every row of the table, indexed by every key available. */
