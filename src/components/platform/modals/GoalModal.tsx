@@ -9,6 +9,7 @@ import { PRINTERS, type PrinterGoal, printerById, weeksToGo } from "@/lib/config
 import { BUILD_HOURS } from "@/lib/curriculum"
 import { cx } from "@/lib/cx"
 import { ParticipantGoal } from "@/lib/enums"
+import { fmtInt } from "@/lib/numbers"
 import { usePrinterPace, useStore, weekListPhrase } from "@/lib/store"
 import { Modal, ModalTitle } from "./Modal"
 
@@ -112,14 +113,14 @@ export function GoalModal({
 									weeks > 0 ? (
 										<>
 											{": "}
-											<span className="tabular-nums">{toGo.toLocaleString()}</span> coins to go, about{" "}
+											<span className="tabular-nums">{fmtInt(toGo)}</span> coins to go, about{" "}
 											{Math.round(goal.paceHours * 5)} coins a week to earn for {weeks} design weeks{" "}
 										</>
 									) : (
 										<>
 											{": "}
-											<span className="tabular-nums">{toGo.toLocaleString()}</span> coins to go, and the build weeks
-											cover it at {BUILD_HOURS * 5} coins a week.{" "}
+											<span className="tabular-nums">{fmtInt(toGo)}</span> coins to go, and the build weeks cover it at{" "}
+											{BUILD_HOURS * 5} coins a week.{" "}
 										</>
 									)
 								) : (
@@ -336,7 +337,7 @@ function GoalCard({
 					<span className="flex items-baseline gap-1.5">
 						<IconCoin className="translate-y-0.5 text-[1.05rem] text-orange" />
 						<span className="text-[1.05rem] leading-none font-extrabold tabular-nums text-navy">
-							{goal.coins.toLocaleString()}
+							{fmtInt(goal.coins)}
 						</span>
 					</span>
 					<span className="ml-auto flex items-center gap-1.5 text-[0.79rem] font-semibold text-teal-ink">

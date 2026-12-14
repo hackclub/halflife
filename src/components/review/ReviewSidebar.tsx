@@ -11,7 +11,7 @@ import { HardLink } from "@/components/site/HardLink"
 import { signOut } from "@/lib/auth-client"
 import { printerById } from "@/lib/config/printers"
 import { ParticipantGoal } from "@/lib/enums"
-import { fmtHours } from "@/lib/numbers"
+import { fmtHours, fmtInt, plural } from "@/lib/numbers"
 import { PLATFORM_HOME } from "@/lib/routes"
 import { useStore } from "@/lib/store"
 import logoArt from "../../../public/art/logo.png"
@@ -93,7 +93,7 @@ function RailGoal() {
 						<PrinterPhoto className="review-rail__photo" id={goal.id} sizes="64px" />
 					</div>
 					<div
-						aria-label={`${printerFund.toLocaleString()} / ${goal.coins.toLocaleString()}`}
+						aria-label={`${fmtInt(printerFund)} / ${fmtInt(goal.coins)}`}
 						aria-valuemax={goal.coins}
 						aria-valuemin={0}
 						aria-valuenow={printerFund}
@@ -103,7 +103,7 @@ function RailGoal() {
 						<span className="review-rail__bar" style={{ width: `${pct}%` }} />
 					</div>
 					<p className="review-rail__meta">
-						{printerFund.toLocaleString()} / {goal.coins.toLocaleString()} coins
+						{fmtInt(printerFund)} / {fmtInt(goal.coins)} coins
 					</p>
 				</>
 			) : (
@@ -111,7 +111,7 @@ function RailGoal() {
 					<p>
 						Here for the <span className="review-rail__strong">funding</span>
 					</p>
-					<p className="review-rail__meta">{coins.toLocaleString()} coins earned</p>
+					<p className="review-rail__meta">{plural(coins, "coin")} earned</p>
 				</>
 			)}
 		</section>
@@ -152,7 +152,7 @@ function RailAccount() {
 				<span>
 					<span className="docs-rail__name">{viewer.name}</span>
 					<span className="docs-rail__meta">
-						{coins.toLocaleString()} {coins === 1 ? "coin" : "coins"} · {streak}-day streak
+						{plural(coins, "coin")} · {streak}-day streak
 					</span>
 				</span>
 			</HardLink>

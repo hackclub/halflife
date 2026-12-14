@@ -53,6 +53,17 @@ export function parseTimestampFields<T extends object, K extends keyof T>(
 	return out as Omit<T, K> & { [P in K]: ParsedTimestamp<T[P]> }
 }
 
+/**
+ * A moment as a person reads it: medium date, short time, in the viewer's locale-but-fixed en-US.
+ *
+ * The one spelling for stamps shown to people (ban and suspension ends, extension expiry, offline
+ * pack times). Bare `toLocaleString()` depended on each viewer's ambient locale, so the same
+ * deadline read differently per browser; en-US is the programme's fixed reading.
+ */
+export function formatDateTime(value: Date | string): string {
+	return new Date(value).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+}
+
 /** The `YYYY-MM-DD` a moment falls on in `timeZone`. */
 export function calendarDay(at: Date, timeZone: string): string {
 	return new Intl.DateTimeFormat("en-CA", {

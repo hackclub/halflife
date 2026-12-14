@@ -8,6 +8,7 @@ import { Meter, Panel } from "@/components/platform/ui"
 import { printerById } from "@/lib/config/printers"
 import { cx } from "@/lib/cx"
 import { ParticipantGoal } from "@/lib/enums"
+import { fmtInt } from "@/lib/numbers"
 import { useStore } from "@/lib/store"
 
 /**
@@ -56,7 +57,7 @@ export function GoalTracker({ className }: { className?: string }) {
 					</p>
 					<Meter
 						className="mt-3 @min-[16rem]:mt-4"
-						label={`${printerFund.toLocaleString()} / ${goal.coins.toLocaleString()}`}
+						label={`${fmtInt(printerFund)} / ${fmtInt(goal.coins)}`}
 						max={goal.coins}
 						tone="teal"
 						value={printerFund}
@@ -71,9 +72,7 @@ export function GoalTracker({ className }: { className?: string }) {
 					{/* No meter here, and deliberately: the printer branch's bar measures progress toward a price, and there is no price on this side. A bar toward a number nobody set would imply somebody is behind a target that was never theirs. The coins are the whole reading. */}
 					<p className="mt-2 flex items-baseline gap-2 @min-[16rem]:mt-3">
 						<IconCoin className="translate-y-0.5 text-[1.15rem] text-orange" />
-						<span className="text-[1.15rem] leading-none font-extrabold tabular-nums text-navy">
-							{coins.toLocaleString()}
-						</span>
+						<span className="text-[1.15rem] leading-none font-extrabold tabular-nums text-navy">{fmtInt(coins)}</span>
 						<span className="text-[0.8rem] font-semibold text-navy-soft">coins earned</span>
 					</p>
 					<p className="hand mt-2 text-[0.78rem] leading-snug text-navy-soft">

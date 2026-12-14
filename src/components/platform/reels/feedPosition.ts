@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { useArrivalValue } from "@/lib/browser-state"
+import { calendarDay } from "@/lib/time"
 
 /**
  * Where this viewer left off in the Doomscroller today, so closing the tab and coming back later does not start them from the top of the day again.
@@ -24,7 +25,7 @@ export interface FeedPosition {
 
 /** The viewer's calendar day, in their own timezone. */
 function today(): string {
-	return new Date().toLocaleDateString("en-CA")
+	return calendarDay(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone)
 }
 
 export function readPosition(): FeedPosition | null {

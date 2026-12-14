@@ -244,7 +244,7 @@ function About({ source, docs, onNavigate }: { source: FileSource; docs: Doc[]; 
             {types.map(([label, count]) => (
               <li key={label} className="hurt-repo__type">
                 <span>{label}</span>
-                <span>{count.toLocaleString()}</span>
+                <span>{count.toLocaleString("en-US")}</span>
               </li>
             ))}
           </ul>

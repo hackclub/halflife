@@ -909,7 +909,7 @@ function summarize(model: ModelData, selected: Set<number>, unit: ModelUnit) {
     0,
   )
   if (mass > 0) readings.push({ label: 'Mass', value: formatMass(mass) })
-  readings.push({ label: 'Triangles', value: triangles.toLocaleString() })
+  readings.push({ label: 'Triangles', value: triangles.toLocaleString("en-US") })
   return { title: ids.length === 1 ? model.parts[ids[0]].name : `${ids.length} parts selected`, readings }
 }
 

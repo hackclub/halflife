@@ -29,6 +29,7 @@ import { ShipReview } from "@/components/review/ShipReview"
 import { FormErrors, PageHead, Paper } from "@/components/review/ui"
 import type { ReviewViewer } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
+import { formatDateTime } from "@/lib/time"
 
 /**
  * Offline reviews: download submissions while connected, review them with no connection, send the reviews when back online.
@@ -231,7 +232,7 @@ export function OfflineReviews() {
 						← Offline reviews
 					</button>
 					<span className="field__hint">
-						Reviewing offline · downloaded {new Date(stored.packedAt).toLocaleString()} ·{" "}
+						Reviewing offline · downloaded {formatDateTime(stored.packedAt)} ·{" "}
 						{outbox[openId]?.decision
 							? "decision queued, deciding again replaces it"
 							: "decisions are queued until you send them"}
