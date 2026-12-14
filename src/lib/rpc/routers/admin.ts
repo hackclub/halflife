@@ -27,7 +27,7 @@ import {
 	userFlagsSchema,
 	weekExtensionSchema,
 } from "@/lib/schemas/admin"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { escapeLikePattern } from "@/lib/text"
 import { DAY_MS, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -150,7 +150,7 @@ export const adminUsersRouter = {
 	 * Applying one is access-changing, so the ADMIN role is required underneath the permission, and never on yourself or on a fellow admin.
 	 */
 	applyPenalty: writePermissionProcedure(Permission.MANAGE_USERS)
-		.input(z.object({ id: cuid }).strict().and(penaltySchema))
+		.input(idInput.and(penaltySchema))
 		.handler(async ({ context, input }) => {
 			const { id, ...data } = input
 			if (!hasRole(context.gate.roles, Role.ADMIN)) throw new HttpError("FORBIDDEN", "Requires the ADMIN role")

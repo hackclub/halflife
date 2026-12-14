@@ -1,10 +1,9 @@
-import { z } from "zod"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { hideComment, hidePost, restoreComment, restorePost } from "@/lib/feed"
 import { Permission } from "@/lib/permissions"
 import { decideReport } from "@/lib/report-decisions"
 import { writePermissionProcedure } from "@/lib/rpc/server"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { moderatePostSchema } from "@/lib/schemas/feed"
 
 /**
@@ -14,7 +13,6 @@ import { moderatePostSchema } from "@/lib/schemas/feed"
  */
 
 const manageFeed = writePermissionProcedure(Permission.MANAGE_FEED)
-const idInput = z.object({ id: cuid }).strict()
 
 export const adminModerationRouter = {
 	/** Close a report as no violation. */

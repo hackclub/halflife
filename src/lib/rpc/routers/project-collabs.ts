@@ -21,7 +21,7 @@ import { assertNotRateLimited, assertPhaseEditable, ownProjectQuery } from "@/li
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { disputeMessageSchema } from "@/lib/schemas/admin"
-import { cuid, phaseSchema } from "@/lib/schemas/common"
+import { cuid, idInput, phaseSchema } from "@/lib/schemas/common"
 import { disputeSchema, hackatimeLinkSchema, repoSyncSettingsSchema } from "@/lib/schemas/project"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -54,7 +54,7 @@ export const projectCollabsRouter = {
 	}),
 
 	/** The repo sync state, plus the repos the caller can push to on each linked forge. */
-	getRepoSync: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	getRepoSync: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
 		const state = await getRepoSyncState(input.id, context.gate.user.id)
 
 		// Every linked forge asked at once, in linked order: one slow forge no longer serialises the rest, and the error reported is the first forge's (in linked order), not whichever finished last.
@@ -236,7 +236,7 @@ export const projectCollabsRouter = {
 		}),
 
 	/** The links on one project, with their cached totals priced for the panel. */
-	listHackatimeLinks: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	listHackatimeLinks: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
 		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.include("hackatimeLinks")
 			.include("user", user => user.select("hackatimeUserId"))
@@ -360,7 +360,7 @@ export const projectCollabsRouter = {
 	}),
 
 	/** Force a sync now: a different intent from switching it on or off, and (unlike the settings write) it records no audit. */
-	syncRepoNow: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	syncRepoNow: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const state = await getRepoSyncState(input.id, context.gate.user.id)
 		if (!state.enabled) throw new HttpError("CONFLICT", "Turn the repo sync on first")
 

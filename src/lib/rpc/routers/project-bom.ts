@@ -12,7 +12,7 @@ import { assertDesignOpen, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } fro
 import { scheduleRepoSync } from "@/lib/repo-sync"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { bomExtrasSchema, bomImportSchema, bomItemSchema, bomItemUpdateSchema } from "@/lib/schemas/project"
 
 /**
@@ -75,8 +75,6 @@ function afterBomWrite(id: string, gateUser: { email: string; id: string }): voi
 	after(() => scheduleRepoSync(id))
 	after(() => syncBomToAirtable(id, gateUser))
 }
-
-const bomId = z.object({ id: cuid }).strict()
 
 export const projectBomRouter = {
 	/** Add a line to the end of the list. */
@@ -143,7 +141,7 @@ export const projectBomRouter = {
 		}),
 
 	/** The parts list as the submit sheet reads it to price the hand-in. */
-	getBom: sessionProcedure.input(bomId).handler(async ({ context, input }) => {
+	getBom: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
 		const project = await ownProject(context.gate.user.id, input.id)
 		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 

@@ -20,7 +20,7 @@ import { PLATFORM_INFO, readPublicReelLink } from "@/lib/public-reels"
 import { assertNoOwedReel, reelLockReason } from "@/lib/reel-gate"
 import { assertNotRateLimited } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { commentSchema, createPostSchema, likeSchema, publicReelLinksSchema } from "@/lib/schemas/feed"
 import { parseDbTimestamp } from "@/lib/time"
 import { publicUrlFor } from "@/lib/uploads/r2"
@@ -34,8 +34,6 @@ import { publicUrlFor } from "@/lib/uploads/r2"
  *
  * One deliberate loss against the REST create-post route: a body that fails schema validation no longer writes a `USER_CREATE_POST_FAILED` audit row. Input validation now happens before the handler exists, and there is no checkpoint key to record on a body that did not parse – but every refusal the handler itself reaches (owed reel, upload ownership, announcement permission) is still recorded, which is where makers actually get stuck.
  */
-
-const postIdInput = z.object({ id: cuid }).strict()
 
 /** A feed row with its date on the wire, as the client's `FeedPageSchema` has always read it. */
 function wireFeedItem(item: FeedItem): Omit<FeedItem, "publishedAt"> & { publishedAt: string | null } {
@@ -203,7 +201,7 @@ export const feedRouter = {
 	}),
 
 	/** Delete one of your own comments. */
-	deleteComment: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	deleteComment: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const commentCount = await deleteOwnComment(input.id, context.gate.user.id)
 
 		await logAudit({
@@ -222,7 +220,7 @@ export const feedRouter = {
 	 *
 	 * A reel on a checkpoint can only go while its week can still take work: a week in review or decided keeps its reels as its record, and a passed week could never have the reel re-recorded, which would hold the rest of the map forever (see lib/reel-gate).
 	 */
-	deletePost: writeProcedure.input(postIdInput).handler(async ({ context, input }) => {
+	deletePost: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const post = await db.orm.public.Post.where({ deletedAt: null, id: input.id, userId: context.gate.user.id })
 			.select("checkpointKey", "themeProjectId")
 			.first()
@@ -302,12 +300,12 @@ export const feedRouter = {
 		}),
 
 	/** Count a view. Deliberately not audit-logged: this fires once per viewer per reel and would bury every other action in the log. */
-	recordView: writeProcedure.input(postIdInput).handler(async ({ context, input }) => ({
+	recordView: writeProcedure.input(idInput).handler(async ({ context, input }) => ({
 		viewCount: await recordView(input.id, context.gate.user.id),
 	})),
 
 	/** Take back a public link you added. Only your own; removing it also frees the link to be added again. */
-	removePublicLink: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	removePublicLink: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const count = await db.orm.public.PublicReel.where({ id: input.id, userId: context.gate.user.id }).deleteAndCount()
 		if (count === 0) throw new HttpError("NOT_FOUND", "Link not found")
 		return { deleted: true }

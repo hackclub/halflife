@@ -19,7 +19,7 @@ import { publishHeldApproval, publishReviewDecision } from "@/lib/review-publish
 import { reopenPhase, takeBackDecision, unapprovePhase } from "@/lib/review-reversal"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { decisionSchema, overrideSchema } from "@/lib/schemas/review"
 
 const reviewWrite = writePermissionProcedure(Permission.REVIEW_SUBMISSIONS)
@@ -58,7 +58,7 @@ export const reviewDecisionsRouter = {
 	 *
 	 * The take-back runs before the new decision lands, so a ship never sits back in the queue with its coins gone and no word why. A build approval made before its design is approved is deferred and applied when the design is; publishing happens after the response.
 	 */
-	decide: reviewWrite.input(z.object({ id: cuid }).strict().and(decisionSchema)).handler(async ({ context, input }) => {
+	decide: reviewWrite.input(idInput.and(decisionSchema)).handler(async ({ context, input }) => {
 		const { id, ...body } = input
 
 		// The tier table is the reviewer's whole vocabulary for funding. Writing a freehand dollar amount straight onto a grant row is an admin action – otherwise REVIEWER quietly carries the authority MANAGE_CREDIT withholds.

@@ -3,6 +3,9 @@ import { Phase } from "@/lib/enums"
 
 export const cuid = z.string().min(1).max(64)
 
+/** A body naming only the row it acts on: the id-only input half the routers take. */
+export const idInput = z.object({ id: cuid }).strict()
+
 export const phaseSchema = z.enum(Phase)
 
 /** A body that names only a phase, for the replay routes that re-run one phase of a project. */

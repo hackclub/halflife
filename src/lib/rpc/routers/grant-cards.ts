@@ -6,7 +6,7 @@ import { processCardGrantBatch } from "@/lib/grant-card-process"
 import { Permission } from "@/lib/permissions"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { grantCardBatchSchema, grantCardExportSchema, grantCardProcessSchema } from "@/lib/schemas/admin"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 
 /**
  * The admin grant-card writes the grants console drives from the browser.
@@ -21,7 +21,7 @@ const manageCredit = writePermissionProcedure(Permission.MANAGE_CREDIT)
 export const grantCardsRouter = {
 	/** Cancel a live card grant and return its remaining balance to the organisation. */
 	cancelCard: manageCredit
-		.input(z.object({ id: cuid }).strict())
+		.input(idInput)
 		.handler(({ context, input }) =>
 			cancelGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
@@ -63,7 +63,7 @@ export const grantCardsRouter = {
 
 	/** Ask HCB whether an ambiguous attempt actually created a grant. */
 	reconcileCard: manageCredit
-		.input(z.object({ id: cuid }).strict())
+		.input(idInput)
 		.handler(({ context, input }) =>
 			reconcileGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
 		),

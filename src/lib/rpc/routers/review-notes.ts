@@ -1,17 +1,14 @@
-import { z } from "zod"
 import { HttpError } from "@/lib/errors"
 import { hasPermission, hasRole, Permission, Role } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { loadReviewableProject } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
-import { cuid } from "@/lib/schemas/common"
+import { idInput } from "@/lib/schemas/common"
 import { reviewNoteSchema } from "@/lib/schemas/review"
 import { formatDbTimestamp } from "@/lib/time"
 
 const reviewWrite = writePermissionProcedure(Permission.REVIEW_SUBMISSIONS)
-
-const idInput = z.object({ id: cuid }).strict()
 
 export const reviewNotesRouter = {
 	/**

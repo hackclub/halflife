@@ -1,14 +1,11 @@
-import { z } from "zod"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { Permission } from "@/lib/permissions"
 import { claimSubmission, releaseClaim } from "@/lib/review-claims"
 import { writePermissionProcedure } from "@/lib/rpc/server"
-import { cuid } from "@/lib/schemas/common"
+import { idInput } from "@/lib/schemas/common"
 
 const reviewWrite = writePermissionProcedure(Permission.REVIEW_SUBMISSIONS)
-
-const idInput = z.object({ id: cuid }).strict()
 
 export const reviewClaimsRouter = {
 	/** Claim a ship for review. */

@@ -31,7 +31,7 @@ import { getRepoSyncState, scheduleRepoSync } from "@/lib/repo-sync"
 import { ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
-import { boundedText, cuid, phaseSchema } from "@/lib/schemas/common"
+import { boundedText, cuid, idInput, phaseSchema } from "@/lib/schemas/common"
 import { projectRepoUrl, projectUpdateSchema, submitSchema, unsubmitSchema } from "@/lib/schemas/project"
 import { handInAddressMissing } from "@/lib/shipping-address"
 import { trackSideEffect } from "@/lib/side-effects"
@@ -154,7 +154,7 @@ export const projectsRouter = {
 	/**
 	 * Delete a project: a soft delete, so the row and its record stay for audit and every read that filters on `deletedAt` stops seeing it. What may be deleted is `deleteBlockReason`'s call, shared with the page.
 	 */
-	deleteProject: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	deleteProject: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.select("buildStatus", "designStatus", "grantEmittedAt", "id", "theme", "title")
 			.first()
@@ -274,7 +274,7 @@ export const projectsRouter = {
 	 *
 	 * The URL written is taken from the sync's own stored target server-side, never from the client, so a caller cannot use it to point their project at a repo of their choosing. Refused for the same reasons a repo edit is refused anywhere else: submissions closed, or a phase in review.
 	 */
-	linkSyncRepo: writeProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	linkSyncRepo: writeProcedure.input(idInput).handler(async ({ context, input }) => {
 		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.select("buildStatus", "designStatus", "githubRepo", "id")
 			.first()
@@ -323,7 +323,7 @@ export const projectsRouter = {
 	 *
 	 * Advisory only: the submit procedure runs the same checks itself before it lets a phase through, so nothing here is an authorisation. A read, and only a read.
 	 */
-	preflight: sessionProcedure.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	preflight: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
 		const project = await ownProjectQuery(context.gate.user.id, input.id)
 			.select("artifactLinks", "description", "designStatus", "githubRepo", "theme")
 			.first()

@@ -7,7 +7,7 @@ import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { programEventCreateSchema, programEventUpdateSchema, programSettingsSchema } from "@/lib/schemas/admin"
-import { cuid } from "@/lib/schemas/common"
+import { cuid, idInput } from "@/lib/schemas/common"
 import { addWeeksInZone, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -105,7 +105,7 @@ export const adminProgramRouter = {
 	}),
 
 	/** Remove one occurrence, for good. */
-	deleteEvent: manageProgram.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+	deleteEvent: manageProgram.input(idInput).handler(async ({ context, input }) => {
 		const before = await db.orm.public.ProgramEvent.whereUnique({ id: input.id }).first()
 		if (!before) throw new HttpError("NOT_FOUND", "Event not found")
 

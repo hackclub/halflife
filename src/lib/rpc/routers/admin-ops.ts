@@ -1,5 +1,4 @@
 import { after } from "next/server"
-import { z } from "zod"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { syncSubmissionToYsws } from "@/lib/airtable/sync"
 import { markSubmission } from "@/lib/analytics"
@@ -36,7 +35,7 @@ import {
 	printerAwardUpdateSchema,
 	projectExtensionSchema,
 } from "@/lib/schemas/admin"
-import { cuid, phaseBodySchema } from "@/lib/schemas/common"
+import { cuid, idInput, phaseBodySchema } from "@/lib/schemas/common"
 import { trackSideEffect } from "@/lib/side-effects"
 import { submitPhase, withdrawFromReview } from "@/lib/submissions"
 import { propagateSubmission } from "@/lib/submit-effects"
@@ -69,7 +68,7 @@ function projectFor(id: string): Promise<{
 export const adminOpsRouter = {
 	/** A project's parts-list state as an admin sees it: repo support, lock, and whether the last sync can be put back. */
 	bomState: permissionProcedure(Permission.MANAGE_PROGRAM)
-		.input(z.object({ id: cuid }).strict())
+		.input(idInput)
 		.handler(async ({ input }) => {
 			const project = await projectFor(input.id)
 			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
