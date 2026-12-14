@@ -36,3 +36,9 @@ export function countdownParts(ms: number): CountdownParts {
 export function pad2(n: number): string {
 	return n.toString().padStart(2, "0")
 }
+
+/** One unit's figure as drawn: days unpadded, the rest two digits, "--" before the first tick. */
+export function countdownFigure(parts: CountdownParts | null, key: (typeof COUNTDOWN_UNITS)[number]["key"]): string {
+	if (parts === null) return "--"
+	return key === "days" ? String(parts.days) : pad2(parts[key])
+}

@@ -3,7 +3,7 @@
 import { IconClock } from "@/components/platform/icons"
 import { onAccent } from "@/components/platform/ui"
 import { useClock, useNow } from "@/lib/browser-state"
-import { COUNTDOWN_UNITS, type CountdownParts, countdownParts, pad2 } from "@/lib/site/countdown"
+import { COUNTDOWN_UNITS, type CountdownParts, countdownFigure, countdownParts } from "@/lib/site/countdown"
 import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
 
@@ -87,7 +87,7 @@ export function DeadlinePlate({
 						{COUNTDOWN_UNITS.map(unit => (
 							<span className="flex min-w-0 flex-col items-center" key={unit.key}>
 								<span className="text-[1.9rem] leading-none tracking-[-0.03em] sm:text-[2.7rem]">
-									{parts === null ? "--" : unit.key === "days" ? parts.days : pad2(parts[unit.key])}
+									{countdownFigure(parts, unit.key)}
 								</span>
 								{/* The labels, not the figures, are what the four columns cannot go below – "MINUTES" is the widest word here – so they are the ones that shrink on a phone. */}
 								<span className="label mt-1.5 text-[0.62rem] sm:text-[0.78rem]" style={{ opacity: 0.7 }}>

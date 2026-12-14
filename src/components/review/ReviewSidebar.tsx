@@ -9,11 +9,10 @@ import { toggleRail, useRailCollapse, useRailHidden } from "@/components/review/
 import { Icon } from "@/components/review/ui"
 import { HardLink } from "@/components/site/HardLink"
 import { signOut } from "@/lib/auth-client"
-import { printerById } from "@/lib/config/printers"
-import { ParticipantGoal } from "@/lib/enums"
 import { fmtHours, fmtInt, plural } from "@/lib/numbers"
 import { PLATFORM_HOME } from "@/lib/routes"
 import { useStore } from "@/lib/store"
+import { useGoalReading } from "@/lib/use-goal-reading"
 import logoArt from "../../../public/art/logo.png"
 
 /**
@@ -73,11 +72,7 @@ export function ReviewSidebar({ admin }: { admin: boolean }) {
 
 /** The platform's goal tracker, read-only: the machine and the pace to it, or the coins for someone here for the funding. */
 function RailGoal() {
-	const { coins, goalId, participantGoal, printerFund } = useStore()
-	const goal = printerById(goalId)
-	// Null means the question has not been answered yet; like the platform's tracker, it shows the machine until it is.
-	const chasing = participantGoal === null || participantGoal === ParticipantGoal.PRINTER
-	const pct = goal.coins <= 0 ? 0 : Math.min(100, Math.round((printerFund / goal.coins) * 100))
+	const { chasing, coins, goal, pct, printerFund } = useGoalReading()
 
 	return (
 		<section className="review-rail__box">
