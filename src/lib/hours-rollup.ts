@@ -61,6 +61,28 @@ export function journalHoursOf(session: SessionRow): number {
 	return countsTowardJournalHours(session) ? finiteHours(session.hoursApproved ?? session.hoursClaimed) : 0
 }
 
+/**
+ * The most hours a reviewer without MANAGE_CREDIT may approve for one journal entry: the larger of what
+ * was claimed and an approval already on the row, so restating an approved number stays possible.
+ *
+ * Both halves of the decision path draw this ceiling, and each said so in a comment naming the other –
+ * which is the drift risk this module exists to remove, so the expression lives here once. Guarded like
+ * every figure here: an unguarded NaN ceiling makes `approved > ceiling` false and silently waves any
+ * approval through.
+ */
+export function sessionCeilingHours(row: Pick<SessionRow, "hoursApproved" | "hoursClaimed">): number {
+	return Math.max(finiteHours(row.hoursClaimed), finiteHours(row.hoursApproved))
+}
+
+/**
+ * The same ceiling for a Hackatime link: tracked seconds rounded up to the two decimals an approval
+ * carries (so approving the displayed total is not refused by its own rounding), or what the link
+ * already stood at, whichever is larger.
+ */
+export function hackatimeCeilingHours(row: Pick<LinkRow, "cachedSeconds" | "hoursApproved">): number {
+	return Math.max(finiteHours(row.hoursApproved), Math.ceil((finiteHours(row.cachedSeconds) / 3600) * 100) / 100)
+}
+
 /** Whether a reviewer has set this link's hours by hand, which replaces the computed value outright. */
 function isOverride(value: number | null | undefined): value is number {
 	return typeof value === "number" && Number.isFinite(value)

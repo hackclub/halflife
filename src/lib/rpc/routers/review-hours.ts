@@ -6,6 +6,7 @@ import { AuditAction, logAudit } from "@/lib/audit"
 import { lockUserCredit } from "@/lib/currency"
 import { Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { hasPermission, Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -154,13 +155,9 @@ export const reviewHoursRouter = {
 			// Reviewer-set hours replace the entry's own figure, so raising one is the same credit decision a decision-level override is – and this route is the other half of that path. A REVIEW_HOURS holder may accept or cut the claim, but only MANAGE_CREDIT may pay above what was logged. The ceiling is the larger of the claim and an approval already on the row, so restating an approved number stays possible.
 			if (!hasPermission(context.gate.roles, Permission.MANAGE_CREDIT)) {
 				const ceilings = new Map<string, number>()
-				for (const row of sessions) ceilings.set(row.id, Math.max(row.hoursClaimed, row.hoursApproved ?? 0))
-				// Tracked seconds are the most a link can reach: the overlap subtraction only ever lowers the computed figure. Rounded up to the two decimals an approval carries, so approving the displayed total is not refused by its own rounding.
-				for (const row of links)
-					ceilings.set(
-						row.id,
-						Math.max(row.hoursApproved ?? 0, Math.ceil(((row.cachedSeconds ?? 0) / 3600) * 100) / 100),
-					)
+				for (const row of sessions) ceilings.set(row.id, sessionCeilingHours(row))
+				// Tracked seconds are the most a link can reach: the overlap subtraction only ever lowers the computed figure.
+				for (const row of links) ceilings.set(row.id, hackatimeCeilingHours(row))
 				for (const decision of decisions)
 					if (decision.hoursApproved > (ceilings.get(decision.id) ?? 0))
 						throw new HttpError(

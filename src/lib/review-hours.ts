@@ -7,6 +7,7 @@ import { displayName } from "@/lib/display-name"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown } from "@/lib/hours"
+import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
 import db from "@/lib/prisma8"
@@ -141,7 +142,7 @@ export async function adjustApprovedHours(
 		if (sessions.length !== new Set(ids).size) throw new HttpError("NOT_FOUND", "One of those entries no longer exists")
 		// The same ceiling the hours route draws: cutting or restating is a reviewer's call, paying above the claim is MANAGE_CREDIT's.
 		if (!options.canExceedClaim) {
-			const ceilings = new Map(sessions.map(row => [row.id, Math.max(row.hoursClaimed, row.hoursApproved ?? 0)]))
+			const ceilings = new Map(sessions.map(row => [row.id, sessionCeilingHours(row)]))
 			if (adjustments.some(adjustment => adjustment.hoursApproved > (ceilings.get(adjustment.id) ?? 0)))
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
@@ -165,12 +166,7 @@ export async function adjustApprovedHours(
 		if (links.length !== new Set(linkIds).size)
 			throw new HttpError("NOT_FOUND", "One of those Hackatime projects is no longer linked")
 		if (!options.canExceedClaim) {
-			const ceilings = new Map(
-				links.map(row => [
-					row.id,
-					Math.max(row.hoursApproved ?? 0, Math.ceil(((row.cachedSeconds ?? 0) / 3600) * 100) / 100),
-				]),
-			)
+			const ceilings = new Map(links.map(row => [row.id, hackatimeCeilingHours(row)]))
 			if (hackatime.some(link => link.hoursApproved > (ceilings.get(link.id) ?? 0)))
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
