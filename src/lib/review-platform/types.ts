@@ -174,7 +174,7 @@ export interface ReviewDecision {
 
 export interface ReviewShip {
 	ageDays: number
-	/** The viewer's own approval, not yet sent on at T2 and not set by an hours override other than a whole-project deflation, so its entries – or its project time – can be re-deflated and re-paid (see `adjustApprovedHours`). */
+	/** A standing decision the viewer made, or one T2 may check, not yet sent on at T2 and not set by an hours override other than a whole-project deflation, so its entries or project time can be re-deflated, an approval re-paid (see `adjustDecidedHours`). */
 	canAdjustHours: boolean
 	/** The viewer's own decision, recent enough and still standing, so they can put the ship back into review (see `takeBackDecision`). */
 	canTakeBack: boolean

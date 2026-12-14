@@ -106,6 +106,20 @@ export const reviewDecisionsRouter = {
 			)
 			takenBack = true
 			feedback = `${replacedNote(taken.phase, taken.takenBack, body.result)}\n\n${message}`
+		} else if ("replaced" in body && body.replaced) {
+			// The decision the reviewer took back on this hand-in. An approval taken back on its own was still held for T2, so the maker never heard of it and there is nothing to say it replaces.
+			const [earlier, submission] = await Promise.all([
+				db.orm.public.SubmissionReview.where({ invalidated: true, submissionId: id })
+					.orderBy(review => review.invalidatedAt.desc())
+					.select("result")
+					.first(),
+				db.orm.public.PhaseSubmission.whereUnique({ id }).select("phase").first(),
+			])
+			if (earlier && submission && earlier.result !== ReviewResult.APPROVED) {
+				if (!message.trim())
+					throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
+				feedback = `${replacedNote(submission.phase, earlier.result, body.result)}\n\n${message}`
+			}
 		}
 		// The reviewer's internal note, which is the console's equivalent of Ari's "Justification notes".
 		const reason = "reason" in body ? sanitizeOptional(body.reason) : null
@@ -258,5 +272,30 @@ export const reviewDecisionsRouter = {
 		}
 
 		return { ok: true }
+	}),
+	/**
+	 * Take back a decision that moved nothing the maker holds – an approval still held for T2, a return or a rejection – so the ship can be reviewed again like any other, claimed by its reviewer. An approval already paid is changed through `decide` with `takeBack` instead (see `takeBackDecision`).
+	 *
+	 * The maker isn't told here: the decision that follows says what it replaces (`replaced`). The row goes back to pending with the decision it belonged to.
+	 */
+	takeBack: reviewWrite.input(z.object({ id: cuid }).strict()).handler(async ({ context, input }) => {
+		const taken = await takeBackDecision(
+			input.id,
+			context.gate.user,
+			hasPermission(context.gate.roles, Permission.OVERRIDE_DECISIONS),
+			true,
+		)
+		after(() =>
+			mirrorReviewDecision(
+				taken.themeProjectId,
+				taken.phase,
+				reviewStatusFor(PhaseStatus.in_review),
+				null,
+				null,
+				null,
+				null,
+			),
+		)
+		return { feedback: taken.feedback, takenBack: taken.takenBack }
 	}),
 }

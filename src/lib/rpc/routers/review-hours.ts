@@ -10,7 +10,7 @@ import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { hasPermission, Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
-import { adjustApprovedHours, approvalSigner } from "@/lib/review-hours"
+import { adjustDecidedHours, approvalSigner } from "@/lib/review-hours"
 import { composeJustification, signedJustification } from "@/lib/review-platform/justification"
 import { getReviewDetail } from "@/lib/review-platform/queries"
 import { reviewViewerFor } from "@/lib/review-platform/viewer"
@@ -26,10 +26,10 @@ const hoursWrite = writePermissionProcedure(Permission.REVIEW_HOURS)
 
 export const reviewHoursRouter = {
 	/**
-	 * Re-deflating an approval's journal entries, or its whole-project time, without taking the decision back: the approval is re-paid at the new total, its justification is composed again from the new numbers, and the row follows. The maker is not messaged.
+	 * Re-deflating a decision's journal entries, or its whole-project time, without changing the decision. An approval is re-paid at the new total, its justification is composed again from the new numbers, and the row follows; a return or rejection only keeps the times for the next review. The maker is not messaged.
 	 */
 	adjustHours: hoursWrite.input(adjustHoursSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const outcome = await adjustApprovedHours(
+		const outcome = await adjustDecidedHours(
 			input.id,
 			context.gate.user,
 			input.entries.map(entry => ({
@@ -41,9 +41,11 @@ export const reviewHoursRouter = {
 				asT2: hasPermission(context.gate.roles, Permission.REVIEW_UNIFIED),
 				canExceedClaim: hasPermission(context.gate.roles, Permission.MANAGE_CREDIT),
 				hackatime: input.hackatime,
-				project: input.project ? { hours: input.project.hours, note: sanitize(input.project.note) } : null,
+				project: input.project ? { hours: input.project.hours, note: sanitize(input.project.note) } : input.project,
 			},
 		)
+		// Only an approval has hours on its row and an account quoting them.
+		if (outcome.approvedHours === null) return { approvedHours: null, unrecovered: 0 }
 
 		// The approval's account quotes the hours and each entry's deflation note, so it is written again from them. Only a website approval has one; the reviewer's hand edits to it are replaced, and T2 is where to change the text from here.
 		const review = await db.orm.public.SubmissionReview.where({ invalidated: false, submissionId: input.id })

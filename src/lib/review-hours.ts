@@ -66,12 +66,19 @@ export interface ProjectAdjustment {
 	note: string
 }
 
+/** The phase status a standing decision leaves, which it must still be in for its deflation to change. */
+const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.freeze({
+	[ReviewResult.APPROVED]: PhaseStatus.approved,
+	[ReviewResult.REJECTED]: PhaseStatus.rejected,
+	[ReviewResult.RETURNED]: PhaseStatus.update_requested,
+})
+
 /**
- * Change what journal entries count as on an approval that already stands, or the time a whole-project deflation counts it as, and re-pay it at the new total.
+ * Change a standing decision's deflation without changing the decision: what journal entries and Hackatime projects count as, the whole-project time, or which of the two it uses.
  *
- * The decision stays and the maker is not messaged; only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Open to the approval's own reviewer, and to a T2 admin (`asT2`) checking it, until T2 sends it on. An approval deflated as a whole project takes a new project time, not entry changes, since its override replaces the entries' total; any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
+ * The decision stays and the maker is not messaged. An approval is re-paid at the new total: only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. A return or rejection moves no money; its times are what the next review of the phase starts from. Open to the decision's own reviewer, and to a T2 admin (`asT2`), until T2 sends an approval on. `project` switches the mode: a time and account deflate the whole project, null goes back to the entries' total, and leaving it out keeps the mode. Any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
  */
-export async function adjustApprovedHours(
+export async function adjustDecidedHours(
 	submissionId: string,
 	reviewer: { email: string | null; id: string },
 	adjustments: readonly HoursAdjustment[],
@@ -81,8 +88,15 @@ export async function adjustApprovedHours(
 		hackatime?: readonly HackatimeAdjustment[]
 		project?: ProjectAdjustment | null
 	},
-): Promise<{ approvedHours: number; held: boolean; phase: Phase; themeProjectId: string; unrecovered: number }> {
-	const project = options.project ?? null
+): Promise<{
+	approvedHours: number | null
+	held: boolean
+	phase: Phase
+	result: ReviewResult
+	themeProjectId: string
+	unrecovered: number
+}> {
+	const { project } = options
 	const hackatime = options.hackatime ?? []
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 		.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
@@ -93,30 +107,29 @@ export async function adjustApprovedHours(
 	if (owner.userId === reviewer.id) throw new HttpError("FORBIDDEN", "You cannot approve hours on your own work")
 	const { phase, themeProjectId } = submission
 	const [standing] = submission.reviews
-	if (submission.resolvedResult !== ReviewResult.APPROVED || standing?.result !== ReviewResult.APPROVED)
-		throw new HttpError("CONFLICT", "Only an approval's hours can be adjusted")
+	const result = submission.resolvedResult
+	if (!result || !standing || standing.result !== result)
+		throw new HttpError("CONFLICT", "This ship has no decision to adjust")
+	const approving = result === ReviewResult.APPROVED
 	if (standing.reviewerId !== reviewer.id && !options.asT2)
-		throw new HttpError("FORBIDDEN", "Only the reviewer who approved can adjust its hours")
+		throw new HttpError("FORBIDDEN", "Only the reviewer who decided can adjust its hours")
 	if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
-	const wholeProject = standing.projectHours !== null
-	if (standing.hoursOverride !== null && !wholeProject)
+	if (standing.hoursOverride !== null && standing.projectHours === null)
 		throw new HttpError(
 			"CONFLICT",
-			"This approval set its hours by override, so deflation doesn't change it. Take the decision back instead",
+			"This approval set its hours by override, so deflation doesn't change it. Change the decision instead",
 		)
-	if (wholeProject && (adjustments.length > 0 || hackatime.length > 0))
-		throw new HttpError("CONFLICT", "This approval was deflated as a whole project. Change the project time instead")
-	if (project && !wholeProject)
-		throw new HttpError("CONFLICT", "Only an approval deflated as a whole project has a project time to change")
+	// After this change: the time the project counts as when it is deflated as a whole, or null for the entries' total.
+	const projectHours = project === undefined ? standing.projectHours : (project?.hours ?? null)
 	const latest = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
 		.orderBy(row => row.createdAt.desc())
 		.select("id")
 		.first()
-	if (latest?.id !== submissionId) throw new HttpError("CONFLICT", "The maker has handed in again since this approval")
+	if (latest?.id !== submissionId) throw new HttpError("CONFLICT", "The maker has handed in again since this decision")
 
 	const ids = adjustments.map(adjustment => adjustment.id)
 	const nowText = formatDbTimestamp(new Date())
-	const result = await db.transaction(async tx => {
+	const outcome = await db.transaction(async tx => {
 		await lockUserCredit(tx, owner.userId)
 
 		// Under the lock: an un-approval, a take-back or T2 that committed since the read above must win.
@@ -125,12 +138,12 @@ export async function adjustApprovedHours(
 			.first()
 		const status = fresh ? statusFor(fresh, phase) : null
 		// An approval the console held for T2 has not been applied yet. Its hours can still change, and the adjusted numbers are what T2 then applies; nothing is paid here, so the ledger is left alone.
-		const held = status === PhaseStatus.in_review
-		if (!fresh || (status !== PhaseStatus.approved && !held))
-			throw new HttpError("CONFLICT", "This phase is no longer approved")
+		const held = approving && status === PhaseStatus.in_review
+		if (!fresh || (status !== STATUS_FOR_RESULT[result] && !held))
+			throw new HttpError("CONFLICT", "The project has moved on since this decision")
 		const review = await tx.orm.public.SubmissionReview.whereUnique({ id: standing.id }).first()
 		if (!review || review.invalidated || review.unifiedApprovedAt)
-			throw new HttpError("CONFLICT", "This approval has changed since the page loaded")
+			throw new HttpError("CONFLICT", "This decision has changed since the page loaded")
 
 		const sessions =
 			ids.length === 0
@@ -178,14 +191,29 @@ export async function adjustApprovedHours(
 			})
 
 		const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx })
-		// The decision route's ceiling for an override: up to what was logged, or what this approval already stood at.
+		// The decision route's ceiling for an override: up to what was logged, or what this decision already stood at.
 		if (
 			project
 			&& !options.canExceedClaim
-			&& project.hours > Math.max(breakdown.computedTotal, review.hoursOverride ?? 0)
+			&& project.hours > Math.max(breakdown.computedTotal, review.projectHours ?? 0)
 		)
 			throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
-		const approvedHours = project ? project.hours : breakdown.computedTotal
+		// A whole-project time and its account, or none when the deflation goes back to the entries. On an approval the time is its hours override.
+		const mode =
+			project === undefined
+				? {}
+				: {
+						deflationReason: project?.note ?? null,
+						hoursOverride: approving ? projectHours : null,
+						projectHours,
+					}
+		// A return or rejection pays nothing: the times are only what the next review starts from.
+		if (!approving) {
+			if (project !== undefined) await tx.orm.public.SubmissionReview.where({ id: review.id }).update(mode)
+			return { approvedHours: null, before: null, held: false, unrecovered: 0 }
+		}
+
+		const approvedHours = projectHours ?? breakdown.computedTotal
 		let coins: CoinSplit
 		if (phase === Phase.DESIGN) {
 			const tier = review.frozenTier
@@ -203,7 +231,7 @@ export async function adjustApprovedHours(
 		} else coins = buildCoinsFor(approvedHours)
 
 		await tx.orm.public.SubmissionReview.where({ id: review.id }).update({
-			...(project ? { deflationReason: project.note, hoursOverride: project.hours, projectHours: project.hours } : {}),
+			...mode,
 			frozenApprovedHours: approvedHours,
 			frozenBankedCoins: coins.banked,
 			frozenEntryCount: breakdown.journalEntryCount,
@@ -264,25 +292,27 @@ export async function adjustApprovedHours(
 		actorEmail: reviewer.email,
 		actorId: reviewer.id,
 		metadata: {
-			adjustedAfterApproval: true,
-			after: result.approvedHours,
-			before: result.before,
+			...(approving ? { adjustedAfterApproval: true } : { adjustedAfterDecision: result }),
+			after: outcome.approvedHours,
+			before: outcome.before,
 			entries: ids,
-			heldForT2: result.held,
+			hackatime: hackatime.map(link => link.id),
+			heldForT2: outcome.held,
 			phase,
-			...(project ? { projectHours: project.hours } : {}),
+			...(project === undefined ? {} : { projectHours }),
 			submissionId,
-			unrecoveredCoins: result.unrecovered,
+			unrecoveredCoins: outcome.unrecovered,
 		},
 		targetId: themeProjectId,
 		targetType: "ThemeProject",
 	})
 
 	return {
-		approvedHours: result.approvedHours,
-		held: result.held,
+		approvedHours: outcome.approvedHours,
+		held: outcome.held,
 		phase,
+		result,
 		themeProjectId,
-		unrecovered: result.unrecovered,
+		unrecovered: outcome.unrecovered,
 	}
 }

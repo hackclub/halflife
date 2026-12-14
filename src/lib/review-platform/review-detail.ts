@@ -356,10 +356,10 @@ export async function getReviewDetail(
 	const phaseStatus = statusFor(project, row.phase)
 	// An approval the console held for T2 is still `in_review`: its reviewer can change it or adjust its hours until T2 applies it.
 	const heldApproval = status === "approved" && phaseStatus === PhaseStatus.in_review
-	// The same conditions `takeBackDecision` enforces, so the button shows only where it would work.
-	const canTakeBack =
+	// The decision still stands as made: the phase is where it left it, T2 hasn't sent it on, and the maker hasn't handed in again.
+	const decisionStands =
 		standing !== null
-		&& (standing.reviewerId === viewer.id || viewer.canOverride)
+		&& status !== "pending"
 		&& standing.unifiedApprovedAt === null
 		&& (heldApproval
 			|| phaseStatus
@@ -369,17 +369,14 @@ export async function getReviewDetail(
 						? PhaseStatus.rejected
 						: PhaseStatus.update_requested))
 		&& !history.some(other => other.phase === row.phase && other.createdAt > row.createdAt)
+	// The same conditions `takeBackDecision` enforces, so the button shows only where it would work.
+	const canTakeBack = decisionStands && (standing.reviewerId === viewer.id || viewer.canOverride)
+	// The same conditions `adjustDecidedHours` enforces: the decision's own reviewer, or a T2 admin, until T2 sends an approval on.
 	const canAdjustHours =
 		viewer.canReviewHours
-		&& status === "approved"
-		&& (phaseStatus === PhaseStatus.approved || heldApproval)
-		// The approval's own reviewer, or a T2 admin checking it before it is sent on.
-		&& standing !== null
-		&& standing !== undefined
+		&& decisionStands
 		&& (standing.reviewerId === viewer.id || viewer.canReviewUnified)
-		&& standing.unifiedApprovedAt === null
 		&& (standing.hoursOverride === null || standing.projectHours !== null)
-		&& !history.some(other => other.phase === row.phase && other.createdAt > row.createdAt)
 
 	const carriedDeflation =
 		status === "pending" ? await carriedProjectDeflation(row.themeProjectId, row.phase, sessions) : null

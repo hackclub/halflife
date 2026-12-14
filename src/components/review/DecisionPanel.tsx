@@ -3,6 +3,7 @@
 import { useState } from "react"
 import type { DecisionBody } from "@/components/review/api"
 import { ClaimTimer } from "@/components/review/ClaimTimer"
+import { useDraft } from "@/components/review/hooks"
 import { MarkdownEditor } from "@/components/review/MarkdownEditor"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Field, FormErrors, Paper } from "@/components/review/ui"
@@ -143,8 +144,11 @@ export function DecisionPanel({
 	const { confirm: confirmReject, dialog: rejectDialog } = useReviewConfirm()
 	// With no journal cut, the reviewer has to say why the hours stand as claimed; a whole-project deflation always has to say what it cut and why.
 	const hoursJustificationMissing = (projectDeflation.on || !deflated || hackatimeCut) && !hoursJustification.trim()
+	// The decision the reviewer took back on this hand-in before deciding it again, when the maker was told about it (see DecidedPanel): the new one says what it replaces.
+	const [replaces, , clearReplaces] = useDraft(`submission:${ship.id}:replaces`)
+	const replacesLabel = replaces === "RETURNED" ? "return" : replaces === "REJECTED" ? "rejection" : null
 	// A changed decision tells the maker why, approval included: the message is all they get to explain it.
-	const messageMissing = replacing && !feedback.trim()
+	const messageMissing = (replacing || replacesLabel !== null) && !feedback.trim()
 
 	// A reviewer may lower a tier or keep it; raising it past what the maker asked for mints parts money, which is MANAGE_CREDIT's call. The decision route enforces this; the select only stops offering what would be refused.
 	const tierCap = viewer.canSetGrant ? null : project.requestedTier
@@ -188,7 +192,11 @@ export function DecisionPanel({
 							...deflation,
 						}
 					: { feedback: feedback.trim(), reason: justification ?? "", result: "REJECTED" }
-		const body: DecisionBody = replacing ? { ...decision, takeBack: true } : decision
+		const body: DecisionBody = replacing
+			? { ...decision, takeBack: true }
+			: replacesLabel
+				? { ...decision, replaced: true }
+				: decision
 		try {
 			const response = await runtime.decide(ship.id, body)
 			// Kept until the design is approved, so the hand-in stays where it is and nothing is navigated away from.
@@ -197,6 +205,7 @@ export function DecisionPanel({
 				return
 			}
 			clearFeedback()
+			clearReplaces()
 			clearTechnicalFeatures()
 			clearHoursJustification()
 			projectDeflation.clear()
@@ -215,15 +224,17 @@ export function DecisionPanel({
 	const meta = replacing
 		? `Replacing your ${ship.status === "returned" ? "return" : ship.status === "rejected" ? "rejection" : "approval"}. Nothing changes until you send the new decision. The maker is told what it replaces, and your message is their reason.`
 		: ship.reviewable
-			? mine
-				? design
-					? ship.fundingDeclined
-						? "The maker declined funding. Approving sets the tier with no grant."
-						: undefined
-					: "Approving a build credits the build and checks whether this project reaches a printer."
-				: takenBy
-					? `${takenBy} is reviewing this ship.`
-					: "Claim this review to start deciding."
+			? mine && replacesLabel
+				? `You took back your ${replacesLabel}. The maker is told this decision replaces it, and your message is their reason.`
+				: mine
+					? design
+						? ship.fundingDeclined
+							? "The maker declined funding. Approving sets the tier with no grant."
+							: undefined
+						: "Approving a build credits the build and checks whether this project reaches a printer."
+					: takenBy
+						? `${takenBy} is reviewing this ship.`
+						: "Claim this review to start deciding."
 			: "This phase isn't in review on the project, so it can't be decided."
 	// Fabricate shows the claim's countdown where the decision is made, so it is in view while the reviewer writes.
 	const claimTimer =
@@ -314,7 +325,7 @@ export function DecisionPanel({
 					) : null}
 					<Field
 						hint={
-							replacing
+							replacing || replacesLabel
 								? "Required. Why you're changing your decision. Shown on the project page and sent to the maker."
 								: "Required to return or reject. Shown on the project page and sent to the maker."
 						}

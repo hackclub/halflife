@@ -16,6 +16,7 @@ import {
 	returnDisputeForChanges,
 	saveSessionHours,
 	sendDisputeBack,
+	takeBack,
 } from "@/components/review/api"
 import { uncheckedRoute } from "@/lib/routes"
 
@@ -33,9 +34,9 @@ export interface ReviewRuntime {
 	adjustHours(
 		submissionId: string,
 		entries: { comments: string; hoursApproved: number; id: string }[],
-		project?: { hours: number; note: string },
+		project?: { hours: number; note: string } | null,
 		hackatime?: { hoursApproved: number; id: string }[],
-	): Promise<{ approvedHours: number; unrecovered: number }>
+	): Promise<{ approvedHours: number | null; unrecovered: number }>
 	claim(submissionId: string): Promise<{ expiresAt: string }>
 	closeDispute(disputeId: string, outcome?: "stood" | "superseded"): ReturnType<typeof closeDispute>
 	/** Online, the decision's outcome or a deferred marker; offline, the decision is queued and nothing comes back. */
@@ -61,6 +62,7 @@ export interface ReviewRuntime {
 		keepalive?: boolean,
 	): ReturnType<typeof saveSessionHours> | Promise<void>
 	sendDisputeBack(disputeId: string): ReturnType<typeof sendDisputeBack>
+	takeBack(submissionId: string): ReturnType<typeof takeBack>
 }
 
 const ReviewRuntimeContext = createContext<ReviewRuntime | null>(null)
@@ -95,6 +97,7 @@ export function useReviewRuntime(): ReviewRuntime {
 				returnDisputeForChanges,
 				saveSessionHours,
 				sendDisputeBack,
+				takeBack,
 			}),
 		[router],
 	)

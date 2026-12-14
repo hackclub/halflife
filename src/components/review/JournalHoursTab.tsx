@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { AdjustableJournal } from "@/components/review/AdjustHours"
 import type { EntrySave } from "@/components/review/EntryReview"
 import { ExperienceCheck, type ExperienceResult } from "@/components/review/ExperienceCheck"
@@ -22,7 +22,7 @@ import { hoursJustificationIn } from "@/lib/review-platform/justification"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 
 /**
- * The review screen's "Journal & hours" tab: the journal with each entry's deflation, Hackatime, and the whole-project time when the decision used one. Shared with T2, which shows the same tab for an approval it is checking.
+ * The review screen's "Journal & hours" tab: the journal with each entry's deflation, Hackatime, and the whole-project time when the decision used one. Shared with T2, which shows the same tab for an approval it is checking. A decision the viewer may still adjust (see `canAdjustHours`) keeps its deflation editable, the switch between per-entry and whole-project included; nothing moves until they save it.
  *
  * `experience` is the experience check shown beside the journal, or null to leave it out.
  */
@@ -59,7 +59,11 @@ export function JournalHoursTab({
 	const canDeflateProject = pending && viewer.canReviewHours
 	// A decided ship shows the whole-project view when its decision was one.
 	const decidedProject = !pending && (ship.decision?.projectHours ?? null) !== null
-	const projectMode = (canDeflateProject && projectDeflation.on) || decidedProject
+	// The switch on a decided ship: which mode its adjustment is being made in, until it is saved.
+	const [adjusting, setAdjusting] = useState<{ id: string; project: boolean } | null>(null)
+	const adjustProject = adjusting?.id === ship.id ? adjusting.project : decidedProject
+	const projectMode =
+		(canDeflateProject && projectDeflation.on) || (ship.canAdjustHours ? adjustProject : decidedProject)
 	// A decided ship deflated per entry still shows why its hours were cut beside the journal.
 	const decidedDeflation =
 		pending || decidedProject
@@ -76,13 +80,17 @@ export function JournalHoursTab({
 						? ` + Hackatime ${formatDuration(Math.round(detail.breakdown.hackatimeHours * 3600))} = ${formatDuration(Math.round(detail.breakdown.computedTotal * 3600))}`
 						: ""}
 				</h2>
-				{canDeflateProject ? (
+				{canDeflateProject || ship.canAdjustHours ? (
 					<label className="deflation__switch">
 						<input
 							aria-checked={projectMode}
 							checked={projectMode}
-							disabled={!mine}
-							onChange={e => projectDeflation.setOn(e.target.checked)}
+							disabled={canDeflateProject && !mine}
+							onChange={e =>
+								canDeflateProject
+									? projectDeflation.setOn(e.target.checked)
+									: setAdjusting({ id: ship.id, project: e.target.checked })
+							}
 							role="switch"
 							type="checkbox"
 						/>
@@ -104,8 +112,13 @@ export function JournalHoursTab({
 								<p style={{ whiteSpace: "pre-wrap" }}>{decidedDeflation}</p>
 							</Paper>
 						) : null}
-						{decidedProject ? (
-							<ProjectTimeDecided detail={detail} lapseLabel={lapseLabel} />
+						{!pending && projectMode ? (
+							<ProjectTimeDecided
+								detail={detail}
+								fromEntries={!decidedProject}
+								key={decidedProject ? "project" : "entries"}
+								lapseLabel={lapseLabel}
+							/>
 						) : projectMode ? (
 							<fieldset className="review-lock" disabled={!mine}>
 								<ProjectTimeReview
@@ -142,8 +155,12 @@ export function JournalHoursTab({
 						<AdjustableJournal
 							approvedHours={ship.decision?.hours ?? null}
 							entries={entries}
+							fromProject={decidedProject}
+							held={ship.status === "approved" && detail.project.phaseStatus === "in_review"}
+							key={decidedProject ? "project" : "entries"}
 							links={detail.breakdown.hackatimeLinks ?? []}
 							shipId={ship.id}
+							status={ship.status}
 						/>
 					) : (
 						<PendingJournal
