@@ -1,7 +1,6 @@
 // oxlint-disable eslint/max-classes-per-file -- the two errors are the one distinction a caller makes: the server refused, or its answer was unusable. Splitting them would put a one-line class in its own file for no reader's benefit.
 // biome-ignore-all lint/style/noExcessiveClassesPerFile: the same reason as the oxlint directive above. The two error classes are the one distinction a caller makes, and splitting them would put a one-line class in its own file.
 import type { z } from "zod"
-import { messageOf } from "@/lib/errors"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 /**
@@ -88,15 +87,4 @@ export async function readJson<S extends z.ZodType>(res: Response, schema: S, fa
 	const parsed = schema.safeParse(payload)
 	if (!parsed.success) throw new ApiResponseShapeError()
 	return parsed.data
-}
-
-/**
- * The sentence for a `readJson` that threw.
- *
- * A refusal already carries the server's words. A broken answer is the caller's `shape` line: only the caller knows what it was drawing, and naming the failure is better than "something went wrong". A `fetch` that never got a response rejects with a `TypeError`, whose own text ("Failed to fetch") says nothing a reader can use, so it gets the `unreachable` line. The defaults keep the two-argument call honest for a panel that shows one phrase either way.
- */
-export function readErrorMessage(err: unknown, shape: string, unreachable: string = shape): string {
-	if (err instanceof ApiRequestError) return err.message
-	if (err instanceof ApiResponseShapeError) return shape
-	return err instanceof TypeError ? unreachable : messageOf(err)
 }

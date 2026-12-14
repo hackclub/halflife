@@ -5,7 +5,6 @@ import {
 	ApiResponseShapeError,
 	errorCode,
 	errorMessage,
-	readErrorMessage,
 	readJson,
 	refusalMessage,
 } from "@/lib/api-error"
@@ -104,24 +103,5 @@ describe("readJson", () => {
 
 	test("a 2xx body of the wrong shape is a shape error", async () => {
 		expect(await settle(readJson(response('{"ids":["p1"]}'), schema, "fallback"))).toBeInstanceOf(ApiResponseShapeError)
-	})
-})
-
-describe("readErrorMessage", () => {
-	test("a refusal shows the server's own sentence", () => {
-		expect(readErrorMessage(new ApiRequestError(409, "One per person"), "shape", "unreachable")).toBe("One per person")
-	})
-
-	test("a shape error shows the caller's shape line", () => {
-		expect(readErrorMessage(new ApiResponseShapeError(), "shape", "unreachable")).toBe("shape")
-	})
-
-	test("a fetch that never answered shows the unreachable line, not its own text", () => {
-		const failed = new TypeError("Failed to fetch")
-		expect(readErrorMessage(failed, "shape", "unreachable")).toBe("unreachable")
-	})
-
-	test("the unreachable line defaults to the shape line", () => {
-		expect(readErrorMessage(new TypeError("Failed to fetch"), "shape")).toBe("shape")
 	})
 })

@@ -1,7 +1,6 @@
 import { z } from "zod"
 import {
 	EventColour,
-	Phase,
 	PrinterAwardStatus,
 	Role,
 	ShopFulfillmentMethod,
@@ -69,15 +68,6 @@ export const sessionHoursSchema = z
 
 /** A reply in a dispute thread. Required and non-empty: a blank reply answers nothing. */
 export const disputeMessageSchema = z.object({ body: boundedText(2000, 1) }).strict()
-
-/** Sending a design's parts grant to a maker's HCB card grant. */
-export const grantSchema = z
-	.object({
-		grantUrl: boundedText(500, 4),
-		// The design phase is the funding decision; a build grant does not exist, and accepting BUILD here sent the design's grant a second time.
-		phase: z.literal(Phase.DESIGN),
-	})
-	.strict()
 
 /** The fingerprint a preview returned; the batch may only pay exactly that snapshot. */
 export const grantCardBatchSchema = z.object({ fingerprint: boundedText(64, 64) }).strict()

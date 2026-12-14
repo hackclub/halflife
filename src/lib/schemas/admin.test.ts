@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { EventColour, Phase, PrinterAwardStatus, Role, ShopItemCategory } from "@/lib/enums"
+import { EventColour, PrinterAwardStatus, Role, ShopItemCategory } from "@/lib/enums"
 import {
 	creditAdjustSchema,
 	disputeMessageSchema,
 	grantCardMerchantSchema,
 	grantCardMerchantUpdateSchema,
-	grantSchema,
 	itemRegionPriceSchema,
 	orderDecisionSchema,
 	orderFulfillmentSchema,
@@ -66,12 +65,7 @@ describe("roleChangeSchema / userFlagsSchema / projectExtensionSchema", () => {
 	})
 })
 
-describe("grantSchema / creditAdjustSchema", () => {
-	test("grants only come from the design phase", () => {
-		expect(grantSchema.safeParse({ grantUrl: "https://example.com/g", phase: Phase.DESIGN }).success).toBe(true)
-		expect(grantSchema.safeParse({ grantUrl: "https://example.com/g", phase: Phase.BUILD }).success).toBe(false)
-	})
-
+describe("creditAdjustSchema", () => {
 	test("adjustments stay within bounds and default to spendable", () => {
 		const parsed = creditAdjustSchema.safeParse({ amount: 100, reason: "fix", userId: "u1" })
 		expect(parsed.success).toBe(true)
