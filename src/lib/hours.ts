@@ -374,7 +374,8 @@ async function measureOverlap(
 			fromSeconds: clipped.start,
 			toSeconds: clipped.end,
 		})
-		if (result.stale) return { error: result.error ?? "unknown error", windows: [] }
+		// Hackatime leaves a project out of a windowed list when it logged nothing in that window, so missing here is a measured zero. A renamed or deleted project is caught by the link's own fetch, which reads stale and blocks the approval.
+		if (result.stale && !result.notFound) return { error: result.error ?? "unknown error", windows: [] }
 		measured.push({ end: window.end, seconds: result.seconds, start: window.start })
 	}
 	return { windows: measured }
