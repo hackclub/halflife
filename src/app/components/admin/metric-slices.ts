@@ -1,4 +1,3 @@
-
 /**
  * Unknown's slice in every location pie: the muted ink, whichever pie and mode (the token carries its own dark lift). By rank alone it was the accent in the users pies and the flame in the hours pies, so the same slice changed colour between the two cuts of a panel. It sits a shade off Other's field-edge grey, so the two residual slices never read as one.
  */
