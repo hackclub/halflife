@@ -484,15 +484,21 @@ export interface ReviewCheckpoint {
 	/** Decided, so off the queue. */
 	done: number
 	endsAt: Date
+	/** The last day that counts, `YYYY-MM-DD` in the program timezone, for showing `endsAt` as the day it is. */
+	lastDay: string
 	phase?: Phase
 	/** Still waiting, oldest hand-in first. */
 	remaining: { handedInAt: Date; id: string; phase: Phase; project: string }[]
+	/** The program timezone, to show `at` in. */
+	timeZone: string
 	total: number
 }
 
 export interface ReviewGoalMetrics {
 	checkpoint: ReviewCheckpoint | null
 	endsAt: Date
+	/** The last day that counts, `YYYY-MM-DD` in the program timezone. */
+	lastDay: string
 	perReviewer?: number
 	/** Busiest first. */
 	reviewers: GoalReviewer[]
@@ -546,8 +552,10 @@ async function checkpointMetrics(
 		at,
 		done: set.length - remaining.length,
 		endsAt: dayEnd(lastDay, programTimezone),
+		lastDay,
 		phase,
 		remaining,
+		timeZone: programTimezone,
 		total: set.length,
 	}
 }
@@ -582,6 +590,7 @@ async function pushMetrics(
 	return {
 		checkpoint: checkpoint ? await checkpointMetrics(checkpoint, programTimezone) : null,
 		endsAt,
+		lastDay,
 		perReviewer,
 		reviewers,
 		reward,
