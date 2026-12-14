@@ -6,6 +6,7 @@ import { EventForm } from "@/app/components/forms/EventForm"
 import { Badge, Callout, EmptyState, Panel } from "@/app/components/ui"
 import { useBrowserTimeZone, useClock } from "@/lib/browser-state"
 import { type CalendarEvent, calendarDay, dayLabel, eventColour, eventRangeLabel } from "@/lib/events"
+import { plural } from "@/lib/numbers"
 import { rpc } from "@/lib/rpc/client"
 
 /**
@@ -65,7 +66,7 @@ export function EventScheduleManager({ events, timeZone }: { events: CalendarEve
 					upcoming.length > 0 ? (
 						<ActionButton
 							action={() => rpc.admin.clearEvents()}
-							confirm={`Delete all ${upcoming.length} upcoming event${upcoming.length === 1 ? "" : "s"}? This cannot be undone.`}
+							confirm={`Delete all ${plural(upcoming.length, "upcoming event")}? This cannot be undone.`}
 							label="Clear all upcoming"
 							variant="danger"
 						/>

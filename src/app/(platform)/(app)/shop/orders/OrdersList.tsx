@@ -5,6 +5,7 @@ import { useState } from "react"
 import { Button, Chip, Panel } from "@/components/platform/ui"
 import type { ShopOrderStatus } from "@/lib/enums"
 import { STAGE_LABELS } from "@/lib/fulfillment"
+import { plural } from "@/lib/numbers"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import type { ShopOrderPublic } from "@/lib/shop"
 import { canCancelOrder, cancelBlockedReason } from "@/lib/shop-order"
@@ -120,7 +121,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 											{order.quantity > 1 && <span className="text-navy-soft"> ×{order.quantity}</span>}
 										</h2>
 										<p className="hand mt-1 text-[0.82rem] text-navy-soft">
-											placed {placed} · {order.totalCredits} coin{order.totalCredits === 1 ? "" : "s"}
+											placed {placed} · {plural(order.totalCredits, "coin")}
 										</p>
 									</div>
 									<Chip tone={status.tone}>{status.label}</Chip>

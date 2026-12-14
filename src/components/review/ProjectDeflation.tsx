@@ -7,7 +7,7 @@ import { useDraft } from "@/components/review/hooks"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
-import { fmtHours } from "@/lib/numbers"
+import { fmtHours, plural } from "@/lib/numbers"
 import type { ReviewDetail, ReviewEntry } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
 
@@ -286,7 +286,7 @@ export function CompactEntry({ entry }: { entry: ReviewEntry }) {
 				variant="tight"
 			>
 				<EntryBody entry={entry} />
-				<p className="field__hint">{lapses ? `${lapses} timelapse${lapses === 1 ? "" : "s"} above` : "No timelapse"}</p>
+				<p className="field__hint">{lapses ? `${plural(lapses, "timelapse")} above` : "No timelapse"}</p>
 				{entry.reviewerNote ? <p className="field__hint">Note: {entry.reviewerNote}</p> : null}
 			</Paper>
 		</div>

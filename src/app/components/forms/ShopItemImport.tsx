@@ -2,6 +2,7 @@
 import { useRef, useState } from "react"
 import { z } from "zod"
 import { Button, Callout } from "@/app/components/ui"
+import { plural } from "@/lib/numbers"
 import { SHOP_CSV_COLUMNS, SHOP_CSV_MAX_ROWS, SHOP_CSV_TEMPLATE } from "@/lib/shop-csv"
 import { type SendResult, sendJson, useAction } from "@/lib/use-action"
 
@@ -79,11 +80,7 @@ export function ShopItemImport() {
 					) : null}
 				</Callout>
 			) : null}
-			{created === null ? null : (
-				<Callout>
-					Added {created} {created === 1 ? "item" : "items"}.
-				</Callout>
-			)}
+			{created === null ? null : <Callout>Added {plural(created, "item")}.</Callout>}
 
 			<div className="hl-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
 				<Button disabled={busy !== null} onClick={() => picker.current?.click()} type="button">

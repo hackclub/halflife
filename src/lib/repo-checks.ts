@@ -2,6 +2,7 @@ import "server-only"
 import { REPO_FILE_KINDS, type RepoFileKind, readmeBomTable, THEME_REPO_REQUIREMENTS } from "@/lib/config/repo-checks"
 import type { Theme } from "@/lib/enums"
 import { fileUrl, forgeByHostname, hostnameOf } from "@/lib/forge"
+import { plural } from "@/lib/numbers"
 import { isOwnHostUrl } from "@/lib/origin"
 import { containsOnshapeLink, isOnshapeLink } from "@/lib/repo"
 import {
@@ -252,7 +253,7 @@ export async function checkRepo(
 			? { detail: `${readmeLines} lines of text`, key: "readme_lines", label: "README lines", status: "pass" }
 			: {
 					blocking: true,
-					detail: `Write at least ${README_MIN_LINES} lines about what the project is and how it works. The README has ${readmeLines} line${readmeLines === 1 ? "" : "s"} of text once images are removed.`,
+					detail: `Write at least ${README_MIN_LINES} lines about what the project is and how it works. The README has ${plural(readmeLines, "line")} of text once images are removed.`,
 					key: "readme_lines",
 					label: "README too few lines",
 					link: { href: README_GUIDE_URL, label: "What goes in a README" },
@@ -275,13 +276,13 @@ export async function checkRepo(
 		checks.push(
 			table
 				? {
-						detail: `${table.rows} row${table.rows === 1 ? "" : "s"}`,
+						detail: `${plural(table.rows, "row")}`,
 						key: "readme_bom",
 						label: "BOM table in README",
 						status: "pass",
 					}
 				: {
-						detail: `Recommended, not required: add a Markdown table with one row per part or material, a column headed Part, Component, Item, Description, Material, Product, or Name, and a column headed Price, Cost, Link, URL, Supplier, Vendor, Total, or Amount. The README needs at least ${bomTable.minRows} row${bomTable.minRows === 1 ? "" : "s"} to count.`,
+						detail: `Recommended, not required: add a Markdown table with one row per part or material, a column headed Part, Component, Item, Description, Material, Product, or Name, and a column headed Price, Cost, Link, URL, Supplier, Vendor, Total, or Amount. The README needs at least ${plural(bomTable.minRows, "row")} to count.`,
 						key: "readme_bom",
 						label: "No BOM table in the README",
 						link: { href: README_GUIDE_URL, label: "What goes in a README" },
@@ -305,7 +306,7 @@ export async function checkRepo(
 						detail:
 							imageCount === 0
 								? "The README has no images, so none of them mentions a schematic in its alt text or path. Add a picture of the schematic and caption it as one."
-								: `None of the ${imageCount} image${imageCount === 1 ? "" : "s"} in the README mentions a schematic in its alt text or path. Add a picture of the schematic and caption it as one.`,
+								: `None of the ${plural(imageCount, "image")} in the README mentions a schematic in its alt text or path. Add a picture of the schematic and caption it as one.`,
 						key: "readme_schematic",
 						label: "No schematic picture in the README",
 						link: { href: README_GUIDE_URL, label: "What goes in a README" },

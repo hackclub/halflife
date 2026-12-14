@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Callout } from "@/app/components/ui"
+import { plural } from "@/lib/numbers"
 import { processGrantCardBatch } from "@/lib/process-grant-card-batch"
 import { useAction } from "@/lib/use-action"
 
@@ -38,7 +39,7 @@ export function ResumeGrantCardBatch({ batchId, pending }: Readonly<{ batchId: s
 	return (
 		<span className="hl-stack hl-stack--tight">
 			<Button disabled={busy !== null} onClick={resume} variant="primary">
-				{busy ? "Resuming…" : `Resume ${pending} grant${pending === 1 ? "" : "s"}`}
+				{busy ? "Resuming…" : `Resume ${plural(pending, "grant")}`}
 			</Button>
 			{progress ? (
 				<span className="hl-hint">

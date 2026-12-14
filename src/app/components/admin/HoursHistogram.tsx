@@ -1,5 +1,5 @@
 import { EmptyState, Stat } from "@/app/components/ui"
-import { fmtHours, fmtInt } from "@/lib/numbers"
+import { fmtHours, fmtInt, plural } from "@/lib/numbers"
 import type { HoursDistribution } from "@/lib/queries/admin-analytics"
 
 /** A share of a whole. One decimal, because the small bands are where the comparison is worth making. */
@@ -119,9 +119,8 @@ export function HoursHistogram({ data }: { data: HoursDistribution }) {
 					<>
 						{" "}
 						<b>
-							{fmtInt(data.overlapUnknownPhases)} phase{data.overlapUnknownPhases === 1 ? "" : "s"} could not have its
-							Hackatime overlap measured, so those hours are counted on both sides and every total here reads high by up
-							to that much.
+							{plural(data.overlapUnknownPhases, "phase")} could not have its Hackatime overlap measured, so those hours
+							are counted on both sides and every total here reads high by up to that much.
 						</b>{" "}
 						The tracked intervals are cached, and `hackatime-sync` warms them every fifteen minutes.
 					</>

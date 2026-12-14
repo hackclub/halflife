@@ -8,7 +8,7 @@ import { Markdown } from "@/components/platform/Markdown"
 import { Button, borderedInputClass, Field } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import type { LapseTimelapse } from "@/lib/lapse-timelapses"
-import { fmtHours } from "@/lib/numbers"
+import { fmtHours, plural } from "@/lib/numbers"
 import { EXAMPLE_JOURNAL_URL } from "@/lib/routes"
 import { MAX_SESSION_CONTENT } from "@/lib/schemas/session"
 import type { Project, SessionLog, Week } from "@/lib/types"
@@ -56,7 +56,7 @@ export function JournalTabSwitcher({
 				<p className="hand -mt-2 mb-5 text-center text-[0.78rem] text-navy-soft">
 					{attachedCount > 0 ? (
 						<>
-							{attachedCount === 1 ? "1 timelapse" : `${attachedCount} timelapses`} attached.{" "}
+							{plural(attachedCount, "timelapse")} attached.{" "}
 							<button
 								className="text-violet-deep underline decoration-dashed underline-offset-4 hover:text-navy"
 								onClick={() => setTab("timelapse")}
@@ -483,8 +483,7 @@ export function JournalTimelapseTab({
 					))}
 					{legacyKept.length > 0 && (
 						<p className="hand text-center text-[0.78rem] text-navy-soft">
-							{legacyKept.length === 1 ? "1 older recording" : `${legacyKept.length} older recordings`} kept from the
-							original entry.
+							{plural(legacyKept.length, "older recording")} kept from the original entry.
 						</p>
 					)}
 				</div>
@@ -502,7 +501,7 @@ export function JournalTimelapseTab({
 			<p className="mt-4 text-center text-[0.82rem] text-navy-soft tabular-nums">
 				{picked.length === 0
 					? " "
-					: `${picked.length === 1 ? "1 timelapse" : `${picked.length} timelapses`} picked · ${fmtDuration(coveredSeconds)} recorded${
+					: `${plural(picked.length, "timelapse")} picked · ${fmtDuration(coveredSeconds)} recorded${
 							claimed > 0 ? `, logged as ${fmtHours(claimed)}` : ""
 						}`}
 			</p>
