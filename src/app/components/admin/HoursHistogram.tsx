@@ -1,9 +1,6 @@
 import { EmptyState, Stat } from "@/app/components/ui"
-import { fmtHours, fmtInt, plural } from "@/lib/numbers"
+import { fmtHours, fmtInt, fmtPct, plural } from "@/lib/numbers"
 import type { HoursDistribution } from "@/lib/queries/admin-analytics"
-
-/** A share of a whole. One decimal, because the small bands are where the comparison is worth making. */
-const fmtPct = (share: number) => `${(share * 100).toFixed(1)}%`
 
 /**
  * How the cohort's hours are spread, as two measures over each band of hours.
@@ -64,9 +61,7 @@ export function HoursHistogram({ data }: { data: HoursDistribution }) {
 							<div
 								className="flex min-w-0 flex-col"
 								key={b.label}
-								title={`${b.label}h: ${fmtInt(b.participants)} participants · ${fmtPct(
-									share.byAccounts,
-								)} of accounts with hours · ${fmtHours(b.hours)}, ${fmtPct(share.byHours)} of all hours`}
+								title={`${b.label}h: ${fmtInt(b.participants)} participants · ${fmtPct(share.byAccounts * 100)} of accounts with hours · ${fmtHours(b.hours)}, ${fmtPct(share.byHours * 100)} of all hours`}
 							>
 								<span
 									aria-hidden="true"

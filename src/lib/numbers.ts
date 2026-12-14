@@ -18,6 +18,9 @@ export const round1 = (n: number): number => Math.round(n * 10) / 10
  */
 export const pctOf = (part: number, whole: number): number => (whole === 0 ? 0 : round1((part / whole) * 100))
 
+/** A percentage to one decimal: 40 -> "40.0%". For a share already computed as a percentage (see `pctOf`). */
+export const fmtPct = (pct: number): string => `${pct.toFixed(1)}%`
+
 /** Whole people and counts with thousands separators: 1234 -> "1,234". The admin charts each defined this inline until a change to the locale had to be found in four files. */
 export const fmtInt = (n: number): string => n.toLocaleString("en-US")
 

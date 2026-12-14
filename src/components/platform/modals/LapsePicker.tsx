@@ -6,6 +6,7 @@ import { Button, Chip } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import { messageOf } from "@/lib/errors"
 import type { LapseTimelapse } from "@/lib/lapse-timelapses"
+import { fmtHoursMinutes } from "@/lib/numbers"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 
 type Load =
@@ -15,14 +16,6 @@ type Load =
 	| { state: "ready"; items: LapseTimelapse[]; nextCursor: string | null }
 
 const LAPSE_URL = "https://lapse.hackclub.com"
-
-/** Recorded time, the way a person says it: 45m, 1h 20m, 2h. */
-export function fmtDuration(seconds: number) {
-	const m = Math.round(seconds / 60)
-	if (m < 60) return `${m}m`
-	const h = Math.floor(m / 60)
-	return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
-}
 
 async function fetchPage(cursor?: string, forSession?: string) {
 	try {
@@ -237,7 +230,7 @@ export function LapsePicker({
 										</span>
 										<span className="hand mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.78rem] text-navy-soft tabular-nums">
 											<span className="inline-flex items-center gap-1 text-teal-ink">
-												<IconClock className="text-xs" /> {fmtDuration(t.durationSeconds)}
+												<IconClock className="text-xs" /> {fmtHoursMinutes(t.durationSeconds / 3600)}
 											</span>
 											<span>
 												{new Date(t.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}

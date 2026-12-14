@@ -1,3 +1,4 @@
+
 /**
  * Unknown's slice in every location pie: the muted ink, whichever pie and mode (the token carries its own dark lift). By rank alone it was the accent in the users pies and the flame in the hours pies, so the same slice changed colour between the two cuts of a panel. It sits a shade off Other's field-edge grey, so the two residual slices never read as one.
  */
@@ -74,15 +75,16 @@ export function metricPieSlices(
 			.map((r, i) => [r.label, COLORS[i % COLORS.length] ?? "var(--color-accent)"]),
 	)
 
+	// The share stays unrounded here: it sizes the arcs, and rounding to one decimal would collapse a
+	// slice under 0.05% to nothing. Display rounds through fmtPct.
 	return slices.map(s => {
-		if (s.label === "Unknown") return { ...s, color: UNKNOWN_COLOR, pct: (s.value / total) * 100 }
 		// Other is always the grey residual – the folded tail and the region itself called Other alike – so the continent pies' Other matches the country pies' Other (n), in both cuts of each panel.
-		if (s.label === "Other" || s.label.startsWith("Other ("))
-			return { ...s, color: "var(--color-field-edge)", pct: (s.value / total) * 100 }
-		return {
-			...s,
-			color: colorByLabel.get(s.label) ?? "var(--color-accent)",
-			pct: (s.value / total) * 100,
-		}
+		const color =
+			s.label === "Unknown"
+				? UNKNOWN_COLOR
+				: s.label === "Other" || s.label.startsWith("Other (")
+					? "var(--color-field-edge)"
+					: (colorByLabel.get(s.label) ?? "var(--color-accent)")
+		return { ...s, color, pct: (s.value / total) * 100 }
 	})
 }

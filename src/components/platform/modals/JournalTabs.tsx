@@ -8,13 +8,13 @@ import { Markdown } from "@/components/platform/Markdown"
 import { Button, borderedInputClass, Field } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import type { LapseTimelapse } from "@/lib/lapse-timelapses"
-import { fmtHours, plural } from "@/lib/numbers"
+import { fmtHours, fmtHoursMinutes, plural } from "@/lib/numbers"
 import { EXAMPLE_JOURNAL_URL } from "@/lib/routes"
 import { MAX_SESSION_CONTENT } from "@/lib/schemas/session"
 import type { Project, SessionLog, Week } from "@/lib/types"
 import { IMAGE_ACCEPT } from "@/lib/uploads/image-accept"
 import type { JournalImages } from "./journal-images"
-import { fmtDuration, LapsePicker } from "./LapsePicker"
+import { LapsePicker } from "./LapsePicker"
 import { ModalTitle } from "./Modal"
 
 export type JournalTab = "journal" | "timelapse"
@@ -226,8 +226,8 @@ export function JournalEntryTab({
 					{/* The claim as the server will log it: what was typed plus what the timelapses recorded. */}
 					{lapseHours > 0 && (
 						<p className="hand mt-1.5 text-[0.76rem] tabular-nums text-navy-soft" role="status">
-							{fmtDuration(coveredSeconds)} from timelapses
-							{typed > 0 ? ` + ${fmtDuration(typed * 3600)} declared` : ""} = {fmtDuration(claimed * 3600)} logged
+							{fmtHoursMinutes(coveredSeconds / 3600)} from timelapses
+							{typed > 0 ? ` + ${fmtHoursMinutes(typed)} declared` : ""} = {fmtHoursMinutes(claimed)} logged
 						</p>
 					)}
 					{editing && legacyBump && (
@@ -501,7 +501,7 @@ export function JournalTimelapseTab({
 			<p className="mt-4 text-center text-[0.82rem] text-navy-soft tabular-nums">
 				{picked.length === 0
 					? " "
-					: `${plural(picked.length, "timelapse")} picked · ${fmtDuration(coveredSeconds)} recorded${
+					: `${plural(picked.length, "timelapse")} picked · ${fmtHoursMinutes(coveredSeconds / 3600)} recorded${
 							claimed > 0 ? `, logged as ${fmtHours(claimed)}` : ""
 						}`}
 			</p>

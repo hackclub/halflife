@@ -2,7 +2,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { metricPieSlices } from "@/app/components/admin/metric-slices"
 import { EmptyState } from "@/app/components/ui"
-import { fmtInt } from "@/lib/numbers"
+import { fmtInt, fmtPct } from "@/lib/numbers"
 
 /**
  * One metric as a donut pie: the biggest slices named, the long tail folded into Other. Shared by the continent and country panels, once for users and once for hours – both hand it rows shaped the same way and say which field to cut by.
@@ -42,7 +42,7 @@ export function MetricPie({
 
 	const summary = colored
 		.slice(0, 3)
-		.map(s => `${s.label} ${s.pct.toFixed(1)}%`)
+		.map(s => `${s.label} ${fmtPct(s.pct)}`)
 		.join(", ")
 
 	return (
@@ -78,7 +78,7 @@ export function MetricPie({
 									strokeWidth={2}
 									style={{ stroke: "var(--color-surface-raised)" }}
 								>
-									<title>{`${w.label}: ${format(w.value)} (${w.pct.toFixed(1)}%)`}</title>
+									<title>{`${w.label}: ${format(w.value)} (${fmtPct(w.pct)})`}</title>
 								</path>
 							)
 						})
@@ -110,7 +110,7 @@ export function MetricPie({
 									</span>
 								</td>
 								<td className="py-[0.15rem] pr-3 pl-0 text-right whitespace-nowrap">{format(s.value)}</td>
-								<td className="py-[0.15rem] text-right whitespace-nowrap">{s.pct.toFixed(1)}%</td>
+								<td className="py-[0.15rem] text-right whitespace-nowrap">{fmtPct(s.pct)}</td>
 							</tr>
 						))}
 					</tbody>

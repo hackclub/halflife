@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react"
 import { formatDuration } from "@/components/review/format"
 import { type LapseVideo, lapseId, loadLapse } from "@/components/review/lapse"
-import { clamp, clock, play, SPEEDS, STEP_SECONDS, span } from "@/components/review/lapsePlayer"
+import { clamp, play, SPEEDS, STEP_SECONDS, span } from "@/components/review/lapsePlayer"
 import { useMediaSrc } from "@/components/review/runtime"
 import { Icon, SafeLink } from "@/components/review/ui"
 import { useLapseControls } from "@/components/review/useLapseControls"
 import { useLapseElement } from "@/components/review/useLapseElement"
+import { formatClock } from "@/lib/time"
 
 /**
  * A Lapse timelapse played in place – Fabricate's `TimelapsePlayer`, with the same controls, keys and real-time readout.
@@ -216,8 +217,8 @@ export function TimelapsePlayer({
 												<Icon name="forward" />
 											</button>
 											<span className="lapse-player__time">
-												{clock(time)}
-												<span className="lapse-player__dim"> / {clock(duration)}</span>
+												{formatClock(time)}
+												<span className="lapse-player__dim"> / {formatClock(duration)}</span>
 											</span>
 											{tracked > 0 ? (
 												<span className="lapse-player__real">
@@ -305,7 +306,7 @@ function Scrubber({
 			aria-valuemax={Math.round(duration)}
 			aria-valuemin={0}
 			aria-valuenow={Math.round(time)}
-			aria-valuetext={tracked > 0 ? `${clock(time)}, ${span((played || 0) * tracked)} in` : clock(time)}
+			aria-valuetext={tracked > 0 ? `${formatClock(time)}, ${span((played || 0) * tracked)} in` : formatClock(time)}
 			className={dragging || hover !== null ? "lapse-scrub is-active" : "lapse-scrub"}
 			onLostPointerCapture={() => {
 				if (dragging) end()
@@ -343,7 +344,7 @@ function Scrubber({
 			</div>
 			{hover !== null && duration > 0 ? (
 				<div className="lapse-scrub__tip" style={{ left: `${clamp(hover, 0.06, 0.94) * 100}%` }}>
-					<span className="lapse-scrub__clock">{clock(hover * duration)}</span>
+					<span className="lapse-scrub__clock">{formatClock(hover * duration)}</span>
 					{tracked > 0 ? <span>{span(hover * tracked)} in</span> : null}
 				</div>
 			) : null}

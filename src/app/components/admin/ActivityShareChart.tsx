@@ -1,5 +1,5 @@
 import { EmptyState } from "@/app/components/ui"
-import { fmtInt } from "@/lib/numbers"
+import { fmtInt, fmtPct } from "@/lib/numbers"
 import type { ActivityShare } from "@/lib/queries/admin-flow"
 
 /**
@@ -36,7 +36,7 @@ export function ActivityShareChart({ share }: { share: ActivityShare }) {
 	const xOf = (i: number) => PAD_L + slot * i + (slot - colW) / 2
 	const yOf = (share_: number) => PAD_T + plotH - share_ * plotH
 
-	const summary = share.activities.map(a => `${a.base} ${(a.share * 100).toFixed(1)}%`).join(", ")
+	const summary = share.activities.map(a => `${a.base} ${fmtPct(a.share * 100)}`).join(", ")
 
 	return (
 		<div>
@@ -83,7 +83,7 @@ export function ActivityShareChart({ share }: { share: ActivityShare }) {
 									x={xOf(i)}
 									y={yOf(a.share)}
 								>
-									<title>{`${a.label}: ${fmtInt(a.users)} of ${fmtInt(share.total)} finishers (${(a.share * 100).toFixed(1)}%)`}</title>
+									<title>{`${a.label}: ${fmtInt(a.users)} of ${fmtInt(share.total)} finishers (${fmtPct(a.share * 100)})`}</title>
 								</rect>
 								<text
 									className="text-[11px] tabular-nums font-bold"
@@ -92,7 +92,7 @@ export function ActivityShareChart({ share }: { share: ActivityShare }) {
 									x={xOf(i) + colW / 2}
 									y={yOf(a.share) - 7}
 								>
-									{(a.share * 100).toFixed(1)}%
+									{fmtPct(a.share * 100)}
 								</text>
 								<text
 									className="text-[11px]"

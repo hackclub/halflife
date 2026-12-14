@@ -7,6 +7,7 @@ import { PageSign } from "@/components/platform/PageSign"
 import { ReportButton } from "@/components/platform/report/ReportButton"
 import { Panel } from "@/components/platform/ui"
 import { excerpt } from "@/lib/markdown"
+import { fmtHoursMinutes } from "@/lib/numbers"
 import { requireSessionPage } from "@/lib/page-guards"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
 import { fmtDay } from "@/lib/projects"
@@ -33,12 +34,6 @@ function groupFor(day: string, today: string, yesterday: string): Group {
 	if (day === today) return "Today"
 	if (day === yesterday) return "Yesterday"
 	return "Earlier"
-}
-
-function fmtMinutes(m: number) {
-	const h = Math.floor(m / 60)
-	const rest = m % 60
-	return h > 0 ? `${h}h ${rest.toString().padStart(2, "0")}m` : `${rest}m`
 }
 
 /** Roughly a long tweet: enough to know what the session was, not the whole of it. */
@@ -82,7 +77,7 @@ function Entry({ entry, viewerId }: { entry: JournalRow; viewerId: string }) {
 							<IconFlame className="text-sm text-coral" /> {entry.streak}
 						</span>
 						<span className="hand inline-flex items-center gap-1 text-[0.82rem] text-navy-soft tabular-nums">
-							<IconClock className="text-sm" /> {fmtMinutes(entry.minutes)}
+							<IconClock className="text-sm" /> {fmtHoursMinutes(entry.minutes / 60)}
 						</span>
 					</p>
 				</div>
