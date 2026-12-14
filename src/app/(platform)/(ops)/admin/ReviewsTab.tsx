@@ -4,9 +4,10 @@ import { AGE_BUCKETS, AgeBar, Legend, OUTCOME_COLOR, ReviewFlowChart } from "@/a
 import { ReviewLeaderboard } from "@/app/components/admin/ReviewLeaderboard"
 import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { Panel, Stat, Table } from "@/app/components/ui"
+import { formatDeadline } from "@/lib/deadline"
 import type { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
-import { fmtDate, fmtDateTime } from "@/lib/projects"
+import { fmtDate, fmtDay } from "@/lib/projects"
 import {
 	getReviewerMetrics,
 	getReviewGoalMetrics,
@@ -41,12 +42,12 @@ function Bar({ max, value }: { max: number; value: number }) {
 
 /** A push's queue checkpoint: how many of the hand-ins waiting at the time have been decided, and the ones still waiting, folded away. */
 function CheckpointBody({ checkpoint, now }: { checkpoint: ReviewCheckpoint; now: number }) {
-	const { at, done, endsAt, phase, remaining, total } = checkpoint
+	const { at, done, endsAt, lastDay, phase, remaining, timeZone, total } = checkpoint
 	const what = phase ? `${PHASE_LABEL[phase].toLowerCase()} hand-in` : "hand-in"
 	return (
 		<div className="hl-stack hl-stack--tight">
 			<h3 style={{ fontSize: "0.95rem", margin: 0 }}>
-				Every {what} in the queue at {fmtDateTime(at.getTime())}, reviewed by the end of {fmtDate(endsAt.getTime() - 1)}
+				Every {what} in the queue at {formatDeadline(at, timeZone, "short")}, reviewed by the end of {fmtDay(lastDay)}
 			</h3>
 			<div className="hl-row">
 				<Stat label="Reviewed" value={`${fmtInt(done)} / ${fmtInt(total)}`} />
@@ -176,7 +177,7 @@ export async function ReviewsTab() {
 				<details className="hl-panel hl-stack hl-stack--tight" key={goal.title}>
 					<summary className="cursor-pointer" style={{ fontSize: "1.05rem", fontWeight: 700 }}>
 						{goal.title}
-						<span className="hl-hint"> · ended {fmtDate(goal.endsAt.getTime() - 1)}</span>
+						<span className="hl-hint"> · ended {fmtDay(goal.lastDay)}</span>
 					</summary>
 					<PushBody goal={goal} now={now} />
 				</details>
