@@ -7,7 +7,8 @@ import { Panel, Stat, Table } from "@/app/components/ui"
 import { formatDeadline } from "@/lib/deadline"
 import type { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
-import { fmtDate, fmtDay } from "@/lib/projects"
+import { getProgramSettings } from "@/lib/program"
+import { fmtDay } from "@/lib/projects"
 import {
 	getReviewerMetrics,
 	getReviewGoalMetrics,
@@ -17,7 +18,7 @@ import {
 } from "@/lib/queries/admin-review-metrics"
 import { requestTime } from "@/lib/request-time"
 import { listReviewerTallies } from "@/lib/review-platform/reviewers"
-import { formatAgoMs } from "@/lib/time"
+import { calendarDay, formatAgoMs } from "@/lib/time"
 
 const PHASE_LABEL: { [_ in Phase]: string } = { BUILD: "Build", DESIGN: "Design" }
 
@@ -67,7 +68,7 @@ function CheckpointBody({ checkpoint, now }: { checkpoint: ReviewCheckpoint; now
 									</Link>
 								</td>
 								<td>{PHASE_LABEL[r.phase]}</td>
-								<td>{fmtDate(r.handedInAt.getTime())}</td>
+								<td>{fmtDay(calendarDay(r.handedInAt, timeZone))}</td>
 								<td className="hl-mono">{formatAgoMs(now - r.handedInAt.getTime())}</td>
 							</tr>
 						))}
@@ -143,11 +144,12 @@ function PushBody({ earned, goal, now }: { earned?: Set<string>; goal: ReviewGoa
 /** Reviews: who is reviewing, how fast the queues move, and what is waiting. */
 export async function ReviewsTab() {
 	const now = (await requestTime()).getTime()
-	const [queues, reviewers, [current, ...past], tallies] = await Promise.all([
+	const [queues, reviewers, [current, ...past], tallies, { programTimezone }] = await Promise.all([
 		getReviewQueueMetrics(),
 		getReviewerMetrics(),
 		getReviewGoalMetrics(),
 		listReviewerTallies(),
+		getProgramSettings(),
 	])
 	// Whoever reached an earlier push's incentive already has its reward, so this push's earns them the follow-on.
 	const earned = new Set(
@@ -188,7 +190,7 @@ export async function ReviewsTab() {
 					{tallies.map(r => (
 						<tr key={r.id}>
 							<td>{r.name}</td>
-							<td>{r.signedOffAt ? fmtDate(r.signedOffAt.getTime()) : "Not yet"}</td>
+							<td>{r.signedOffAt ? fmtDay(calendarDay(r.signedOffAt, programTimezone)) : "Not yet"}</td>
 							<td className="hl-mono">{r.signedOffAt ? fmtInt(r.sinceSignOff) : "-"}</td>
 							<td className="hl-mono">{fmtInt(r.total)}</td>
 						</tr>
