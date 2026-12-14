@@ -6,6 +6,7 @@ import { formatDuration } from "@/components/review/format"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, SafeLink, StatusTag } from "@/components/review/ui"
 import type { ReviewRobert, ReviewTelescreen } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 const STATES: { [_: string]: { label: string; status: string } } = Object.freeze({
 	awaiting_outcome: { label: "Waiting on our decision", status: "requested" },
@@ -60,7 +61,7 @@ function useCardAction(): CardAction {
 			await call()
 			runtime.refresh()
 		} catch (err) {
-			setErrors([err instanceof Error ? err.message : "Something went wrong."])
+			setErrors([rpcErrorMessage(err, "Something went wrong.")])
 		} finally {
 			setBusy(false)
 		}

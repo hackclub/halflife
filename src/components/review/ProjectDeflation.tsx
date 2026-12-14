@@ -8,6 +8,7 @@ import { useReviewRuntime } from "@/components/review/runtime"
 import { Paper } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewEntry } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * Fabricate's whole-project deflation: one final time for the phase and an account of what was cut and why, instead of a time per entry.
@@ -210,7 +211,7 @@ export function ProjectTimeDecided({ detail, lapseLabel }: { detail: ReviewDetai
 			})
 			runtime.refresh()
 		} catch (err) {
-			setMessage({ error: true, text: err instanceof Error ? err.message : "Couldn't re-pay this approval" })
+			setMessage({ error: true, text: rpcErrorMessage(err, "Couldn't re-pay this approval") })
 		} finally {
 			setBusy(false)
 		}

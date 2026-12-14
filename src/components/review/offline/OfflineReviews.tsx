@@ -28,6 +28,7 @@ import { ReviewRuntimeProvider } from "@/components/review/runtime"
 import { ShipReview } from "@/components/review/ShipReview"
 import { FormErrors, PageHead, Paper } from "@/components/review/ui"
 import type { ReviewViewer } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * Offline reviews: download submissions while connected, review them with no connection, send the reviews when back online.
@@ -141,7 +142,7 @@ export function OfflineReviews() {
 			await downloadSubmissions(ids, { videos }, setProgress)
 			setPendingIds([])
 		} catch (err) {
-			setErrors([err instanceof Error ? err.message : "Couldn't download"])
+			setErrors([rpcErrorMessage(err, "Couldn't download")])
 			setProgress(null)
 		}
 		await reload()
@@ -157,7 +158,7 @@ export function OfflineReviews() {
 			return result
 		} catch (err) {
 			setChecks(c => ({ ...c, [id]: undefined }))
-			setErrors([err instanceof Error ? err.message : "Couldn't check this review"])
+			setErrors([rpcErrorMessage(err, "Couldn't check this review")])
 			return null
 		}
 	}

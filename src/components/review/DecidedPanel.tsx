@@ -7,6 +7,7 @@ import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, StatusTag } from "@/components/review/ui"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 export function DecidedPanel({
 	detail,
@@ -58,7 +59,7 @@ export function DecidedPanel({
 			})
 			runtime.refresh()
 		} catch (err) {
-			onErrors([err instanceof Error ? err.message : "Couldn't undo this decision"])
+			onErrors([rpcErrorMessage(err, "Couldn't undo this decision")])
 		} finally {
 			setBusy(false)
 		}

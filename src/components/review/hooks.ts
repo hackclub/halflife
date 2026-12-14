@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useStoredValue, writeStored } from "@/lib/browser-state"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * Fabricate's review-screen hooks (`useDraft`, `useAutosave`, `useStoredWidth`), ported unchanged in behaviour.
@@ -61,7 +62,7 @@ export function useAutosave<T>(
 				await saveRef.current(pending.value, keepalive)
 				if (!unsaved.current) setStatus("saved")
 			} catch (err) {
-				setStatus({ error: err instanceof Error ? err.message : "Couldn't save" })
+				setStatus({ error: rpcErrorMessage(err, "Couldn't save") })
 			}
 		})()
 	}, [])

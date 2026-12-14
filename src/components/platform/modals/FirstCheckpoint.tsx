@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { OnboardingFlow } from "@/components/platform/onboarding/OnboardingFlow"
 import { Button } from "@/components/platform/ui"
 import { type OnboardingView, OnboardingViewSchema } from "@/lib/onboarding-view"
-import { rpc } from "@/lib/rpc/client"
+import { rpc, rpcErrorMessage } from "@/lib/rpc/client"
 import { useStore, useStoreUi } from "@/lib/store"
 import { Modal, ModalTitle } from "./Modal"
 
@@ -31,7 +31,7 @@ export function FirstCheckpoint() {
 				if (!parsed.success) throw new Error("The onboarding state could not be loaded")
 				if (!cancelled) setView(parsed.data)
 			} catch (err) {
-				if (!cancelled) setError(err instanceof Error ? err.message : "The onboarding state could not be loaded")
+				if (!cancelled) setError(rpcErrorMessage(err, "The onboarding state could not be loaded"))
 			}
 		}
 

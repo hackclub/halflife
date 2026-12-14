@@ -8,6 +8,7 @@ import { useReviewRuntime } from "@/components/review/runtime"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { HackatimeLinkHours } from "@/lib/hours"
 import type { ReviewEntry } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 interface Edit {
 	note: string
@@ -100,7 +101,7 @@ export function AdjustableJournal({
 			})
 			runtime.refresh()
 		} catch (err) {
-			setMessage({ error: true, text: err instanceof Error ? err.message : "Couldn't re-pay this approval" })
+			setMessage({ error: true, text: rpcErrorMessage(err, "Couldn't re-pay this approval") })
 		} finally {
 			setBusy(false)
 		}

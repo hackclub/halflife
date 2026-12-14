@@ -10,6 +10,7 @@ import { Field, FormErrors, Paper } from "@/components/review/ui"
 import { useDecisionDraft } from "@/components/review/useDecisionDraft"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 /** The moment an approval is sent, which its justification is stamped with. A call rather than `new Date()` inline, which reads as impure render to the linter even inside a handler. */
 const approvalTime = (): Date => new Date()
@@ -202,7 +203,7 @@ export function DecisionPanel({
 			runtime.push(nextHref)
 			runtime.refresh()
 		} catch (err) {
-			onErrors([err instanceof Error ? err.message : "Couldn't record this decision"])
+			onErrors([rpcErrorMessage(err, "Couldn't record this decision")])
 			// The old decision may have been taken back before the new one was refused, which leaves the ship in review and claimed by this reviewer: show that state rather than the decided one.
 			if (replacing) runtime.refresh()
 		} finally {

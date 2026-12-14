@@ -11,6 +11,7 @@ import {
 	type UnifiedNote,
 	type UnifiedNoteKind,
 } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 /** A note's kind as a tag, in the queue and beside the note. Plain notes have none. */
 export function UnifiedNoteTag({ kind }: { kind: UnifiedNoteKind }) {
@@ -38,7 +39,7 @@ export function UnifiedNotes({ notes, reviewId }: { notes: UnifiedNote[]; review
 			after?.()
 			router.refresh()
 		} catch (err) {
-			setErrors([err instanceof Error ? err.message : "Couldn't save this note"])
+			setErrors([rpcErrorMessage(err, "Couldn't save this note")])
 		} finally {
 			setBusy(false)
 		}

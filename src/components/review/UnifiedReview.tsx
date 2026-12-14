@@ -18,6 +18,7 @@ import {
 	withTechnicalFeatures,
 } from "@/lib/review-platform/justification"
 import type { ReviewDetail, ReviewViewer, UnifiedReviewDetail } from "@/lib/review-platform/types"
+import { rpcErrorMessage } from "@/lib/rpc/client"
 
 const FileViewer = lazy(() => import("@/components/review/FileViewer"))
 
@@ -150,7 +151,7 @@ function UnifiedReviewInner({
 			setSaved(true)
 			router.refresh()
 		} catch (err) {
-			setErrors([err instanceof Error ? err.message : "Couldn't save to Airtable"])
+			setErrors([rpcErrorMessage(err, "Couldn't save to Airtable")])
 		} finally {
 			setBusy(false)
 		}

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { FeedItem } from "@/lib/feed"
 import { FeedPageSchema } from "@/lib/feed-schema"
-import { rpc } from "@/lib/rpc/client"
+import { rpc, rpcErrorMessage } from "@/lib/rpc/client"
 
 /**
  * The Doomscroller's rows.
@@ -52,7 +52,7 @@ export function useFeed(limit = 12): {
 				if (!page.nextCursor) setDone(true)
 				setError(null)
 			} catch (err) {
-				setError(err instanceof Error ? err.message : "The feed did not load")
+				setError(rpcErrorMessage(err, "The feed did not load"))
 			} finally {
 				setLoading(false)
 				inFlight.current = false
