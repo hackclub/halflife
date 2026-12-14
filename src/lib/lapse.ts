@@ -1,6 +1,7 @@
 import "server-only"
 import { z } from "zod"
-import { HttpError } from "@/lib/errors"
+import { describeError, HttpError } from "@/lib/errors"
+import { fetchWithRetry } from "@/lib/fetch-retry"
 import { LAPSE_API_BASE } from "@/lib/lapse-config"
 import { oauthAccessToken } from "@/lib/oauth-token"
 import db from "@/lib/prisma8"
@@ -110,12 +111,15 @@ async function call<T>(
 
 	let res: Response
 	try {
-		res = await fetch(url, {
+		// The shared retrying fetch: a dropped packet or a 5xx from Lapse gets another attempt (and a
+		// bounded body) instead of failing the maker's request on the first blip.
+		res = await fetchWithRetry(url, {
 			cache: "no-store",
 			headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		})
-	} catch {
+	} catch (err) {
+		console.error(`[lapse] ${path} unreachable: ${describeError(err)}`)
 		throw new HttpError("LAPSE_UNAVAILABLE", "Lapse is not answering right now. Try again in a minute")
 	}
 
