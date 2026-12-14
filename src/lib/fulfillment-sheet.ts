@@ -5,7 +5,7 @@ import {
 	type FulfillmentFilters,
 	type FulfillmentOrderRow,
 } from "@/lib/queries/fulfillment"
-import { DAY_MS } from "@/lib/time"
+import { DAY_MS, parseCalendarDay } from "@/lib/time"
 
 /** How many orders one page of the fulfilment sheet holds. */
 export const FULFILLMENT_PAGE_SIZE = 50
@@ -24,23 +24,16 @@ export interface FulfillmentSearch {
 	to?: string
 }
 
-/** A `YYYY-MM-DD` from a date input, as midnight UTC. Anything else is dropped. */
-function utcDay(v?: string): Date | undefined {
-	if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined
-	const d = new Date(`${v}T00:00:00Z`)
-	return Number.isNaN(d.getTime()) ? undefined : d
-}
-
 /** Anything unrecognised in the query string is dropped, not trusted. */
 export function fulfillmentFiltersFrom(s: FulfillmentSearch): FulfillmentFilters {
-	const to = utcDay(s.to)
+	const to = s.to === undefined ? undefined : (parseCalendarDay(s.to) ?? undefined)
 	return {
 		delivery: s.delivery === "NONE" ? "NONE" : Object.values(ShopDeliveryPreference).find(d => d === s.delivery),
 		method: s.method === "NONE" ? "NONE" : Object.values(ShopFulfillmentMethod).find(m => m === s.method),
 		orderId: s.order && s.order.length <= 64 ? s.order : undefined,
 		// The "to" day is inclusive, so the bound is the midnight after it.
 		placedBefore: to ? new Date(to.getTime() + DAY_MS) : undefined,
-		placedFrom: utcDay(s.from),
+		placedFrom: s.from === undefined ? undefined : (parseCalendarDay(s.from) ?? undefined),
 		shopItemId: s.item && s.item.length <= 64 ? s.item : undefined,
 		stage: Object.values(ShopFulfillmentStage).find(x => x === s.stage),
 		status: s.status === "OPEN" ? "OPEN" : FULFILLMENT_ORDER_STATUSES.find(x => x === s.status),

@@ -7,6 +7,7 @@ import {
 	eachDayBetween,
 	effectiveDateFor,
 	formatDbTimestamp,
+	parseCalendarDay,
 	parseDbTimestamp,
 	parseNullableTimestamp,
 	parseTimestampFields,
@@ -94,6 +95,24 @@ describe("addWeeksInZone", () => {
 	test("leaves the moment alone for a zero-week shift", () => {
 		const at = new Date("2026-01-01T12:00:00Z")
 		expect(addWeeksInZone(at, 0, "Asia/Tokyo")).toBe(at)
+	})
+})
+
+describe("parseCalendarDay", () => {
+	test("reads a real day as midnight UTC", () => {
+		expect(parseCalendarDay("2026-11-01")?.toISOString()).toBe("2026-11-01T00:00:00.000Z")
+	})
+
+	test("refuses the impossible days Date would roll into a real one", () => {
+		expect(parseCalendarDay("2026-02-30")).toBeNull()
+		expect(parseCalendarDay("2026-13-01")).toBeNull()
+		expect(parseCalendarDay("2026-04-31")).toBeNull()
+	})
+
+	test("refuses anything not shaped like a day", () => {
+		expect(parseCalendarDay("")).toBeNull()
+		expect(parseCalendarDay("2026-11-1")).toBeNull()
+		expect(parseCalendarDay("yesterday")).toBeNull()
 	})
 })
 

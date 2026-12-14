@@ -13,6 +13,7 @@ import {
 import { isSlackUserId } from "@/lib/legacy-shop-dm-policy"
 import { boundedText, cuid, httpsUrl, isTimeZone, phaseSchema } from "@/lib/schemas/common"
 import { MAX_SESSION_HOURS } from "@/lib/schemas/session"
+import { parseCalendarDay } from "@/lib/time"
 
 export const roleChangeSchema = z.object({ role: z.enum(Role) }).strict()
 
@@ -447,10 +448,7 @@ export const programEventUpdateSchema = z
 const lastDay = z
 	.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/, "Use a day, e.g. 2026-12-20")
-	.refine(day => {
-		const parsed = new Date(`${day}T00:00:00Z`)
-		return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day
-	}, "That is not a real day")
+	.refine(day => parseCalendarDay(day) !== null, "That is not a real day")
 	.nullable()
 	.optional()
 

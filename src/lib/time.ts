@@ -69,6 +69,20 @@ export function calendarDay(at: Date, timeZone: string): string {
  */
 export { calendarDay as effectiveDateFor }
 
+/**
+ * A `YYYY-MM-DD` day as midnight UTC, or null when it is not one.
+ *
+ * Impossible days are refused rather than rolled over: `new Date("2026-02-30T00:00:00Z")` parses fine and
+ * lands on 2 March, so only the day that round-trips back to the input is a real one. Five callers had
+ * copies of this check; the fulfilment sheet's copy had lost the round-trip and silently moved an
+ * impossible date input into the next month instead of dropping it.
+ */
+export function parseCalendarDay(value: string): Date | null {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+	const day = new Date(`${value}T00:00:00Z`)
+	return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value ? day : null
+}
+
 /** Days since the epoch for a moment's calendar date in `timeZone`. */
 export function calendarDayNumber(at: Date, timeZone: string): number {
 	const [year, month, day] = calendarDay(at, timeZone).split("-")
