@@ -1,6 +1,4 @@
-const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
-const DAY_MS = 24 * HOUR_MS
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time"
 
 /**
  * How long until an extension runs out, as the deadlines page prints it: "in 3d 4h", "in 5h 30m" or "in 40m".

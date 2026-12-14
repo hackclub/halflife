@@ -9,7 +9,7 @@ import { ForgeUnavailableError, forgeGet } from "@/lib/github"
 import db from "@/lib/prisma8"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { preview } from "@/lib/text"
-import { parseDbTimestamp } from "@/lib/time"
+import { DAY_MS, parseDbTimestamp } from "@/lib/time"
 import { jsonOrNull } from "@/lib/unknown"
 
 /**
@@ -434,7 +434,7 @@ class Check {
 	private experienced(evidence: Evidence[]): boolean {
 		const dates = this.earlierDesignRepos(evidence).map(r => Date.parse(r.created_at ?? ""))
 		if (dates.length < EXPERIENCED_REPOS) return false
-		return (Math.max(...dates) - Math.min(...dates)) / 86_400_000 >= EXPERIENCED_SPAN_DAYS
+		return (Math.max(...dates) - Math.min(...dates)) / DAY_MS >= EXPERIENCED_SPAN_DAYS
 	}
 
 	private meta(evidence: Evidence[], skipped?: "no_account" | "no_hardware"): ExperienceData {

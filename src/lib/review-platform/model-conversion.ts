@@ -6,6 +6,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, unlink } from "nod
 import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
 import { sleep } from "@/lib/concurrency"
+import { HOUR_MS, MINUTE_MS } from "@/lib/time"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 /**
@@ -21,11 +22,11 @@ const OUTPUT_LIMIT = 1024 * 1024 * 1024
 const POLL_MS = 2000
 // FART converts one model at a time for up to 15 minutes each, so ours may wait behind another.
 const TIMEOUT_MS = 25 * 60 * 1000
-const REQUEST_TIMEOUT_MS = 60 * 1000
-const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000
+const REQUEST_TIMEOUT_MS = MINUTE_MS
+const DOWNLOAD_TIMEOUT_MS = 10 * MINUTE_MS
 // Consecutive failed calls (about a minute's worth) before FART counts as down rather than restarting.
 const MAX_MISSES = 30
-const FAILED_TTL_MS = 60 * 60 * 1000
+const FAILED_TTL_MS = HOUR_MS
 const DISK_BUDGET = (Number(process.env.MODEL_CONVERSION_DISK_MB) || 4096) * 1024 * 1024
 const DIR = process.env.MODEL_CONVERSION_DIR || join(tmpdir(), "halflife-model-conversions")
 

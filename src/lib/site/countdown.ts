@@ -1,4 +1,4 @@
-import { DAY_MS } from "@/lib/time"
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time"
 /**
  * The arithmetic behind a countdown – the landing page's wait for week 1, and the platform's run down the week being lived.
  *
@@ -10,8 +10,8 @@ import { DAY_MS } from "@/lib/time"
 /** The units the countdown shows, largest first. */
 export const COUNTDOWN_UNITS = [
 	{ key: "days", label: "days", ms: DAY_MS },
-	{ key: "hours", label: "hours", ms: 60 * 60 * 1000 },
-	{ key: "minutes", label: "minutes", ms: 60 * 1000 },
+	{ key: "hours", label: "hours", ms: HOUR_MS },
+	{ key: "minutes", label: "minutes", ms: MINUTE_MS },
 	{ key: "seconds", label: "seconds", ms: 1000 },
 ] as const
 

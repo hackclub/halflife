@@ -5,6 +5,7 @@ import { readBoundedBody } from "@/lib/bounded-body"
 import { FORGES } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet } from "@/lib/github"
 import { isGithubRepo, isReviewRepo, repoSite } from "@/lib/review-platform/repo"
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time"
 
 /**
  * The repository reads behind the review file viewer – Fabricate's `RepoFilesService`, on Half Life's GitHub client, with its GitLab.com and Codeberg services (`repoFilesFor` picks one).
@@ -14,9 +15,9 @@ import { isGithubRepo, isReviewRepo, repoSite } from "@/lib/review-platform/repo
  * Fabricate caches in Rails.cache; here it is a small per-instance map. Snapshots and compares are keyed by commit sha, so they never go stale – only the head lookup is short-lived.
  */
 
-const BRANCH_TTL_MS = 60 * 60 * 1000
-const HEAD_TTL_MS = 60 * 1000
-const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000
+const BRANCH_TTL_MS = HOUR_MS
+const HEAD_TTL_MS = MINUTE_MS
+const SNAPSHOT_TTL_MS = DAY_MS
 const COMPARE_FILE_LIMIT = 300
 const PATCH_LIMIT = 100 * 1024
 const COMMIT_PAGE = 100

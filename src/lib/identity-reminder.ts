@@ -1,3 +1,5 @@
+import { DAY_MS } from "@/lib/time"
+
 /**
  * How long the identity reminder keeps quiet after it is dismissed.
  *
@@ -5,7 +7,7 @@
  *
  * Browser-only arithmetic, kept apart from the component so the window can be checked without rendering anything.
  */
-export const IDENTITY_REMINDER_SNOOZE_MS = 24 * 60 * 60 * 1000
+export const IDENTITY_REMINDER_SNOOZE_MS = DAY_MS
 
 /** Where the browser keeps the moment the reminder was last dismissed. */
 export const IDENTITY_REMINDER_KEY = "halflife.identity-reminder.dismissed-at"

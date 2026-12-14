@@ -6,8 +6,9 @@
  * The string form is `YYYY-MM-DD`. `en-CA` is the one Intl locale that formats it that way, so it sorts as a string and reads as a date without being parsed back.
  */
 
-export const DAY_MS = 24 * 60 * 60 * 1000
-export const HOUR_MS = 60 * 60 * 1000
+export const MINUTE_MS = 60_000
+export const HOUR_MS = 60 * MINUTE_MS
+export const DAY_MS = 24 * HOUR_MS
 
 /** A wait in the coarsest unit that still reads: minutes, hours, then days. Null (no wait measured) reads as the em dash placeholder. */
 export const formatAgoMs = (ms: number | null): string => {
