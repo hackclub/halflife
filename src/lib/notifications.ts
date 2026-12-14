@@ -3,6 +3,7 @@ import { disputeThreadUrl, projectUrl, reviewDecisionUrl } from "@/lib/app-url"
 import { AuditAction, logAudit } from "@/lib/audit"
 import { participantProjectTitle } from "@/lib/config/program"
 import { Phase, ReviewResult } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import type { InputJsonObject } from "@/lib/json"
 import { safeSrc } from "@/lib/markdown"
 import db from "@/lib/prisma8"
@@ -200,7 +201,7 @@ export async function notifyReviewOutcome(notice: ReviewOutcomeNotice): Promise<
 	try {
 		await deliverReviewOutcome(notice)
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		console.error(`[notifications] review outcome notice failed for ${notice.themeProjectId}:`, err)
 		await logAudit({
 			action: AuditAction.NOTIFICATION_FAILURE,
@@ -398,7 +399,7 @@ export async function notifyDisputeReply(input: { body: string; phase: Phase; th
 			themeProjectId: input.themeProjectId,
 		})
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		console.error(`[notifications] dispute reply notice failed for ${input.themeProjectId}:`, err)
 		await logAudit({
 			action: AuditAction.NOTIFICATION_FAILURE,

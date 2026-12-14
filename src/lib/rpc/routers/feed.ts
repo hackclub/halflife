@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { AuditAction, logAudit } from "@/lib/audit"
-import { HttpError } from "@/lib/errors"
+import { HttpError, messageOf } from "@/lib/errors"
 import {
 	addComment,
 	createPost,
@@ -65,7 +65,7 @@ async function logPostRefusal(
 		actorId: userId,
 		metadata: {
 			code,
-			reason: err instanceof Error ? err.message : String(err),
+			reason: messageOf(err),
 			...(checkpointKey ? { checkpointKey } : {}),
 		},
 		targetId: userId,

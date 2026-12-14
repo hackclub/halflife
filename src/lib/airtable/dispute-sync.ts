@@ -8,6 +8,7 @@ import { lastRecordId } from "@/lib/airtable/sync"
 import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { AuditAction, logAudit } from "@/lib/audit"
 import type { Phase } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { parseDbTimestamp } from "@/lib/time"
@@ -57,7 +58,7 @@ export async function mirrorDisputeToYsws(themeProjectId: string, phase: Phase):
 		const moved = await updateYswsRecord(recordId, fields)
 		if (!moved.ok && moved.reason !== "row_gone") await recordDisputeFailure(themeProjectId, phase, moved.reason)
 	} catch (err) {
-		await recordDisputeFailure(themeProjectId, phase, err instanceof Error ? err.message : String(err))
+		await recordDisputeFailure(themeProjectId, phase, messageOf(err))
 	}
 }
 

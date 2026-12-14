@@ -1,10 +1,10 @@
 import "server-only"
 import { z } from "zod"
 import { createSlot } from "@/lib/concurrency"
+import { messageOf } from "@/lib/errors"
 import db from "@/lib/prisma8"
 import { githubRepoFrom } from "@/lib/review-platform/repo"
 import type { ReviewSporkMatch } from "@/lib/review-platform/types"
-
 import { robertSporkSchema, type SporkVerdict, sporkResultSchema } from "@/lib/telescreen-schema"
 import { checkFor, json, nowText, TelescreenError, USER_AGENT } from "@/lib/telescreen-shared"
 
@@ -43,7 +43,7 @@ export async function screenWithSpork(themeProjectId: string): Promise<void> {
 				signal: AbortSignal.timeout(SPORK_TIMEOUT_MS),
 			})
 		} catch (err) {
-			throw new TelescreenError(`Spork failed: ${err instanceof Error ? err.message : String(err)}`)
+			throw new TelescreenError(`Spork failed: ${messageOf(err)}`)
 		}
 		const text = await response.text()
 		if (response.status === 429) throw new TelescreenError("Spork is rate limited", 429)
@@ -60,7 +60,7 @@ export async function screenWithSpork(themeProjectId: string): Promise<void> {
 			sporkResult: json({ errors: data.errors ?? [], mode: data.mode ?? null, results: data.results ?? [] }),
 		})
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
 			sporkCheckedAt: nowText(),
 			sporkError: message.slice(0, 1000),

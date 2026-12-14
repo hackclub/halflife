@@ -2,6 +2,7 @@ import { appendFile, mkdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { AirtableCreatedSchema, AirtableListSchema, airtableFetch, withRateLimitRetry } from "@/lib/airtable/client"
 import { bufferRsvp, recordDirectSignup } from "@/lib/airtable/rsvp"
+import { messageOf } from "@/lib/errors"
 import { rateLimited } from "@/lib/rate-limit"
 import { isRecord } from "@/lib/unknown"
 
@@ -121,7 +122,7 @@ export async function recordSignup(email: string, ip = "unknown", meta: SignupMe
 				airtableFetch(AirtableListSchema, config, `${table}?filterByFormula=${filter}&maxRecords=1`),
 			)
 		} catch (err) {
-			console.error(`[signup] Airtable lookup failed: ${err instanceof Error ? err.message : String(err)}`)
+			console.error(`[signup] Airtable lookup failed: ${messageOf(err)}`)
 			return bufferInstead("lookup failed")
 		}
 
@@ -151,7 +152,7 @@ export async function recordSignup(email: string, ip = "unknown", meta: SignupMe
 		try {
 			referralCode = String((await countAirtableRecords(config, table)) + 1)
 		} catch (err) {
-			console.error(`[signup] Airtable count failed: ${err instanceof Error ? err.message : String(err)}`)
+			console.error(`[signup] Airtable count failed: ${messageOf(err)}`)
 			return bufferInstead("count failed")
 		}
 
@@ -178,7 +179,7 @@ export async function recordSignup(email: string, ip = "unknown", meta: SignupMe
 				{ retryServerErrors: false },
 			)
 		} catch (err) {
-			console.error(`[signup] Airtable create failed: ${err instanceof Error ? err.message : String(err)}`)
+			console.error(`[signup] Airtable create failed: ${messageOf(err)}`)
 			return bufferInstead("create failed")
 		}
 		if (cachedSignupCount?.table === table) cachedSignupCount.value += 1

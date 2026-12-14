@@ -2,6 +2,7 @@ import "server-only"
 import { cachedAirtableWalk } from "@/lib/airtable/cache"
 import { type AirtableConfig, AirtableListSchema, airtableFetch, withRateLimitRetry } from "@/lib/airtable/client"
 import { fieldKey, RSVP, RSVP_TABLE_ID } from "@/lib/airtable/schema"
+import { messageOf } from "@/lib/errors"
 
 /**
  * How many people are on the landing page's sign-up list, for the counter.
@@ -50,7 +51,7 @@ async function walkSignups(config: AirtableConfig): Promise<number | null> {
 		} while (offset)
 	} catch (err) {
 		// The message says what went wrong; a timeout's object dump is 30 lines of DOMException error codes.
-		console.warn(`[signup-count] could not count the sign-up list: ${err instanceof Error ? err.message : String(err)}`)
+		console.warn(`[signup-count] could not count the sign-up list: ${messageOf(err)}`)
 		return null
 	}
 	return seen.size

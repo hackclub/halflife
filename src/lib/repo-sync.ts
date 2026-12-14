@@ -5,7 +5,7 @@ import { sleep } from "@/lib/concurrency"
 import { getThemeDef, themeLabel, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
 import { Theme } from "@/lib/enums"
-import { HttpError } from "@/lib/errors"
+import { HttpError, messageOf } from "@/lib/errors"
 import { ALL_FORGES } from "@/lib/forge"
 import { commitFiles, defaultBranchOf, forgeCredentials, type WrittenFile } from "@/lib/forge-write"
 import db from "@/lib/prisma8"
@@ -264,7 +264,7 @@ async function syncOnce(themeProjectId: string, manual: boolean, force = false):
 
 		return written
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		await recordFailure(project.id, project.userId, repo, message, manual, run.id)
 		return []
 	}

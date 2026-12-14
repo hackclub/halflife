@@ -2,6 +2,7 @@ import "server-only"
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { z } from "zod"
 import { PhaseStatus } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
@@ -34,7 +35,7 @@ async function robertRequest(method: "GET" | "POST", path: string, body?: unknow
 			signal: AbortSignal.timeout(ROBERT_TIMEOUT_MS),
 		})
 	} catch (err) {
-		throw new TelescreenError(`Robert ${method} ${path} failed: ${err instanceof Error ? err.message : String(err)}`)
+		throw new TelescreenError(`Robert ${method} ${path} failed: ${messageOf(err)}`)
 	}
 	const text = await response.text()
 	if (!response.ok) {
@@ -128,7 +129,7 @@ export async function submitToRobert(themeProjectId: string, sentByName: string 
 			submittedAt: row.submittedAt ?? nowText(),
 		})
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({ robertError: message.slice(0, 1000) })
 		throw err
 	}

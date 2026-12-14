@@ -1,5 +1,6 @@
 import "server-only"
 import { AuditAction, logAudit } from "@/lib/audit"
+import { messageOf } from "@/lib/errors"
 import type { InputJsonObject, InputJsonValue } from "@/lib/json"
 
 export interface SideEffectContext {
@@ -62,7 +63,7 @@ export async function trackSideEffect<T>(
 
 		return result
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err)
+		const message = messageOf(err)
 		// One line: the failure's message is what an operator reads. A stack points into minified chunks in production, and the audit row below keeps the message.
 		console.error(`[side-effect] ${kind} failed for ${ctx.targetType}:${ctx.targetId}: ${message}`)
 		await logAudit({

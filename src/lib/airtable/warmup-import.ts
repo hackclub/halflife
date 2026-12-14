@@ -14,7 +14,7 @@ import { AuditAction, logAuditTx } from "@/lib/audit"
 import { MAX_WARMUP_PROJECTS, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { HoursSource, Phase, PhaseStatus, Theme } from "@/lib/enums"
-import { HttpError } from "@/lib/errors"
+import { HttpError, messageOf } from "@/lib/errors"
 import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { round2 } from "@/lib/money"
@@ -534,7 +534,7 @@ export async function importWarmupProjects(actor: ImportActor): Promise<WarmupIm
 			outcomes.push({
 				...base,
 				email: parsed.row.email,
-				reason: err instanceof Error ? err.message : String(err),
+				reason: messageOf(err),
 			})
 		}
 	}

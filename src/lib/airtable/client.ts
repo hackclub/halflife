@@ -1,6 +1,7 @@
 import "server-only"
 import { z } from "zod"
 import { sleep } from "@/lib/concurrency"
+import { messageOf } from "@/lib/errors"
 
 const API_BASE = "https://api.airtable.com/v0"
 
@@ -89,7 +90,7 @@ export async function withRateLimitRetry<T>(
 
 			const wait = isRateLimit ? 30_000 : baseSleepMs * 2 ** (attempt - 1) + Math.random() * 500
 			console.warn(
-				`[airtable] ${operation} attempt ${attempt} failed (${err instanceof Error ? err.message : err}); retrying in ${Math.round(wait)}ms`,
+				`[airtable] ${operation} attempt ${attempt} failed (${messageOf(err)}); retrying in ${Math.round(wait)}ms`,
 			)
 			await sleep(wait)
 		}

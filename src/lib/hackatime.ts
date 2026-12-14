@@ -2,6 +2,7 @@ import "server-only"
 import { z } from "zod"
 import { scheduledWeekFor } from "@/lib/config/program"
 import type { Phase, Theme } from "@/lib/enums"
+import { messageOf } from "@/lib/errors"
 import { fetchWithRetry } from "@/lib/fetch-retry"
 import db from "@/lib/prisma8"
 import { getProgramSettings, weekCloseFor, weekDateRange } from "@/lib/program"
@@ -103,7 +104,7 @@ export async function fetchProjectSeconds(
 
 		return projectSecondsFrom(await res.json(), project)
 	} catch (err) {
-		return { error: err instanceof Error ? err.message : String(err), seconds: 0, stale: true }
+		return { error: messageOf(err), seconds: 0, stale: true }
 	}
 }
 
