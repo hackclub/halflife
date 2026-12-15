@@ -106,9 +106,11 @@ export async function SummaryTab() {
 									]}
 								/>
 								<div className="grid gap-4">
-									<Stat label="Net Promoter Score" value={fmtNps(nps.score)} />
 									<Stat label={`Last ${RECENT_NPS_DAYS} days`} value={fmtNps(nps.recent.score)} />
-									<Stat label={`${npsRoundLabel(1)} for comparison`} value={fmtNps(round1?.score ?? null)} />
+									<Stat
+										label={`${npsRoundLabel(CURRENT_NPS_ROUND)} / ${npsRoundLabel(1)}`}
+										value={`${fmtNps(nps.score)} / ${fmtNps(round1?.score ?? null)}`}
+									/>
 								</div>
 							</div>
 						)}
