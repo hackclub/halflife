@@ -50,3 +50,14 @@ export const REVIEW_PUSHES: ReviewPush[] = [
 
 /** Reviewers whose decisions do not count towards the team goal. */
 export const STAFF_EMAIL_DOMAIN = "@hackclub.com"
+
+/**
+ * The first-review age target in days (P1 #14 decision, 15 Dec 2026): a first hand-in still waiting this long is past target.
+ *
+ * Visibility only: the queue's Waiting facet, the admin queue figures and the daily Slack summary all read it, but
+ * nothing reorders the pull queue or posts a separate breach alert.
+ */
+export const FIRST_REVIEW_TARGET_DAYS = 14
+
+/** Most live claims one reviewer may hold at once (P1 #14 decision, 15 Dec 2026), so nobody can lock up the queue. */
+export const MAX_LIVE_CLAIMS_PER_REVIEWER = 5

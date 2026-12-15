@@ -1,6 +1,6 @@
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
-import { REVIEW_PUSHES, type ReviewPush, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
+import { FIRST_REVIEW_TARGET_DAYS, REVIEW_PUSHES, type ReviewPush, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
 import { median } from "@/lib/numbers"
@@ -53,6 +53,12 @@ export interface QueuePhaseMetrics {
 	ages: [number, number, number, number, number]
 	/** Open hand-ins a reviewer holds a live claim on. */
 	claimed: number
+	/** Median wait of the open first hand-ins only – the figure the first-review target is judged on. */
+	firstMedianWaitMs: number | null
+	/** Open first hand-ins waiting at least the target (`FIRST_REVIEW_TARGET_DAYS`). */
+	firstOverTarget: number
+	/** 90th-percentile wait of the open first hand-ins only. */
+	firstP90WaitMs: number | null
 	medianWaitMs: number | null
 	oldestWaitMs: number | null
 	open: number
@@ -122,6 +128,13 @@ export interface ResubmissionMetrics {
 	resubmitted: ResubmissionOutcome
 }
 
+/** The nearest-rank 90th percentile of a set of waits, or null for none. */
+const p90Wait = (waits: number[]): number | null => {
+	if (waits.length === 0) return null
+	const sorted = waits.toSorted((a, b) => a - b)
+	return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] ?? null
+}
+
 /**
  * The review queues as they stand, and how fast they are moving.
  *
@@ -179,9 +192,15 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 		const ages: [number, number, number, number, number] = [0, 0, 0, 0, 0]
 		for (const wait of waits)
 			ages[wait < DAY_MS ? 0 : wait < 3 * DAY_MS ? 1 : wait < 7 * DAY_MS ? 2 : wait < 30 * DAY_MS ? 3 : 4] += 1
+		const firstWaits = rows
+			.filter(row => !isResubmission(row.id))
+			.map(row => nowMs - parseDbTimestamp(row.createdAt).getTime())
 		return {
 			ages,
 			claimed: rows.filter(row => row.claim && parseDbTimestamp(row.claim.expiresAt).getTime() > nowMs).length,
+			firstMedianWaitMs: median(firstWaits),
+			firstOverTarget: firstWaits.filter(wait => wait >= FIRST_REVIEW_TARGET_DAYS * DAY_MS).length,
+			firstP90WaitMs: p90Wait(firstWaits),
 			medianWaitMs: median(waits),
 			oldestWaitMs: waits.length === 0 ? null : Math.max(...waits),
 			open: rows.length,

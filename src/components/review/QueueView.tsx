@@ -34,6 +34,7 @@ const ROUNDS: readonly { label: string; value: Filters["round"] }[] = Object.fre
 const WAITING: readonly { label: string; value: Filters["waiting"] }[] = Object.freeze([
 	{ label: "all", value: "" },
 	{ label: "7d+", value: "7d" },
+	{ label: "14d+", value: "14d" },
 ])
 
 const queueHref = (filters: Filters, cursor?: string | null): Route => {

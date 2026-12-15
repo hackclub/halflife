@@ -1,5 +1,6 @@
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
+import { MAX_LIVE_CLAIMS_PER_REVIEWER } from "@/lib/config/review-goal"
 import { displayName } from "@/lib/display-name"
 import { HttpError } from "@/lib/errors"
 import db, { isUniqueViolation } from "@/lib/prisma8"
@@ -8,6 +9,7 @@ import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 export type ClaimResult =
 	| { ok: true; expiresAt: Date }
+	| { capped: true; ok: false }
 	| { ok: false; heldBy: string; heldByName: string | null; expiresAt: Date }
 
 /**
@@ -32,6 +34,13 @@ export async function claimSubmission(submissionId: string, reviewerId: string):
 	await db.orm.public.ReviewClaim.where({ submissionId })
 		.where(claim => or(claim.expiresAt.lt(nowText), claim.reviewerId.eq(reviewerId)))
 		.deleteAndCount()
+
+	// One reviewer may hold only so many ships at once, so nobody can lock up the queue by claiming widely and deciding slowly.
+	// Counted after the delete above, so reclaiming a ship already held never counts against its holder.
+	const live = await db.orm.public.ReviewClaim.where({ reviewerId })
+		.where(claim => claim.expiresAt.gt(nowText))
+		.aggregate(a => ({ count: a.count() }))
+	if (live.count >= MAX_LIVE_CLAIMS_PER_REVIEWER) return { capped: true, ok: false }
 
 	try {
 		await db.orm.public.ReviewClaim.create({ expiresAt: expiresAtText, reviewerId, submissionId })

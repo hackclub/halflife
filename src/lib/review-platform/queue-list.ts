@@ -1,5 +1,6 @@
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
+import { FIRST_REVIEW_TARGET_DAYS } from "@/lib/config/review-goal"
 import { Phase, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { type FacetRow, facetOptions, queueWaits } from "@/lib/review-platform/queue-facets"
@@ -59,8 +60,10 @@ export async function getQueue(opts: {
 	const { facets, viewer } = opts
 	const now = new Date()
 	const live = formatDbTimestamp(now)
-	// The waiting facet's cut-off: submitted at least seven days ago, the age the queue's own tone already calls bad.
-	const waitingCutoff = formatDbTimestamp(new Date(now.getTime() - 7 * DAY_MS))
+	// The waiting facet's cut-off: seven days (the age the queue's own tone already calls bad), or the first-review target when 14d was picked.
+	const waitingCutoff = formatDbTimestamp(
+		new Date(now.getTime() - (opts.waiting === "14d" ? FIRST_REVIEW_TARGET_DAYS : 7) * DAY_MS),
+	)
 	const phase = opts.kind === "" ? null : opts.kind === "design" ? Phase.DESIGN : Phase.BUILD
 	const everything: QueueFacets = { starter: "", tier: null, week: null }
 	const resubs = opts.round ? await resubmissionIds() : []
@@ -99,7 +102,7 @@ export async function getQueue(opts: {
 				status === "pending" ? submission.resolvedAt.isNull() : submission.resolvedResult.eq(RESULT_FOR[status]),
 			]
 			if (phase) conditions.push(submission.phase.eq(phase))
-			if (opts.waiting === "7d") conditions.push(submission.createdAt.lte(waitingCutoff))
+			if (opts.waiting) conditions.push(submission.createdAt.lte(waitingCutoff))
 			if (narrow.week !== null) conditions.push(submission.scheduledWeek.eq(narrow.week))
 			const search = searchCondition(submission, opts.q, viewer)
 			if (search) conditions.push(search)
@@ -206,8 +209,14 @@ export async function nextPending(
 				submission.createdAt.gte(after.createdAt),
 			]
 			if (filters?.kind) conditions.push(submission.phase.eq(filters.kind === "design" ? Phase.DESIGN : Phase.BUILD))
-			if (filters?.waiting === "7d")
-				conditions.push(submission.createdAt.lte(formatDbTimestamp(new Date(Date.now() - 7 * DAY_MS))))
+			if (filters?.waiting)
+				conditions.push(
+					submission.createdAt.lte(
+						formatDbTimestamp(
+							new Date(Date.now() - (filters.waiting === "14d" ? FIRST_REVIEW_TARGET_DAYS : 7) * DAY_MS),
+						),
+					),
+				)
 			if (filters && filters.week !== null) conditions.push(submission.scheduledWeek.eq(filters.week))
 			const search = filters ? searchCondition(submission, filters.q, viewer) : null
 			if (search) conditions.push(search)
