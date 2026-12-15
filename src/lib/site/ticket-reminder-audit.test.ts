@@ -131,6 +131,35 @@ describe("classifyTicketThread", () => {
 		expect(audit.reminderTs).toBe("1757.0002")
 	})
 
+	test("reads a still-open reminder with a separate resolved ack as stale-resolved, whoever the ack names", () => {
+		const dashAck = thread([
+			parent(["safari-loading"]),
+			botReply(),
+			botReply({ text: "oh! <@UHELPER> has this one sorted – you're all set!", ts: "1757.0003" }),
+		])
+		expect(dashAck.category).toBe("stale-resolved")
+		expect(dashAck.ackResolvedBy).toBe("UHELPER")
+		expect(dashAck.ackTs).toBe("1757.0003")
+
+		const legacyAck = thread([
+			parent(),
+			botReply(),
+			botReply({ text: "You're all set — <@UHELPER> marked this as helped.", ts: "1757.0004" }),
+		])
+		expect(legacyAck.category).toBe("stale-resolved")
+		expect(legacyAck.ackResolvedBy).toBe("UHELPER")
+	})
+
+	test("keeps a reopen-carrying reminder healthy-resolved even with a separate ack alongside", () => {
+		const audit = thread([
+			parent(),
+			botReply({ blocks: [{ block_id: "reopen_actions", elements: [], type: "actions" }] }),
+			botReply({ text: "oh! <@UHELPER> has this one sorted, so you're all set!", ts: "1757.0003" }),
+		])
+		expect(audit.category).toBe("healthy-resolved")
+		expect(audit.ackTs).toBeNull()
+	})
+
 	test("reads a reminder carrying the reopen button as healthy-resolved", () => {
 		const audit = thread([
 			parent(["white-checkbox-checkbox-checkbox"]),
