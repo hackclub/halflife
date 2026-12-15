@@ -33,11 +33,12 @@ import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 function wireOrder(order: ShopOrderPublic): Omit<
 	ShopOrderPublic,
-	"cancelledAt" | "fulfilledAt" | "fulfillmentUpdatedAt" | "heldAt" | "placedAt" | "rejectedAt"
+	"cancelledAt" | "fulfilledAt" | "fulfillmentUpdatedAt" | "grantCardIssuedAt" | "heldAt" | "placedAt" | "rejectedAt"
 > & {
 	cancelledAt: string | null
 	fulfilledAt: string | null
 	fulfillmentUpdatedAt: string | null
+	grantCardIssuedAt: string | null
 	heldAt: string | null
 	placedAt: string
 	rejectedAt: string | null
@@ -47,6 +48,7 @@ function wireOrder(order: ShopOrderPublic): Omit<
 		cancelledAt: order.cancelledAt?.toISOString() ?? null,
 		fulfilledAt: order.fulfilledAt?.toISOString() ?? null,
 		fulfillmentUpdatedAt: order.fulfillmentUpdatedAt?.toISOString() ?? null,
+		grantCardIssuedAt: order.grantCardIssuedAt?.toISOString() ?? null,
 		heldAt: order.heldAt?.toISOString() ?? null,
 		placedAt: order.placedAt.toISOString(),
 		rejectedAt: order.rejectedAt?.toISOString() ?? null,
@@ -159,8 +161,15 @@ export const shopRouter = {
 			column: "placedAt",
 			direction: "desc",
 		})
+		const cards =
+			page.items.length === 0
+				? []
+				: await db.orm.public.HcbShopGrantCard.where(card => card.shopOrderId.in(page.items.map(row => row.id)))
+						.select("issuedAt", "shopOrderId", "status")
+						.all()
+		const byOrder = new Map(cards.map(card => [card.shopOrderId, card] as const))
 		return {
-			items: page.items.map(toShopOrderPublic).map(wireOrder),
+			items: page.items.map(row => wireOrder(toShopOrderPublic(row, byOrder.get(row.id) ?? null))),
 			nextCursor: page.nextCursor,
 		}
 	}),

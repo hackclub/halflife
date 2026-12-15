@@ -171,5 +171,13 @@ export async function getShopOrdersFor(userId: string, limit = 50): Promise<Shop
 		.limit(limit)
 		.select(...shopOrderPublicFields)
 		.all()
-	return rows.map(toShopOrderPublic)
+	// Each order's grant card, when it was paid for that way, so the issued date can be shown without a second read per order.
+	const cards =
+		rows.length === 0
+			? []
+			: await db.orm.public.HcbShopGrantCard.where(card => card.shopOrderId.in(rows.map(row => row.id)))
+					.select("issuedAt", "shopOrderId", "status")
+					.all()
+	const byOrder = new Map(cards.map(card => [card.shopOrderId, card] as const))
+	return rows.map(row => toShopOrderPublic(row, byOrder.get(row.id) ?? null))
 }
