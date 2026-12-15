@@ -7,7 +7,13 @@ import { Phase } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { type Forge, forgeById } from "@/lib/forge"
 import { forgeCredentials, listWritableRepos, type WritableRepo } from "@/lib/forge-write"
-import { fetchProjectSeconds, listUserProjects, measurePairOverlap, phaseWeekWindow } from "@/lib/hackatime"
+import {
+	fetchProjectSeconds,
+	listUserProjects,
+	measurePairOverlap,
+	phaseWeekWindow,
+	refreshLinkCache,
+} from "@/lib/hackatime"
 import { warmLinkOverlap } from "@/lib/hours"
 import { lockKey } from "@/lib/locks"
 import { notifyStaffDispute } from "@/lib/notifications"
@@ -263,6 +269,8 @@ export const projectCollabsRouter = {
 				id: l.id,
 				lastFetchError: l.lastFetchError,
 				phase: l.phase,
+				// Null is "never synced", which the panel must say rather than price as the 0h above: a failed first sync and a genuinely empty project read identically otherwise.
+				trackedSeconds: l.cachedSeconds,
 			})),
 		}
 	}),
@@ -282,8 +290,54 @@ export const projectCollabsRouter = {
 		)
 
 		const window = await phaseWeekWindow(project.theme, input.phase, context.gate.user.id, input.projectId)
-		return { projects: await listUserProjects(user.hackatimeUserId, window ?? undefined) }
+		const { projects, unavailable } = await listUserProjects(user.hackatimeUserId, window ?? undefined)
+		return {
+			projects,
+			unavailable,
+			// The window those prices were counted in, so the picker can say it instead of leaving an out-of-window project looking broken.
+			window: window
+				? {
+						from: new Date(window.fromSeconds * 1000).toISOString(),
+						to: new Date(window.toSeconds * 1000).toISOString(),
+					}
+				: null,
+		}
 	}),
+
+	/**
+	 * Re-read one link's total from Hackatime now, instead of waiting for the scheduled sync.
+	 *
+	 * Scoped through the link's project like unlink, so another maker's link id cannot be refreshed from here. The refresh itself never throws (a stale read records its error on the link for the panel to show), so the panel reloads and shows the new total or the new failure – either way it is fresher than the wait it replaces.
+	 */
+	refreshHackatimeLink: writeProcedure
+		.input(z.object({ id: cuid, linkId: cuid }).strict())
+		.handler(async ({ context, input }) => {
+			const link = await db.orm.public.HackatimeLink.where({ id: input.linkId, themeProjectId: input.id })
+				.where(hackatimeLink =>
+					hackatimeLink.themeProject.some(project =>
+						and(project.deletedAt.isNull(), project.userId.eq(context.gate.user.id)),
+					),
+				)
+				.include("themeProject", project => project.select("userId"))
+				.first()
+			if (!link?.themeProject) throw new HttpError("NOT_FOUND", "Link not found")
+			const ownerId = link.themeProject.userId
+
+			await refreshLinkCache(link.id)
+			after(() =>
+				warmLinkOverlap([
+					{
+						cachedOverlap: link.cachedOverlap,
+						hackatimeProject: link.hackatimeProject,
+						id: link.id,
+						phase: link.phase,
+						themeProjectId: link.themeProjectId,
+						userId: ownerId,
+					},
+				]),
+			)
+			return { refreshed: true }
+		}),
 
 	/**
 	 * A maker's reply in the thread on their own dispute.

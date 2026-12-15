@@ -8,29 +8,42 @@ import { Button, inputClass, Panel } from "@/components/platform/ui"
 import { linkHackatime } from "@/lib/auth-client"
 import { cx } from "@/lib/cx"
 import { messageOf } from "@/lib/errors"
-import { fmtHours } from "@/lib/projects"
+import { fmtDate, fmtHours } from "@/lib/projects"
 import { rpc, rpcErrorCode } from "@/lib/rpc/client"
+import { formatAgoMs } from "@/lib/time"
 import type { Phase } from "@/lib/types"
 
 const LinkSchema = z.object({
+	cachedAt: z.string().nullable(),
 	hackatimeProject: z.string(),
 	hours: z.number(),
 	hoursApproved: z.number().nullable(),
 	id: z.string(),
 	lastFetchError: z.string().nullable(),
 	phase: z.enum(["DESIGN", "BUILD"]),
+	// Null until the first successful sync: "not synced yet", not 0h.
+	trackedSeconds: z.number().nullable(),
 })
 type Link = z.infer<typeof LinkSchema>
 
 type Account =
 	| { state: "loading" }
 	| { state: "unlinked" }
-	| { state: "linked"; projects: { name: string; totalSeconds: number }[] }
+	| {
+			state: "linked"
+			projects: { name: string; totalSeconds: number }[]
+			/** Hackatime could not be read at all, as opposed to there genuinely being nothing to pick. */
+			unavailable: boolean
+			/** The week window the picker's prices were counted in, when the phase has one. */
+			window: { from: string; to: string } | null
+	  }
 	| { state: "error" }
 
 const LinkPageSchema = z.object({ links: z.array(LinkSchema) })
 const HackatimeProjectsSchema = z.object({
 	projects: z.array(z.object({ name: z.string(), totalSeconds: z.number() })),
+	unavailable: z.boolean(),
+	window: z.object({ from: z.string(), to: z.string() }).nullable(),
 })
 
 /**
@@ -58,11 +71,14 @@ export function HackatimeLinks({
 	const [picked, setPicked] = useState("")
 	const [busy, setBusy] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	// When the links were read, so "updated … ago" is measured from the fetch rather than by calling Date.now() during render.
+	const [loadedAt, setLoadedAt] = useState(0)
 	const apiPhase = phase === "build" ? "BUILD" : "DESIGN"
 
 	const load = useCallback(async () => {
 		try {
 			setLinks(LinkPageSchema.parse(await rpc.projects.listHackatimeLinks({ id: projectId })).links)
+			setLoadedAt(Date.now())
 		} catch (err) {
 			if (!rpcErrorCode(err)) {
 				// The request never produced a response at all (offline, DNS, abort). Both reads are unusable, so fail visibly with a retry rather than leaving the panel on "checking hackatime…" forever.
@@ -76,15 +92,15 @@ export function HackatimeLinks({
 			setLinks([])
 		}
 		try {
-			const { projects } = HackatimeProjectsSchema.parse(
+			const { projects, unavailable, window } = HackatimeProjectsSchema.parse(
 				await rpc.projects.listHackatimeProjects({ phase: apiPhase, projectId }),
 			)
-			setAccount({ projects, state: "linked" })
+			setAccount({ projects, state: "linked", unavailable, window })
 		} catch (err) {
 			const code = rpcErrorCode(err)
 			if (code === "HACKATIME_NOT_LINKED") setAccount({ state: "unlinked" })
 			else if (code) {
-				setAccount({ projects: [], state: "linked" })
+				setAccount({ projects: [], state: "linked", unavailable: true, window: null })
 				setError(messageOf(err))
 			} else {
 				console.error("[hackatime] failed to load links/account:", err)
@@ -134,6 +150,11 @@ export function HackatimeLinks({
 			await rpc.projects.unlinkHackatimeProject({ id: projectId, linkId: id })
 		})
 
+	const sync = (id: string) =>
+		run(`sync-${id}`, async () => {
+			await rpc.projects.refreshHackatimeLink({ id: projectId, linkId: id })
+		})
+
 	// Names linked to this phase are taken on this tab. The other phase may carry the same project, counting its own week, so its tab still offers the name – priced for that week by the picker fetch above.
 	const linkedNames = new Set((links ?? []).filter(l => l.phase === apiPhase).map(l => l.hackatimeProject))
 	const available = account.state === "linked" ? account.projects.filter(p => !linkedNames.has(p.name)) : []
@@ -146,6 +167,11 @@ export function HackatimeLinks({
 				<p className="max-w-[62ch] text-[0.9rem] leading-snug text-navy-soft">
 					Code hours count too: link the Hackatime project you wrote them in.
 				</p>
+				{account.state === "linked" && (
+					<p className="hand mt-2 text-[0.84rem] text-navy-soft">
+						Syncs every ~15 minutes – or use Sync now after a coding session.
+					</p>
+				)}
 
 				{phases.length > 1 && (
 					<div className="mt-4 flex flex-wrap items-center gap-2">
@@ -200,14 +226,30 @@ export function HackatimeLinks({
 									>
 										<span className="min-w-0 flex-1 truncate font-bold text-navy">{l.hackatimeProject}</span>
 										<span className="hand inline-flex items-center gap-1.5 text-[0.84rem] text-teal-ink tabular-nums">
-											<IconClock className="text-sm" /> {fmtHours(l.hours)}
-											{l.hoursApproved !== null && " approved"}
+											<IconClock className="text-sm" />{" "}
+											{l.trackedSeconds === null && l.hoursApproved === null
+												? "not synced yet"
+												: `${fmtHours(l.hours)}${l.hoursApproved === null ? "" : " approved"}`}
 										</span>
-										{l.lastFetchError && (
-											<span className="hand basis-full text-[0.78rem] text-coral-deep">
-												last sync failed, showing the last total we had
+										{l.cachedAt && (
+											<span className="hand text-[0.78rem] text-navy-soft">
+												updated {formatAgoMs(loadedAt - Date.parse(l.cachedAt))} ago
 											</span>
 										)}
+										{l.lastFetchError && (
+											<span className="hand basis-full text-[0.78rem] text-coral-deep">
+												last sync failed: {l.lastFetchError}
+											</span>
+										)}
+										<Button
+											aria-label={`Sync ${l.hackatimeProject} now`}
+											disabled={busy !== null}
+											onClick={() => void sync(l.id)}
+											size="sm"
+											variant="ghost"
+										>
+											{busy === `sync-${l.id}` ? "Syncing…" : "Sync now"}
+										</Button>
 										<Button
 											aria-label={`Unlink ${l.hackatimeProject}`}
 											disabled={busy !== null || l.hoursApproved !== null}
@@ -253,7 +295,11 @@ export function HackatimeLinks({
 									value={picked}
 								>
 									<option value="">
-										{available.length === 0 ? "No other Hackatime projects yet" : "Pick a Hackatime project…"}
+										{available.length === 0
+											? account.state === "linked" && account.unavailable
+												? "Couldn't reach Hackatime right now"
+												: "No other Hackatime projects yet"
+											: "Pick a Hackatime project…"}
 									</option>
 									{available.map(p => (
 										<option key={p.name} value={p.name}>
@@ -265,6 +311,12 @@ export function HackatimeLinks({
 									<IconPlus className="text-sm" /> {busy === "link" ? "Linking…" : "Link project"}
 								</Button>
 							</div>
+						)}
+						{account.state === "linked" && account.window && (
+							<p className="hand mt-2 text-[0.84rem] text-navy-soft">
+								Counts {fmtDate(Date.parse(account.window.from))} – {fmtDate(Date.parse(account.window.to))} for this
+								week.
+							</p>
 						)}
 					</>
 				)}
