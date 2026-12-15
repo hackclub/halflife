@@ -15,6 +15,7 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 		designDeadlineAt: null,
 		experience: null,
 		goalId: "ender-3-v3-se",
+		hackatimeStaleWeeks: [],
 		journalWindow: { earliest: "2026-01-05", today: "2026-01-05" },
 		manualHoursByDay: {},
 		now: NOW,

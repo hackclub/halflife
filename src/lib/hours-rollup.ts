@@ -47,6 +47,10 @@ export interface LinkRow {
 	/** The Hackatime project's name, which is how a recording is paired with this link. */
 	hackatimeProject?: string
 	hoursApproved: number | null
+	/**
+	 * Why the last sync failed, when it did. Optional because most readers of a link row never select it; the store snapshot selects it to badge weeks whose tracked time may be missing (see `hackatimeStaleWeeks` there).
+	 */
+	lastFetchError?: string | null
 }
 
 /**

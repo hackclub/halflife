@@ -85,6 +85,12 @@ export interface Ctx {
 	finishOnboarding(): void
 	/** The printer your earnings are paced against. See config/printers. */
 	goalId: string
+	/**
+	 * Whether this week's Hackatime time may be missing recent coding time, because a link never synced or last failed to.
+	 *
+	 * True means the total is possibly short, not wrong: the scheduled sync, or Sync now on the project page, is what fills it. Anything showing a week total reads this so it can say which totals may be incomplete.
+	 */
+	hackatimeStale(weekId: number): boolean
 	/** What a week is worth, a warm-up's included. See `weekHours`. */
 	hoursOf(week: Week): number
 	/** Whether a checkpoint is held until a deleted reel is re-recorded. */

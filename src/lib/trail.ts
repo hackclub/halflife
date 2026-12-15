@@ -108,6 +108,7 @@ export interface Trail {
 	designDeadlineAt: number | null
 	/** Whether that moment is behind us, by the store's own clock (the server's on the first paint). */
 	designDeadlinePassed: boolean
+	hackatimeStale(weekId: number): boolean
 	hoursOf(week: Week): number
 	isHeld(id: string): boolean
 	isPassed(id: string): boolean
@@ -455,6 +456,8 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 
 	const overlapUnchecked = (weekId: number) => save.overlapUncheckedWeeks.includes(weekId)
 
+	const hackatimeStale = (weekId: number) => save.hackatimeStaleWeeks.includes(weekId)
+
 	/**
 	 * Hours on the reel clock: what the written devlogs carry, the last of them including the time tracked since it was written.
 	 *
@@ -536,6 +539,7 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 		designDeadline,
 		designDeadlineAt: save.designDeadlineAt,
 		designDeadlinePassed,
+		hackatimeStale,
 		hoursOf,
 		isHeld,
 		isPassed,

@@ -80,6 +80,7 @@ export function ProjectDetail({
 		unsubmitPhase,
 		statusOf,
 		overlapUnchecked: overlapUncheckedWeek,
+		hackatimeStale: hackatimeStaleWeek,
 	} = useStore()
 	const { hydrated } = useStoreUi()
 	const project = projects.find(p => p.id === id)
@@ -124,6 +125,8 @@ export function ProjectDetail({
 	const { inReview } = data
 	// The overlap between a recording and a Hackatime link could not be checked for a phase of this project, so the total on this page may still be counting the same sitting once through each. A season project spans its design and build weeks, five apart, so either of them is enough.
 	const overlapUnchecked = overlapUncheckedWeek(project.weekId) || overlapUncheckedWeek(buildWeekId)
+	// A link on either week that never synced or last failed to may be missing recent coding time from the total above, so the total says so here, where it is read – the stale twin of the overlap warning.
+	const hackatimeStale = hackatimeStaleWeek(project.weekId) || hackatimeStaleWeek(buildWeekId)
 
 	return (
 		<div className="mx-auto w-full max-w-240 px-4 pt-6 pb-10 sm:px-8">
@@ -205,6 +208,18 @@ export function ProjectDetail({
 							as Hackatime heartbeats, so it is taken off one side and counted once, but Hackatime could not be read to
 							check which time that was, so the overlap is still in the total. It resolves itself once Hackatime answers
 							again.
+						</span>
+					</p>
+				</Panel>
+			)}
+
+			{hackatimeStale && (
+				<Panel className="mt-5 bg-paper px-5 py-4" radius={18} tone="line">
+					<p className="flex items-start gap-2 text-[0.88rem] leading-snug text-navy">
+						<IconWarning className="mt-0.5 shrink-0 text-base text-gold-ink" />
+						<span>
+							Hackatime has not synced for this week yet, so recent coding time may be missing from the total above. Use
+							Sync now in the Hackatime panel below – it resolves itself once Hackatime answers again.
 						</span>
 					</p>
 				</Panel>

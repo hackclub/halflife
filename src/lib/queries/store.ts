@@ -81,6 +81,12 @@ export interface StoreSnapshot {
 	experience: Experience | null
 	goalId: string
 	/**
+	 * Trail weeks whose phase has a Hackatime link that never synced or last failed to, with no reviewer hours standing on it – so recent coding time may be missing from the week's total.
+	 *
+	 * The stale twin of `overlapUncheckedWeeks` below: where that one badges a total that may double-count, this badges one that may under-count, and screens showing a week total say so the same way.
+	 */
+	hackatimeStaleWeeks: number[]
+	/**
 	 * The days a journal entry may be dated to right now (see `journalWindow` in lib/program): `earliest` is the start of the current program week, and `today` is the latest day an entry can name.
 	 */
 	journalWindow: { earliest: string; today: string }
@@ -259,6 +265,7 @@ async function loadStoreRows(userId: string) {
 				"cachedSeconds",
 				"hackatimeProject",
 				"hoursApproved",
+				"lastFetchError",
 				"phase",
 				"themeProjectId",
 			)
@@ -342,6 +349,7 @@ function weekWindows(
  * One phase of one project, written under the key prefix it is addressed by: `w<week>` for a season week, `wu-<id>` for a warm-up project, which has no week of its own. Returns the phase's off-book hours; a season week also records them, and its status, against its week number.
  */
 function recordPhase(input: {
+	hackatimeStaleWeeks: number[]
 	linkRows: readonly (LinkRow & { phase: Phase; themeProjectId: string })[]
 	offBookHours: { [_: number]: number }
 	overlapUncheckedWeeks: number[]
@@ -379,6 +387,7 @@ function recordPhase(input: {
 	week?: number
 }): number {
 	const {
+		hackatimeStaleWeeks,
 		linkRows,
 		offBookHours,
 		overlapUncheckedWeeks,
@@ -461,6 +470,17 @@ function recordPhase(input: {
 		&& !overlapUncheckedWeeks.includes(week)
 	)
 		overlapUncheckedWeeks.push(week)
+	// A link that never synced, or last failed to, with no reviewer hours standing on it may be missing recent coding time from that same total. Collected the same way, for the same reason: the week total is where the maker reads it.
+	if (
+		phaseLinks.some(
+			link =>
+				link.hoursApproved === null
+				&& (link.cachedSeconds === null || (link.lastFetchError !== null && link.lastFetchError !== undefined)),
+		)
+		&& week !== undefined
+		&& !hackatimeStaleWeeks.includes(week)
+	)
+		hackatimeStaleWeeks.push(week)
 	return offBook
 }
 export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
@@ -510,6 +530,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 	const progress: { [_: string]: CheckpointSnapshot } = {}
 	const offBookHours: { [_: number]: number } = {}
 	const overlapUncheckedWeeks: number[] = []
+	const hackatimeStaleWeeks: number[] = []
 	const phaseStatusByWeek: { [_: number]: PhaseStatus } = {}
 
 	// A reel posted twice for the same node keeps the newest caption; the rows are ordered oldest-first, so the last write through this loop is the newest. The node keeps the FIRST post's date, though, as the client's own patch does: posting another reel adds to the timeline, it does not move the checkpoint up it.
@@ -540,6 +561,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		for (const phase of [Phase.DESIGN, Phase.BUILD] as const) {
 			const week = weekOf(themeIndex, phase)
 			recordPhase({
+				hackatimeStaleWeeks,
 				linkRows,
 				offBookHours,
 				overlapUncheckedWeeks,
@@ -568,6 +590,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 				project.submissionExtensionUntil,
 			).getTime(),
 			offBookHours: recordPhase({
+				hackatimeStaleWeeks,
 				linkRows,
 				offBookHours,
 				overlapUncheckedWeeks,
@@ -608,6 +631,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		designDeadlineAt: designSubmissionsCloseAt(settings)?.getTime() ?? null,
 		experience: user.hardwareExperience ? EXPERIENCE[user.hardwareExperience] : null,
 		goalId: user.printerGoalId ?? DEFAULT_GOAL_ID,
+		hackatimeStaleWeeks,
 		journalWindow: journalWindow(settings, new Date()),
 		manualHoursByDay: manualHoursByDay(sessions),
 		now: Date.now(),
