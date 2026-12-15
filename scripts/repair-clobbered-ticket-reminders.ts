@@ -25,16 +25,17 @@ import { runTicketReminderAudit } from "./lib/ticket-reminder-audit-run"
  *
  * The candidate list is re-derived live through the audit runner, never from a saved export, so a repair only ever touches threads that still classify as candidates at run time: denial text in place of the reminder, plus positive evidence the ticket is still open (a queued mirror or a pending reaction). Each one is edited in place back to a fresh reminder (same blocks ticket creation posts) with its mirror coordinates restored, then re-read and verified. Re-running after a successful pass finds no candidates and writes nothing.
  *
- * With `--resolved` the pass instead targets threads that classify as clobbered-resolved: their reminder is restored to the resolved state it would have reached (resolved ack, helped-by note, reopen button) naming whoever their mirror says resolved them, and the lingering edited mirror is deleted, as every resolution path since 2026-10-02 has done. Threads whose resolver cannot be read off their mirror are skipped, never guessed.
+ * With `--resolved` the pass instead targets threads that classify as clobbered-resolved or stale-resolved: their reminder is restored to the resolved state it would have reached (resolved ack, helped-by note, reopen button) naming whoever their mirror or their separate ack says resolved them, the lingering edited mirror (when one remains) is deleted as every resolution path since 2026-10-02 has done, and the now-duplicate separate ack is deleted too. Threads whose resolver cannot be read off either are skipped, never guessed.
  *
  * Dry-run by default: it prints the planned edits and writes nothing. Pass `--write` to apply them. `--all` widens the audit window like the audit script.
  *
  * Run with `bun --conditions=react-server scripts/repair-clobbered-ticket-reminders.ts --write`.
  */
 interface PlannedRepair {
+	ackTs: string | null
 	audit: TicketThreadAudit
 	helpTs: string
-	ref: TicketRef & { ticketsChannel: string; ticketsTs: string }
+	ref: TicketRef & { ticketsChannel: string; ticketsTs?: string }
 	reminderTs: string
 	resolverId: string | null
 }
@@ -82,7 +83,11 @@ async function main(): Promise<void> {
 	const write = process.argv.includes("--write")
 	const resolvedMode = process.argv.includes("--resolved")
 	const run = await runTicketReminderAudit({ all: process.argv.includes("--all"), helpChannel, ticketsChannel })
-	const candidates = run.audits.filter(audit => audit.category === (resolvedMode ? "clobbered-resolved" : "candidate"))
+	const candidates = run.audits.filter(audit =>
+		resolvedMode
+			? audit.category === "clobbered-resolved" || audit.category === "stale-resolved"
+			: audit.category === "candidate",
+	)
 
 	console.log(
 		`${write ? "WRITE" : "DRY RUN"}${resolvedMode ? " (restore resolved)" : ""}: audited ${run.threadCount} threads, ${candidates.length} candidate(s)`,
@@ -95,8 +100,9 @@ async function main(): Promise<void> {
 	const planned: PlannedRepair[] = []
 	const skipped: { helpTs: string; reason: string }[] = []
 	for (const audit of candidates) {
-		const { authorId, helpTs, mirrorResolvedBy, mirrorTs, reminderTs } = audit
-		if (!helpTs || !reminderTs || !authorId || !mirrorTs || (resolvedMode && !mirrorResolvedBy)) {
+		const { ackResolvedBy, ackTs, authorId, helpTs, mirrorResolvedBy, mirrorTs, reminderTs } = audit
+		const resolverId = mirrorResolvedBy ?? ackResolvedBy
+		if (!helpTs || !reminderTs || !authorId || (!resolvedMode && !mirrorTs) || (resolvedMode && !resolverId)) {
 			skipped.push({
 				helpTs: helpTs ?? "?",
 				reason: "candidate is missing its reminder, author, resolver, or mirror coordinates",
@@ -112,13 +118,14 @@ async function main(): Promise<void> {
 			helpTs,
 			permalink,
 			ticketsChannel,
-			ticketsTs: mirrorTs,
+			ticketsTs: mirrorTs ?? undefined,
 		}
-		planned.push({ audit, helpTs, ref, reminderTs, resolverId: mirrorResolvedBy })
+		planned.push({ ackTs, audit, helpTs, ref, reminderTs, resolverId })
 		const opened = new Date(Number(helpTs) * 1000).toISOString().slice(0, 10)
-		const resolver = resolvedMode ? ` resolvedBy=${mirrorResolvedBy}` : ""
+		const resolver = resolvedMode ? ` resolvedBy=${resolverId}` : ""
+		const ack = resolvedMode && ackTs ? ` ackTs=${ackTs}` : ""
 		console.log(
-			`  ${opened} helpTs=${helpTs} author=${ref.authorId}${resolver} reminderTs=${reminderTs} mirrorTs=${ref.ticketsTs} permalink=${permalink ?? "?"}`,
+			`  ${opened} helpTs=${helpTs} author=${ref.authorId}${resolver} reminderTs=${reminderTs} mirrorTs=${ref.ticketsTs ?? "none"}${ack} permalink=${permalink ?? "?"}`,
 		)
 		await delay(250)
 	}
@@ -143,8 +150,9 @@ async function main(): Promise<void> {
 	const written: PlannedRepair[] = []
 	const failed: { error: string; helpTs: string }[] = []
 	const mirrorFailures: string[] = []
+	const ackFailures: string[] = []
 	for (const plan of planned) {
-		const { helpTs, ref, reminderTs, resolverId } = plan
+		const { ackTs, helpTs, ref, reminderTs, resolverId } = plan
 		if (resolvedMode && !resolverId) {
 			failed.push({ error: "missing resolver", helpTs })
 			console.error(`repair helpTs=${helpTs} failed (missing resolver)`)
@@ -160,9 +168,14 @@ async function main(): Promise<void> {
 			if (result.ok) {
 				written.push(plan)
 				console.log(`repaired helpTs=${helpTs} (reminder ${reminderTs})`)
-				if (resolvedMode && !(await deleteTicketMessage(ticketsChannel, ref.ticketsTs))) {
+				if (resolvedMode && ref.ticketsTs && !(await deleteTicketMessage(ticketsChannel, ref.ticketsTs))) {
 					mirrorFailures.push(helpTs)
 					console.error(`repair helpTs=${helpTs}: thread restored but its mirror could not be deleted`)
+				}
+				// The separate ack has done its job (it is the evidence for this restore); removing it leaves the rebuilt resolved reminder as the only record, like every resolution since the in-place edit landed.
+				if (resolvedMode && ackTs && !(await deleteTicketMessage(helpChannel, ackTs))) {
+					ackFailures.push(helpTs)
+					console.error(`repair helpTs=${helpTs}: thread restored but its duplicate ack could not be deleted`)
 				}
 			} else {
 				failed.push({ error: result.error ?? "unknown error", helpTs })
@@ -218,9 +231,9 @@ async function main(): Promise<void> {
 	}
 
 	console.log(
-		`\nRepair pass complete: ${written.length} written, ${verified} verified, ${failed.length} failed, ${skipped.length} skipped, ${unverified.length} unverified${resolvedMode ? `, ${mirrorFailures.length} mirror delete(s) failed` : ""}`,
+		`\nRepair pass complete: ${written.length} written, ${verified} verified, ${failed.length} failed, ${skipped.length} skipped, ${unverified.length} unverified${resolvedMode ? `, ${mirrorFailures.length} mirror delete(s) failed, ${ackFailures.length} ack delete(s) failed` : ""}`,
 	)
-	if (incomplete || failed.length > 0 || unverified.length > 0 || mirrorFailures.length > 0) {
+	if (incomplete || failed.length > 0 || unverified.length > 0 || mirrorFailures.length > 0 || ackFailures.length > 0) {
 		console.warn(
 			"The repair pass was incomplete; see the failures above. Re-running is safe: repaired threads no longer classify as candidates",
 		)
