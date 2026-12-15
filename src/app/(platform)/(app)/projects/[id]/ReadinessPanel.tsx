@@ -27,39 +27,63 @@ export function ReadinessPanel({ rows }: { rows: readonly ReadinessRow[] }) {
 				Where this phase stands against the gates in the submit sheet. The sheet checks again when you hand in, repo and
 				reel included.
 			</p>
-			<ul className="mt-3 grid gap-2">
-				{rows.map(row => (
-					<li className="flex items-start gap-2.5" key={row.label}>
-						<span
-							aria-hidden="true"
-							className={cx(
-								"mt-0.5 grid size-5 shrink-0 place-items-center rounded-full",
-								row.done ? "bg-mint text-teal-ink" : "bg-coral/15 text-coral-deep",
-							)}
-						>
-							{row.done ? (
-								<IconCheck className="text-[0.7rem]" strokeWidth={3.4} />
-							) : (
-								<IconWarning className="text-[0.75rem]" />
-							)}
-						</span>
-						<p className="min-w-0 flex-1 text-[0.9rem] leading-snug text-navy">
-							<strong className="font-bold">{row.label}</strong> <span className="text-navy-soft">– {row.detail}</span>
-							{row.href && (
-								<>
-									{" "}
-									<a
-										className="font-semibold text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
-										href={row.href}
+			{/* A table, so each gate and where it stands line up in columns a maker can scan down, instead of one wrapped sentence per row. */}
+			<div className="mt-3 overflow-x-auto">
+				<table className="w-full border-collapse text-left">
+					<thead>
+						<tr>
+							<th className="pb-1.5" scope="col">
+								<span className="sr-only">Status</span>
+							</th>
+							<th className="pb-1.5 pr-3 text-[0.78rem] font-bold text-navy-soft" scope="col">
+								Check
+							</th>
+							<th className="pb-1.5 text-[0.78rem] font-bold text-navy-soft" scope="col">
+								Where it stands
+							</th>
+							<th className="pb-1.5 pl-3" scope="col">
+								<span className="sr-only">Fix</span>
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map(row => (
+							<tr className="border-t border-dashed border-line" key={row.label}>
+								<td className="py-2 pr-2.5 align-top">
+									<span
+										aria-label={row.done ? "Done" : "Needs attention"}
+										className={cx(
+											"grid size-5 place-items-center rounded-full",
+											row.done ? "bg-mint text-teal-ink" : "bg-coral/15 text-coral-deep",
+										)}
+										role="img"
 									>
-										Fix
-									</a>
-								</>
-							)}
-						</p>
-					</li>
-				))}
-			</ul>
+										{row.done ? (
+											<IconCheck className="text-[0.7rem]" strokeWidth={3.4} />
+										) : (
+											<IconWarning className="text-[0.75rem]" />
+										)}
+									</span>
+								</td>
+								<th className="py-2 pr-3 align-top text-[0.9rem] font-bold text-navy" scope="row">
+									{row.label}
+								</th>
+								<td className="py-2 align-top text-[0.88rem] leading-snug text-navy-soft">{row.detail}</td>
+								<td className="py-2 pl-3 align-top">
+									{row.href && (
+										<a
+											className="font-semibold whitespace-nowrap text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
+											href={row.href}
+										>
+											Fix
+										</a>
+									)}
+								</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
 		</Panel>
 	)
 }
