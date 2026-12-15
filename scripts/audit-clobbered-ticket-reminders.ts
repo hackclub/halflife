@@ -28,20 +28,25 @@ import { runBackfill } from "./lib/airtable-backfill"
 const delay = (ms: number): Promise<void> => Bun.sleep(ms)
 
 /**
- * Run a Slack read, waiting out `ratelimited` answers instead of failing the thread.
+ * Run a Slack read, waiting out `ratelimited` answers and transient network failures instead of failing the thread.
  *
- * The audit reads hundreds of threads back to back, which exhausts Slack's burst allowance partway through; without this the tail of the window reads back as hundreds of failures. Slack's requested wait rides in the error detail (see `withRetryAfter` in the Slack client); absent that, back off exponentially.
+ * The audit reads hundreds of threads back to back, which exhausts Slack's burst allowance partway through; without this the tail of the window reads back as hundreds of failures. A DNS or timeout blip mid-sweep fails the same way, so those retry too. Slack's requested wait rides in the error detail (see `withRetryAfter` in the Slack client); absent that, back off exponentially.
  */
-async function withRateLimitRetry<T>(label: string, run: () => Promise<T>): Promise<T> {
+async function withSlackRetry<T>(label: string, run: () => Promise<T>): Promise<T> {
 	for (let attempt = 0; ; attempt++)
 		try {
 			return await run()
 		} catch (err) {
 			const message = describeError(err)
-			if (!message.includes("ratelimited") || attempt >= 8) throw err
+			const transient =
+				message.includes("EAI_AGAIN")
+				|| message.includes("ENOTFOUND")
+				|| message.includes("timed out")
+				|| message.includes("fetch failed")
+			if ((!message.includes("ratelimited") && !transient) || attempt >= 8) throw err
 			const retryAfter = /retry after (\d+)s/.exec(message)?.[1]
-			const waitMs = retryAfter ? Number(retryAfter) * 1000 : Math.min(5000 * 2 ** attempt, 60_000)
-			console.warn(`${label} ratelimited; waiting ${Math.round(waitMs / 1000)}s (attempt ${attempt + 1})`)
+			const waitMs = retryAfter ? Number(retryAfter) * 1000 : Math.min((transient ? 2000 : 5000) * 2 ** attempt, 60_000)
+			console.warn(`${label} failed (${message}); waiting ${Math.round(waitMs / 1000)}s (attempt ${attempt + 1})`)
 			await delay(waitMs)
 		}
 }
@@ -63,14 +68,14 @@ async function main(): Promise<void> {
 	const dbRows = await db.orm.public.HelpTicket.select("authorSlackId", "helpChannel", "helpTs", "resolvedAt").all()
 	const dbByKey = new Map(dbRows.map(row => [`${row.helpChannel}:${row.helpTs}`, row]))
 
-	const { exhausted: helpExhausted, messages: helpMessages } = await withRateLimitRetry("help channel history", () =>
+	const { exhausted: helpExhausted, messages: helpMessages } = await withSlackRetry("help channel history", () =>
 		listChannelHistory(helpChannel),
 	)
 	// The tickets channel is private, so reading it needs `groups:history` on top of the public-channel scopes. Without it the audit still runs, but with no mirror evidence: candidates resting on a queued mirror alone drop to needs-review instead of being guessed at.
 	let ticketMessages: SlackHistoryMessage[] = []
 	let ticketsExhausted = true
 	try {
-		const ticketsHistory = await withRateLimitRetry("tickets channel history", () => listChannelHistory(ticketsChannel))
+		const ticketsHistory = await withSlackRetry("tickets channel history", () => listChannelHistory(ticketsChannel))
 		ticketMessages = ticketsHistory.messages
 		ticketsExhausted = ticketsHistory.exhausted
 	} catch (err) {
@@ -96,7 +101,7 @@ async function main(): Promise<void> {
 	const failures: { error: string; helpTs: string }[] = []
 	for (const helpTs of helpTss)
 		try {
-			const replies = await withRateLimitRetry(`thread ${helpTs}`, () => getThreadReplies(helpChannel, helpTs))
+			const replies = await withSlackRetry(`thread ${helpTs}`, () => getThreadReplies(helpChannel, helpTs))
 			const audit = classifyTicketThread({
 				botUserId,
 				dbTicket: dbByKey.get(`${helpChannel}:${helpTs}`) ?? null,
