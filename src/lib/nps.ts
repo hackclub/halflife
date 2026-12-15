@@ -123,13 +123,6 @@ export interface NpsActivity {
 export const hasUsedSite = (activity: NpsActivity): boolean =>
 	activity.posts || activity.sessions || activity.submissions
 
-/** How long a dismissed follow-up stays snoozed before the prompt asks again. */
-export const NPS_SNOOZE_MS = 7 * DAY_MS
-
-/** Whether a snoozed follow-up is still inside its window at `now`. A timestamp in the future (a changed clock) reads as still snoozed rather than expired. */
-export const npsSnoozeActive = (snoozedAt: number | null, now: number): boolean =>
-	snoozedAt !== null && now - snoozedAt < NPS_SNOOZE_MS
-
 /** An NPS round. Round 1 was answered on the Signups table and is only summarised now; the prompt asks the current round. */
 export type NpsRound = 1 | 2
 

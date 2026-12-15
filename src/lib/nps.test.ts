@@ -5,9 +5,7 @@ import {
 	hasUsedSite,
 	isWithinFirstDay,
 	NPS_ROUNDS,
-	NPS_SNOOZE_MS,
 	type NpsRound,
-	npsSnoozeActive,
 	summariseNps,
 	summariseRecentNps,
 } from "@/lib/nps"
@@ -151,19 +149,5 @@ describe("hasUsedSite", () => {
 		expect(hasUsedSite({ posts: true, sessions: false, submissions: false })).toBe(true)
 		expect(hasUsedSite({ posts: false, sessions: true, submissions: false })).toBe(true)
 		expect(hasUsedSite({ posts: false, sessions: false, submissions: true })).toBe(true)
-	})
-})
-
-describe("npsSnoozeActive", () => {
-	const now = Date.UTC(2026, 11, 15, 12)
-
-	test("a snooze inside the window holds the follow-up off", () => {
-		expect(npsSnoozeActive(now - HOUR_MS, now)).toBe(true)
-		expect(npsSnoozeActive(now - NPS_SNOOZE_MS + 1, now)).toBe(true)
-	})
-
-	test("a snooze at or past the window asks again", () => {
-		expect(npsSnoozeActive(now - NPS_SNOOZE_MS, now)).toBe(false)
-		expect(npsSnoozeActive(null, now)).toBe(false)
 	})
 })
