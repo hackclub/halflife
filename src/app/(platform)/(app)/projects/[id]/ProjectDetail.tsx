@@ -4,13 +4,15 @@ import { IconBook, IconWarning } from "@/components/platform/icons"
 import { RepoChecks } from "@/components/platform/modals/RepoChecks"
 import { RepoSyncSettings } from "@/components/platform/RepoSyncSettings"
 import { Panel } from "@/components/platform/ui"
-import { getStarterProject } from "@/lib/config/onboarding"
-import { DESIGN_WEEKS } from "@/lib/config/printers"
-import { WARMUP_WEEK_ID } from "@/lib/config/program"
-import { getTier } from "@/lib/config/tiers"
+import { getStarterProject, usesStarterDefaultDescription } from "@/lib/config/onboarding"
+import { DESIGN_WEEKS, submitFloorFor } from "@/lib/config/printers"
+import { BUILD_HOURS, MIN_PROJECT_DESCRIPTION_CHARS, WARMUP_WEEK_ID } from "@/lib/config/program"
+import { ENTRY_TIER, getTier } from "@/lib/config/tiers"
 import { Phase } from "@/lib/enums"
 import { isPhaseDecided } from "@/lib/project-lock"
+import { fmtHours } from "@/lib/projects"
 import type { ProjectPageData } from "@/lib/queries/project-page"
+import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 import { useStore, useStoreUi } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { BomEditor } from "./BomEditor"
@@ -19,6 +21,7 @@ import { DeleteProject } from "./DeleteProject"
 import { HackatimeLinks } from "./HackatimeLinks"
 import { ProjectDetails } from "./ProjectDetails"
 import { CoverImage, ProjectAdminLink, ProjectBackLink, ProjectFacts, ProjectSection } from "./ProjectHeaderParts"
+import { ReadinessPanel, type ReadinessRow } from "./ReadinessPanel"
 import { ReviewState, SubmissionBudgetPanel } from "./ReviewState"
 import { Timeline } from "./Timeline"
 import { WarmupWork } from "./WarmupWork"
@@ -128,6 +131,70 @@ export function ProjectDetail({
 	// A link on either week that never synced or last failed to may be missing recent coding time from the total above, so the total says so here, where it is read – the stale twin of the overlap warning.
 	const hackatimeStale = hackatimeStaleWeek(project.weekId) || hackatimeStaleWeek(buildWeekId)
 
+	// Where the phase about to be handed in stands against the submit gates, from the same fields and floors the sheet reads – said here, where the fixes are, instead of discovered one refusal at a time inside the modal. The repo checks keep their own panel below and the reel is gated live in the sheet, so neither is mirrored here.
+	const readinessWeek = warmup ? week : weekOf(hackatimeDefaultPhase === "build" ? buildWeekId : project.weekId)
+	const readinessStatus = statusOf(readinessWeek)
+	const showReadiness = readinessStatus === "draft" || readinessStatus === "update_requested"
+	// The snapshot's tier is already the gated one (the requested tier until a decision, the decision after), so the floor reads it directly.
+	const readinessTierId = project.tier
+	const readinessFloor =
+		hackatimeDefaultPhase === "build"
+			? BUILD_HOURS
+			: submitFloorFor((getTier(readinessTierId) ?? ENTRY_TIER).fundingHours)
+	const readinessLogged = warmup ? hoursOf(week) : weekHours(readinessWeek.id)
+	const readinessPhaseEnum = hackatimeDefaultPhase === "build" ? Phase.BUILD : Phase.DESIGN
+	const readinessPhaseData = data.phases.find(p => p.phase === readinessPhaseEnum)
+	const submissionsLeft = readinessPhaseData
+		? readinessPhaseData.submissionLimit - readinessPhaseData.submissionsUsed
+		: SUBMISSION_LIMIT
+	const descriptionLength = project.description.trim().length
+	const starterReady = usesStarterDefaultDescription(project.starterProjectId ?? null, project.description)
+	const hasSession = sessions.some(s => s.phase === readinessPhaseEnum && s.hours > 0)
+	const readinessRows: ReadinessRow[] = [
+		{
+			detail: starterReady
+				? descriptionLength >= MIN_PROJECT_DESCRIPTION_CHARS
+					? `${descriptionLength} characters`
+					: `Write at least ${MIN_PROJECT_DESCRIPTION_CHARS} characters – you have ${descriptionLength}`
+				: "Replace the starter default with your own words",
+			done: descriptionLength >= MIN_PROJECT_DESCRIPTION_CHARS && starterReady,
+			label: "Description",
+		},
+		{
+			detail: project.coverImageKey ? "Added" : "Add one above",
+			done: Boolean(project.coverImageKey),
+			label: "Cover image",
+		},
+		{
+			detail: `${fmtHours(readinessLogged)} of ${readinessFloor}h needed${hackatimeDefaultPhase === "build" ? "" : ` for Tier ${readinessTierId}`}`,
+			done: readinessLogged >= readinessFloor,
+			label: "Hours logged",
+		},
+		{
+			detail: hasSession ? "Logged" : "Log at least one session",
+			done: hasSession,
+			href: "#timeline-title",
+			label: "Journal session",
+		},
+		...(hackatimeDefaultPhase === "design"
+			? [
+					{
+						detail:
+							data.bom.length > 0 ? `${data.bom.length} parts listed` : "Add the parts you are asking funding for",
+						done: data.bom.length > 0,
+						href: "#bom-title",
+						label: "Parts list",
+					} satisfies ReadinessRow,
+				]
+			: []),
+		{
+			detail: `${submissionsLeft} of ${SUBMISSION_LIMIT}`,
+			done: submissionsLeft > 0,
+			href: "#review-title",
+			label: "Hand-ins left",
+		},
+	]
+
 	return (
 		<div className="mx-auto w-full max-w-240 px-4 pt-6 pb-10 sm:px-8">
 			<div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
@@ -225,6 +292,8 @@ export function ProjectDetail({
 					</div>
 				</Panel>
 			)}
+
+			{showReadiness && <ReadinessPanel rows={readinessRows} />}
 
 			{/* ---------- the warm-up's work, and its one hand-in ---------- */}
 			{warmup && <WarmupWork projectId={project.id} />}
