@@ -132,7 +132,7 @@ function fundingLine(phase: ProjectPageData["phases"][number]): string | null {
 	if (phase.fundingExportPending)
 		return "In the latest payment batch – your grant has been exported to HCB and is being confirmed. You'll get an email from HCB when your card is issued, then order your parts from your BOM vendors with the card."
 	if (phase.fundingState === "awaiting_funding")
-		return "Awaiting funding – grant cards are issued in batches. You'll get an email from HCB when yours is issued, then order your parts from the vendors on your BOM with the card."
+		return "Awaiting funding – grant cards are issued in batches, once identity verification is complete. You'll get an email from HCB when yours is issued, then order your parts from the vendors on your BOM with the card."
 	if (phase.fundingState === "queued")
 		return "Funding queued – once your design reaches the unified database, your card is issued in a batch. You'll get an email from HCB before you order your parts from your BOM vendors."
 	if (phase.fundingStatusUnknown)
