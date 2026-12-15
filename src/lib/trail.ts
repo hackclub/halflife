@@ -527,13 +527,13 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 
 	// Once the first devlog is written the opening fork is settled on the skip arm, so the unposted idea reel stops being the trail's answer to "where next" – it stays open as an extra, not as the current.
 	const skipSettled = save.progress["w1-entry-1"]?.done ?? false
-	// A week sent back for changes is the thing needing action, ahead of whatever is merely next: its Submit node stays done (it was handed in), so the plain first-undone walk below would scroll past it to a later week and the dashboard would answer "where next" with the wrong week.
+	// A week sent back for changes is the thing needing action, ahead of whatever is merely next: its Submit node stays done (it was handed in), so the plain first-undone walk below would scroll past it to a later week and the dashboard would answer "where next" with the wrong week. Unlocked is not the test here: on a week that has since passed the puck reads shut (resubmission goes through the project page), but while the design deadline has not closed the maker can still hand it in again, which is what makes it current.
 	const returnedSubmitId =
 		allCheckpoints.find(
 			c =>
 				(c.kind === "submit" || c.kind === "demo")
 				&& save.phaseStatusByWeek[c.weekId] === "update_requested"
-				&& isUnlocked(c.id),
+				&& (isUnlocked(c.id) || !gate.designClosed(c.weekId)),
 		)?.id ?? null
 	const currentCheckpointId =
 		returnedSubmitId

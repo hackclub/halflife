@@ -187,6 +187,24 @@ describe("deriveTrail", () => {
 			NOW,
 		)
 		expect(trail.currentCheckpointId).toBe("w2-submit")
+
+		// The same returned week after its Monday-to-Sunday window ran out: the puck reads shut, but the design deadline is still open, so it is still where next points.
+		const passed = deriveTrail(
+			snapshot({
+				designDeadlineAt: NOW + 100_000,
+				offBookHours: { 2: 10 },
+				phaseStatusByWeek: { 2: "update_requested" },
+				progress: {
+					"w2-project": doneEntry(0),
+					"w2-reel-idea": doneEntry(0),
+					"w2-submit": doneEntry(0),
+				},
+				weekClosesAt: { 2: NOW - 1000 },
+				weekOpensAt: { 1: NOW - 1, 2: NOW - 1 },
+			}),
+			NOW,
+		)
+		expect(passed.currentCheckpointId).toBe("w2-submit")
 	})
 
 	test("finds a warm-up by project and addresses its checkpoints by id", () => {

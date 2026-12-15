@@ -3,12 +3,42 @@
 import { WeekPainting } from "@/components/platform/art"
 import { IconChevronsUp } from "@/components/platform/icons"
 import { onAccent } from "@/components/platform/ui"
+import { weekHandsInLine } from "@/lib/config/repo-checks"
 import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
 
 export function WeekBanner({ week, index }: { week: Week; index: number }) {
-	const { stateOf } = useStore()
+	const { deadlineOf, designDeadline, phaseStatusOf, stateOf, weekPassed, weeks } = useStore()
 	const done = week.checkpoints.filter(c => stateOf(c.id).done).length
+	const handsIn = weekHandsInLine(week.theme)
+	const status = phaseStatusOf(week.id)
+	const passed = weekPassed(week.id)
+	// Where the week stands, said on the banner itself: the pucks below carry it in tooltips nobody finds on touch, and a returned week in particular has to be visible from the top of its own section.
+	const statusLine =
+		status === "in_review"
+			? "In review – click Submit to unsubmit it"
+			: status === "update_requested"
+				? `Returned – resubmit by ${deadlineOf(week) ?? "the week close"}`
+				: status === "approved"
+					? week.phase === "design"
+						? `Approved – build it in week ${week.id + 5}`
+						: "Approved"
+					: status === "rejected"
+						? "Rejected"
+						: passed
+							? week.phase === "design"
+								? `This week has passed – you can still submit what you have${designDeadline ? ` until ${designDeadline}` : ""}`
+								: "This week has passed"
+							: null
+	// The nearest earlier week of this phase that passed with nothing handed in, named on the first open week of the phase – the one place a maker choosing what to do next will read it.
+	const owedWeek = weeks.findLast(
+		w => w.id < week.id && w.phase === week.phase && weekPassed(w.id) && phaseStatusOf(w.id) === "draft",
+	)
+	const isFirstOpenWeekOfPhase = weeks.find(w => w.phase === week.phase && !weekPassed(w.id))?.id === week.id
+	const owedLine =
+		isFirstOpenWeekOfPhase && owedWeek
+			? `Week ${owedWeek.id} is still owed – you can still submit what you have${week.phase === "design" && designDeadline ? ` until ${designDeadline}` : ""}`
+			: null
 
 	return (
 		<div className="sticky top-16 z-10 -mx-1 px-1 pt-4 pb-3" data-week-banner="">
@@ -31,6 +61,13 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 							{week.headline}
 						</h2>
 						<p className="mt-1.5 hidden max-w-[52ch] text-[0.82rem] leading-snug sm:block">{week.summary}</p>
+						{handsIn && <p className="hand mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug sm:block">{handsIn}</p>}
+						{statusLine && (
+							<p className="mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug font-semibold sm:block">{statusLine}</p>
+						)}
+						{owedLine && (
+							<p className="mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug font-semibold sm:block">{owedLine}</p>
+						)}
 					</div>
 					{/* Square, where the drawn scene was 5:4, and a size up from its 64/74 height: the painting sits inside its own canvas with a margin, so at the old height it read smaller than the scene it replaces. `sticker-shadow` rather than a plain drop, because a die-cut sticker is exactly what that shadow is for. */}
 					<WeekPainting
