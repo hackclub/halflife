@@ -3,8 +3,12 @@ import { z } from "zod"
 import type { SlackBlock } from "@/lib/site/slack"
 import {
 	ActionTicketRefSchema,
+	closedAck,
 	FAQ_CARD_TITLE,
 	HELP_THREAD_REMINDERS,
+	REOPEN_ACTIONS_BLOCK_ID,
+	resolveBlocks,
+	resolvedContext,
 	SELF_RESOLVE_ACTIONS_BLOCK_ID,
 	threadReminderBlocks,
 } from "@/lib/site/tickets"
@@ -52,5 +56,33 @@ describe("threadReminderBlocks", () => {
 		expect(elements).toHaveLength(2)
 		for (const element of elements)
 			expect(ActionTicketRefSchema.parse(JSON.parse(element.value ?? ""))).toEqual(threadRef)
+	})
+})
+
+describe("generic resolved restore", () => {
+	test("closedAck names no helper", () => {
+		expect(closedAck()).toContain("sorted, so you're all set!")
+		expect(closedAck()).not.toContain("<@")
+	})
+
+	test("a null closer resolves to the team note, with the reopen button and no resolution buttons", () => {
+		expect(resolvedContext(null)).toEqual({
+			block_id: "ticket_resolved",
+			elements: [{ text: "✅ helped by the Half Life team", type: "mrkdwn" }],
+			type: "context",
+		})
+		const blocks = resolveBlocks(threadReminderBlocks(ref), null, undefined, ref)
+		const ids = blocks.map(block => block.block_id)
+		expect(ids).toContain(REOPEN_ACTIONS_BLOCK_ID)
+		expect(ids).not.toContain(SELF_RESOLVE_ACTIONS_BLOCK_ID)
+		expect(JSON.stringify(blocks)).not.toContain("helped by <@")
+	})
+
+	test("a named closer still resolves to their mention, unchanged", () => {
+		expect(resolvedContext("UHELPER", "marked it themselves")).toEqual({
+			block_id: "ticket_resolved",
+			elements: [{ text: "✅ helped by <@UHELPER>: marked it themselves", type: "mrkdwn" }],
+			type: "context",
+		})
 	})
 })
