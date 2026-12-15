@@ -1,8 +1,17 @@
 import { describe, expect, test } from "bun:test"
-import { isWithinFirstDay, summariseNps, summariseRecentNps } from "@/lib/nps"
+import { CURRENT_NPS_ROUND, isWithinFirstDay, NPS_ROUNDS, summariseNps, summariseRecentNps } from "@/lib/nps"
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
+
+describe("NPS_ROUNDS", () => {
+	test("lists each round once, oldest first, ending at the current round", () => {
+		expect(new Set(NPS_ROUNDS).size).toBe(NPS_ROUNDS.length)
+		expect(NPS_ROUNDS.at(-1)).toBe(CURRENT_NPS_ROUND)
+		for (const [index, round] of NPS_ROUNDS.entries())
+			if (index > 0) expect(round).toBeGreaterThan(NPS_ROUNDS[index - 1])
+	})
+})
 
 describe("isWithinFirstDay", () => {
 	const now = new Date("2026-11-18T12:00:00Z")
