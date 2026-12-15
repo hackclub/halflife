@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { CURRENT_NPS_ROUND, isWithinFirstDay, NPS_ROUNDS, summariseNps, summariseRecentNps } from "@/lib/nps"
+import { CURRENT_NPS_ROUND, isWithinFirstDay, NPS_ROUNDS, type NpsRound, summariseNps, summariseRecentNps } from "@/lib/nps"
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -8,8 +8,11 @@ describe("NPS_ROUNDS", () => {
 	test("lists each round once, oldest first, ending at the current round", () => {
 		expect(new Set(NPS_ROUNDS).size).toBe(NPS_ROUNDS.length)
 		expect(NPS_ROUNDS.at(-1)).toBe(CURRENT_NPS_ROUND)
-		for (const [index, round] of NPS_ROUNDS.entries())
-			if (index > 0) expect(round).toBeGreaterThan(NPS_ROUNDS[index - 1])
+		let previous: NpsRound | null = null
+		for (const round of NPS_ROUNDS) {
+			if (previous !== null) expect(round).toBeGreaterThan(previous)
+			previous = round
+		}
 	})
 })
 
