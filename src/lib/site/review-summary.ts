@@ -97,6 +97,10 @@ export async function buildReviewSummary(stats: ProjectReviewStats): Promise<str
 			stats.submitted,
 			{ plural: "submissions", singular: "submission" },
 			{ plural: "were handed in", singular: "was handed in" },
-		)} and ${creditedLine(stats.reviewed, "review")}`,
+		)} and ${creditedLine(stats.reviewed, "review")}${
+			stats.oldestPending !== null && stats.oldestPending.ageDays >= 7
+				? ` · oldest hand-in waiting ${stats.oldestPending.ageDays}d (since ${stats.oldestPending.submittedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" })})`
+				: ""
+		}`,
 	})
 }

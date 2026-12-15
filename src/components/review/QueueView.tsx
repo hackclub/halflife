@@ -31,6 +31,11 @@ const ROUNDS: readonly { label: string; value: Filters["round"] }[] = Object.fre
 	{ label: "re-review", value: "resub" },
 ])
 
+const WAITING: readonly { label: string; value: Filters["waiting"] }[] = Object.freeze([
+	{ label: "all", value: "" },
+	{ label: "7d+", value: "7d" },
+])
+
 const queueHref = (filters: Filters, cursor?: string | null): Route => {
 	const params = queueFilterParams(filters)
 	if (filters.status !== "pending") params.set("status", filters.status)
@@ -145,6 +150,13 @@ export function QueueView({
 					options={ROUNDS}
 					value={filters.round}
 				/>
+				<FilterTabs
+					ariaLabel="Waiting"
+					label="Waiting"
+					onPick={waiting => set({ waiting })}
+					options={WAITING}
+					value={filters.waiting}
+				/>
 				<QueueFacetSelect
 					all="all weeks"
 					label="Week"
@@ -170,6 +182,12 @@ export function QueueView({
 					<input checked={filters.mine} onChange={e => set({ mine: e.target.checked })} type="checkbox" /> claimed by me
 				</label>
 			</div>
+			{queue.waits && (
+				<p className="hand mt-2 text-[0.85rem] text-navy-soft">
+					Oldest wait <strong className="font-bold">{queue.waits.oldestDays}d</strong> · median {queue.waits.medianDays}
+					d
+				</p>
+			)}
 			<div aria-busy={pending} className="review-queue__rows">
 				<Paper variant="tight">
 					<ShipTable queueQuery={queueQuery} rows={queue.rows} />

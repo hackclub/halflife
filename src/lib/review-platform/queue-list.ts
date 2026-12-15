@@ -2,12 +2,12 @@ import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { Phase, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
-import { type FacetRow, facetOptions } from "@/lib/review-platform/queue-facets"
+import { type FacetRow, facetOptions, queueWaits } from "@/lib/review-platform/queue-facets"
 import type { QueueFacets, QueueFilters } from "@/lib/review-platform/queue-filters"
 import { resubmissionIds, roundCondition, searchCondition } from "@/lib/review-platform/queue-search"
 import { toRows } from "@/lib/review-platform/review-rows"
 import type { ReviewQueue, ReviewStatus, ReviewViewer } from "@/lib/review-platform/types"
-import { formatDbTimestamp } from "@/lib/time"
+import { DAY_MS, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 const PAGE_SIZE = 50
 
@@ -54,9 +54,13 @@ export async function getQueue(opts: {
 	round: QueueFilters["round"]
 	status: ReviewStatus
 	viewer: ReviewViewer
+	waiting: QueueFilters["waiting"]
 }): Promise<ReviewQueue> {
 	const { facets, viewer } = opts
-	const live = formatDbTimestamp(new Date())
+	const now = new Date()
+	const live = formatDbTimestamp(now)
+	// The waiting facet's cut-off: submitted at least seven days ago, the age the queue's own tone already calls bad.
+	const waitingCutoff = formatDbTimestamp(new Date(now.getTime() - 7 * DAY_MS))
 	const phase = opts.kind === "" ? null : opts.kind === "design" ? Phase.DESIGN : Phase.BUILD
 	const everything: QueueFacets = { starter: "", tier: null, week: null }
 	const resubs = opts.round ? await resubmissionIds() : []
@@ -95,6 +99,7 @@ export async function getQueue(opts: {
 				status === "pending" ? submission.resolvedAt.isNull() : submission.resolvedResult.eq(RESULT_FOR[status]),
 			]
 			if (phase) conditions.push(submission.phase.eq(phase))
+			if (opts.waiting === "7d") conditions.push(submission.createdAt.lte(waitingCutoff))
 			if (narrow.week !== null) conditions.push(submission.scheduledWeek.eq(narrow.week))
 			const search = searchCondition(submission, opts.q, viewer)
 			if (search) conditions.push(search)
@@ -129,12 +134,13 @@ export async function getQueue(opts: {
 			.all(),
 		// The whole tab, three small columns a row: the pickers count it in memory rather than a query per option.
 		scoped(opts.status, everything)
-			.select("scheduledWeek")
+			.select("createdAt", "scheduledWeek")
 			.include("themeProject", project => project.select("requestedTier", "starterProjectId", "tier"))
 			.all(),
 		...STATUSES.map(status => scoped(status).aggregate(a => ({ count: a.count() }))),
 	])
 	const facetRows: FacetRow[] = facetSource.map(row => ({
+		createdAt: row.createdAt,
 		starter: row.themeProject?.starterProjectId ?? null,
 		tier: row.themeProject?.tier ?? row.themeProject?.requestedTier ?? null,
 		week: row.scheduledWeek,
@@ -148,6 +154,13 @@ export async function getQueue(opts: {
 		next: page.length > PAGE_SIZE ? String(offset + PAGE_SIZE) : null,
 		previous: offset > 0 ? String(Math.max(0, offset - PAGE_SIZE)) : null,
 		rows: await toRows(rows, viewer, { resubmissions }),
+		waits:
+			opts.status === "pending"
+				? queueWaits(
+						facetRows.flatMap(row => (row.createdAt ? [parseDbTimestamp(row.createdAt).getTime()] : [])),
+						now.getTime(),
+					)
+				: null,
 	}
 }
 
@@ -193,6 +206,8 @@ export async function nextPending(
 				submission.createdAt.gte(after.createdAt),
 			]
 			if (filters?.kind) conditions.push(submission.phase.eq(filters.kind === "design" ? Phase.DESIGN : Phase.BUILD))
+			if (filters?.waiting === "7d")
+				conditions.push(submission.createdAt.lte(formatDbTimestamp(new Date(Date.now() - 7 * DAY_MS))))
 			if (filters && filters.week !== null) conditions.push(submission.scheduledWeek.eq(filters.week))
 			const search = filters ? searchCondition(submission, filters.q, viewer) : null
 			if (search) conditions.push(search)

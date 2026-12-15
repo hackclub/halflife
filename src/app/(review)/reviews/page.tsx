@@ -19,6 +19,7 @@ interface Props {
 		starter?: string
 		status?: string
 		tier?: string
+		waiting?: string
 		week?: string
 	}>
 }
@@ -28,12 +29,23 @@ export default async function ReviewQueuePage({ searchParams }: Props) {
 	const params = await searchParams
 	const status = isReviewStatus(params.status) ? params.status : "pending"
 	const mine = params.mine === "1"
-	const { flagged, kind, q, round, ...facets } = queueFiltersFrom(params)
-	const queue = await getQueue({ cursor: params.cursor, facets, flagged, kind, mine, q, round, status, viewer })
+	const { flagged, kind, q, round, waiting, ...facets } = queueFiltersFrom(params)
+	const queue = await getQueue({
+		cursor: params.cursor,
+		facets,
+		flagged,
+		kind,
+		mine,
+		q,
+		round,
+		status,
+		viewer,
+		waiting,
+	})
 	return (
 		<QueueView
 			canReviewUnified={viewer.canReviewUnified}
-			filters={{ ...facets, flagged, kind, mine, q, round, status }}
+			filters={{ ...facets, flagged, kind, mine, q, round, status, waiting }}
 			queue={queue}
 		/>
 	)
