@@ -35,6 +35,7 @@ import {
 import { bareGrantId } from "@/lib/hcb-buffer-topups"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
+import { notifyFundingIssued } from "@/lib/notifications"
 import { configuredOrigin } from "@/lib/origin"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -72,6 +73,7 @@ const findCandidates = (batchId: string, cutoff: Date, limit: number) =>
 			"createdAt",
 			"email",
 			"id",
+			"phase",
 			"purpose",
 			"themeProjectId",
 			"userId",
@@ -343,6 +345,11 @@ async function reconcileEarlierAttempt(
 				context.admin,
 				context.request,
 			)
+			await notifyFundingIssued({
+				amountCents: attempt.amountCents,
+				phase: attempt.candidate.phase,
+				themeProjectId: attempt.project.id,
+			})
 			context.claimedGrants.add(bareGrantId(grant.id))
 			return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
 		}
@@ -387,6 +394,11 @@ async function createGrant(attempt: PaymentAttempt, context: ProcessContext): Pr
 			context.admin,
 			context.request,
 		)
+		await notifyFundingIssued({
+			amountCents: attempt.amountCents,
+			phase: attempt.candidate.phase,
+			themeProjectId: attempt.project.id,
+		})
 		return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
 	} catch (err) {
 		return recoverFailedCreate(attempt, err, context)
@@ -433,6 +445,11 @@ async function recoverFailedCreate(
 				context.admin,
 				context.request,
 			)
+			await notifyFundingIssued({
+				amountCents: attempt.amountCents,
+				phase: attempt.candidate.phase,
+				themeProjectId: attempt.project.id,
+			})
 			context.claimedGrants.add(bareGrantId(grant.id))
 			return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
 		}

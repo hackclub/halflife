@@ -6,6 +6,7 @@ import { Phase, ReviewResult } from "@/lib/enums"
 import { messageOf } from "@/lib/errors"
 import type { InputJsonObject } from "@/lib/json"
 import { safeSrc } from "@/lib/markdown"
+import { formatUsd } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { formatProgramDate, getProgramSettings } from "@/lib/program"
 import { SUBMISSION_LIMIT, submissionBudget } from "@/lib/resubmissions"
@@ -242,6 +243,71 @@ export async function notifyApprovalSentOn(reviewIds: readonly string[]): Promis
 			themeProjectId: review.submission.themeProjectId,
 		})
 	}
+}
+
+/** A maker's grant card was issued, and they are told at the moment it happens rather than whenever they next look. */
+export interface FundingIssuedNotice {
+	/** The issued card's amount, in cents. */
+	amountCents: number
+	phase: Phase
+	themeProjectId: string
+}
+
+/**
+ * The message a card issuance produces, as pure data – same split as {@link reviewOutcomeMessage}, for the same reason.
+ *
+ * HCB emails the card itself; this DM is the signpost that it exists and what to do with it, since the email is easy to miss and the funding chip alone never said the money had moved.
+ */
+export function fundingIssuedMessage(notice: FundingIssuedNotice, context: { title: string }): ReviewOutcomeMessage {
+	return {
+		note: null,
+		prose: [
+			`Good news: your grant card for ${context.title} was issued (${formatUsd(notice.amountCents / 100)}). Check your email from HCB for the card, then order your parts from the vendors on your BOM.`,
+		],
+	}
+}
+
+/**
+ * Tell the maker their grant card was issued.
+ *
+ * Called from the issuance paths (the card process and the CSV reconcile) once the card row stands issued, never before: a notice for money that then failed to record would send the maker shopping with nothing to pay with. Best-effort, like every notice here.
+ */
+export async function notifyFundingIssued(notice: FundingIssuedNotice): Promise<void> {
+	try {
+		await deliverFundingIssued(notice)
+	} catch (err) {
+		const message = messageOf(err)
+		console.error(`[notifications] funding-issued notice failed for ${notice.themeProjectId}:`, err)
+		await logAudit({
+			action: AuditAction.NOTIFICATION_FAILURE,
+			metadata: {
+				error: message,
+				kind: "funding_issued",
+				phase: notice.phase,
+				stage: "before_channels",
+			},
+			targetId: notice.themeProjectId,
+			targetType: "ThemeProject",
+		})
+	}
+}
+
+async function deliverFundingIssued(notice: FundingIssuedNotice): Promise<void> {
+	const project = await db.orm.public.ThemeProject.whereUnique({ id: notice.themeProjectId })
+		.select("theme", "title")
+		.include("user", user => user.select("slackId"))
+		.first()
+	if (!project?.user) return
+	const message = fundingIssuedMessage(notice, { title: participantProjectTitle(project) })
+	await deliverToMaker({
+		kind: "funding_issued",
+		meta: { amountCents: notice.amountCents },
+		note: message.note,
+		phase: notice.phase,
+		prose: message.prose,
+		slackId: project.user.slackId,
+		themeProjectId: notice.themeProjectId,
+	})
 }
 
 async function deliverReviewOutcome(notice: ReviewOutcomeNotice): Promise<void> {
