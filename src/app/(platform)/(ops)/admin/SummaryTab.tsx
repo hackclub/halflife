@@ -3,7 +3,7 @@ import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { EmptyState, Panel, Stat, Table } from "@/app/components/ui"
 import { getProgrammeNps } from "@/lib/airtable/nps"
 import type { ReviewResult } from "@/lib/enums"
-import { CURRENT_NPS_ROUND, npsRoundLabel } from "@/lib/nps"
+import { CURRENT_NPS_ROUND, npsRoundLabel, RECENT_NPS_DAYS } from "@/lib/nps"
 import { fmtInt } from "@/lib/numbers"
 import { getAdminCounters, getDailyActiveUsers } from "@/lib/queries/admin-analytics"
 import { countOpenDisputes } from "@/lib/queries/admin-disputes"
@@ -107,15 +107,19 @@ export async function SummaryTab() {
 								/>
 								<div className="grid gap-4">
 									<Stat label="Net Promoter Score" value={fmtNps(nps.score)} />
+									<Stat label={`Last ${RECENT_NPS_DAYS} days`} value={fmtNps(nps.recent.score)} />
 									<Stat label={`${npsRoundLabel(1)} for comparison`} value={fmtNps(round1?.score ?? null)} />
 								</div>
 							</div>
 						)}
 						<p className="hl-hint hl-note">
 							Promoters score 9 or 10, passives 7 or 8 and detractors 0 to 6. The score is the promoter share minus the
-							detractor share, so it runs from -100 to 100, and everyone who has answered counts once. Read from the NPS
-							Responses table the dashboard&apos;s prompt writes to, cached for a minute. Round 1 answers were copied
-							from the Signups table and are kept apart from this round.
+							detractor share, so it runs from -100 to 100, and everyone who has answered counts once. The last-
+							{RECENT_NPS_DAYS}-days figure is the same arithmetic over answers given in that span alone
+							{nps === null ? "" : ` (${fmtInt(nps.recent.responses)} here)`}, so it moves as opinion shifts rather than
+							only as the round&apos;s history grows; answers with no date count towards the round&apos;s score but not
+							towards it. Read from the NPS Responses table the dashboard&apos;s prompt writes to, cached for a minute.
+							Round 1 answers were copied from the Signups table and are kept apart from this round.
 						</p>
 					</Panel>
 
