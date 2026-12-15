@@ -17,6 +17,7 @@ export function BomLineForm({
 	onCancel,
 	onChange,
 	onSave,
+	onToggleNoPage,
 	saving,
 }: {
 	draft: Draft
@@ -28,10 +29,11 @@ export function BomLineForm({
 	onCancel(): void
 	onChange(key: keyof Draft, value: string): void
 	onSave(): void
+	onToggleNoPage(checked: boolean): void
 	saving: boolean
 }) {
 	const id = useId()
-	const field = (key: keyof Draft) => ({
+	const field = (key: Exclude<keyof Draft, "noPage">) => ({
 		"aria-invalid": invalid.has(key) || undefined,
 		// A red border rather than a ring. `inputClass` carries its own border now, so the invalid colour is `!`: two border colours in one layer are settled by whichever Tailwind happens to emit last.
 		className: cx(inputClass, "py-2 text-[0.88rem]", invalid.has(key) && "border-coral-deep! bg-coral/5"),
@@ -88,9 +90,20 @@ export function BomLineForm({
 				</label>
 				<label className="grid gap-1">
 					<span className="label text-violet-deep">Link</span>
-					<input {...field("link")} inputMode="url" placeholder="lcsc.com/product-detail/…" spellCheck={false} />
+					<input
+						{...field("link")}
+						disabled={draft.noPage}
+						inputMode="url"
+						placeholder="lcsc.com/product-detail/…"
+						spellCheck={false}
+					/>
 				</label>
 			</div>
+			{/* The local-buying path: a part bought in person has no product page to link, so the vendor name stands alone instead of forcing an invented URL. */}
+			<label className="flex items-center gap-2 text-[0.84rem] font-semibold text-navy-soft">
+				<input checked={draft.noPage} onChange={e => onToggleNoPage(e.target.checked)} type="checkbox" />
+				No product page – bought locally (vendor name only)
+			</label>
 			{error && (
 				<p className="text-[0.82rem] font-semibold text-coral-deep" role="alert">
 					{error}

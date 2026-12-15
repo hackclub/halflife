@@ -187,7 +187,7 @@ function parseUsd(value: string | undefined): number | null {
 /**
  * A usable product URL, or null.
  *
- * `JLCPCB` and `0` sit in link columns about as often as URLs do, so a value is only kept when it parses with a real host. A bare domain gains its scheme so `lcsc.com/product/1` survives.
+ * `JLCPCB` and `0` sit in link columns about as often as URLs do, so a value is only kept when it parses with a real host (the name-like ones are salvaged as the vendor by the caller). A bare domain gains its scheme so `lcsc.com/product/1` survives.
  */
 function parseLink(value: string | undefined): string | null {
 	let v = (value ?? "").trim()
@@ -310,9 +310,22 @@ export function parseBomCsv(text: string, opts: { limit?: number } = {}): Parsed
 			continue
 		}
 
-		const link = parseLink(map.link === undefined ? undefined : cells[map.link])
+		const linkCell = map.link === undefined ? undefined : cells[map.link]
+		const link = parseLink(linkCell)
+		// A vendor name parked in the link column (`JLCPCB`, `0` aside) is still a vendor: salvage it rather than dropping the one fact the editor insists on.
+		const linkText = clean(linkCell, MAX_IMPORT_VENDOR)
+		const salvagedVendor =
+			link === null
+			&& linkText !== null
+			&& !linkText.includes(".")
+			&& !linkText.includes(":")
+			&& /[a-z]/i.test(linkText)
+				? linkText
+				: null
 		const vendor =
-			clean(map.vendor === undefined ? undefined : cells[map.vendor], MAX_IMPORT_VENDOR) ?? vendorFromLink(link)
+			clean(map.vendor === undefined ? undefined : cells[map.vendor], MAX_IMPORT_VENDOR)
+			?? vendorFromLink(link)
+			?? salvagedVendor
 
 		lines.push({
 			link,

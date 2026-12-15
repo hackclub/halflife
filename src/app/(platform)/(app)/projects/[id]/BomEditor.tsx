@@ -145,12 +145,13 @@ export function BomEditor({
 		if (!(quantity >= 1)) bad.add("quantity")
 		if (!(unitCostUsd > 0)) bad.add("unitCostUsd")
 		if (!draft.vendor.trim()) bad.add("vendor")
-		if (!linkOk) bad.add("link")
+		// A line bought with no product page waives the link; the vendor name above is still required either way.
+		if (!draft.noPage && !linkOk) bad.add("link")
 		setInvalid(bad)
 		if (bad.size > 0) return setError(requiredMessage([...bad]))
 
 		const body = {
-			link,
+			link: draft.noPage ? null : link,
 			name: draft.name.trim(),
 			purpose: draft.purpose.trim(),
 			quantity,
@@ -185,6 +186,18 @@ export function BomEditor({
 			setInvalid(s => {
 				const next = new Set(s)
 				next.delete(key)
+				return next
+			})
+	}
+
+	/** Ticking the local-buying box waives the link check, so a link outlined by the last save clears with it. */
+	function changeNoPage(checked: boolean) {
+		setDraft(d => ({ ...d, noPage: checked }))
+		if (error) setError(null)
+		if (invalid.has("link"))
+			setInvalid(s => {
+				const next = new Set(s)
+				next.delete("link")
 				return next
 			})
 	}
@@ -224,7 +237,9 @@ export function BomEditor({
 				<Link className="underline decoration-dashed underline-offset-4 hover:text-navy" href="/shop">
 					programme shop
 				</Link>{" "}
-				after your project is approved.
+				after your project is approved. Your grant covers this whole list – parts, tax and shipping together – up to
+				your tier amount, so shipping comes out of that same pot. Order early: PCB fabrication plus shipping often takes
+				2–5 weeks, and longer outside the US.
 			</p>
 			<div className="-mx-1 px-1">
 				<table className="w-full text-left text-[0.86rem]">
@@ -249,7 +264,8 @@ export function BomEditor({
 									className="hand block px-1 py-4 text-[0.88rem] text-navy-soft sm:table-cell"
 									colSpan={locked ? 5 : 6}
 								>
-									no parts listed yet. Add what the build needs, with a real vendor and price.
+									no parts listed yet. Add what the build needs, with a vendor and price for every line – no product
+									page needed if you bought it locally.
 								</td>
 							</tr>
 						)}
@@ -318,6 +334,7 @@ export function BomEditor({
 					onCancel={() => setEditing(null)}
 					onChange={changeDraft}
 					onSave={() => void save()}
+					onToggleNoPage={changeNoPage}
 					saving={saving}
 				/>
 			)}
