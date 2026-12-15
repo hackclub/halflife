@@ -14,6 +14,7 @@ import {
 import { fieldKey, formulaRef, NPS_RESPONSES } from "@/lib/airtable/schema"
 import {
 	CURRENT_NPS_ROUND,
+	type DatedNpsScore,
 	isWithinFirstDay,
 	type NpsRound,
 	type NpsSummary,
@@ -21,12 +22,19 @@ import {
 	npsRoundLabel,
 	npsStateOf,
 	summariseNps,
+	summariseRecentNps,
 } from "@/lib/nps"
 import db from "@/lib/prisma8"
 import type { NpsTextsSubmit } from "@/lib/schemas/nps"
 import { parseDbTimestamp } from "@/lib/time"
 
 const NPS = NPS_RESPONSES.fields
+
+/** One round's score over everything it has collected, with the last ten days' answers summarised the same way beside it. Both come from the one walk below, so the two figures can never disagree about which answers exist. */
+export interface ProgrammeNpsSummary extends NpsSummary {
+	/** The same score over answers given in the last ten days. Answers with no usable "Answered at" date count towards the whole-history score above but not towards this one. */
+	recent: NpsSummary
+}
 
 /**
  * One round's Net Promoter Score, from the NPS Responses table.
@@ -35,28 +43,34 @@ const NPS = NPS_RESPONSES.fields
  *
  * Cached for a minute by `cachedAirtableWalk`, so opening the overview repeatedly does not walk the table on every load.
  */
-const roundWalks: { [_ in NpsRound]: () => Promise<NpsSummary | null> } = {
+const roundWalks: { [_ in NpsRound]: () => Promise<ProgrammeNpsSummary | null> } = {
 	1: cachedAirtableWalk(config => walkRoundScores(config, 1)),
 	2: cachedAirtableWalk(config => walkRoundScores(config, 2)),
 }
 
-export const getProgrammeNps = (round: NpsRound): Promise<NpsSummary | null> => roundWalks[round]()
+export const getProgrammeNps = (round: NpsRound): Promise<ProgrammeNpsSummary | null> => roundWalks[round]()
 
-async function walkRoundScores(config: AirtableConfig, round: NpsRound): Promise<NpsSummary | null> {
+async function walkRoundScores(config: AirtableConfig, round: NpsRound): Promise<ProgrammeNpsSummary | null> {
 	const scoreField = fieldKey(NPS.score)
+	const answeredField = fieldKey(NPS.answeredAt)
 	const filter = `AND(${formulaRef(NPS.round)}='${escapeAirtableValue(npsRoundLabel(round))}',NOT(${formulaRef(NPS.score)} = BLANK()))`
 	try {
-		const scores: number[] = []
+		const answers: DatedNpsScore[] = []
 		for await (const page of airtablePages(config, NPS_RESPONSES.tableId, {
-			fields: [scoreField],
+			fields: [scoreField, answeredField],
 			filterByFormula: filter,
 			operation: "getProgrammeNps",
 		}))
 			for (const record of page) {
 				const score = record.fields[scoreField]
-				if (typeof score === "number") scores.push(score)
+				if (typeof score !== "number") continue
+				const answeredAt = record.fields[answeredField]
+				answers.push({ answeredAt: typeof answeredAt === "string" ? new Date(answeredAt) : null, score })
 			}
-		return summariseNps(scores)
+		return {
+			...summariseNps(answers.map(answer => answer.score)),
+			recent: summariseRecentNps(answers, new Date()),
+		}
 	} catch (err) {
 		console.warn(`[nps] could not read ${npsRoundLabel(round)}'s scores:`, err)
 		return null

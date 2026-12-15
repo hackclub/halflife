@@ -7,7 +7,7 @@ import { jsonOrNull } from "@/lib/unknown"
 /**
  * Slack Web API + request verification.
  *
- * Auth is a single bot token (`SLACK_BOT_TOKEN`) with `chat:write`, `channels:read`, `groups:read`, `channels:write.invites`, `channels:history`, `im:write`, `users:read`, and `reactions:write` scopes – see `slack-app-manifest.yml` at the repo root for the exact manifest to paste into api.slack.com when creating the app, which annotates what each one is for. chat.getPermalink and auth.test need none of them; posting into the private tickets channel needs `chat:write` plus membership, but reading its member list (isChannelMember) needs `groups:read`, since `channels:read` covers only public channels.
+ * Auth is a single bot token (`SLACK_BOT_TOKEN`) with `chat:write`, `channels:read`, `groups:read`, `channels:write.invites`, `channels:history`, `groups:history`, `im:write`, `users:read`, and `reactions:write` scopes – see `slack-app-manifest.yml` at the repo root for the exact manifest to paste into api.slack.com when creating the app, which annotates what each one is for. chat.getPermalink and auth.test need none of them; posting into the private tickets channel needs `chat:write` plus membership, but reading its member list (isChannelMember) needs `groups:read`, since `channels:read` covers only public channels, and reading its history (only the clobbered-reminder audit does) needs `groups:history` for the same reason.
  */
 
 export interface SlackBlock {
@@ -27,6 +27,13 @@ function slackErrorDetail(data: { error?: string; needed?: string; provided?: st
 	return data.error ?? String(status)
 }
 
+/** A `ratelimited` detail carrying Slack's requested wait, so a caller that backs off (the audit script) waits as long as Slack asked rather than guessing. */
+function withRetryAfter(detail: string, data: { error?: string }, res: Response): string {
+	if (data.error !== "ratelimited") return detail
+	const retryAfter = res.headers.get("retry-after")
+	return retryAfter ? `${detail} (retry after ${retryAfter}s)` : detail
+}
+
 /** What every Slack Web API call answers: the method's own fields plus the envelope. Named once so the wrappers below can state their returns without re-spelling it. */
 export type SlackResult<T extends { [_: string]: unknown }> = Promise<
 	T & { ok: boolean; error?: string; needed?: string; provided?: string }
@@ -43,16 +50,25 @@ const Envelope = z.object(envelopeShape)
 type SlackEnvelope = z.infer<typeof Envelope>
 
 const HistoryMessageSchema = z.object({
+	blocks: z.array(z.record(z.string(), z.unknown())).optional(),
 	bot_id: z.string().optional(),
+	reactions: z
+		.array(
+			z.object({
+				count: z.number().optional(),
+				name: z.string().optional(),
+				users: z.array(z.string()).optional(),
+			}),
+		)
+		.optional(),
 	subtype: z.string().optional(),
+	text: z.string().optional(),
 	thread_ts: z.string().optional(),
 	ts: z.string().optional(),
 	type: z.string().optional(),
 	user: z.string().optional(),
 })
-const ThreadMessageSchema = HistoryMessageSchema.extend({
-	blocks: z.array(z.record(z.string(), z.unknown())).optional(),
-})
+const ThreadMessageSchema = HistoryMessageSchema
 
 async function callSlackApi<S extends z.ZodType<SlackEnvelope>>(
 	schema: S,
@@ -87,7 +103,7 @@ async function callSlackApi<S extends z.ZodType<SlackEnvelope>>(
 	if (!parsed.success) throw new Error(`Slack ${method} failed: an unreadable answer (HTTP ${res.status})`)
 	const { data } = parsed
 	if (!res.ok || !data.ok) {
-		const detail = slackErrorDetail(data, res.status)
+		const detail = withRetryAfter(slackErrorDetail(data, res.status), data, res)
 		// A silent error is an anticipated outcome noisy enough to omit entirely (e.g. inviting someone already in the channel on every join event). A matched expected error is still anticipated, but worth a normal log line rather than an error.
 		if (data.error && silentErrors.includes(data.error)) {
 			// Intentionally unlogged.
@@ -216,7 +232,8 @@ async function callSlackApiGet<S extends z.ZodType<SlackEnvelope>>(
 	const parsed = schema.safeParse(await jsonOrNull(res))
 	if (!parsed.success) throw new Error(`Slack ${method} failed: an unreadable answer (HTTP ${res.status})`)
 	const { data } = parsed
-	if (!res.ok || !data.ok) console.error(`Slack API ${method} failed: ${slackErrorDetail(data, res.status)}`)
+	if (!res.ok || !data.ok)
+		console.error(`Slack API ${method} failed: ${withRetryAfter(slackErrorDetail(data, res.status), data, res)}`)
 	return data
 }
 
@@ -336,26 +353,27 @@ export async function isChannelMember(channel: string, user: string): Promise<bo
 	return membership.member
 }
 
-/** A message as `conversations.history` returns it, trimmed to the fields that
+/** A message as `conversations.history` returns it. The ticket backfill decides opening from a subset of these fields; the clobbered-reminder audit also reads `text`, `blocks` and `reactions`, which is why they are carried here rather than only on thread reads.
  *
- * * decide whether it opened a ticket.
+ * * Mirror messages in the tickets channel are matched by the permalink in their `text`, or in their blocks when a resolved mirror was edited instead of deleted.
  */
 export interface SlackHistoryMessage {
+	blocks?: SlackBlock[]
 	bot_id?: string
+	reactions?: { count?: number; name?: string; users?: string[] }[]
 	subtype?: string
+	text?: string
 	thread_ts?: string
 	ts?: string
 	type?: string
 	user?: string
 }
 
-/** A message as `conversations.replies` returns it, carrying the blocks a
+/** A message as `conversations.replies` returns it – same fields, read from a thread rather than a channel.
  *
- * * caller needs to rewrite one.
+ * * The reminder rewrite in the tickets-channel handler reads `blocks` here; the audit reads `text` and the parent's `reactions` too.
  */
-export interface SlackThreadMessage extends SlackHistoryMessage {
-	blocks?: SlackBlock[]
-}
+export type SlackThreadMessage = SlackHistoryMessage
 
 /**
  * Every message in one thread, oldest first – the parent question and its replies.

@@ -3,7 +3,7 @@ import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { EmptyState, Panel, Stat, Table } from "@/app/components/ui"
 import { getProgrammeNps } from "@/lib/airtable/nps"
 import type { ReviewResult } from "@/lib/enums"
-import { CURRENT_NPS_ROUND, npsRoundLabel } from "@/lib/nps"
+import { CURRENT_NPS_ROUND, NPS_ROUNDS, type NpsRound, npsRoundLabel, RECENT_NPS_DAYS } from "@/lib/nps"
 import { fmtInt } from "@/lib/numbers"
 import { getAdminCounters, getDailyActiveUsers } from "@/lib/queries/admin-analytics"
 import { countOpenDisputes } from "@/lib/queries/admin-disputes"
@@ -13,6 +13,9 @@ import { countRecentHelpTickets } from "@/lib/queries/admin-tickets"
 
 /** An NPS keeps its sign, so a positive score reads as positive rather than as an unsigned count. */
 const fmtNps = (score: number | null) => (score === null ? "-" : score > 0 ? `+${score}` : String(score))
+
+/** Every round, newest first. Which rounds exist is the registry's call in lib/nps, so a new round joins the combined box below by joining that list – nothing here names a round. */
+const DISPLAY_ROUNDS: readonly NpsRound[] = NPS_ROUNDS.toReversed()
 
 /** Outcome wording, the same one a maker is told in lib/notifications. */
 const RESULT_LABEL: { [_ in ReviewResult]: string } = {
@@ -25,8 +28,7 @@ const RESULT_LABEL: { [_ in ReviewResult]: string } = {
 export async function SummaryTab() {
 	const [
 		counters,
-		nps,
-		round1,
+		roundSummaries,
 		activeUsers,
 		projectReviewStatuses,
 		reviewer,
@@ -35,8 +37,7 @@ export async function SummaryTab() {
 		ticketCounts,
 	] = await Promise.all([
 		getAdminCounters(),
-		getProgrammeNps(CURRENT_NPS_ROUND),
-		getProgrammeNps(1),
+		Promise.all(DISPLAY_ROUNDS.map(round => getProgrammeNps(round))),
 		getDailyActiveUsers(),
 		getProjectReviewStatuses(),
 		getReviewerStats(),
@@ -44,6 +45,10 @@ export async function SummaryTab() {
 		countOpenDisputes(),
 		countRecentHelpTickets(),
 	])
+
+	/** Each round's summary by round. The current round's drives the donut and the recent figure; every round gets a line in the combined box. */
+	const npsByRound = new Map(DISPLAY_ROUNDS.map((round, index) => [round, roundSummaries[index]]))
+	const nps = npsByRound.get(CURRENT_NPS_ROUND) ?? null
 
 	return (
 		<>
@@ -106,16 +111,27 @@ export async function SummaryTab() {
 									]}
 								/>
 								<div className="grid gap-4">
-									<Stat label="Net Promoter Score" value={fmtNps(nps.score)} />
-									<Stat label={`${npsRoundLabel(1)} for comparison`} value={fmtNps(round1?.score ?? null)} />
+									<Stat label={`Last ${RECENT_NPS_DAYS} days`} value={fmtNps(nps.recent.score)} />
+									{/* Every round's overall score in one box, one line per round, newest first. */}
+									<div className="hl-stat grid gap-3">
+										{DISPLAY_ROUNDS.map(round => (
+											<div key={round}>
+												<div className="hl-stat-value">{fmtNps(npsByRound.get(round)?.score ?? null)}</div>
+												<div className="hl-stat-label">{npsRoundLabel(round)}</div>
+											</div>
+										))}
+									</div>
 								</div>
 							</div>
 						)}
 						<p className="hl-hint hl-note">
 							Promoters score 9 or 10, passives 7 or 8 and detractors 0 to 6. The score is the promoter share minus the
-							detractor share, so it runs from -100 to 100, and everyone who has answered counts once. Read from the NPS
-							Responses table the dashboard&apos;s prompt writes to, cached for a minute. Round 1 answers were copied
-							from the Signups table and are kept apart from this round.
+							detractor share, so it runs from -100 to 100, and everyone who has answered counts once. The last-
+							{RECENT_NPS_DAYS}-days figure is the same arithmetic over answers given in that span alone
+							{nps === null ? "" : ` (${fmtInt(nps.recent.responses)} here)`}, so it moves as opinion shifts rather than
+							only as the round&apos;s history grows; answers with no date count towards the round&apos;s score but not
+							towards it. Read from the NPS Responses table the dashboard&apos;s prompt writes to, cached for a minute.
+							Earlier rounds are kept apart from this round; Round 1&apos;s answers were copied from the Signups table.
 						</p>
 					</Panel>
 

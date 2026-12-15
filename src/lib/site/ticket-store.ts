@@ -114,7 +114,7 @@ export async function getHelpTicketStats(since: Date): Promise<HelpTicketStats> 
  *
  * * a reply when the two differ. A message sharing a file (e.g. a photo) carries subtype `file_share`, so that subtype still opens a ticket.
  */
-function isTicketOpeningMessage(
+export function isTicketOpeningMessage(
 	message: SlackHistoryMessage,
 ): message is SlackHistoryMessage & { user: string; ts: string } {
 	return (
