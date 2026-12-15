@@ -6,6 +6,7 @@ import {
 	type ActionTicketRef,
 	ActionTicketRefSchema,
 	carriesResolveActions,
+	closedAck,
 	deleteTicketMessage,
 	HELP_THREAD_REMINDERS,
 	helpedAck,
@@ -26,6 +27,8 @@ import { runTicketReminderAudit } from "./lib/ticket-reminder-audit-run"
  * The candidate list is re-derived live through the audit runner, never from a saved export, so a repair only ever touches threads that still classify as candidates at run time: denial text in place of the reminder, plus positive evidence the ticket is still open (a queued mirror or a pending reaction). Each one is edited in place back to a fresh reminder (same blocks ticket creation posts) with its mirror coordinates restored, then re-read and verified. Re-running after a successful pass finds no candidates and writes nothing.
  *
  * With `--resolved` the pass instead targets threads that classify as clobbered-resolved or stale-resolved: their reminder is restored to the resolved state it would have reached (resolved ack, helped-by note, reopen button) naming whoever their mirror or their separate ack says resolved them, the lingering edited mirror (when one remains) is deleted as every resolution path since 2026-10-02 has done, and the now-duplicate separate ack is deleted too. Threads whose resolver cannot be read off either are skipped, never guessed.
+ *
+ * With `--needs-review` the pass targets threads that classify as needs-review (denial in place of the reminder, mirror gone, nobody recorded as closer): the same resolved restore, but generic. The ack names nobody and the note credits the team, because the mirror's absence is itself the evidence: the reminder only exists if its mirror posted, and a mirror that no longer exists in that era was deleted by a resolution. The reopen button rides along, so a wrong call is reversible by either side.
  *
  * Dry-run by default: it prints the planned edits and writes nothing. Pass `--write` to apply them. `--all` widens the audit window like the audit script.
  *
@@ -81,16 +84,20 @@ async function main(): Promise<void> {
 		throw new Error("SLACK_HELP_CHANNEL_ID and SLACK_TICKETS_CHANNEL_ID must both be set")
 
 	const write = process.argv.includes("--write")
-	const resolvedMode = process.argv.includes("--resolved")
+	const needsReviewMode = process.argv.includes("--needs-review")
+	const resolvedMode = needsReviewMode || process.argv.includes("--resolved")
 	const run = await runTicketReminderAudit({ all: process.argv.includes("--all"), helpChannel, ticketsChannel })
 	const candidates = run.audits.filter(audit =>
-		resolvedMode
-			? audit.category === "clobbered-resolved" || audit.category === "stale-resolved"
-			: audit.category === "candidate",
+		needsReviewMode
+			? audit.category === "needs-review"
+			: resolvedMode
+				? audit.category === "clobbered-resolved" || audit.category === "stale-resolved"
+				: audit.category === "candidate",
 	)
 
+	const modeLabel = needsReviewMode ? " (restore needs-review, generic)" : resolvedMode ? " (restore resolved)" : ""
 	console.log(
-		`${write ? "WRITE" : "DRY RUN"}${resolvedMode ? " (restore resolved)" : ""}: audited ${run.threadCount} threads, ${candidates.length} candidate(s)`,
+		`${write ? "WRITE" : "DRY RUN"}${modeLabel}: audited ${run.threadCount} threads, ${candidates.length} candidate(s)`,
 	)
 	const counts: { [_: string]: number } = {}
 	for (const audit of run.audits) counts[audit.category] = (counts[audit.category] ?? 0) + 1
@@ -102,7 +109,13 @@ async function main(): Promise<void> {
 	for (const audit of candidates) {
 		const { ackResolvedBy, ackTs, authorId, helpTs, mirrorResolvedBy, mirrorTs, reminderTs } = audit
 		const resolverId = mirrorResolvedBy ?? ackResolvedBy
-		if (!helpTs || !reminderTs || !authorId || (!resolvedMode && !mirrorTs) || (resolvedMode && !resolverId)) {
+		if (
+			!helpTs
+			|| !reminderTs
+			|| !authorId
+			|| (!resolvedMode && !mirrorTs)
+			|| (resolvedMode && !needsReviewMode && !resolverId)
+		) {
 			skipped.push({
 				helpTs: helpTs ?? "?",
 				reason: "candidate is missing its reminder, author, resolver, or mirror coordinates",
@@ -122,7 +135,7 @@ async function main(): Promise<void> {
 		}
 		planned.push({ ackTs, audit, helpTs, ref, reminderTs, resolverId })
 		const opened = new Date(Number(helpTs) * 1000).toISOString().slice(0, 10)
-		const resolver = resolvedMode ? ` resolvedBy=${resolverId}` : ""
+		const resolver = resolvedMode ? ` resolvedBy=${resolverId ?? "generic (Half Life team)"}` : ""
 		const ack = resolvedMode && ackTs ? ` ackTs=${ackTs}` : ""
 		console.log(
 			`  ${opened} helpTs=${helpTs} author=${ref.authorId}${resolver} reminderTs=${reminderTs} mirrorTs=${ref.ticketsTs ?? "none"}${ack} permalink=${permalink ?? "?"}`,
@@ -153,16 +166,15 @@ async function main(): Promise<void> {
 	const ackFailures: string[] = []
 	for (const plan of planned) {
 		const { ackTs, helpTs, ref, reminderTs, resolverId } = plan
-		if (resolvedMode && !resolverId) {
+		if (resolvedMode && !needsReviewMode && !resolverId) {
 			failed.push({ error: "missing resolver", helpTs })
 			console.error(`repair helpTs=${helpTs} failed (missing resolver)`)
 			continue
 		}
-		const text = resolvedMode && resolverId ? helpedAck(resolverId) : HELP_THREAD_REMINDERS
-		const blocks =
-			resolvedMode && resolverId
-				? resolveBlocks(threadReminderBlocks(ref), resolverId, undefined, ref)
-				: threadReminderBlocks(ref)
+		const text = resolvedMode ? (resolverId ? helpedAck(resolverId) : closedAck()) : HELP_THREAD_REMINDERS
+		const blocks = resolvedMode
+			? resolveBlocks(threadReminderBlocks(ref), resolverId, undefined, ref)
+			: threadReminderBlocks(ref)
 		try {
 			const result = await updateReminder(helpChannel, reminderTs, text, blocks)
 			if (result.ok) {
