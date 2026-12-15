@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { CURRENT_NPS_ROUND, isWithinFirstDay, NPS_ROUNDS, type NpsRound, summariseNps, summariseRecentNps } from "@/lib/nps"
+import {
+	CURRENT_NPS_ROUND,
+	combineNpsSummaries,
+	isWithinFirstDay,
+	NPS_ROUNDS,
+	type NpsRound,
+	summariseNps,
+	summariseRecentNps,
+} from "@/lib/nps"
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -102,5 +110,31 @@ describe("summariseRecentNps", () => {
 				now,
 			),
 		).toEqual({ detractors: 0, passives: 0, promoters: 1, responses: 1, score: 100 })
+	})
+})
+
+describe("combineNpsSummaries", () => {
+	test("pools the counts of every summary and scores the totals", () => {
+		expect(
+			combineNpsSummaries([
+				{ detractors: 1, passives: 1, promoters: 2, responses: 4, score: 25 },
+				{ detractors: 2, passives: 0, promoters: 1, responses: 3, score: -33 },
+			]),
+		).toEqual({ detractors: 3, passives: 1, promoters: 3, responses: 7, score: 0 })
+	})
+
+	test("a round that could not be read contributes nothing", () => {
+		expect(combineNpsSummaries([null, summariseNps([10, 6])])).toEqual({
+			detractors: 1,
+			passives: 0,
+			promoters: 1,
+			responses: 2,
+			score: 0,
+		})
+	})
+
+	test("has no score when nothing has answered in any summary", () => {
+		expect(combineNpsSummaries([])).toEqual({ detractors: 0, passives: 0, promoters: 0, responses: 0, score: null })
+		expect(combineNpsSummaries([null])).toEqual({ detractors: 0, passives: 0, promoters: 0, responses: 0, score: null })
 	})
 })
