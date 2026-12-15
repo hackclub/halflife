@@ -3,7 +3,15 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import { type BomLine, bomLockReason, listBom } from "@/lib/bom"
 import { THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewPass, type ReviewResult } from "@/lib/enums"
+import {
+	HcbGrantCardStatus,
+	type HoursSource,
+	Phase,
+	PhaseStatus,
+	PostStatus,
+	type ReviewPass,
+	type ReviewResult,
+} from "@/lib/enums"
 import type { FundingState } from "@/lib/funding-state"
 import { designFundingStates } from "@/lib/funding-state-queries"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
@@ -122,8 +130,18 @@ export interface PhaseReview {
 	dispute: PhaseDispute | null
 	/** Hours cut at the entry level so far (sessions and links a reviewer put explicit hours on), before any final override. Shown while no decision has frozen a total. */
 	entryDeflatedHours: number
+	/** The issued grant card's amount, in cents, when a card in a funded status stands. Null otherwise. */
+	fundingAmountCents: number | null
+	/** When that card was issued, epoch ms. Null with the amount. */
+	fundingIssuedAt: number | null
 	/** Where an approved design's money stands. Only the design phase carries one, and only with a grant to wait on. */
 	fundingState: FundingState | null
+	/**
+	 * Whether the design is approved with a grant but its funding stage could not be read – the unified check failed and no issued card stands.
+	 *
+	 * Said outright rather than showing nothing: a vanished chip reads as "no funding coming", which is the opposite of the wait the maker is in.
+	 */
+	fundingStatusUnknown: boolean
 	phase: Phase
 	/**
 	 * Whether a reviewer has already approved this hand-in at T1 while the phase still reads in review, held for an admin's final check at T2.
@@ -343,6 +361,8 @@ function phaseReviewFor(
 	phase: Phase,
 	designFunding: FundingState | null,
 	userId: string,
+	/** The design's issued card and unreadable-stage flag, from the one card read in `getProjectPage`. Design only, like `designFunding`. */
+	fundingDetail: { amountCents: number | null; issuedAt: number | null; unknown: boolean },
 ): PhaseReview {
 	const isDesign = phase === Phase.DESIGN
 	const status = isDesign ? project.designStatus : project.buildStatus
@@ -415,7 +435,10 @@ function phaseReviewFor(
 				}
 			: null,
 		entryDeflatedHours,
+		fundingAmountCents: isDesign ? fundingDetail.amountCents : null,
+		fundingIssuedAt: isDesign ? fundingDetail.issuedAt : null,
 		fundingState: isDesign ? designFunding : null,
+		fundingStatusUnknown: isDesign ? fundingDetail.unknown : false,
 		phase,
 		provisionalApproval,
 		provisionalAt,
@@ -535,9 +558,25 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 
 	const designFunding = (await designFundingStates([project])).get(project.id) ?? null
 
+	// The design's issued card, for the amount and date behind a funded stage. Only an approved design with a grant can have one – the same candidates `designFundingStates` stages – and the newest funded card wins, as there can be a returned one behind an issued top-up.
+	const wantsFunding = project.designStatus === PhaseStatus.approved && (project.grantUsd ?? 0) > 0
+	const card = wantsFunding
+		? await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId: project.id })
+				.where(grantCard => grantCard.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.RETURNED]))
+				.orderBy(grantCard => grantCard.createdAt.desc())
+				.select("amountCents", "issuedAt")
+				.first()
+		: null
+	const fundingDetail = {
+		amountCents: card?.amountCents ?? null,
+		issuedAt: card ? (parseNullableTimestamp(card.issuedAt)?.getTime() ?? null) : null,
+		// Approved with a grant, no stage read and no issued card to settle it: the unified check failed, so the page says the status is unavailable rather than dropping the funding line entirely.
+		unknown: wantsFunding && designFunding === null && !card,
+	}
+
 	// Both phases, in order, but only the ones that have left draft – a fresh project's page should not carry a "not started" row for each week.
 	const phases: PhaseReview[] = ([Phase.DESIGN, Phase.BUILD] as const)
-		.map(phase => phaseReviewFor(project, phase, designFunding, userId))
+		.map(phase => phaseReviewFor(project, phase, designFunding, userId, fundingDetail))
 		.filter(p => p.status !== PhaseStatus.draft || p.submittedAt !== null)
 
 	return {

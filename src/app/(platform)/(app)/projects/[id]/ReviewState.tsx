@@ -5,6 +5,7 @@ import { textWithImages } from "@/components/platform/Markdown"
 import { Button, Chip, Panel } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import { FUNDING_STATE_TEXT, fundingChipTone } from "@/lib/funding-state"
+import { formatUsd } from "@/lib/money"
 import { fmtDate, fmtHours } from "@/lib/projects"
 import type { ProjectPageData } from "@/lib/queries/project-page"
 import { queueLabel, REVIEW_STATUS_DOT, REVIEW_STATUS_TEXT, reviewChipTone, waitingLabel } from "@/lib/review-state"
@@ -118,6 +119,25 @@ function waitingLine(phase: ProjectPageData["phases"][number]): string | null {
 	return `${handedIn} · ${waitingLabel(phase.waitingDays)}${phase.queueTotal === null ? "" : ` · ${queueLabel(phase.queueTotal)}`}`
 }
 
+/**
+ * Where an approved design's money stands and what happens next, in one line.
+ *
+ * The chip alone left makers waiting on a word with no amount, date or next step, and unable to tell who buys the parts. The order of operations is said outright in every stage: the card arrives by email from HCB, then the maker orders from their BOM vendors with it – Half Life never ships the parts.
+ */
+function fundingLine(phase: ProjectPageData["phases"][number]): string | null {
+	if (phase.fundingState === "funded")
+		return phase.fundingAmountCents === null
+			? "Funded – your grant card has been issued. Check your email from HCB, then order your parts from the vendors on your BOM."
+			: `Funded ${formatUsd(phase.fundingAmountCents / 100)}${phase.fundingIssuedAt === null ? "" : ` · card issued ${fmtDate(phase.fundingIssuedAt)}`} – order your parts from the vendors on your BOM with your HCB card. Anything left unspent comes back as coins when you hand the card back.`
+	if (phase.fundingState === "awaiting_funding")
+		return "Awaiting funding – grant cards are issued in batches. You'll get an email from HCB when yours is issued, then order your parts from the vendors on your BOM with the card."
+	if (phase.fundingState === "queued")
+		return "Funding queued – once your design reaches the unified database, your card is issued in a batch. You'll get an email from HCB before you order your parts from your BOM vendors."
+	if (phase.fundingStatusUnknown)
+		return "Funding status unavailable right now – if your card has been issued you'll have an email from HCB. Check back shortly if nothing arrives."
+	return null
+}
+
 export function ReviewState({
 	projectId,
 	phases,
@@ -142,6 +162,7 @@ export function ReviewState({
 					const negative = p.status === "update_requested" || p.status === "rejected"
 					const remaining = Math.max(0, p.submissionLimit - p.submissionsUsed)
 					const waiting = waitingLine(p)
+					const funding = fundingLine(p)
 					return (
 						<li className="grid gap-2.5" key={p.phase}>
 							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -169,6 +190,8 @@ export function ReviewState({
 							</div>
 
 							{waiting && <p className="hand text-[0.84rem] leading-snug text-navy-soft">{waiting}</p>}
+
+							{funding && <p className="hand text-[0.84rem] leading-snug text-navy-soft">{funding}</p>}
 
 							<PhaseHours phase={p} />
 
