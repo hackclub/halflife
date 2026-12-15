@@ -63,14 +63,16 @@ export function PartsStep({ sheet }: { sheet: SubmitSheet }) {
 				<>
 					<BomTable bom={bom} bomError={bomError} bomTotal={bomTotal} />
 					{staleLines.length > 0 && (
-						<SubmitNotice
-							icon={<IconWarning className="mt-0.5 shrink-0 text-xl text-gold-ink" />}
-							title={`${staleLines.length} ${staleLines.length === 1 ? "line" : "lines"} priced over 30 days ago.`}
-							tone="gold"
-						>
-							Prices move, and the grant pays the list as written, capped at your tier amount. Recheck those prices on
-							your project page before handing in.
-						</SubmitNotice>
+						<div className="mt-5">
+							<SubmitNotice
+								icon={<IconWarning className="mt-0.5 shrink-0 text-xl text-gold-ink" />}
+								title={`${staleLines.length} ${staleLines.length === 1 ? "line" : "lines"} priced over 30 days ago.`}
+								tone="gold"
+							>
+								Prices move, and the grant pays the list as written, capped at your tier amount. Recheck those prices on
+								your project page before handing in.
+							</SubmitNotice>
+						</div>
 					)}
 					{/* One place to change the list: the project page. The sheet reads it, so what is handed in is what the maker kept there. */}
 					{project && (
