@@ -172,6 +172,23 @@ describe("deriveTrail", () => {
 		expect(trail.pendingCoins(3)).toBe(Math.max(0, 10 - earnFrom) * COINS_PER_HOUR)
 	})
 
+	test("a returned week's Submit is current ahead of the next undone checkpoint", () => {
+		const trail = deriveTrail(
+			snapshot({
+				offBookHours: { 2: 10 },
+				phaseStatusByWeek: { 2: "update_requested" },
+				progress: {
+					"w2-project": doneEntry(0),
+					"w2-reel-idea": doneEntry(0),
+					"w2-submit": doneEntry(0),
+				},
+				weekOpensAt: { 1: NOW - 1, 2: NOW - 1 },
+			}),
+			NOW,
+		)
+		expect(trail.currentCheckpointId).toBe("w2-submit")
+	})
+
 	test("finds a warm-up by project and addresses its checkpoints by id", () => {
 		const project: Project = {
 			buildStatus: PhaseStatus.draft,

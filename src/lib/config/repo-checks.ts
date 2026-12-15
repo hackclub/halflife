@@ -169,6 +169,23 @@ export const THEME_REPO_REQUIREMENTS: {
 }
 
 /**
+ * One line naming what a week hands in, for the places that introduce the week before any check runs (the onboarding week step, the trail banner).
+ *
+ * Required kinds when the week has them, recommended ones when it does not (freestyle), always plus the README every hand-in owes. Null for a theme with neither, where the line would only repeat the README every week already says.
+ */
+function kindLabels(kinds: readonly RepoFileKind[]): string {
+	return kinds.map(kind => REPO_FILE_KINDS[kind].label).join(", ")
+}
+
+export function weekHandsInLine(theme: string): string | null {
+	const rules = Object.entries(THEME_REPO_REQUIREMENTS).find(([key]) => key === theme)?.[1]
+	if (!rules) return null
+	if (rules.required.length > 0) return `Hands in: ${kindLabels(rules.required)} + README`
+	if (rules.recommended.length > 0) return `Bring: ${kindLabels(rules.recommended)} + README`
+	return null
+}
+
+/**
  * Whether the maker's confirmation that their project has no microcontroller clears the repo's blocking checks.
  *
  * Displays requires firmware because most of its projects drive one; a display built from logic or mechanisms has none to hand in. Only firmware can be waived, and only when nothing else is blocking, so the box cannot skip the README, the photos or the schematic.

@@ -8,6 +8,7 @@ import { RepoSyncSettings } from "@/components/platform/RepoSyncSettings"
 import { ProjectChoiceCard, StarterProjectCard } from "@/components/platform/StarterProjectCard"
 import { Button, Chip, Field, OptionRow, Panel } from "@/components/platform/ui"
 import { STARTER_MODIFICATION_NOTE } from "@/lib/config/onboarding"
+import { weekHandsInLine } from "@/lib/config/repo-checks"
 import { cx } from "@/lib/cx"
 import type { HardwareExperience } from "@/lib/enums"
 import type { OnboardingView } from "@/lib/onboarding-view"
@@ -137,6 +138,7 @@ export function ExperienceStep({ flow }: { flow: OnboardingFlowContext }) {
 export function WeekStep({ flow }: { flow: OnboardingFlowContext }) {
 	const { busy, back, chooseStart, send, setStart, start, view } = flow
 	if (!view.weekIntro) return null
+	const handsIn = weekHandsInLine(view.weekIntro.painting)
 	return (
 		<div className="space-y-6">
 			{/* What the week is: its painting, then the words. */}
@@ -148,6 +150,16 @@ export function WeekStep({ flow }: { flow: OnboardingFlowContext }) {
 					theme={view.weekIntro.painting}
 				/>
 			</div>
+
+			{/* The beginner primer the curriculum already wrote for this week, finally rendered where a beginner meets the week: what it is and why, before the starter fork asks them to choose. */}
+			{view.weekIntro.primer && (
+				<p className="max-w-[62ch] text-[0.92rem] leading-relaxed text-navy-soft">{view.weekIntro.primer}</p>
+			)}
+			{handsIn && (
+				<p className="hand text-[0.88rem] leading-snug text-navy-soft">
+					{handsIn} – the reviewer checklist in the submit sheet spells out exactly what each of those needs.
+				</p>
+			)}
 
 			{view.beginner && view.starterProjects.length > 0 ? (
 				// The fork. Two ways in, side by side and the same shape, each with its own select button (the cards hold links, so the whole card cannot be one), then the step's Next.

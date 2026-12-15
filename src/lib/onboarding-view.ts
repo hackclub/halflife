@@ -3,7 +3,7 @@ import { EXPERIENCE_OPTIONS, isBeginner, ONBOARDING_STEPS, weekIntroFor } from "
 import { THEMES } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { WEEK_META } from "@/lib/curriculum"
-import { type HardwareExperience, Theme } from "@/lib/enums"
+import type { HardwareExperience, Theme } from "@/lib/enums"
 
 /** A starter project as the client shows it: everything but which weeks it belongs to. */
 export interface StarterProjectView {
@@ -125,6 +125,19 @@ export const OnboardingViewSchema: z.ZodType<OnboardingView> = z.object({
 })
 
 /**
+ * A tier's showcase projects for one theme, or none when the tier showcases another theme's work.
+ *
+ * Read through a plain index signature rather than by theme key: the tiers are a heterogeneous const whose showcase objects are keyed by theme, and indexing the union by a variable theme is exactly the unsafe spread this avoids.
+ */
+function showcaseForTheme(
+	tier: (typeof TIERS)[number],
+	theme: string,
+): readonly { href: string; image: string; title: string }[] {
+	const byTheme: { [_: string]: readonly { href: string; image: string; title: string }[] } = tier.showcase
+	return byTheme[theme] ?? []
+}
+
+/**
  * The procedures and the dashboard modal deliberately share this view model. The server remains authoritative for progress; the client only chooses which answered step to display.
  */
 export function toOnboardingView(state: OnboardingStateData): OnboardingView {
@@ -171,7 +184,7 @@ export function toOnboardingView(state: OnboardingStateData): OnboardingView {
 			grantUsd: tier.grantUsd,
 			id: tier.id,
 			name: tier.name,
-			showcase: [...(tier.showcase[Theme.PCB] ?? [])],
+			showcase: [...showcaseForTheme(tier, state.theme)],
 		})),
 		weekIntro: intro,
 	}
