@@ -25,6 +25,10 @@ export interface NpsSummary {
  *
  * Only integers from 0 to 10 are counted. The form already enforces that, but a score edited by hand in Airtable should not be able to pull the programme's number somewhere the scale cannot go – an unreadable value is left out rather than guessed at.
  */
+/** The score from its counts: promoter share minus detractor share, rounded to a whole point. Null when nobody has answered. */
+const npsScore = (promoters: number, detractors: number, responses: number): number | null =>
+	responses === 0 ? null : Math.round(((promoters - detractors) / responses) * 100)
+
 export function summariseNps(scores: Iterable<number>): NpsSummary {
 	let detractors = 0
 	let passives = 0
@@ -43,7 +47,7 @@ export function summariseNps(scores: Iterable<number>): NpsSummary {
 		passives,
 		promoters,
 		responses,
-		score: responses === 0 ? null : Math.round(((promoters - detractors) / responses) * 100),
+		score: npsScore(promoters, detractors, responses),
 	}
 }
 
@@ -70,6 +74,33 @@ export function summariseRecentNps(answers: Iterable<DatedNpsScore>, now: Date):
 		if (at >= cutoff && at <= now.getTime()) scores.push(answer.score)
 	}
 	return summariseNps(scores)
+}
+
+/**
+ * Pool several summaries into one all-time score, by adding their counts and applying the same arithmetic to the totals.
+ *
+ * A null summary – a round that could not be read – contributes nothing, so one missing round still leaves a figure from the rounds that answered. Someone who answered two rounds counts in each, as they do in each round's own score: pooling rounds is not deduplicating people.
+ */
+export function combineNpsSummaries(summaries: Iterable<NpsSummary | null>): NpsSummary {
+	let detractors = 0
+	let passives = 0
+	let promoters = 0
+
+	for (const summary of summaries) {
+		if (summary === null) continue
+		detractors += summary.detractors
+		passives += summary.passives
+		promoters += summary.promoters
+	}
+
+	const responses = detractors + passives + promoters
+	return {
+		detractors,
+		passives,
+		promoters,
+		responses,
+		score: npsScore(promoters, detractors, responses),
+	}
 }
 
 /**
