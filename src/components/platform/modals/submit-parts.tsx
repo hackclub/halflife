@@ -117,9 +117,9 @@ export function BomTable({
 					{bomError}
 				</p>
 			) : bom ? (
-				<div className="overflow-x-auto">
-					<table className="w-full min-w-120 text-left text-[0.86rem]">
-						<thead>
+				<div>
+					<table className="w-full text-left text-[0.86rem]">
+						<thead className="hidden sm:table-header-group">
 							<tr className="border-b border-dashed border-line">
 								{["Part", "Qty", "Unit", "Total", "Vendor"].map(h => (
 									<th className="label px-4 py-2.5 text-navy-soft" key={h} scope="col">
@@ -130,24 +130,33 @@ export function BomTable({
 						</thead>
 						<tbody>
 							{bom.items.length === 0 && (
-								<tr className="border-b border-dashed border-line/60">
-									<td className="hand px-4 py-3.5 text-[0.88rem] text-coral-deep" colSpan={5}>
+								<tr className="block border-b border-dashed border-line/60 sm:table-row">
+									<td className="hand block px-4 py-3.5 text-[0.88rem] text-coral-deep sm:table-cell" colSpan={5}>
 										no parts listed yet. Add them on the project page (or decline funding below) before you submit this.
 									</td>
 								</tr>
 							)}
+							{/* Below sm each line stacks under its part name with labelled values, like the editor's rows – a 480px table scrolling sideways inside a bottom sheet was the phone experience before. */}
 							{bom.items.map(l => (
-								<tr className="border-b border-dashed border-line/60 align-top" key={l.id}>
-									<td className="px-4 py-2.5">
+								<tr className="block border-b border-dashed border-line/60 align-top sm:table-row" key={l.id}>
+									<td className="block px-4 pt-3 sm:table-cell sm:px-4 sm:py-2.5">
 										<span className="block font-semibold [overflow-wrap:anywhere] text-navy">{l.name}</span>
 										{l.purpose && <span className="block text-[0.8rem] leading-snug text-navy-soft">{l.purpose}</span>}
 									</td>
-									<td className="px-4 py-2.5 tabular-nums">{l.quantity}</td>
-									<td className="px-4 py-2.5 tabular-nums">{formatUsd(l.unitCostUsd)}</td>
-									<td className="px-4 py-2.5 font-semibold text-navy tabular-nums">
+									<td className="block px-4 py-1 tabular-nums sm:table-cell sm:px-4 sm:py-2.5">
+										<span className="hand text-[0.78rem] text-navy-soft sm:hidden">Qty </span>
+										{l.quantity}
+									</td>
+									<td className="block px-4 py-1 tabular-nums sm:table-cell sm:px-4 sm:py-2.5">
+										<span className="hand text-[0.78rem] text-navy-soft sm:hidden">Unit </span>
+										{formatUsd(l.unitCostUsd)}
+									</td>
+									<td className="block px-4 py-1 font-semibold text-navy tabular-nums sm:table-cell sm:px-4 sm:py-2.5">
+										<span className="hand text-[0.78rem] font-normal text-navy-soft sm:hidden">Total </span>
 										{formatUsd(l.quantity * l.unitCostUsd)}
 									</td>
-									<td className="hand px-4 py-2.5 text-navy-soft">
+									<td className="hand block px-4 py-1 pb-3 text-navy-soft sm:table-cell sm:px-4 sm:py-2.5">
+										<span className="hand text-[0.78rem] sm:hidden">Vendor </span>
 										{l.link ? (
 											<a
 												className="underline decoration-line-strong underline-offset-4 hover:text-navy"
@@ -163,15 +172,17 @@ export function BomTable({
 									</td>
 								</tr>
 							))}
-							<tr>
-								<td className="px-4 py-2.5">
+							<tr className="block sm:table-row">
+								<td className="block px-4 pt-3 sm:table-cell sm:px-4 sm:py-2.5">
 									<span className="block font-semibold text-navy">Tax &amp; shipping</span>
 									<span className="block text-[0.8rem] leading-snug text-navy-soft">for the whole order</span>
 								</td>
-								<td className="px-4 py-2.5 text-navy-soft">-</td>
-								<td className="px-4 py-2.5 text-navy-soft">-</td>
-								<td className="px-4 py-2.5 font-semibold text-navy tabular-nums">{formatUsd(bom.taxShippingUsd)}</td>
-								<td />
+								<td className="hidden px-4 py-2.5 text-navy-soft sm:table-cell">-</td>
+								<td className="hidden px-4 py-2.5 text-navy-soft sm:table-cell">-</td>
+								<td className="block px-4 py-1 pb-3 font-semibold text-navy tabular-nums sm:table-cell sm:px-4 sm:py-2.5">
+									{formatUsd(bom.taxShippingUsd)}
+								</td>
+								<td className="hidden sm:table-cell" />
 							</tr>
 						</tbody>
 					</table>

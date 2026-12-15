@@ -226,9 +226,9 @@ export function BomEditor({
 				</Link>{" "}
 				after your project is approved.
 			</p>
-			<div className="-mx-1 overflow-x-auto px-1">
-				<table className="w-full min-w-120 text-left text-[0.86rem]">
-					<thead>
+			<div className="-mx-1 px-1">
+				<table className="w-full text-left text-[0.86rem]">
+					<thead className="hidden sm:table-header-group">
 						<tr className="border-b border-dashed border-line">
 							{["Part", "Qty", "Unit", "Total", "Vendor"].map(h => (
 								<th className="label px-3 py-2 text-navy-soft first:pl-0" key={h} scope="col">
@@ -244,8 +244,11 @@ export function BomEditor({
 					</thead>
 					<tbody>
 						{items.length === 0 && (
-							<tr className="border-b border-dashed border-line/60">
-								<td className="hand py-4 text-[0.88rem] text-navy-soft" colSpan={locked ? 5 : 6}>
+							<tr className="block border-b border-dashed border-line/60 sm:table-row">
+								<td
+									className="hand block px-1 py-4 text-[0.88rem] text-navy-soft sm:table-cell"
+									colSpan={locked ? 5 : 6}
+								>
 									no parts listed yet. Add what the build needs, with a real vendor and price.
 								</td>
 							</tr>
