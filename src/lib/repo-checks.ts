@@ -1,6 +1,6 @@
 import "server-only"
 import { REPO_FILE_KINDS, type RepoFileKind, readmeBomTable, THEME_REPO_REQUIREMENTS } from "@/lib/config/repo-checks"
-import type { Theme } from "@/lib/enums"
+import { Phase, type Theme } from "@/lib/enums"
 import { fileUrl, forgeByHostname, hostnameOf } from "@/lib/forge"
 import { plural } from "@/lib/numbers"
 import { isOwnHostUrl } from "@/lib/origin"
@@ -152,8 +152,10 @@ function result(repo: string | null, checks: RepoCheck[], unavailable = false): 
 export async function checkRepo(
 	repoLink: string | null,
 	theme: Theme,
-	project: { artifactLinks?: unknown; description?: string | null } = {},
+	project: { artifactLinks?: unknown; description?: string | null; phase?: Phase } = {},
 ): Promise<RepoCheckResult> {
+	// A build is judged on its demo and journal, with the README as the yardstick – its files were checked at design, so the theme's file kinds do not block (or even warn on) a build hand-in. The repo and README floors every week owes still apply either way.
+	const isBuild = project.phase === Phase.BUILD
 	if (!repoLink)
 		return result(null, [
 			{
@@ -213,7 +215,9 @@ export async function checkRepo(
 
 	const { readme, truncated } = snap
 
-	const { bomTable, required, recommended } = THEME_REPO_REQUIREMENTS[theme]
+	const { bomTable, recommended: themeRecommended, required: themeRequired } = THEME_REPO_REQUIREMENTS[theme]
+	const required = isBuild ? [] : themeRequired
+	const recommended = isBuild ? [] : themeRecommended
 	// Reading the repo's JSON is what finds an EasyEDA design, so it is done only when a kind that accepts one has found nothing by name – which for a PCB week is a repo exported from EasyEDA, and for every other repo never happens.
 	const designs = [...required, ...recommended].some(
 		kind => REPO_FILE_KINDS[kind].json && namedMatches(kind, snap).length === 0,
@@ -271,7 +275,7 @@ export async function checkRepo(
 				},
 	)
 
-	if (readme !== null && bomTable) {
+	if (readme !== null && bomTable && !isBuild) {
 		const table = readmeBomTable(scannableReadme(readme), bomTable.minRows)
 		checks.push(
 			table
@@ -367,7 +371,7 @@ export async function checkRepo(
 		paths: snap.paths,
 		readme,
 	})
-	if (step) checks.push(step)
+	if (step && !isBuild) checks.push(step)
 
 	return result(repoLink, checks)
 }

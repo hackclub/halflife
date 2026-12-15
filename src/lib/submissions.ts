@@ -281,6 +281,7 @@ export async function submitPhase(
 		const repoChecks = await checkRepo(project.githubRepo, project.theme, {
 			artifactLinks: project.artifactLinks,
 			description: project.description,
+			phase,
 		})
 		const blocking = repoChecks.checks.filter(check => check.blocking && check.status === "fail")
 		// The Displays week asks for firmware because most display projects drive one from a microcontroller. A display driven some other way has no firmware to hand in, and the maker says so with the box; see firmwareWaiverCovers for what it may clear.

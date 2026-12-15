@@ -39,11 +39,16 @@ export function RepoChecks({
 	project,
 	onResult,
 	editable = true,
+	phase = "DESIGN",
 	syncRepo: initialSyncRepo,
 	waivedFirmware = false,
 }: {
 	project: Project
 	onResult(result: RepoCheckResult | null): void
+	/**
+	 * The phase being handed in. A build's checks skip the theme's file kinds (they were checked at design, and the reviewer judges the demo), so the sheet passes its own phase; surfaces without one ask after the design, as they always have.
+	 */
+	phase?: "DESIGN" | "BUILD"
 	/**
 	 * Whether the link can be changed from here. The submit sheet says yes, so a wrong link is fixed without leaving it; the project page says no, because its own details editor already owns the link.
 	 */
@@ -101,7 +106,7 @@ export function RepoChecks({
 		setError(null)
 		onResult(null)
 		try {
-			const parsed = RepoCheckResultSchema.safeParse(await rpc.projects.preflight({ id: project.id }))
+			const parsed = RepoCheckResultSchema.safeParse(await rpc.projects.preflight({ id: project.id, phase }))
 			if (!parsed.success) throw new Error("The repo check came back unreadable. Try again.")
 			if (seq !== runSeq.current) return
 			setData(parsed.data)
@@ -113,7 +118,7 @@ export function RepoChecks({
 		} finally {
 			if (seq === runSeq.current) setLoading(false)
 		}
-	}, [project.id, onResult])
+	}, [phase, project.id, onResult])
 
 	useEffect(() => {
 		// fetching on mount and on a new link
