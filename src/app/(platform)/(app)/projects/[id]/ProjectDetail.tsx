@@ -198,30 +198,31 @@ export function ProjectDetail({
 			{/* The guide a starter is built from */}
 			<StarterGuide project={project} />
 
-			{/* A total that may still be counting one sitting twice has to say so here, where the number is read. Only the review screen carried this, so a participant whose tracked intervals could not be read saw the doubled figure presented as fact – which is the report this answers. */}
-			{overlapUnchecked && (
+			{/* A total that may still be counting one sitting twice has to say so here, where the number is read. Only the review screen carried this, so a participant whose tracked intervals could not be read saw the doubled figure presented as fact – which is the report this answers. Both ways the total can be unchecked live in one box, spaced apart, rather than stacking a panel apiece. */}
+			{(overlapUnchecked || hackatimeStale) && (
 				<Panel className="mt-5 bg-paper px-5 py-4" radius={18} tone="line">
-					<p className="flex items-start gap-2 text-[0.88rem] leading-snug text-navy">
-						<IconWarning className="mt-0.5 shrink-0 text-base text-gold-ink" />
-						<span>
-							The hours above might count one session twice. Where you recorded with Lapse, the same time also appears
-							as Hackatime heartbeats, so it is taken off one side and counted once, but Hackatime could not be read to
-							check which time that was, so the overlap is still in the total. It resolves itself once Hackatime answers
-							again.
-						</span>
-					</p>
-				</Panel>
-			)}
-
-			{hackatimeStale && (
-				<Panel className="mt-5 bg-paper px-5 py-4" radius={18} tone="line">
-					<p className="flex items-start gap-2 text-[0.88rem] leading-snug text-navy">
-						<IconWarning className="mt-0.5 shrink-0 text-base text-gold-ink" />
-						<span>
-							Hackatime has not synced for this week yet, so recent coding time may be missing from the total above. Use
-							Sync now in the Hackatime panel below – it resolves itself once Hackatime answers again.
-						</span>
-					</p>
+					<div className="grid gap-3">
+						{overlapUnchecked && (
+							<p className="flex items-start gap-2 text-[0.88rem] leading-snug text-navy">
+								<IconWarning className="mt-0.5 shrink-0 text-base text-gold-ink" />
+								<span>
+									The hours above might count one session twice. Where you recorded with Lapse, the same time also
+									appears as Hackatime heartbeats, so it is taken off one side and counted once, but Hackatime could not
+									be read to check which time that was, so the overlap is still in the total. It resolves itself once
+									Hackatime answers again.
+								</span>
+							</p>
+						)}
+						{hackatimeStale && (
+							<p className="flex items-start gap-2 text-[0.88rem] leading-snug text-navy">
+								<IconWarning className="mt-0.5 shrink-0 text-base text-gold-ink" />
+								<span>
+									Hackatime has not synced for this week yet, so recent coding time may be missing from the total above.
+									Use Sync now in the Hackatime panel below – it resolves itself once Hackatime answers again.
+								</span>
+							</p>
+						)}
+					</div>
 				</Panel>
 			)}
 
