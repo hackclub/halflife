@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react"
 import { PrinterPhoto } from "@/components/platform/art"
-import { CurrentActionCard } from "@/components/platform/path/CurrentActionCard"
 import { CurrentWeekButton } from "@/components/platform/path/CurrentWeekButton"
 import { StarterGuideBanner } from "@/components/platform/path/StarterGuideBanner"
 import { trailRows, WEEK_GAP } from "@/components/platform/path/trail-layout"
@@ -100,7 +99,6 @@ export function CheckpointPath() {
 				"--step-sm": "clamp(100px, 13vw, 116px)",
 			}}
 		>
-			<CurrentActionCard />
 			{weeks.map((week, wi) => (
 				<section aria-labelledby={`week-${week.id}`} data-week={week.id} key={week.id}>
 					{wi === 5 && <PhaseDivider />}
