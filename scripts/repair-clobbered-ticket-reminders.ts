@@ -6,7 +6,12 @@ import {
 	type ActionTicketRef,
 	ActionTicketRefSchema,
 	carriesResolveActions,
+	deleteTicketMessage,
 	HELP_THREAD_REMINDERS,
+	helpedAck,
+	REOPEN_ACTIONS_BLOCK_ID,
+	RESOLVED_CONTEXT_BLOCK_ID,
+	resolveBlocks,
 	SELF_RESOLVE_ACTIONS_BLOCK_ID,
 	type TicketRef,
 	threadReminderBlocks,
@@ -20,6 +25,8 @@ import { runTicketReminderAudit } from "./lib/ticket-reminder-audit-run"
  *
  * The candidate list is re-derived live through the audit runner, never from a saved export, so a repair only ever touches threads that still classify as candidates at run time: denial text in place of the reminder, plus positive evidence the ticket is still open (a queued mirror or a pending reaction). Each one is edited in place back to a fresh reminder (same blocks ticket creation posts) with its mirror coordinates restored, then re-read and verified. Re-running after a successful pass finds no candidates and writes nothing.
  *
+ * With `--resolved` the pass instead targets threads that classify as clobbered-resolved: their reminder is restored to the resolved state it would have reached (resolved ack, helped-by note, reopen button) naming whoever their mirror says resolved them, and the lingering edited mirror is deleted, as every resolution path since 2026-10-02 has done. Threads whose resolver cannot be read off their mirror are skipped, never guessed.
+ *
  * Dry-run by default: it prints the planned edits and writes nothing. Pass `--write` to apply them. `--all` widens the audit window like the audit script.
  *
  * Run with `bun --conditions=react-server scripts/repair-clobbered-ticket-reminders.ts --write`.
@@ -29,6 +36,7 @@ interface PlannedRepair {
 	helpTs: string
 	ref: TicketRef & { ticketsChannel: string; ticketsTs: string }
 	reminderTs: string
+	resolverId: string | null
 }
 
 /** The button refs carried on a reminder's actions block, parsed rather than trusted. */
@@ -49,15 +57,16 @@ function buttonRefs(block: SlackBlock | undefined): ActionTicketRef[] {
 	return refs
 }
 
-/** Edit one reminder back to its open state, waiting out ratelimited answers (which arrive as an envelope, not a throw). */
+/** Edit one reminder to the given text and blocks, waiting out ratelimited answers (which arrive as an envelope, not a throw). */
 async function updateReminder(
 	helpChannel: string,
 	reminderTs: string,
+	text: string,
 	blocks: SlackBlock[],
 ): Promise<Awaited<ReturnType<typeof updateMessage>>> {
 	for (let attempt = 0; ; attempt++) {
 		const result = await withSlackRetry(`repair ${reminderTs}`, () =>
-			updateMessage(helpChannel, reminderTs, HELP_THREAD_REMINDERS, blocks),
+			updateMessage(helpChannel, reminderTs, text, blocks),
 		)
 		if (result.ok || result.error !== "ratelimited" || attempt >= 8) return result
 		await delay(Math.min(10_000 * 2 ** attempt, 60_000))
@@ -71,10 +80,13 @@ async function main(): Promise<void> {
 		throw new Error("SLACK_HELP_CHANNEL_ID and SLACK_TICKETS_CHANNEL_ID must both be set")
 
 	const write = process.argv.includes("--write")
+	const resolvedMode = process.argv.includes("--resolved")
 	const run = await runTicketReminderAudit({ all: process.argv.includes("--all"), helpChannel, ticketsChannel })
-	const candidates = run.audits.filter(audit => audit.category === "candidate")
+	const candidates = run.audits.filter(audit => audit.category === (resolvedMode ? "clobbered-resolved" : "candidate"))
 
-	console.log(`${write ? "WRITE" : "DRY RUN"}: audited ${run.threadCount} threads, ${candidates.length} candidate(s)`)
+	console.log(
+		`${write ? "WRITE" : "DRY RUN"}${resolvedMode ? " (restore resolved)" : ""}: audited ${run.threadCount} threads, ${candidates.length} candidate(s)`,
+	)
 	const counts: { [_: string]: number } = {}
 	for (const audit of run.audits) counts[audit.category] = (counts[audit.category] ?? 0) + 1
 	for (const [category, count] of Object.entries(counts).toSorted(([a], [b]) => a.localeCompare(b)))
@@ -83,11 +95,11 @@ async function main(): Promise<void> {
 	const planned: PlannedRepair[] = []
 	const skipped: { helpTs: string; reason: string }[] = []
 	for (const audit of candidates) {
-		const { authorId, helpTs, mirrorTs, reminderTs } = audit
-		if (!helpTs || !reminderTs || !authorId || !mirrorTs) {
+		const { authorId, helpTs, mirrorResolvedBy, mirrorTs, reminderTs } = audit
+		if (!helpTs || !reminderTs || !authorId || !mirrorTs || (resolvedMode && !mirrorResolvedBy)) {
 			skipped.push({
 				helpTs: helpTs ?? "?",
-				reason: "candidate is missing its reminder, author, or mirror coordinates",
+				reason: "candidate is missing its reminder, author, resolver, or mirror coordinates",
 			})
 			continue
 		}
@@ -102,10 +114,11 @@ async function main(): Promise<void> {
 			ticketsChannel,
 			ticketsTs: mirrorTs,
 		}
-		planned.push({ audit, helpTs, ref, reminderTs })
+		planned.push({ audit, helpTs, ref, reminderTs, resolverId: mirrorResolvedBy })
 		const opened = new Date(Number(helpTs) * 1000).toISOString().slice(0, 10)
+		const resolver = resolvedMode ? ` resolvedBy=${mirrorResolvedBy}` : ""
 		console.log(
-			`  ${opened} helpTs=${helpTs} author=${ref.authorId} reminderTs=${reminderTs} mirrorTs=${ref.ticketsTs} permalink=${permalink ?? "?"}`,
+			`  ${opened} helpTs=${helpTs} author=${ref.authorId}${resolver} reminderTs=${reminderTs} mirrorTs=${ref.ticketsTs} permalink=${permalink ?? "?"}`,
 		)
 		await delay(250)
 	}
@@ -129,13 +142,28 @@ async function main(): Promise<void> {
 
 	const written: PlannedRepair[] = []
 	const failed: { error: string; helpTs: string }[] = []
+	const mirrorFailures: string[] = []
 	for (const plan of planned) {
-		const { helpTs, ref, reminderTs } = plan
+		const { helpTs, ref, reminderTs, resolverId } = plan
+		if (resolvedMode && !resolverId) {
+			failed.push({ error: "missing resolver", helpTs })
+			console.error(`repair helpTs=${helpTs} failed (missing resolver)`)
+			continue
+		}
+		const text = resolvedMode && resolverId ? helpedAck(resolverId) : HELP_THREAD_REMINDERS
+		const blocks =
+			resolvedMode && resolverId
+				? resolveBlocks(threadReminderBlocks(ref), resolverId, undefined, ref)
+				: threadReminderBlocks(ref)
 		try {
-			const result = await updateReminder(helpChannel, reminderTs, threadReminderBlocks(ref))
+			const result = await updateReminder(helpChannel, reminderTs, text, blocks)
 			if (result.ok) {
 				written.push(plan)
 				console.log(`repaired helpTs=${helpTs} (reminder ${reminderTs})`)
+				if (resolvedMode && !(await deleteTicketMessage(ticketsChannel, ref.ticketsTs))) {
+					mirrorFailures.push(helpTs)
+					console.error(`repair helpTs=${helpTs}: thread restored but its mirror could not be deleted`)
+				}
 			} else {
 				failed.push({ error: result.error ?? "unknown error", helpTs })
 				console.error(`repair helpTs=${helpTs} failed (${result.error ?? "unknown error"})`)
@@ -154,20 +182,29 @@ async function main(): Promise<void> {
 		try {
 			const replies = await withSlackRetry(`verify thread ${helpTs}`, () => getThreadReplies(helpChannel, helpTs))
 			const reminder = replies.find(reply => reply.ts === reminderTs)
-			const actions = reminder?.blocks?.find(block => block.block_id === SELF_RESOLVE_ACTIONS_BLOCK_ID)
+			const hasBlock = (blockId: string): boolean =>
+				reminder?.blocks?.some(block => block.block_id === blockId) ?? false
+			const actions = reminder?.blocks?.find(
+				block => block.block_id === (resolvedMode ? REOPEN_ACTIONS_BLOCK_ID : SELF_RESOLVE_ACTIONS_BLOCK_ID),
+			)
 			const refs = buttonRefs(actions)
-			const restored =
-				reminder !== undefined
-				&& carriesResolveActions(reminder.blocks)
-				&& refs.length === 2
-				&& refs.every(
-					buttonRef =>
-						buttonRef.authorId === ref.authorId
-						&& buttonRef.helpChannel === ref.helpChannel
-						&& buttonRef.helpTs === ref.helpTs
-						&& buttonRef.ticketsChannel === ref.ticketsChannel
-						&& buttonRef.ticketsTs === ref.ticketsTs,
-				)
+			const refsMatch = refs.every(
+				buttonRef =>
+					buttonRef.authorId === ref.authorId
+					&& buttonRef.helpChannel === ref.helpChannel
+					&& buttonRef.helpTs === ref.helpTs
+					&& buttonRef.ticketsChannel === ref.ticketsChannel
+					&& buttonRef.ticketsTs === ref.ticketsTs,
+			)
+			const restored = resolvedMode
+				? reminder !== undefined
+					&& carriesResolveActions(reminder.blocks)
+					&& hasBlock(REOPEN_ACTIONS_BLOCK_ID)
+					&& !hasBlock(SELF_RESOLVE_ACTIONS_BLOCK_ID)
+					&& hasBlock(RESOLVED_CONTEXT_BLOCK_ID)
+					&& refs.length === 1
+					&& refsMatch
+				: reminder !== undefined && carriesResolveActions(reminder.blocks) && refs.length === 2 && refsMatch
 			if (restored) verified++
 			else {
 				unverified.push(helpTs)
@@ -181,9 +218,9 @@ async function main(): Promise<void> {
 	}
 
 	console.log(
-		`\nRepair pass complete: ${written.length} written, ${verified} verified, ${failed.length} failed, ${skipped.length} skipped, ${unverified.length} unverified`,
+		`\nRepair pass complete: ${written.length} written, ${verified} verified, ${failed.length} failed, ${skipped.length} skipped, ${unverified.length} unverified${resolvedMode ? `, ${mirrorFailures.length} mirror delete(s) failed` : ""}`,
 	)
-	if (incomplete || failed.length > 0 || unverified.length > 0) {
+	if (incomplete || failed.length > 0 || unverified.length > 0 || mirrorFailures.length > 0) {
 		console.warn(
 			"The repair pass was incomplete; see the failures above. Re-running is safe: repaired threads no longer classify as candidates",
 		)
