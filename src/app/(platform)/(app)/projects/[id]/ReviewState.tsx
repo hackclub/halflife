@@ -103,7 +103,7 @@ export function SubmissionBudgetPanel({ phases }: { phases: ProjectPageData["pha
 }
 
 /**
- * Where a hand-in still waiting sits: handed in when, how long it has been there, and its place in the queue – or the approval already made, held for the final check.
+ * Where a hand-in still waiting sits: handed in when, how long it has been there, and how many projects are queued – or the approval already made, held for the final check.
  *
  * Null when the phase is not waiting on a review. Decided phases already carry their decided date in the header row.
  */
@@ -113,9 +113,9 @@ function waitingLine(phase: ProjectPageData["phases"][number]): string | null {
 	if (phase.provisionalApproval)
 		return phase.provisionalAt === null
 			? handedIn
-			: `${handedIn} · reviewer approved ${fmtDate(phase.provisionalAt)} · final check under way`
+			: `${handedIn} · reviewer approved ${fmtDate(phase.provisionalAt)} · final check underway`
 	if (phase.waitingDays === null) return handedIn
-	return `${handedIn} · ${waitingLabel(phase.waitingDays)}${phase.queueAhead === null ? "" : ` · ${queueLabel(phase.queueAhead)}`}`
+	return `${handedIn} · ${waitingLabel(phase.waitingDays)}${phase.queueTotal === null ? "" : ` · ${queueLabel(phase.queueTotal)}`}`
 }
 
 export function ReviewState({

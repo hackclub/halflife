@@ -187,19 +187,10 @@ describe("waitingLabel / queueLabel", () => {
 		expect(waitingLabel(6)).toBe("waiting 6 days")
 	})
 
-	test("places a hand-in in the queue by how many older hand-ins are ahead of it", () => {
-		expect(queueLabel(0)).toBe("at the front of the review queue")
-		expect(queueLabel(1)).toBe("2nd in the review queue")
-		expect(queueLabel(2)).toBe("3rd in the review queue")
-		expect(queueLabel(3)).toBe("4th in the review queue")
-		expect(queueLabel(10)).toBe("11th in the review queue")
-		expect(queueLabel(11)).toBe("12th in the review queue")
-		expect(queueLabel(12)).toBe("13th in the review queue")
-		expect(queueLabel(20)).toBe("21st in the review queue")
-		expect(queueLabel(21)).toBe("22nd in the review queue")
-		expect(queueLabel(22)).toBe("23rd in the review queue")
-		expect(queueLabel(110)).toBe("111th in the review queue")
-		expect(queueLabel(120)).toBe("121st in the review queue")
+	test("says how many projects are in the queue, never the maker's place in it", () => {
+		expect(queueLabel(1)).toBe("1 project in the review queue")
+		expect(queueLabel(2)).toBe("2 projects in the review queue")
+		expect(queueLabel(823)).toBe("823 projects in the review queue")
 	})
 })
 

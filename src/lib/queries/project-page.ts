@@ -134,11 +134,11 @@ export interface PhaseReview {
 	/** When that T1 approval landed, epoch ms. Null unless {@link PhaseReview.provisionalApproval}. */
 	provisionalAt: number | null
 	/**
-	 * How many older hand-ins are still unresolved ahead of this phase's latest one in the FIFO review queue.
+	 * How many projects have a hand-in still waiting in the review queue, this one included.
 	 *
-	 * Null unless the latest hand-in is itself still waiting in that queue: a phase held for T2 has left it, resolved, and a decided phase has no place in it.
+	 * The count of unresolved hand-ins' projects, not this hand-in's place among them (see `queueLabel`). Null unless the latest hand-in is itself still waiting in that queue: a phase held for T2 has left it, resolved, and a decided phase has no place in it.
 	 */
-	queueAhead: number | null
+	queueTotal: number | null
 	/** When it was decided, epoch ms. */
 	reviewedAt: number | null
 	status: PhaseStatus
@@ -311,8 +311,8 @@ function phaseReviewFor(
 		designReviewedAt: Date | null
 		designStatus: PhaseStatus
 		hackatimeLinks: readonly { cachedSeconds: number | null; hoursApproved: number | null; phase: Phase }[]
-		/** Unresolved hand-ins ahead of each submission id in the FIFO review queue, by submission id. */
-		queueAheadById: ReadonlyMap<string, number>
+		/** How many projects have a hand-in still waiting in the review queue. */
+		queueTotal: number
 		/** When this page was read, epoch ms – the "now" a waiting hand-in's age is counted against. */
 		now: number
 		submissions: readonly {
@@ -347,7 +347,7 @@ function phaseReviewFor(
 	const isDesign = phase === Phase.DESIGN
 	const status = isDesign ? project.designStatus : project.buildStatus
 	const budget = submissionBudget(project.submissions, phase)
-	// The newest hand-in, by the queue's own order (handed in, then id), so the submitted-at and the queue place below name the same row the queue would.
+	// The newest hand-in, by the queue's own order (handed in, then id), so the submitted-at below names the same row the queue would.
 	const latestSubmission =
 		project.submissions
 			.filter(s => s.phase === phase)
@@ -419,10 +419,7 @@ function phaseReviewFor(
 		phase,
 		provisionalApproval,
 		provisionalAt,
-		queueAhead:
-			latestSubmission && latestSubmission.resolvedAt === null
-				? (project.queueAheadById.get(latestSubmission.id) ?? null)
-				: null,
+		queueTotal: latestSubmission && latestSubmission.resolvedAt === null ? project.queueTotal : null,
 		reviewedAt: (isDesign ? project.designReviewedAt : project.buildReviewedAt)?.getTime() ?? null,
 		status,
 		submissionLimit: budget.limit,
@@ -487,12 +484,11 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		.first()
 	if (!fetched) return null
 
-	// Every hand-in still waiting, oldest first – the review queue's own order – so a waiting phase can be told its place in it. Ids only: the count ahead is all the page needs, and the queue itself is the reviewers' surface.
+	// How many projects have a hand-in still waiting in the review queue, so a waiting phase can be told the queue's size. Its own place in the queue is not said (see `queueLabel`), and the queue itself stays the reviewers' surface.
 	const pending = await db.orm.public.PhaseSubmission.where(submission => submission.resolvedAt.isNull())
-		.orderBy([submission => submission.createdAt.asc(), submission => submission.id.asc()])
-		.select("id")
+		.select("themeProjectId")
 		.all()
-	const queueAheadById = new Map(pending.map((submission, index) => [submission.id, index]))
+	const queueTotal = new Set(pending.map(submission => submission.themeProjectId)).size
 
 	// Prisma 8 reads timestamps as PostgreSQL text; everything below works in Dates.
 	const project = {
@@ -508,7 +504,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 					publishedAt: parseNullableTimestamp(post.publishedAt),
 				}),
 		),
-		queueAheadById,
+		queueTotal,
 		submissions: fetched.submissions.map(submission => ({
 			...submission,
 			createdAt: parseDbTimestamp(submission.createdAt),

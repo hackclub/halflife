@@ -210,29 +210,14 @@ export function waitingLabel(days: number): string {
 	return `waiting ${days} days`
 }
 
-/** A queue place as an ordinal: 1st, 2nd, 3rd, 11th, 21st, 111th. */
-function ordinal(place: number): string {
-	const suffix =
-		place % 100 >= 11 && place % 100 <= 13
-			? "th"
-			: place % 10 === 1
-				? "st"
-				: place % 10 === 2
-					? "nd"
-					: place % 10 === 3
-						? "rd"
-						: "th"
-	return `${place}${suffix}`
-}
-
 /**
- * Where a hand-in stands in the FIFO review queue, from how many older hand-ins are still unresolved ahead of it.
+ * How big the review queue is, in projects still waiting.
  *
- * Zero ahead is the front of the queue, said as such rather than "1st", which would promise the next review without knowing reviewer capacity.
+ * The maker's own place in it is deliberately not said: a position promises an order reviewers may not keep (re-reviews, claims, kinds), while the queue's size is a plain fact that sets expectations either way.
  */
-export function queueLabel(ahead: number): string {
-	if (ahead <= 0) return "at the front of the review queue"
-	return `${ordinal(ahead + 1)} in the review queue`
+export function queueLabel(projects: number): string {
+	if (projects === 1) return "1 project in the review queue"
+	return `${projects} projects in the review queue`
 }
 
 /** Tailwind background for a state's dot, in the platform's own state colours. */
