@@ -57,6 +57,7 @@
     },
   },
   "patchedDependencies": {
+    "jsdom@31.3.0": "patches/jsdom@31.3.0.patch",
     "@tracespace/plotter@5.0.0-alpha.0": "patches/@tracespace%2Fplotter@5.0.0-alpha.0.patch",
   },
   "overrides": {
