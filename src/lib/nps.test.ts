@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { isWithinFirstDay, summariseNps } from "@/lib/nps"
+import { isWithinFirstDay, summariseNps, summariseRecentNps } from "@/lib/nps"
 
 const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
 
 describe("isWithinFirstDay", () => {
 	const now = new Date("2026-11-18T12:00:00Z")
@@ -50,5 +51,44 @@ describe("summariseNps", () => {
 			responses: 1,
 			score: 100,
 		})
+	})
+})
+
+describe("summariseRecentNps", () => {
+	const now = new Date("2026-12-15T12:00:00Z")
+	const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS)
+
+	test("has no score until somebody answers in the window", () => {
+		expect(summariseRecentNps([], now)).toEqual({ detractors: 0, passives: 0, promoters: 0, responses: 0, score: null })
+	})
+
+	test("counts only answers from the last ten days, the boundary day included", () => {
+		expect(
+			summariseRecentNps(
+				[
+					{ answeredAt: now, score: 8 },
+					{ answeredAt: daysAgo(1), score: 10 },
+					{ answeredAt: daysAgo(9), score: 6 },
+					{ answeredAt: daysAgo(10), score: 10 },
+					{ answeredAt: new Date(daysAgo(10).getTime() - 1), score: 6 },
+					{ answeredAt: daysAgo(30), score: 0 },
+				],
+				now,
+			),
+		).toEqual({ detractors: 1, passives: 1, promoters: 2, responses: 4, score: 25 })
+	})
+
+	test("leaves out answers with no usable date, or a date in the future", () => {
+		expect(
+			summariseRecentNps(
+				[
+					{ answeredAt: null, score: 0 },
+					{ answeredAt: new Date(Number.NaN), score: 9 },
+					{ answeredAt: new Date(now.getTime() + DAY_MS), score: 0 },
+					{ answeredAt: daysAgo(2), score: 10 },
+				],
+				now,
+			),
+		).toEqual({ detractors: 0, passives: 0, promoters: 1, responses: 1, score: 100 })
 	})
 })

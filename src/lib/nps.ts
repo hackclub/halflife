@@ -47,6 +47,31 @@ export function summariseNps(scores: Iterable<number>): NpsSummary {
 	}
 }
 
+/** How far back the admin panel's recent figure reaches: answers from the last ten days, so a shift in sentiment shows up before it dissolves into the round's whole history. */
+export const RECENT_NPS_DAYS = 10
+
+/** One answer with when it was given. The date is null when the row carries none – copied or hand-edited rows may not have one – and an unreadable date arrives as an invalid Date, which the window check leaves out either way. */
+export interface DatedNpsScore {
+	answeredAt: Date | null
+	score: number
+}
+
+/**
+ * The score over just the last {@link RECENT_NPS_DAYS} days of answers.
+ *
+ * The window is the trailing span ending at `now`: an answer exactly ten days old counts, one a moment older does not, and neither does a future-dated one. Answers with no usable date never count here – they still count towards the round's whole-history score, which is {@link summariseNps}'s job.
+ */
+export function summariseRecentNps(answers: Iterable<DatedNpsScore>, now: Date): NpsSummary {
+	const cutoff = now.getTime() - RECENT_NPS_DAYS * DAY_MS
+	const scores: number[] = []
+	for (const answer of answers) {
+		if (answer.answeredAt === null) continue
+		const at = answer.answeredAt.getTime()
+		if (at >= cutoff && at <= now.getTime()) scores.push(answer.score)
+	}
+	return summariseNps(scores)
+}
+
 /**
  * Whether an account joined less than a day ago. The prompt is held back for that long, because it asks for a score before someone has had a chance to use the site. Once a full day has passed it is asked as normal.
  */
