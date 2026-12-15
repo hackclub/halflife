@@ -165,7 +165,7 @@ export const shopRouter = {
 			page.items.length === 0
 				? []
 				: await db.orm.public.HcbShopGrantCard.where(card => card.shopOrderId.in(page.items.map(row => row.id)))
-						.select("issuedAt", "shopOrderId", "status")
+						.select("hcbCardGrantId", "issuedAt", "shopOrderId", "status")
 						.all()
 		const byOrder = new Map(cards.map(card => [card.shopOrderId, card] as const))
 		return {

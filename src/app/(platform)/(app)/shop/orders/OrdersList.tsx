@@ -131,9 +131,24 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 									{order.deliveryPreference === "GRANT_CARD" ? (
 										<p>
 											You asked for a grant card instead of shipping.
-											{order.grantCardIssuedAt
-												? ` Issued ${when(order.grantCardIssuedAt)} – check your email from HCB for the card.`
-												: ""}
+											{order.grantCardIssuedAt && (
+												<>
+													{" "}
+													Issued {when(order.grantCardIssuedAt)} –{" "}
+													{order.grantCardUrl ? (
+														<a
+															className="font-semibold text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
+															href={order.grantCardUrl}
+															rel="noopener noreferrer"
+															target="_blank"
+														>
+															view your card in HCB
+														</a>
+													) : (
+														"check your email from HCB for the card."
+													)}
+												</>
+											)}
 										</p>
 									) : order.deliveryPreference === "SHIP" ? (
 										<p>You asked for this to be shipped to your Hack Club address.</p>
