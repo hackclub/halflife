@@ -23,8 +23,13 @@ const f = <T>(id: string, name: string): FieldDef<T> => ({ id, name })
  */
 export const FIELD_MODE: "id" | "name" = process.env.AIRTABLE_USE_FIELD_IDS === "true" ? "id" : "name"
 
+/**
+ * The key a field is written and read by, under the deploy's `FIELD_MODE`.
+ *
+ * A field whose id was never filled in (the NPS table's, the dispute columns', a few others) falls back to its name even in id mode: writing to the empty string instead would fail every write to that table the moment ids were switched on, which is exactly how a survey prompt ends up asking forever without ever saving.
+ */
 export function fieldKey(field: FieldDef): string {
-	return FIELD_MODE === "id" ? field.id : field.name
+	return FIELD_MODE === "id" && field.id !== "" ? field.id : field.name
 }
 
 /** filterByFormula cannot use field ids. */

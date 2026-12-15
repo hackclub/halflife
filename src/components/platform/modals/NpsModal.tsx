@@ -5,7 +5,9 @@ import { Modal, ModalTitle } from "@/components/platform/modals/Modal"
 import { setNpsNudgeActive } from "@/components/platform/modals/nps-nudge"
 import { Button, Field, TextArea } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
+import { npsSnoozeActive } from "@/lib/nps"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
+import { useStore } from "@/lib/store"
 
 const SCORE_HINT = ["Not at all likely", "", "", "", "", "", "", "", "", "", "Extremely likely"]
 
@@ -59,11 +61,33 @@ function ScorePicker({
 }
 
 /**
+ * Where a dismissed follow-up is snoozed until, per maker: the browser store, because the snooze is about not nagging on this browser's visits now, and the server has no column for it. Unreadable (private mode, cleared storage) reads as never snoozed, so the follow-up simply asks again.
+ */
+const snoozeKey = (userId: string): string => `halflife:nps-snooze:${userId}`
+
+function snoozedAt(userId: string): number | null {
+	try {
+		const raw = localStorage.getItem(snoozeKey(userId))
+		const parsed = raw === null ? null : Number(raw)
+		return parsed !== null && Number.isFinite(parsed) ? parsed : null
+	} catch {
+		return null
+	}
+}
+
+function snoozeFor(userId: string): void {
+	try {
+		localStorage.setItem(snoozeKey(userId), String(Date.now()))
+	} catch {}
+}
+
+/**
  * The NPS flow in two steps, so the dashboard never opens with a wall of fields.
  *
- * The score is the gate: a blocking modal with only the 0-10 picker, and nothing behind it reachable until a score is saved. Once the score is in, the follow-up opens – also blocking, and also uncloseable until at least one text answer is sent. The score can be changed in that second step, defaulted to the one already saved.
+ * The score is the gate: a blocking modal with only the 0-10 picker, and nothing behind it reachable until a score is saved. Once the score is in, the follow-up opens – dismissible, and snoozed for a week when dismissed, because an uncloseable second step is what made the prompt feel like it ignored the answer already given. The score can be changed in that second step, defaulted to the one already saved.
  */
 export function NpsGate() {
+	const { viewer } = useStore()
 	const [loaded, setLoaded] = useState(false)
 	const [skipped, setSkipped] = useState(false)
 	const [score, setScore] = useState<number | null>(null)
@@ -87,6 +111,9 @@ export function NpsGate() {
 				if ("skipped" in payload) setSkipped(true)
 				if (typeof payload.score === "number") setScore(payload.score)
 				if (payload.textsDone) setTextsDone(true)
+				// A score saved and a follow-up dismissed snoozes the follow-up only: the score was the gate, the texts were the nudge, and nagging about them on every visit is what made the prompt feel like it ignored the last answer.
+				else if (typeof payload.score === "number" && npsSnoozeActive(snoozedAt(viewer.id), Date.now()))
+					setSkipped(true)
 			} catch {
 				// Unreachable status never blocks, for the reason above.
 				if (!cancelled) setSkipped(true)
@@ -97,7 +124,7 @@ export function NpsGate() {
 		return () => {
 			cancelled = true
 		}
-	}, [])
+	}, [viewer.id])
 
 	const needsScore = loaded && !skipped && score === null
 	const showFollowUp = loaded && !skipped && score !== null && !textsDone
@@ -128,6 +155,12 @@ export function NpsGate() {
 		} finally {
 			setSavingScore(false)
 		}
+	}
+
+	/** Dismiss the follow-up for a week: the score stands, the texts are asked again after the snooze window, and nothing else on the dashboard queues behind this modal in the meantime. */
+	const snooze = () => {
+		snoozeFor(viewer.id)
+		setSkipped(true)
 	}
 
 	async function submitTexts() {
@@ -189,7 +222,6 @@ export function NpsGate() {
 			{showFollowUp && (
 				<Modal
 					accent="var(--color-coral)"
-					dismissible={false}
 					footer={
 						<>
 							{textsError ? (
@@ -202,15 +234,18 @@ export function NpsGate() {
 								</p>
 							) : (
 								<p className="hand mr-auto min-w-0 flex-1 text-[0.78rem] leading-snug text-navy-soft">
-									Add at least one answer to carry on.
+									Add at least one answer – or come back later.
 								</p>
 							)}
+							<Button onClick={snooze} variant="outline">
+								Remind me later
+							</Button>
 							<Button disabled={savingTexts || !hasTexts} onClick={() => void submitTexts()} variant="solid">
 								{savingTexts ? "Sending…" : "Send feedback"}
 							</Button>
 						</>
 					}
-					onClose={() => {}}
+					onClose={snooze}
 					open
 				>
 					<ModalTitle sub="The score is the one you already gave us – change it if you like. Add at least one answer to carry on. No pressure, you can grill us if you want.">

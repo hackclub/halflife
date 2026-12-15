@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test"
 import {
 	CURRENT_NPS_ROUND,
 	combineNpsSummaries,
+	hasUsedSite,
 	isWithinFirstDay,
 	NPS_ROUNDS,
+	NPS_SNOOZE_MS,
 	type NpsRound,
+	npsSnoozeActive,
 	summariseNps,
 	summariseRecentNps,
 } from "@/lib/nps"
@@ -136,5 +139,31 @@ describe("combineNpsSummaries", () => {
 	test("has no score when nothing has answered in any summary", () => {
 		expect(combineNpsSummaries([])).toEqual({ detractors: 0, passives: 0, promoters: 0, responses: 0, score: null })
 		expect(combineNpsSummaries([null])).toEqual({ detractors: 0, passives: 0, promoters: 0, responses: 0, score: null })
+	})
+})
+
+describe("hasUsedSite", () => {
+	test("an account with no session, hand-in or post has not used the site yet", () => {
+		expect(hasUsedSite({ posts: false, sessions: false, submissions: false })).toBe(false)
+	})
+
+	test("any one of them is use", () => {
+		expect(hasUsedSite({ posts: true, sessions: false, submissions: false })).toBe(true)
+		expect(hasUsedSite({ posts: false, sessions: true, submissions: false })).toBe(true)
+		expect(hasUsedSite({ posts: false, sessions: false, submissions: true })).toBe(true)
+	})
+})
+
+describe("npsSnoozeActive", () => {
+	const now = Date.UTC(2026, 11, 15, 12)
+
+	test("a snooze inside the window holds the follow-up off", () => {
+		expect(npsSnoozeActive(now - HOUR_MS, now)).toBe(true)
+		expect(npsSnoozeActive(now - NPS_SNOOZE_MS + 1, now)).toBe(true)
+	})
+
+	test("a snooze at or past the window asks again", () => {
+		expect(npsSnoozeActive(now - NPS_SNOOZE_MS, now)).toBe(false)
+		expect(npsSnoozeActive(null, now)).toBe(false)
 	})
 })
