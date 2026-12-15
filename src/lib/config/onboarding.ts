@@ -97,9 +97,15 @@ export interface StarterProject {
 	readonly capped?: boolean
 	readonly description: string
 	readonly guideUrl: string
+	/** Rough first-build estimate for a beginner following the guide, like the display guides'. Absent where the starter is a set of guides with their own estimates. */
+	readonly hours?: number
 	readonly id: string
+	/** How much workshop the starter assumes, for the guides index. Absent with `hours`, for the same reason. */
+	readonly level?: "Easiest" | "Easy" | "Medium"
 	/** What goes on the board, for the card's parts line. */
 	readonly parts: readonly string[]
+	/** What to have installed or set up before the guide makes sense – the steps the guides themselves skip past. */
+	readonly prereqs?: readonly string[]
 	/** Left out for a starter that is a set of guides rather than one board, so there are no project files to link. */
 	readonly repoUrl?: string
 	/** The weeks it is offered in. */
@@ -113,8 +119,15 @@ export const STARTER_PROJECTS = [
 		// The project's own README, trimmed.
 		description: "A tiny motion-controlled digital pet, basically a desktop Tamagotchi. Totally not a Starboy.",
 		guideUrl: "https://github.com/SharKingStudios/Starbie/blob/main/Week%201%20Guide.md",
+		hours: 6,
 		id: "starbie",
+		level: "Easy",
 		parts: ["XIAO ESP32-C3", "OLED screen", "MPU6050 motion sensor", "DHT11 sensor"],
+		prereqs: [
+			"Install KiCad",
+			"Download and install the week 1 library care package",
+			"Install the Arduino IDE for the firmware",
+		],
 		repoUrl: "https://github.com/SharKingStudios/Starbie",
 		// Week one's starter, offered only in its own week. Week 5 (freestyle) has no starter, so that week offers none: listing Starbie for it would hand out the week-one guide under a different theme.
 		themes: [Theme.PCB],
@@ -125,8 +138,14 @@ export const STARTER_PROJECTS = [
 		description:
 			"A custom 3D-printed marble race, designed from scratch! You'll learn how to design your own course and make cool tracks.",
 		guideUrl: "https://github.com/karnxx/merbl/blob/main/guide.md",
+		hours: 8,
 		id: "merbl",
+		level: "Medium",
 		parts: ["3D printed track"],
+		prereqs: [
+			"Create a free Onshape account in your browser",
+			"Install a slicer (Bambu Studio or PrusaSlicer) for printing the parts",
+		],
 		repoUrl: "https://github.com/karnxx/merbl",
 		themes: [Theme.CAD],
 		title: "Merbl run",
@@ -136,8 +155,11 @@ export const STARTER_PROJECTS = [
 		description:
 			"Learn PCB design by creating your own custom MIDI keypad with switches, sliders, rotary encoders, neopixels and capacitive touch!",
 		guideUrl: "https://github.com/KaiPereira/MIDI-Keypad/blob/master/README.md",
+		hours: 6,
 		id: "midi",
+		level: "Easy",
 		parts: ["ESP32-S3-Zero", "Kailh Choc switches", "Slide potentiometers", "EC11 rotary encoder", "SK6812 neopixels"],
+		prereqs: ["Install KiCad", "Install the Arduino IDE for the firmware"],
 		repoUrl: "https://github.com/KaiPereira/MIDI-Keypad",
 		themes: [Theme.SYNTH],
 		title: "Midi Keyboard",
@@ -149,6 +171,7 @@ export const STARTER_PROJECTS = [
 		guideUrl: "/display-guides",
 		id: "displays",
 		parts: ["LEDs", "7-segment", "NeoPixels", "LED matrix", "OLED", "TFT"],
+		prereqs: ["Install KiCad"],
 		themes: [Theme.DISPLAYS],
 		title: "Displays",
 	},
@@ -167,6 +190,15 @@ export function seesStarterProjects(experience: HardwareExperience | null): bool
 
 export function getStarterProject(id: string): StarterProject | undefined {
 	return STARTER_PROJECTS.find(p => p.id === id)
+}
+
+/**
+ * The starter a week offers, by its theme – for surfaces that meet a maker mid-week on a project of their own, where the guide is a resource rather than the project they took.
+ *
+ * Takes the theme as the plain string the store's weeks carry; only a known theme matches.
+ */
+export function starterForTheme(theme: string): StarterProject | undefined {
+	return STARTER_PROJECTS.find(p => p.themes.some(t => t === theme))
 }
 
 const normalise = (text: string | null) =>
