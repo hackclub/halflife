@@ -123,7 +123,7 @@ describe("checkpointsFor", () => {
 		const cps = checkpointsFor(week2(), [1200], () => false, 6)
 		expect(cps.find(c => c.id === "w2-reel-2")).toMatchObject({
 			blurb: "What has changed since the last one.",
-			reelBrief: "Put the last version next to this one and say what moved.",
+			reelBrief: "Put the last version next to this one and say what moved, in voice or in the caption.",
 			title: "15h progress reel",
 		})
 	})
