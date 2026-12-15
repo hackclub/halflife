@@ -53,6 +53,8 @@ export interface TicketDbEvidence {
 export type TicketMirrorState = "queued" | "resolved-edited" | "unknown"
 
 export interface TicketMirrorEvidence {
+	/** Who the mirror says resolved it, when its resolved wording names them. */
+	resolvedBy: string | null
 	state: TicketMirrorState
 	ts: string
 }
@@ -82,6 +84,7 @@ export interface TicketThreadAudit {
 	dbResolved: boolean
 	helpChannel: string
 	helpTs: string | null
+	mirrorResolvedBy: string | null
 	mirrorState: TicketMirrorState | null
 	mirrorTs: string | null
 	parentPending: boolean
@@ -89,6 +92,15 @@ export interface TicketThreadAudit {
 	reasons: string[]
 	reminderText: string | null
 	reminderTs: string | null
+}
+
+/** Who resolved a ticket according to its mirror: the mention in the resolved top-level text, else in the blocks' resolved note. */
+function mirrorResolvedBy(message: SlackHistoryMessage): string | null {
+	return (
+		/Ticket resolved by <@([A-Z0-9]+)>/.exec(message.text ?? "")?.[1]
+		?? /helped by <@([A-Z0-9]+)>/.exec(JSON.stringify(message.blocks ?? []))?.[1]
+		?? null
+	)
 }
 
 /** The queued/resolved wording of a tickets-channel mirror, read off its top-level text. */
@@ -111,7 +123,7 @@ export function findTicketMirror(
 	const matches = messages.flatMap(message => {
 		if (!message.ts) return []
 		if (!message.text?.includes(digits) && !JSON.stringify(message.blocks ?? []).includes(digits)) return []
-		return [{ state: mirrorStateForText(message.text), ts: message.ts }]
+		return [{ resolvedBy: mirrorResolvedBy(message), state: mirrorStateForText(message.text), ts: message.ts }]
 	})
 	return matches.find(match => match.state === "queued") ?? matches[0] ?? null
 }
@@ -148,6 +160,7 @@ export function classifyTicketThread(input: TicketThreadAuditInput): TicketThrea
 		dbResolved: input.dbTicket !== null && input.dbTicket.resolvedAt !== null,
 		helpChannel: input.helpChannel,
 		helpTs: parent?.ts ?? null,
+		mirrorResolvedBy: input.mirror?.resolvedBy ?? null,
 		mirrorState: input.mirror?.state ?? null,
 		mirrorTs: input.mirror?.ts ?? null,
 		parentPending: reactionNames.has(PENDING_REACTION),

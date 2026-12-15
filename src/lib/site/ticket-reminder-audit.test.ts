@@ -91,7 +91,7 @@ describe("findTicketMirror", () => {
 			],
 			"1757.0001",
 		)
-		expect(mirror).toEqual({ state: "queued", ts: "1757.0010" })
+		expect(mirror).toEqual({ resolvedBy: null, state: "queued", ts: "1757.0010" })
 	})
 
 	test("matches an edited-resolved mirror by the permalink in its blocks, and prefers a queued one", () => {
@@ -105,13 +105,17 @@ describe("findTicketMirror", () => {
 			text: "Ticket resolved by <@UHELPER>",
 			ts: "1757.0010",
 		}
-		expect(findTicketMirror([edited], "1757.0001")).toEqual({ state: "resolved-edited", ts: "1757.0010" })
+		expect(findTicketMirror([edited], "1757.0001")).toEqual({
+			resolvedBy: "UHELPER",
+			state: "resolved-edited",
+			ts: "1757.0010",
+		})
 		expect(
 			findTicketMirror(
 				[edited, { text: "Reopened ticket from <@UAUTHOR>: https://x/p17570001", ts: "1757.0020" }],
 				"1757.0001",
 			),
-		).toEqual({ state: "queued", ts: "1757.0020" })
+		).toEqual({ resolvedBy: null, state: "queued", ts: "1757.0020" })
 	})
 
 	test("returns null when no mirror mentions the question", () => {
@@ -158,6 +162,7 @@ describe("classifyTicketThread", () => {
 		expect(byReaction.reminderText).toBe(DENIAL)
 
 		const byMirror = thread([parent(), botReply({ blocks: undefined, text: DENIAL })], null, {
+			resolvedBy: null,
 			state: "queued",
 			ts: "1757.0010",
 		})
@@ -176,6 +181,14 @@ describe("classifyTicketThread", () => {
 			botReply({ blocks: undefined, text: DENIAL }),
 		])
 		expect(byReaction.category).toBe("clobbered-resolved")
+
+		const byMirror = thread([parent(), botReply({ blocks: undefined, text: DENIAL })], null, {
+			resolvedBy: "UHELPER",
+			state: "resolved-edited",
+			ts: "1757.0010",
+		})
+		expect(byMirror.category).toBe("clobbered-resolved")
+		expect(byMirror.mirrorResolvedBy).toBe("UHELPER")
 	})
 
 	test("sends a clobbered reminder with conflicting or missing evidence to review, never to candidates", () => {
