@@ -3,12 +3,28 @@
 import { WeekPainting } from "@/components/platform/art"
 import { IconChevronsUp } from "@/components/platform/icons"
 import { onAccent } from "@/components/platform/ui"
+import { useNow } from "@/lib/browser-state"
 import { weekHandsInLine } from "@/lib/config/repo-checks"
+import { formatDeadlineLocal } from "@/lib/deadline"
 import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
 
 export function WeekBanner({ week, index }: { week: Week; index: number }) {
-	const { deadlineOf, designDeadline, phaseStatusOf, stateOf, weekPassed, weeks } = useStore()
+	const {
+		deadlineOf,
+		designDeadline,
+		designDeadlineAt,
+		phaseStatusOf,
+		stateOf,
+		weekClosesAtMs,
+		weekExtension,
+		weekPassed,
+		weeks,
+	} = useStore()
+	const nowDate = useNow()
+	// The design deadline in the reader's own timezone once mounted; the programme-zone string until then.
+	const designDeadlineShown =
+		nowDate !== null && designDeadlineAt !== null ? formatDeadlineLocal(designDeadlineAt) : designDeadline
 	const done = week.checkpoints.filter(c => stateOf(c.id).done).length
 	const handsIn = weekHandsInLine(week.theme)
 	const status = phaseStatusOf(week.id)
@@ -27,8 +43,8 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 						? "Rejected"
 						: passed
 							? week.phase === "design"
-								? `This week has passed – you can still submit what you have${designDeadline ? ` until ${designDeadline}` : ""}`
-								: "This week has passed"
+								? `This week has passed – you can still submit what you have${designDeadlineShown ? ` until ${designDeadlineShown}` : ""}, but its journal is frozen`
+								: "This week has passed – its journal is frozen"
 							: null
 	// The nearest earlier week of this phase that passed with nothing handed in, named on the first open week of the phase – the one place a maker choosing what to do next will read it.
 	const owedWeek = weeks.findLast(
@@ -37,7 +53,18 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 	const isFirstOpenWeekOfPhase = weeks.find(w => w.phase === week.phase && !weekPassed(w.id))?.id === week.id
 	const owedLine =
 		isFirstOpenWeekOfPhase && owedWeek
-			? `Week ${owedWeek.id} is still owed – you can still submit what you have${week.phase === "design" && designDeadline ? ` until ${designDeadline}` : ""}`
+			? `Week ${owedWeek.id} is still owed – you can still submit what you have${week.phase === "design" && designDeadlineShown ? ` until ${designDeadlineShown}` : ""}`
+			: null
+	// A week-extension grant on the first open week of a phase is how a late joiner's passed weeks were reopened
+	// (onboarding grants them, `grantLateJoinerWindows`), so the banner says so instead of leaving the reopened week unexplained.
+	const closes = weekClosesAtMs(week.id)
+	const lateLine =
+		isFirstOpenWeekOfPhase
+		&& weekExtension(week.id) === "week"
+		&& closes !== null
+		&& nowDate !== null
+		&& closes > nowDate.getTime()
+			? `You joined after this week closed, so it was reopened for you until ${formatDeadlineLocal(closes)} – its journal freezes then like everyone else's.`
 			: null
 
 	return (
@@ -67,6 +94,9 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 						)}
 						{owedLine && (
 							<p className="mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug font-semibold sm:block">{owedLine}</p>
+						)}
+						{lateLine && (
+							<p className="mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug font-semibold sm:block">{lateLine}</p>
 						)}
 					</div>
 					{/* Square, where the drawn scene was 5:4, and a size up from its 64/74 height: the painting sits inside its own canvas with a margin, so at the old height it read smaller than the scene it replaces. `sticker-shadow` rather than a plain drop, because a die-cut sticker is exactly what that shadow is for. */}

@@ -10,6 +10,7 @@ import { Button, Chip, Field, OptionRow, Panel } from "@/components/platform/ui"
 import { STARTER_MODIFICATION_NOTE } from "@/lib/config/onboarding"
 import { weekHandsInLine } from "@/lib/config/repo-checks"
 import { cx } from "@/lib/cx"
+import { formatDeadlineLocal } from "@/lib/deadline"
 import type { HardwareExperience } from "@/lib/enums"
 import type { OnboardingView } from "@/lib/onboarding-view"
 import { EXAMPLE_JOURNAL_URL } from "@/lib/routes"
@@ -158,6 +159,16 @@ export function WeekStep({ flow }: { flow: OnboardingFlowContext }) {
 			{handsIn && (
 				<p className="hand text-[0.88rem] leading-snug text-navy-soft">
 					{handsIn} – the reviewer checklist in the submit sheet spells out exactly what each of those needs.
+				</p>
+			)}
+			{/* Saying the late-joiner deal out loud at the moment it is granted: without this a maker joining in week 3
+			    cannot tell whether week 1's project is still possible, or until when. */}
+			{view.lateJoinerUntil && (
+				<p className="max-w-[62ch] text-[0.92rem] leading-relaxed text-navy-soft">
+					<strong className="font-extrabold text-navy">Joining in week {view.programWeek}?</strong> This project&rsquo;s
+					design and build weeks had already closed, so we reopened them for you until{" "}
+					{formatDeadlineLocal(new Date(view.lateJoinerUntil))}. Journal and hand in by then – after that its journal
+					freezes like everyone else&rsquo;s. Need longer? Ask in the Slack channel for an extension.
 				</p>
 			)}
 

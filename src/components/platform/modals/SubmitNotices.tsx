@@ -2,10 +2,11 @@
 
 import Link from "next/link"
 
-import { IconCamera, IconPencil, IconWarning } from "@/components/platform/icons"
+import { IconCamera, IconClock, IconPencil, IconWarning } from "@/components/platform/icons"
 import { useNow } from "@/lib/browser-state"
 import { MIN_PROJECT_DESCRIPTION_CHARS } from "@/lib/config/program"
 import { cx } from "@/lib/cx"
+import { formatDeadlineLocal } from "@/lib/deadline"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
 import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { useStore } from "@/lib/store"
@@ -38,6 +39,31 @@ function ClosingNotice({ weekId }: { weekId: number }) {
 			tone="gold"
 		>
 			Hand it in now. A submission after the lock is refused, and it will not be taken in next week.
+		</SubmitNotice>
+	)
+}
+
+/** A live extension on this hand-in, said out loud: the countdown already moves, but nothing until now told the maker why, or whose grant it is. */
+function ExtensionNotice({ weekId }: { weekId: number }) {
+	const { weekClosesAtMs, weekExtension } = useStore()
+	const nowDate = useNow(60_000)
+	const kind = weekExtension(weekId)
+	const closes = weekClosesAtMs(weekId)
+	if (
+		nowDate === null
+		|| closes === null
+		|| closes <= nowDate.getTime()
+		|| (kind !== "account" && kind !== "project" && kind !== "week")
+	)
+		return null
+	const on = kind === "account" ? "your account" : kind === "project" ? "this project" : "this week"
+	return (
+		<SubmitNotice
+			icon={<IconClock className="mt-0.5 shrink-0 text-xl text-gold-ink" />}
+			title="You have an extension on this hand-in."
+			tone="gold"
+		>
+			Granted on {on}, it keeps this open until {formatDeadlineLocal(closes)} – past this week&rsquo;s Sunday close.
 		</SubmitNotice>
 	)
 }
@@ -77,6 +103,7 @@ export function SubmitNotices({ sheet }: { sheet: SubmitSheet }) {
 	return (
 		<>
 			<ClosingNotice weekId={week.id} />
+			<ExtensionNotice weekId={week.id} />
 			{resubmitting && (
 				<SubmitNotice
 					icon={

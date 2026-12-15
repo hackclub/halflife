@@ -6,6 +6,8 @@ function state(overrides: Partial<OnboardingStateData> = {}): OnboardingStateDat
 	return {
 		completed: false,
 		experience: null,
+		lateJoinerUntil: null,
+		programWeek: 3,
 		project: {
 			description: null,
 			id: "proj_1",
@@ -44,6 +46,13 @@ describe("toOnboardingView", () => {
 		expect(view.stepCount).toBe(5)
 		expect(view.steps.length).toBeGreaterThan(0)
 		expect(view.weekIntro?.painting).toBe(Theme.PCB)
+	})
+
+	test("carries the late-joiner window through as ISO, or null", () => {
+		const until = new Date("2026-12-29T00:00:00Z")
+		expect(toOnboardingView(state({ lateJoinerUntil: until })).lateJoinerUntil).toBe(until.toISOString())
+		expect(toOnboardingView(state({ lateJoinerUntil: until })).programWeek).toBe(3)
+		expect(toOnboardingView(state()).lateJoinerUntil).toBeNull()
 	})
 
 	test("falls back to empty text and no intro for unknown data", () => {

@@ -3,6 +3,7 @@
 import { IconClock } from "@/components/platform/icons"
 import { onAccent } from "@/components/platform/ui"
 import { useClock, useNow } from "@/lib/browser-state"
+import { formatDeadlineLocal } from "@/lib/deadline"
 import { COUNTDOWN_UNITS, type CountdownParts, countdownFigure, countdownParts } from "@/lib/site/countdown"
 import { useStore } from "@/lib/store"
 import type { Week } from "@/lib/types"
@@ -64,6 +65,8 @@ export function DeadlinePlate({
 	const remaining = useRemaining(closesAt)
 	const parts = remaining === null ? null : countdownParts(remaining)
 	const { text, pill } = onAccent(accent)
+	// The pill names the close in the reader's own timezone once mounted (the server string until then, so first paint matches).
+	const shownDeadline = deadline ? (remaining === null ? deadline : formatDeadlineLocal(closesAt)) : deadline
 
 	return (
 		<div className="mt-8 flex justify-center px-1">
@@ -100,7 +103,7 @@ export function DeadlinePlate({
 					{note && <p className="mt-2 text-[0.82rem] font-semibold">{note}</p>}
 					{deadline && (
 						<p className="label mt-2 rounded-[999px] p-[0.3rem_0.9rem]" style={{ background: pill }}>
-							{pillText} {deadline}
+							{pillText} {shownDeadline}
 						</p>
 					)}
 				</div>

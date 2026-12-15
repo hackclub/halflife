@@ -18,6 +18,8 @@ export interface StarterProjectView {
 export interface OnboardingStateData {
 	completed: boolean
 	experience: HardwareExperience | null
+	lateJoinerUntil: Date | null
+	programWeek: number
 	project: {
 		id: string
 		title: string
@@ -40,6 +42,10 @@ export interface OnboardingView {
 	completed: boolean
 	experience: HardwareExperience | null
 	experienceOptions: readonly { value: HardwareExperience; label: string; hint: string }[]
+	/** When this late joiner's reopened weeks run until (ISO), or null when onboarding reopened nothing still open. */
+	lateJoinerUntil: string | null
+	/** The programme week happening now. */
+	programWeek: number
 	project: {
 		title: string
 		description: string
@@ -92,6 +98,8 @@ export const OnboardingViewSchema: z.ZodType<OnboardingView> = z.object({
 	completed: z.boolean(),
 	experience: HardwareExperienceSchema.nullable(),
 	experienceOptions: z.array(z.object({ hint: z.string(), label: z.string(), value: HardwareExperienceSchema })),
+	lateJoinerUntil: z.string().nullable(),
+	programWeek: z.number(),
 	project: z.object({
 		description: z.string(),
 		requestedTier: z.number().nullable(),
@@ -159,6 +167,8 @@ export function toOnboardingView(state: OnboardingStateData): OnboardingView {
 		completed: state.completed,
 		experience: state.experience,
 		experienceOptions: EXPERIENCE_OPTIONS,
+		lateJoinerUntil: state.lateJoinerUntil?.toISOString() ?? null,
+		programWeek: state.programWeek,
 		project: {
 			description: state.project.description ?? "",
 			requestedTier: state.project.requestedTier,
