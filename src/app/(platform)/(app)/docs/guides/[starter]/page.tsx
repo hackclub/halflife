@@ -49,19 +49,20 @@ export default async function GuidePage({ params }: { params: Promise<{ starter:
 
 	return (
 		<div className="mx-auto w-full max-w-200 px-4 pt-2 sm:px-8">
-			<Link
-				className="mb-4 inline-flex items-center gap-1.5 text-[0.85rem] font-semibold text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
-				href="/docs/guides"
-			>
-				<IconChevronLeft aria-hidden="true" /> All guides
-			</Link>
+			{/* The sign first, tucked under the top bar like every other platform page – the back link sits under it rather than pushing it down into the page. */}
 			<PageSign
 				color={accent}
 				ink={onAccent(accent).text}
 				label={`${themeLabel(theme)} starter`}
 				sub={starter.description}
 			/>
-			{meta.length > 0 && <p className="hand -mt-4 mb-6 text-[0.88rem] text-navy-soft">{meta.join(" · ")}</p>}
+			{meta.length > 0 && <p className="hand -mt-4 text-[0.88rem] text-navy-soft">{meta.join(" · ")}</p>}
+			<Link
+				className="mt-3 mb-6 inline-flex items-center gap-1.5 text-[0.85rem] font-semibold text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
+				href="/docs/guides"
+			>
+				<IconChevronLeft aria-hidden="true" /> All guides
+			</Link>
 
 			<div className="grid gap-9">
 				<section>
