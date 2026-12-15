@@ -7,7 +7,7 @@ import { cx } from "@/lib/cx"
 import { FUNDING_STATE_TEXT, fundingChipTone } from "@/lib/funding-state"
 import { fmtDate, fmtHours } from "@/lib/projects"
 import type { ProjectPageData } from "@/lib/queries/project-page"
-import { REVIEW_STATUS_DOT, REVIEW_STATUS_TEXT, reviewChipTone } from "@/lib/review-state"
+import { queueLabel, REVIEW_STATUS_DOT, REVIEW_STATUS_TEXT, reviewChipTone, waitingLabel } from "@/lib/review-state"
 import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { useStoreUi } from "@/lib/store"
 
@@ -102,6 +102,22 @@ export function SubmissionBudgetPanel({ phases }: { phases: ProjectPageData["pha
 	)
 }
 
+/**
+ * Where a hand-in still waiting sits: handed in when, how long it has been there, and its place in the queue – or the approval already made, held for the final check.
+ *
+ * Null when the phase is not waiting on a review. Decided phases already carry their decided date in the header row.
+ */
+function waitingLine(phase: ProjectPageData["phases"][number]): string | null {
+	if (phase.status !== "in_review" || phase.submittedAt === null) return null
+	const handedIn = `Handed in ${fmtDate(phase.submittedAt)}`
+	if (phase.provisionalApproval)
+		return phase.provisionalAt === null
+			? handedIn
+			: `${handedIn} · reviewer approved ${fmtDate(phase.provisionalAt)} · final check under way`
+	if (phase.waitingDays === null) return handedIn
+	return `${handedIn} · ${waitingLabel(phase.waitingDays)}${phase.queueAhead === null ? "" : ` · ${queueLabel(phase.queueAhead)}`}`
+}
+
 export function ReviewState({
 	projectId,
 	phases,
@@ -125,14 +141,25 @@ export function ReviewState({
 				{phases.map(p => {
 					const negative = p.status === "update_requested" || p.status === "rejected"
 					const remaining = Math.max(0, p.submissionLimit - p.submissionsUsed)
+					const waiting = waitingLine(p)
 					return (
 						<li className="grid gap-2.5" key={p.phase}>
 							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-								<span aria-hidden className={cx("size-2.5 shrink-0 rounded-full", REVIEW_STATUS_DOT[p.status])} />
+								<span
+									aria-hidden
+									className={cx(
+										"size-2.5 shrink-0 rounded-full",
+										p.provisionalApproval ? "bg-teal" : REVIEW_STATUS_DOT[p.status],
+									)}
+								/>
 								<span className="text-[0.95rem] font-extrabold text-navy">
 									{p.phase === "DESIGN" ? "Design" : "Build"}
 								</span>
-								<Chip tone={reviewChipTone(p.status)}>{REVIEW_STATUS_TEXT[p.status]}</Chip>
+								{p.provisionalApproval ? (
+									<Chip tone="teal">reviewer approved · final check</Chip>
+								) : (
+									<Chip tone={reviewChipTone(p.status)}>{REVIEW_STATUS_TEXT[p.status]}</Chip>
+								)}
 								{p.fundingState && (
 									<Chip tone={fundingChipTone(p.fundingState)}>{FUNDING_STATE_TEXT[p.fundingState]}</Chip>
 								)}
@@ -140,6 +167,8 @@ export function ReviewState({
 									<span className="hand text-[0.82rem] text-navy-soft">decided {fmtDate(p.reviewedAt)}</span>
 								)}
 							</div>
+
+							{waiting && <p className="hand text-[0.84rem] leading-snug text-navy-soft">{waiting}</p>}
 
 							<PhaseHours phase={p} />
 

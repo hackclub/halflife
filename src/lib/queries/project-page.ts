@@ -3,7 +3,7 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import { type BomLine, bomLockReason, listBom } from "@/lib/bom"
 import { THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewResult } from "@/lib/enums"
+import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewPass, type ReviewResult } from "@/lib/enums"
 import type { FundingState } from "@/lib/funding-state"
 import { designFundingStates } from "@/lib/funding-state-queries"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
@@ -15,9 +15,10 @@ import { projectDescriptionLockReason, projectEditLockReason } from "@/lib/progr
 import { deleteBlockReason } from "@/lib/project-delete"
 import { getRepoSyncState, type RepoSyncState } from "@/lib/repo-sync"
 import { submissionBudget } from "@/lib/resubmissions"
+import { approvalStage, isProvisionalApproval } from "@/lib/review-state"
 import { withFields } from "@/lib/rows"
 import { type ProjectThumbnail, projectThumbnail } from "@/lib/thumbnail"
-import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
+import { DAY_MS, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 import { publicUrlFor } from "@/lib/uploads/r2"
 
 /**
@@ -124,6 +125,20 @@ export interface PhaseReview {
 	/** Where an approved design's money stands. Only the design phase carries one, and only with a grant to wait on. */
 	fundingState: FundingState | null
 	phase: Phase
+	/**
+	 * Whether a reviewer has already approved this hand-in at T1 while the phase still reads in review, held for an admin's final check at T2.
+	 *
+	 * The phase status alone cannot tell that from a fresh hand-in awaiting its first review, and a maker told only "in review" reads a decided approval as weeks of nothing happening.
+	 */
+	provisionalApproval: boolean
+	/** When that T1 approval landed, epoch ms. Null unless {@link PhaseReview.provisionalApproval}. */
+	provisionalAt: number | null
+	/**
+	 * How many older hand-ins are still unresolved ahead of this phase's latest one in the FIFO review queue.
+	 *
+	 * Null unless the latest hand-in is itself still waiting in that queue: a phase held for T2 has left it, resolved, and a decided phase has no place in it.
+	 */
+	queueAhead: number | null
 	/** When it was decided, epoch ms. */
 	reviewedAt: number | null
 	status: PhaseStatus
@@ -134,6 +149,8 @@ export interface PhaseReview {
 	submissionsUsed: number
 	/** When the latest submission for this phase was handed in, epoch ms. */
 	submittedAt: number | null
+	/** Whole days the latest hand-in has been waiting, while the phase is in review. Null otherwise. */
+	waitingDays: number | null
 }
 
 export interface ProjectPageData {
@@ -294,6 +311,10 @@ function phaseReviewFor(
 		designReviewedAt: Date | null
 		designStatus: PhaseStatus
 		hackatimeLinks: readonly { cachedSeconds: number | null; hoursApproved: number | null; phase: Phase }[]
+		/** Unresolved hand-ins ahead of each submission id in the FIFO review queue, by submission id. */
+		queueAheadById: ReadonlyMap<string, number>
+		/** When this page was read, epoch ms – the "now" a waiting hand-in's age is counted against. */
+		now: number
 		submissions: readonly {
 			createdAt: Date
 			id: string
@@ -307,6 +328,15 @@ function phaseReviewFor(
 				resolvedById: string | null
 			} | null
 			phase: Phase
+			resolvedAt: Date | null
+			reviews: readonly {
+				createdAt: Date
+				invalidated: boolean
+				pass: ReviewPass
+				result: ReviewResult
+				reviewerId: string | null
+				unifiedApprovedAt: Date | null
+			}[]
 		}[]
 		workSessions: readonly ProjectSessionRow[]
 	},
@@ -315,10 +345,30 @@ function phaseReviewFor(
 	userId: string,
 ): PhaseReview {
 	const isDesign = phase === Phase.DESIGN
+	const status = isDesign ? project.designStatus : project.buildStatus
 	const budget = submissionBudget(project.submissions, phase)
-	const latest = project.submissions
+	// The newest hand-in, by the queue's own order (handed in, then id), so the submitted-at and the queue place below name the same row the queue would.
+	const latestSubmission =
+		project.submissions
+			.filter(s => s.phase === phase)
+			.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))[0] ?? null
+	const latest = latestSubmission?.createdAt ?? null
+	// A T1 approval held for T2 leaves the submission resolved and the phase in_review, so the status alone would call a decided hand-in an untouched one. The reviews are read in the same shape the T2 queue's own test takes, timestamps as ISO strings included.
+	const reviews = project.submissions
 		.filter(s => s.phase === phase)
-		.reduce<Date | null>((at, s) => (!at || s.createdAt > at ? s.createdAt : at), null)
+		.flatMap(s =>
+			s.reviews.map(review => ({
+				...review,
+				unifiedApprovedAt: review.unifiedApprovedAt?.toISOString() ?? null,
+			})),
+		)
+	const provisionalApproval = isProvisionalApproval(status, reviews)
+	const provisionalAt = provisionalApproval
+		? (reviews
+				.filter(review => !review.invalidated && approvalStage(review) === "T1")
+				.reduce<Date | null>((at, review) => (!at || review.createdAt > at ? review.createdAt : at), null)
+				?.getTime() ?? null)
+		: null
 	const disputed = project.submissions
 		.filter(s => s.phase === phase && Boolean(s.dispute))
 		.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.dispute
@@ -367,11 +417,21 @@ function phaseReviewFor(
 		entryDeflatedHours,
 		fundingState: isDesign ? designFunding : null,
 		phase,
+		provisionalApproval,
+		provisionalAt,
+		queueAhead:
+			latestSubmission && latestSubmission.resolvedAt === null
+				? (project.queueAheadById.get(latestSubmission.id) ?? null)
+				: null,
 		reviewedAt: (isDesign ? project.designReviewedAt : project.buildReviewedAt)?.getTime() ?? null,
-		status: isDesign ? project.designStatus : project.buildStatus,
+		status,
 		submissionLimit: budget.limit,
 		submissionsUsed: budget.used,
 		submittedAt: latest?.getTime() ?? null,
+		waitingDays:
+			status === PhaseStatus.in_review && latest
+				? Math.max(0, Math.floor((project.now - latest.getTime()) / DAY_MS))
+				: null,
 	}
 }
 
@@ -403,6 +463,9 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		.include("submissions", submissions =>
 			submissions
 				.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult")
+				.include("reviews", reviews =>
+					reviews.select("createdAt", "invalidated", "pass", "result", "reviewerId", "unifiedApprovedAt"),
+				)
 				.include("dispute", dispute =>
 					dispute
 						.select("createdAt", "id", "note", "outcome", "resolvedAt", "resolvedById")
@@ -424,12 +487,20 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		.first()
 	if (!fetched) return null
 
+	// Every hand-in still waiting, oldest first – the review queue's own order – so a waiting phase can be told its place in it. Ids only: the count ahead is all the page needs, and the queue itself is the reviewers' surface.
+	const pending = await db.orm.public.PhaseSubmission.where(submission => submission.resolvedAt.isNull())
+		.orderBy([submission => submission.createdAt.asc(), submission => submission.id.asc()])
+		.select("id")
+		.all()
+	const queueAheadById = new Map(pending.map((submission, index) => [submission.id, index]))
+
 	// Prisma 8 reads timestamps as PostgreSQL text; everything below works in Dates.
 	const project = {
 		...fetched,
 		buildReviewedAt: parseNullableTimestamp(fetched.buildReviewedAt),
 		designReviewedAt: parseNullableTimestamp(fetched.designReviewedAt),
 		grantEmittedAt: parseNullableTimestamp(fetched.grantEmittedAt),
+		now: Date.now(),
 		posts: fetched.posts.map(
 			(post): ProjectPostRow =>
 				withFields(post, {
@@ -437,6 +508,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 					publishedAt: parseNullableTimestamp(post.publishedAt),
 				}),
 		),
+		queueAheadById,
 		submissions: fetched.submissions.map(submission => ({
 			...submission,
 			createdAt: parseDbTimestamp(submission.createdAt),
@@ -452,6 +524,11 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 					}
 				: null,
 			resolvedAt: parseNullableTimestamp(submission.resolvedAt),
+			reviews: submission.reviews.map(review => ({
+				...review,
+				createdAt: parseDbTimestamp(review.createdAt),
+				unifiedApprovedAt: parseNullableTimestamp(review.unifiedApprovedAt),
+			})),
 		})),
 		workSessions: fetched.workSessions.map(
 			(session): ProjectSessionRow => withFields(session, { createdAt: parseDbTimestamp(session.createdAt) }),

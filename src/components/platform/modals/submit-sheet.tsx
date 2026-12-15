@@ -115,7 +115,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		goalId,
 		statusOf,
 	} = useStore()
-	const { setOpenCheckpoint, setSharePost } = useStoreUi()
+	const { setOpenCheckpoint, setSharePost, setSubmittedReceipt } = useStoreUi()
 	const week = weekOfCheckpoint(checkpoint)
 	const isBuild = week.phase === "build"
 
@@ -305,7 +305,11 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 				postId,
 				videoUrl: clipUrl,
 			})
-		else setOpenCheckpoint(null)
+		// A build posts no closing reel to celebrate over, so its hand-in used to close in silence. Leave this checkpoint open under its receipt instead, held in the store like the celebration above so the refresh flipping the week to in_review cannot swap it for the unsubmit sheet mid-read.
+		else if (isBuild) {
+			setSubmittedReceipt(checkpoint.id)
+			setOpenCheckpoint(checkpoint.id)
+		} else setOpenCheckpoint(null)
 	}
 
 	const { confirmDialog, toggleDeclinedFunding } = useFundingDecline(

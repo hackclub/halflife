@@ -73,3 +73,31 @@ export function UnsubmitModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		</Modal>
 	)
 }
+
+/**
+ * The receipt for a hand-in that just landed and posted no closing reel to celebrate (every build hand-in): handed in, in the queue, and what happens next.
+ *
+ * Kept in the store like the design celebration rather than in the submit sheet's own state, for the same reason: the hand-in's refresh flips the week to in_review underneath, and a local flag would swap this for the unsubmit sheet a frame later. The checkpoint router shows it while its flag stands, ahead of that sheet.
+ */
+export function SubmittedReceiptModal({ checkpoint, onClose }: { checkpoint: Checkpoint; onClose(): void }) {
+	const { weekOfCheckpoint } = useStore()
+	const week = weekOfCheckpoint(checkpoint)
+	return (
+		<Modal
+			accent="var(--color-violet)"
+			eyebrow={`${weekName(week)} · Submitted`}
+			footer={
+				<Button onClick={onClose} variant="solid">
+					Done
+				</Button>
+			}
+			onClose={onClose}
+			open
+			size="md"
+		>
+			<ModalTitle sub="It is in the review queue now, oldest first. We'll send you a Slack message when there is a decision – and if you need changes before then, unsubmit it from this checkpoint and nothing is lost.">
+				Handed in – waiting for review
+			</ModalTitle>
+		</Modal>
+	)
+}

@@ -239,9 +239,13 @@ export interface UiCtx {
 	setPreviewFreestyle(on: boolean): void
 	/** Show the share prompt after a hand-in, or clear it. */
 	setSharePost(share: SharePost | null): void
+	/** Show the hand-in receipt for a checkpoint, or clear it. */
+	setSubmittedReceipt(checkpointId: string | null): void
 	setTourStep(n: number): void
 	/** The share prompt waiting after a hand-in, if any. Cleared when it closes. */
 	sharePost: SharePost | null
+	/** The checkpoint whose hand-in just landed and owes its maker a receipt, if any. Cleared when the receipt closes. */
+	submittedReceipt: string | null
 	tourStep: number
 }
 

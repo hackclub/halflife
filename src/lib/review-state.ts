@@ -199,6 +199,42 @@ export function disputePhaseStatusBadgeTone(
 	return "info"
 }
 
+/**
+ * How long a hand-in has been waiting, in whole days handed in, said plainly.
+ *
+ * The count is made where the hand-in is read (server-side, against its submitted-at) and only the wording lives here, so the project page and any other surface naming a wait cannot disagree about what "6 days" means.
+ */
+export function waitingLabel(days: number): string {
+	if (days <= 0) return "waiting less than a day"
+	if (days === 1) return "waiting 1 day"
+	return `waiting ${days} days`
+}
+
+/** A queue place as an ordinal: 1st, 2nd, 3rd, 11th, 21st, 111th. */
+function ordinal(place: number): string {
+	const suffix =
+		place % 100 >= 11 && place % 100 <= 13
+			? "th"
+			: place % 10 === 1
+				? "st"
+				: place % 10 === 2
+					? "nd"
+					: place % 10 === 3
+						? "rd"
+						: "th"
+	return `${place}${suffix}`
+}
+
+/**
+ * Where a hand-in stands in the FIFO review queue, from how many older hand-ins are still unresolved ahead of it.
+ *
+ * Zero ahead is the front of the queue, said as such rather than "1st", which would promise the next review without knowing reviewer capacity.
+ */
+export function queueLabel(ahead: number): string {
+	if (ahead <= 0) return "at the front of the review queue"
+	return `${ordinal(ahead + 1)} in the review queue`
+}
+
 /** Tailwind background for a state's dot, in the platform's own state colours. */
 export const REVIEW_STATUS_DOT: { [_ in PhaseStatus]: string } = {
 	approved: "bg-teal",

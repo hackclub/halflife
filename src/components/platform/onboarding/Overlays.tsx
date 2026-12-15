@@ -8,6 +8,7 @@ import {
 	PublicReelModal,
 	ReelModal,
 	SubmitModal,
+	SubmittedReceiptModal,
 	UnsubmitModal,
 } from "@/components/platform/modals/CheckpointModals"
 import { FirstCheckpoint } from "@/components/platform/modals/FirstCheckpoint"
@@ -63,7 +64,7 @@ const TOUR = [
 
 function CheckpointModal({ id }: { id: string }) {
 	const { allCheckpoints, weekOfCheckpoint, statusOf } = useStore()
-	const { sharePost, setSharePost, setOpenCheckpoint } = useStoreUi()
+	const { sharePost, setSharePost, setOpenCheckpoint, setSubmittedReceipt, submittedReceipt } = useStoreUi()
 	const cp = allCheckpoints.find(c => c.id === id)
 	if (!cp) return null
 	// A hand-in that posted its closing reel celebrates first. The hand-in's refresh flips the week to in_review underneath, and without this branch the unsubmit sheet below would take the modal a frame after the celebration lands.
@@ -78,6 +79,18 @@ function CheckpointModal({ id }: { id: string }) {
 				}}
 				postId={sharePost.postId}
 				videoUrl={sharePost.videoUrl}
+			/>
+		)
+
+	// A build hand-in that just landed gets its receipt first, for the same reason the design celebration goes first: the refresh lands the week in_review underneath, and the unsubmit sheet below would otherwise take the modal.
+	if (submittedReceipt === id)
+		return (
+			<SubmittedReceiptModal
+				checkpoint={cp}
+				onClose={() => {
+					setSubmittedReceipt(null)
+					setOpenCheckpoint(null)
+				}}
 			/>
 		)
 

@@ -10,10 +10,12 @@ import {
 	latestFinalResult,
 	type ProvisionalApprovalReview,
 	projectReviewState,
+	queueLabel,
 	REVIEW_STATUS_DOT,
 	REVIEW_STATUS_TEXT,
 	reviewChipTone,
 	reviewTone,
+	waitingLabel,
 } from "@/lib/review-state"
 
 describe("projectReviewState", () => {
@@ -174,6 +176,30 @@ describe("disputePhaseStatusText", () => {
 		expect(disputePhaseStatusText("in_review", false, null)).toBe("in review")
 		expect(disputePhaseStatusText("in_review", false, "APPROVED")).toBe("in review")
 		expect(disputePhaseStatusText("approved", true, "REJECTED")).toBe("approved")
+	})
+})
+
+describe("waitingLabel / queueLabel", () => {
+	test("says a wait in whole days", () => {
+		expect(waitingLabel(0)).toBe("waiting less than a day")
+		expect(waitingLabel(-2)).toBe("waiting less than a day")
+		expect(waitingLabel(1)).toBe("waiting 1 day")
+		expect(waitingLabel(6)).toBe("waiting 6 days")
+	})
+
+	test("places a hand-in in the queue by how many older hand-ins are ahead of it", () => {
+		expect(queueLabel(0)).toBe("at the front of the review queue")
+		expect(queueLabel(1)).toBe("2nd in the review queue")
+		expect(queueLabel(2)).toBe("3rd in the review queue")
+		expect(queueLabel(3)).toBe("4th in the review queue")
+		expect(queueLabel(10)).toBe("11th in the review queue")
+		expect(queueLabel(11)).toBe("12th in the review queue")
+		expect(queueLabel(12)).toBe("13th in the review queue")
+		expect(queueLabel(20)).toBe("21st in the review queue")
+		expect(queueLabel(21)).toBe("22nd in the review queue")
+		expect(queueLabel(22)).toBe("23rd in the review queue")
+		expect(queueLabel(110)).toBe("111th in the review queue")
+		expect(queueLabel(120)).toBe("121st in the review queue")
 	})
 })
 
