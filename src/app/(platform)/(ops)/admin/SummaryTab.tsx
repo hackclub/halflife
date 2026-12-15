@@ -3,7 +3,14 @@ import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { EmptyState, Panel, Stat, Table } from "@/app/components/ui"
 import { getProgrammeNps } from "@/lib/airtable/nps"
 import type { ReviewResult } from "@/lib/enums"
-import { CURRENT_NPS_ROUND, NPS_ROUNDS, type NpsRound, npsRoundLabel, RECENT_NPS_DAYS } from "@/lib/nps"
+import {
+	CURRENT_NPS_ROUND,
+	combineNpsSummaries,
+	NPS_ROUNDS,
+	type NpsRound,
+	npsRoundLabel,
+	RECENT_NPS_DAYS,
+} from "@/lib/nps"
 import { fmtInt } from "@/lib/numbers"
 import { getAdminCounters, getDailyActiveUsers } from "@/lib/queries/admin-analytics"
 import { countOpenDisputes } from "@/lib/queries/admin-disputes"
@@ -49,6 +56,9 @@ export async function SummaryTab() {
 	/** Each round's summary by round. The current round's drives the donut and the recent figure; every round gets a line in the combined box. */
 	const npsByRound = new Map(DISPLAY_ROUNDS.map((round, index) => [round, roundSummaries[index]]))
 	const nps = npsByRound.get(CURRENT_NPS_ROUND) ?? null
+
+	/** Every round pooled into one all-time score, for the line under the rounds. */
+	const allTime = combineNpsSummaries(roundSummaries)
 
 	return (
 		<>
@@ -112,7 +122,7 @@ export async function SummaryTab() {
 								/>
 								<div className="grid gap-4">
 									<Stat label={`Last ${RECENT_NPS_DAYS} days`} value={fmtNps(nps.recent.score)} />
-									{/* Every round's overall score in one box, one line per round, newest first. */}
+									{/* Every round's overall score in one box, one line per round newest first, then all of them pooled. */}
 									<div className="hl-stat grid gap-3">
 										{DISPLAY_ROUNDS.map(round => (
 											<div key={round}>
@@ -120,6 +130,10 @@ export async function SummaryTab() {
 												<div className="hl-stat-label">{npsRoundLabel(round)}</div>
 											</div>
 										))}
+										<div>
+											<div className="hl-stat-value">{fmtNps(allTime.score)}</div>
+											<div className="hl-stat-label">All time</div>
+										</div>
 									</div>
 								</div>
 							</div>
@@ -130,8 +144,9 @@ export async function SummaryTab() {
 							{RECENT_NPS_DAYS}-days figure is the same arithmetic over answers given in that span alone
 							{nps === null ? "" : ` (${fmtInt(nps.recent.responses)} here)`}, so it moves as opinion shifts rather than
 							only as the round&apos;s history grows; answers with no date count towards the round&apos;s score but not
-							towards it. Read from the NPS Responses table the dashboard&apos;s prompt writes to, cached for a minute.
-							Earlier rounds are kept apart from this round; Round 1&apos;s answers were copied from the Signups table.
+							towards it. The all-time line pools every round&apos;s answers into one score. Read from the NPS Responses
+							table the dashboard&apos;s prompt writes to, cached for a minute. Earlier rounds are kept apart from this
+							round; Round 1&apos;s answers were copied from the Signups table.
 						</p>
 					</Panel>
 
