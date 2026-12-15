@@ -281,6 +281,20 @@ export async function deleteUnifiedRecords(
 	}
 }
 
+/** How long a confirmed unified submission stays trusted. The pipeline only ever stamps the column once, so a positive answer does not go stale quickly – a day bounds how long a hand-cleared column could hide. */
+const SUBMITTED_TTL_MS = 86_400_000
+
+/** How long a not-submitted answer stays trusted. Shorter, because the pipeline is what changes it: a row stamped a minute after the check should read submitted soon after, not next visit. */
+const NOT_SUBMITTED_TTL_MS = 300_000
+
+/**
+ * Per-process cache of unified-submitted answers, by record id: when each direction stops being trusted, epoch ms.
+ *
+ * This read sits behind the funding stage on every signed-in page load (the store snapshot asks it per render), so an uncached check made the whole app wait on Airtable. Two maps because the directions age differently (see the TTLs); an entry is dropped when read expired, so the maps hold only ids someone asked about recently.
+ */
+const submittedCache = new Map<string, number>()
+const notSubmittedCache = new Map<string, number>()
+
 /**
  * Which of these YSWS rows have reached the unified base, by `Automation - First Submitted At` being non-empty.
  *
@@ -288,6 +302,9 @@ export async function deleteUnifiedRecords(
  * is the only evidence a project is in the unified database, and card issuance is gated on it. One list per fifty
  * ids keeps the formula under the per-request limit without one request per project; the empty case is a free
  * no-op rather than a request the base would answer with an error.
+ *
+ * Answers are cached per record id (see above): a grant preview or funding stage read a minute ago does not ask
+ * the base again, and a failed read stamps nothing, so the next caller retries the network as before.
  *
  * Null means the check could not run at all (unconfigured or unreadable): the caller decides what that costs,
  * and for grant issuance it costs the money – a project that cannot prove it is in the unified database is not
@@ -298,10 +315,26 @@ export async function readUnifiedSubmitted(recordIds: readonly string[]): Promis
 	if (!config) return null
 	if (recordIds.length === 0) return new Set()
 
-	const { firstSubmittedAt } = YSWS_SUBMISSION.fields
+	const now = Date.now()
 	const submitted = new Set<string>()
+	const toAsk = new Set<string>()
+	for (const id of recordIds) {
+		const submittedUntil = submittedCache.get(id)
+		if (submittedUntil !== undefined && submittedUntil > now) {
+			submitted.add(id)
+			continue
+		}
+		if (submittedUntil !== undefined) submittedCache.delete(id)
+		const notSubmittedUntil = notSubmittedCache.get(id)
+		if (notSubmittedUntil !== undefined && notSubmittedUntil > now) continue
+		if (notSubmittedUntil !== undefined) notSubmittedCache.delete(id)
+		toAsk.add(id)
+	}
+	if (toAsk.size === 0) return submitted
+
+	const { firstSubmittedAt } = YSWS_SUBMISSION.fields
 	try {
-		for (const part of chunk([...recordIds], 50)) {
+		for (const part of chunk([...toAsk], 50)) {
 			const formula = `OR(${part.map(id => `RECORD_ID()='${escapeAirtableValue(id)}'`).join(",")})`
 			const result = await withRateLimitRetry("readYswsUnifiedSubmitted", () =>
 				airtableFetch(
@@ -319,5 +352,13 @@ export async function readUnifiedSubmitted(recordIds: readonly string[]): Promis
 		console.error("[airtable] could not read unified submission for grant preview:", err)
 		return null
 	}
+	for (const id of toAsk)
+		if (submitted.has(id)) {
+			submittedCache.set(id, now + SUBMITTED_TTL_MS)
+			notSubmittedCache.delete(id)
+		} else {
+			notSubmittedCache.set(id, now + NOT_SUBMITTED_TTL_MS)
+			submittedCache.delete(id)
+		}
 	return submitted
 }
