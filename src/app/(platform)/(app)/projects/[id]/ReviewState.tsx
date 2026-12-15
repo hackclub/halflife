@@ -125,10 +125,17 @@ function waitingLine(phase: ProjectPageData["phases"][number]): string | null {
  * The chip alone left makers waiting on a word with no amount, date or next step, and unable to tell who buys the parts. The order of operations is said outright in every stage: the card arrives by email from HCB, then the maker orders from their BOM vendors with it – Half Life never ships the parts.
  */
 function fundingLine(phase: ProjectPageData["phases"][number]): string | null {
-	if (phase.fundingState === "funded")
+	if (phase.fundingState === "funded") {
+		const returned =
+			phase.fundingReturnCoins === null
+				? ""
+				: phase.fundingReturnPaid
+					? ` ${phase.fundingReturnCoins} coins from the returned card are already in your balance.`
+					: ` When HCB confirms the return, ${phase.fundingReturnCoins} coins come back to your balance.`
 		return phase.fundingAmountCents === null
-			? "Funded – your grant card has been issued. Check your email from HCB, then order your parts from the vendors on your BOM."
-			: `Funded ${formatUsd(phase.fundingAmountCents / 100)}${phase.fundingIssuedAt === null ? "" : ` · card issued ${fmtDate(phase.fundingIssuedAt)}`} – order your parts from the vendors on your BOM with your HCB card. Anything left unspent comes back as coins when you hand the card back.`
+			? `Funded – your grant card has been issued. Check your email from HCB, then order your parts from the vendors on your BOM.${returned}`
+			: `Funded ${formatUsd(phase.fundingAmountCents / 100)}${phase.fundingIssuedAt === null ? "" : ` · card issued ${fmtDate(phase.fundingIssuedAt)}`} – order your parts from the vendors on your BOM with your HCB card. Anything left unspent comes back as coins when you hand the card back.${returned}`
+	}
 	if (phase.fundingExportPending)
 		return "In the latest payment batch – your grant has been exported to HCB and is being confirmed. You'll get an email from HCB when your card is issued, then order your parts from your BOM vendors with the card."
 	if (phase.fundingState === "awaiting_funding")

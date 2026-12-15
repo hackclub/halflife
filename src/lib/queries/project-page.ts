@@ -3,17 +3,9 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import { type BomLine, bomLockReason, listBom } from "@/lib/bom"
 import { THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import {
-	HcbGrantCardStatus,
-	type HoursSource,
-	Phase,
-	PhaseStatus,
-	PostStatus,
-	type ReviewPass,
-	type ReviewResult,
-} from "@/lib/enums"
+import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewPass, type ReviewResult } from "@/lib/enums"
 import type { FundingState } from "@/lib/funding-state"
-import { designFundingStates } from "@/lib/funding-state-queries"
+import { designFundingDetail, designFundingStates } from "@/lib/funding-state-queries"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
 import { countsTowardJournalHours, finiteHours, journalHoursOf } from "@/lib/hours-rollup"
 import { lapseTimelapseUrl } from "@/lib/lapse"
@@ -140,6 +132,10 @@ export interface PhaseReview {
 	fundingExportPending: boolean
 	/** When that card was issued, epoch ms. Null with the amount. */
 	fundingIssuedAt: number | null
+	/** Coins the unspent part of a returned card comes back as, when it hands back more than a whole coin. Null otherwise. */
+	fundingReturnCoins: number | null
+	/** Whether those return coins are already in the balance (a grant-return ledger row stands for this project). */
+	fundingReturnPaid: boolean
 	/** Where an approved design's money stands. Only the design phase carries one, and only with a grant to wait on. */
 	fundingState: FundingState | null
 	/**
@@ -368,7 +364,14 @@ function phaseReviewFor(
 	designFunding: FundingState | null,
 	userId: string,
 	/** The design's issued card and unreadable-stage flag, from the one card read in `getProjectPage`. Design only, like `designFunding`. */
-	fundingDetail: { amountCents: number | null; exportPending: boolean; issuedAt: number | null; unknown: boolean },
+	fundingDetail: {
+		amountCents: number | null
+		exportPending: boolean
+		issuedAt: number | null
+		returnCoins: number | null
+		returnPaid: boolean
+		unknown: boolean
+	},
 ): PhaseReview {
 	const isDesign = phase === Phase.DESIGN
 	const status = isDesign ? project.designStatus : project.buildStatus
@@ -444,6 +447,8 @@ function phaseReviewFor(
 		fundingAmountCents: isDesign ? fundingDetail.amountCents : null,
 		fundingExportPending: isDesign ? fundingDetail.exportPending : false,
 		fundingIssuedAt: isDesign ? fundingDetail.issuedAt : null,
+		fundingReturnCoins: isDesign ? fundingDetail.returnCoins : null,
+		fundingReturnPaid: isDesign ? fundingDetail.returnPaid : false,
 		fundingState: isDesign ? designFunding : null,
 		fundingStatusUnknown: isDesign ? fundingDetail.unknown : false,
 		phase,
@@ -478,6 +483,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 			"grantEmittedAt",
 			"grantUsd",
 			"id",
+			"tier",
 		)
 		.include("hackatimeLinks", links => links.select("cachedSeconds", "hoursApproved", "phase"))
 		.include("posts", posts =>
@@ -565,30 +571,10 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 
 	const designFunding = (await designFundingStates([project])).get(project.id) ?? null
 
-	// The design's issued card, for the amount and date behind a funded stage. Only an approved design with a grant can have one – the same candidates `designFundingStates` stages – and the newest funded card wins, as there can be a returned one behind an issued top-up.
-	const wantsFunding = project.designStatus === PhaseStatus.approved && (project.grantUsd ?? 0) > 0
-	const card = wantsFunding
-		? await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, themeProjectId: project.id })
-				.where(grantCard => grantCard.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.RETURNED]))
-				.orderBy(grantCard => grantCard.createdAt.desc())
-				.select("amountCents", "issuedAt")
-				.first()
-		: null
-	// A live CSV export row with no funded card: the grant is in a batch on its way to HCB, which neither the queued nor the awaiting stage says.
-	const exportRow =
-		wantsFunding && !card
-			? await db.orm.public.HcbCardGrantExportRow.where({ themeProjectId: project.id })
-					.where(row => row.supersededAt.isNull())
-					.select("id")
-					.first()
-			: null
-	const fundingDetail = {
-		amountCents: card?.amountCents ?? null,
-		exportPending: exportRow !== null,
-		issuedAt: card ? (parseNullableTimestamp(card.issuedAt)?.getTime() ?? null) : null,
-		// Approved with a grant, no stage read and no issued card to settle it: the unified check failed, so the page says the status is unavailable rather than dropping the funding line entirely.
-		unknown: wantsFunding && designFunding === null && !card,
-	}
+	const fundingDetail = await designFundingDetail(
+		{ designStatus: project.designStatus, grantUsd: project.grantUsd, id: project.id, tier: fetched.tier },
+		designFunding,
+	)
 
 	// Both phases, in order, but only the ones that have left draft – a fresh project's page should not carry a "not started" row for each week.
 	const phases: PhaseReview[] = ([Phase.DESIGN, Phase.BUILD] as const)
