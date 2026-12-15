@@ -112,6 +112,49 @@ export function threadResolveActions(ref: TicketRef & { ticketsChannel: string; 
 	}
 }
 
+/** The FAQ card block on a fresh ticket's reminder. Its own builder so the live events route and the clobbered-reminder repair script post and restore byte-identical cards rather than drifting apart. */
+export function faqCard(): SlackBlock {
+	return {
+		actions: [
+			{
+				action_id: "faq_link_click",
+				text: {
+					text: FAQ_CARD_BUTTON,
+					type: "plain_text",
+				},
+				type: "button",
+				url: "https://hackclub.enterprise.slack.com/docs/T0266FRGM/F0C0Q6UEPCH",
+			},
+		],
+		icon: {
+			alt_text: "Gato",
+			image_url: "https://user-cdn.hackclub-assets.com/01a087a6-3340-75f4-bed9-26f40c4fffe7/gato_schematic.png",
+			type: "image",
+		},
+		title: {
+			text: FAQ_CARD_TITLE,
+			type: "mrkdwn",
+			verbatim: false,
+		},
+		type: "card",
+	}
+}
+
+/** Every block on a fresh ticket's thread reminder: the reminders section, the FAQ card, and the two resolution buttons. Shared by ticket creation and the repair script that restores clobbered reminders to exactly this open state. */
+export function threadReminderBlocks(ref: TicketRef & { ticketsChannel: string; ticketsTs?: string }): SlackBlock[] {
+	return [
+		{
+			text: {
+				text: HELP_THREAD_REMINDERS,
+				type: "mrkdwn",
+			},
+			type: "section",
+		},
+		faqCard(),
+		threadResolveActions(ref),
+	]
+}
+
 /** The single reopen button for a resolved thread message. The value carries the full ticket ref so reopening needs no database read to rebuild the buttons. */
 export function reopenActions(ref: TicketRef & { ticketsChannel: string }): SlackBlock {
 	return {

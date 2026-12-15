@@ -12,14 +12,12 @@ import {
 } from "@/lib/site/slack"
 import { countPriorHelpTickets, rememberHelpTicket } from "@/lib/site/ticket-store"
 import {
-	FAQ_CARD_BUTTON,
-	FAQ_CARD_TITLE,
 	HELP_THREAD_REMINDERS,
 	MARK_HELPED_BUTTON,
 	PENDING_REACTION,
 	TICKET_ACTIONS_BLOCK_ID,
 	type TicketRef,
-	threadResolveActions,
+	threadReminderBlocks,
 	ticketHistory,
 	ticketSection,
 } from "@/lib/site/tickets"
@@ -139,44 +137,9 @@ async function handleHelpMessage(event: SlackEvent) {
 		ticketsTs: ticketMessage.ts,
 	}
 
-	const selfResolveBlocks: SlackBlock[] = [
-		{
-			text: {
-				text: HELP_THREAD_REMINDERS,
-				type: "mrkdwn",
-			},
-			type: "section",
-		},
-		{
-			actions: [
-				{
-					action_id: "faq_link_click",
-					text: {
-						text: FAQ_CARD_BUTTON,
-						type: "plain_text",
-					},
-					type: "button",
-					url: "https://hackclub.enterprise.slack.com/docs/T0266FRGM/F0C0Q6UEPCH",
-				},
-			],
-			icon: {
-				alt_text: "Gato",
-				image_url: "https://user-cdn.hackclub-assets.com/01a087a6-3340-75f4-bed9-26f40c4fffe7/gato_schematic.png",
-				type: "image",
-			},
-			title: {
-				text: FAQ_CARD_TITLE,
-				type: "mrkdwn",
-				verbatim: false,
-			},
-			type: "card",
-		},
-		threadResolveActions(resolveRef),
-	]
-
 	// The thread's top-level text repeats the reminders above rather than carrying new information: it's what a notification preview shows, and it's what a screen reader reads out.
 	const reminder = await postMessage(ref.helpChannel, HELP_THREAD_REMINDERS, {
-		blocks: selfResolveBlocks,
+		blocks: threadReminderBlocks(resolveRef),
 		threadTs: ref.helpTs,
 	})
 	if (!reminder.ok)
