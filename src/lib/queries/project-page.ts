@@ -132,6 +132,12 @@ export interface PhaseReview {
 	entryDeflatedHours: number
 	/** The issued grant card's amount, in cents, when a card in a funded status stands. Null otherwise. */
 	fundingAmountCents: number | null
+	/**
+	 * Whether the grant is in a live CSV export batch to HCB, with no funded card standing yet.
+	 *
+	 * Exported is not issued: the file counting as paid is our side of the fence, and HCB confirming is theirs. Said as its own stage so the wait reads as in-flight rather than untouched.
+	 */
+	fundingExportPending: boolean
 	/** When that card was issued, epoch ms. Null with the amount. */
 	fundingIssuedAt: number | null
 	/** Where an approved design's money stands. Only the design phase carries one, and only with a grant to wait on. */
@@ -362,7 +368,7 @@ function phaseReviewFor(
 	designFunding: FundingState | null,
 	userId: string,
 	/** The design's issued card and unreadable-stage flag, from the one card read in `getProjectPage`. Design only, like `designFunding`. */
-	fundingDetail: { amountCents: number | null; issuedAt: number | null; unknown: boolean },
+	fundingDetail: { amountCents: number | null; exportPending: boolean; issuedAt: number | null; unknown: boolean },
 ): PhaseReview {
 	const isDesign = phase === Phase.DESIGN
 	const status = isDesign ? project.designStatus : project.buildStatus
@@ -436,6 +442,7 @@ function phaseReviewFor(
 			: null,
 		entryDeflatedHours,
 		fundingAmountCents: isDesign ? fundingDetail.amountCents : null,
+		fundingExportPending: isDesign ? fundingDetail.exportPending : false,
 		fundingIssuedAt: isDesign ? fundingDetail.issuedAt : null,
 		fundingState: isDesign ? designFunding : null,
 		fundingStatusUnknown: isDesign ? fundingDetail.unknown : false,
@@ -567,8 +574,17 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 				.select("amountCents", "issuedAt")
 				.first()
 		: null
+	// A live CSV export row with no funded card: the grant is in a batch on its way to HCB, which neither the queued nor the awaiting stage says.
+	const exportRow =
+		wantsFunding && !card
+			? await db.orm.public.HcbCardGrantExportRow.where({ themeProjectId: project.id })
+					.where(row => row.supersededAt.isNull())
+					.select("id")
+					.first()
+			: null
 	const fundingDetail = {
 		amountCents: card?.amountCents ?? null,
+		exportPending: exportRow !== null,
 		issuedAt: card ? (parseNullableTimestamp(card.issuedAt)?.getTime() ?? null) : null,
 		// Approved with a grant, no stage read and no issued card to settle it: the unified check failed, so the page says the status is unavailable rather than dropping the funding line entirely.
 		unknown: wantsFunding && designFunding === null && !card,

@@ -129,6 +129,8 @@ function fundingLine(phase: ProjectPageData["phases"][number]): string | null {
 		return phase.fundingAmountCents === null
 			? "Funded – your grant card has been issued. Check your email from HCB, then order your parts from the vendors on your BOM."
 			: `Funded ${formatUsd(phase.fundingAmountCents / 100)}${phase.fundingIssuedAt === null ? "" : ` · card issued ${fmtDate(phase.fundingIssuedAt)}`} – order your parts from the vendors on your BOM with your HCB card. Anything left unspent comes back as coins when you hand the card back.`
+	if (phase.fundingExportPending)
+		return "In the latest payment batch – your grant has been exported to HCB and is being confirmed. You'll get an email from HCB when your card is issued, then order your parts from your BOM vendors with the card."
 	if (phase.fundingState === "awaiting_funding")
 		return "Awaiting funding – grant cards are issued in batches. You'll get an email from HCB when yours is issued, then order your parts from the vendors on your BOM with the card."
 	if (phase.fundingState === "queued")
