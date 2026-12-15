@@ -54,6 +54,7 @@
 		"seed-help-calls": "bun --conditions=react-server scripts/seed-help-calls.ts",
 		"slack:audit-clobbered-reminders": "bun --conditions=react-server scripts/audit-clobbered-ticket-reminders.ts",
 		"slack:backfill-tickets": "bun --conditions=react-server scripts/backfill-slack-tickets.ts",
+		"slack:repair-clobbered-reminders": "bun --conditions=react-server scripts/repair-clobbered-ticket-reminders.ts",
 		"start": "next start",
 		"start:e2e": "next start -p 3100",
 		"starters:backfill-week-3": "bun --conditions=react-server scripts/backfill-week-3-starters.ts",
