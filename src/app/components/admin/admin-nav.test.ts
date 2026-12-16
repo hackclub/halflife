@@ -3,7 +3,9 @@ import { uncheckedRoute } from "@/lib/routes"
 import {
 	ADMIN_HOTKEYS,
 	type AdminNavGroup,
+	clipboardUserIdentifier,
 	exactUser,
+	hasUserDirectory,
 	hotkeyLetter,
 	isAdminNavActive,
 	isUserIdentifier,
@@ -162,5 +164,46 @@ describe("exactUser", () => {
 	test("does not match a partial address or a name", () => {
 		expect(exactUser("ada", users)).toBeUndefined()
 		expect(exactUser("ada@example", users)).toBeUndefined()
+	})
+})
+
+describe("hasUserDirectory", () => {
+	test("a sidebar with the users page can reach the directory", () => {
+		expect(hasUserDirectory(groups)).toBe(true)
+	})
+
+	test("a sidebar without it cannot", () => {
+		const withoutUsers: AdminNavGroup[] = [
+			{ items: [{ href: "/admin/deadlines", label: "Deadlines" }], label: "Programme" },
+		]
+		expect(hasUserDirectory(withoutUsers)).toBe(false)
+		expect(hasUserDirectory([])).toBe(false)
+	})
+})
+
+describe("clipboardUserIdentifier", () => {
+	test("an identifier copied on its own answers trimmed", () => {
+		expect(clipboardUserIdentifier(" U0BER1GR3GX\n")).toBe("U0BER1GR3GX")
+		expect(clipboardUserIdentifier("ada@example.com")).toBe("ada@example.com")
+	})
+
+	test("a Slack mention copied from a message answers with its ID", () => {
+		expect(clipboardUserIdentifier("<@U0BER1GR3GX>")).toBe("U0BER1GR3GX")
+		expect(clipboardUserIdentifier("ask <@u0ber1gr3gx|ada> please")).toBe("u0ber1gr3gx")
+	})
+
+	test("the first identifier in copied text answers", () => {
+		expect(clipboardUserIdentifier("ada@example.com (U0BER1GR3GX)")).toBe("ada@example.com")
+		expect(clipboardUserIdentifier("U0BER1GR3GX, ada@example.com")).toBe("U0BER1GR3GX")
+	})
+
+	test("an email at the end of a sentence answers without the full stop", () => {
+		expect(clipboardUserIdentifier("write to ada@example.com.")).toBe("ada@example.com")
+	})
+
+	test("text holding no identifier answers null", () => {
+		expect(clipboardUserIdentifier("")).toBeNull()
+		expect(clipboardUserIdentifier("Ada Lovelace")).toBeNull()
+		expect(clipboardUserIdentifier("U12")).toBeNull()
 	})
 })

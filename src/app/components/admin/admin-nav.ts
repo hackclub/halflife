@@ -97,6 +97,27 @@ export const exactUser = (query: string, users: PaletteUser[]): PaletteUser | un
 	return users.find(user => user.email.toLowerCase() === email || user.slackId === slackId)
 }
 
+/** Whether this person can reach the users directory at all, which decides whether a search by email or Slack ID may name their profile: the directory is the only thing that answers such a search, and only for people who may open it. */
+export const hasUserDirectory = (groups: AdminNavGroup[]): boolean =>
+	groups.some(group => group.items.some(item => item.href === "/admin/users"))
+
+const SLACK_ID_IN_TEXT = /\b[UW][A-Za-z0-9]{6,}\b/i
+const EMAIL_IN_TEXT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
+
+/**
+ * The email or Slack ID a clipboard holds, or null when it holds neither.
+ *
+ * A clipboard copied for this purpose usually holds the identifier on its own, so that answers first. Copied from a message instead, it may sit inside other text – a Slack mention (`<@U…>`) is the common case – and then the first identifier in the text is the one named.
+ */
+export const clipboardUserIdentifier = (text: string): string | null => {
+	const trimmed = text.trim()
+	if (isUserIdentifier(trimmed)) return trimmed
+	const slack = SLACK_ID_IN_TEXT.exec(trimmed)
+	const email = EMAIL_IN_TEXT.exec(trimmed)
+	if (slack && email) return (slack.index ?? 0) <= (email.index ?? 0) ? slack[0] : email[0]
+	return slack?.[0] ?? email?.[0] ?? null
+}
+
 /**
  * The rows the palette shows for a query. Pages match on their label or heading; a query of two or more characters also adds a search row that opens the users directory with that query, when this person can reach the directory at all. When the query names one user outright, their profile is the top row.
  */
@@ -106,8 +127,7 @@ export const paletteEntries = (groups: AdminNavGroup[], query: string, person?: 
 	const pages = groups
 		.flatMap(group => group.items.map(item => ({ ...item, group: group.label })))
 		.filter(entry => term === "" || `${entry.label} ${entry.group}`.toLowerCase().includes(term))
-	const hasUsers = groups.some(group => group.items.some(item => item.href === "/admin/users"))
-	if (!hasUsers) return pages
+	if (!hasUserDirectory(groups)) return pages
 	const profile: AdminPaletteEntry[] = person
 		? [
 				{
