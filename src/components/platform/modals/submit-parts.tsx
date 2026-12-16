@@ -327,12 +327,6 @@ export function TierPicker({
 											"Every logged hour earns 5 spendable coins"
 										: `Every hour past this tier's ${t.fundingHours}h earns 5 spendable coins`}
 							</span>
-							{!fundingDeclined && (
-								<span className="hand mt-1 block text-[0.74rem] leading-snug text-navy-soft">
-									Parts money you do not spend is paid to you as coins if you hand the card back. We encourage you to
-									use the grant money available to you to make your project the best it can be.
-								</span>
-							)}
 							{short === 0 && over && !fundingDeclined && (
 								<span className="hand mt-1 block text-[0.74rem] leading-snug text-coral-deep">
 									{bomTotal > t.grantUsd + BOM_MARGIN_USD
@@ -346,10 +340,16 @@ export function TierPicker({
 			</div>
 
 			{!fundingDeclined && (
-				<p className="hand mt-2 text-[0.82rem] leading-snug text-navy-soft">
-					If a reviewer approves fewer hours than this tier&rsquo;s funded block, your tier – and its grant – steps down
-					to what those hours earn.
-				</p>
+				<>
+					<p className="hand mt-2 text-[0.82rem] leading-snug text-navy-soft">
+						Parts money you do not spend is paid to you as coins if you hand the card back. We encourage you to use the
+						grant money available to you to make your project the best it can be.
+					</p>
+					<p className="hand mt-2 text-[0.82rem] leading-snug text-navy-soft">
+						If a reviewer approves fewer hours than this tier&rsquo;s funded block, your tier – and its grant – steps
+						down to what those hours earn.
+					</p>
+				</>
 			)}
 
 			{/* A cart past the tier's funding still hands in, as a grant that covers part of it – so the box saying so is a requirement rather than a note, and the shortfall is named in dollars rather than left to be found later. It sits under the tier picker because it is that choice it is about, and it disappears the moment a tier that covers the cart is picked. Declining makes the whole cart theirs, so there is no shortfall to agree to. */}
