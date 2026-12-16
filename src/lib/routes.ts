@@ -22,6 +22,11 @@ export const README_GUIDE_URL = "https://hwdocs.hackclub.dev/shipping/101/#4-wri
  */
 export const HELP_CHANNEL_URL = "https://app.slack.com/client/T0266FRGM/C0BSFN4U5E1"
 
+/** A message's thread in the Slack client, opened on the message itself. `ts` is the message's timestamp, as Slack stores it. */
+export function slackThreadUrl(channel: string, ts: string): string {
+	return `https://app.slack.com/client/T0266FRGM/${channel}/thread/${channel}-${ts}`
+}
+
 /**
  * A route the compiler cannot see being built.
  *

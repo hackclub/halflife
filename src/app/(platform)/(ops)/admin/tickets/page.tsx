@@ -18,6 +18,7 @@ import {
 	listHelpTickets,
 } from "@/lib/queries/admin-tickets"
 import { requestTime } from "@/lib/request-time"
+import { slackThreadUrl } from "@/lib/routes"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS, formatAgoMs } from "@/lib/time"
 
@@ -115,10 +116,13 @@ export default async function AdminHelpTicketsPage({
 
 			<Panel title={`${active.label} help tickets · ${fmtInt(shown)}`}>
 				{filter === "open" && staleCount > 0 ? (
-					<p>
-						{fmtInt(staleCount)} open {staleCount === 1 ? "ticket is" : "tickets are"} older than {STALE_AFTER_DAYS}{" "}
-						days. <StaleTicketsButton count={staleCount} />
-					</p>
+					<div className="hl-row">
+						<span>
+							{fmtInt(staleCount)} open {staleCount === 1 ? "ticket is" : "tickets are"} older than {STALE_AFTER_DAYS}{" "}
+							days.
+						</span>
+						<StaleTicketsButton count={staleCount} />
+					</div>
 				) : null}
 				{tickets.length === 0 ? (
 					<EmptyState>
@@ -178,7 +182,9 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 				</>
 			) : null}
 			<td className="hl-mono">
-				{ticket.helpTs}
+				<a href={slackThreadUrl(ticket.helpChannel, ticket.helpTs)} rel="noopener noreferrer" target="_blank">
+					{ticket.helpTs}
+				</a>
 				<div className="hl-hint" title={ticket.helpChannel}>
 					{ticket.helpChannel}
 				</div>
