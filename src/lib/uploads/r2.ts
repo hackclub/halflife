@@ -1,6 +1,6 @@
 /// <reference types="bun-types/s3" />
 import "server-only"
-import { createHash, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomUUID } from "node:crypto"
 import type { S3Client as BunS3Client } from "bun"
 import { sleep } from "@/lib/concurrency"
 import { HttpError, messageOf } from "@/lib/errors"
@@ -480,6 +480,78 @@ export async function deleteObject(key: string): Promise<void> {
 		await withBucketRetry(() => s3.delete(key))
 	} catch (err) {
 		throw asUploadError(err)
+	}
+}
+
+const EMPTY_SHA256 = createHash("sha256").update("").digest("hex")
+
+/** Percent-encode one ASCII character that `encodeURIComponent` leaves alone. */
+function percentEncode(char: string): string {
+	const code = char.codePointAt(0)
+	if (code === undefined) return char
+	return `%${code.toString(16).toUpperCase()}`
+}
+
+/** RFC 3986 encoding, per path segment, which is what SigV4 canonicalises. */
+function encodeKey(key: string): string {
+	return key
+		.split("/")
+		.map(segment => encodeURIComponent(segment).replaceAll(/[!'()*]/g, percentEncode))
+		.join("/")
+}
+
+/**
+ * Copy an object inside the bucket without moving its bytes through this process.
+ *
+ * Used to put a legacy `<bucket>/<key>` twin back at its root key after the upload sweep deleted the root object. The copy is server-side, so restoring a multi-megabyte picture is one small PUT.
+ */
+export async function copyObject(sourceKey: string, destinationKey: string): Promise<void> {
+	if (!isUploadConfigured()) throw new HttpError("NOT_CONFIGURED", "File uploads are not configured on this deployment")
+	const rawEndpoint = endpoint()
+	const bucket = process.env.S3_BUCKET_NAME ?? ""
+	const accessKeyId = process.env.S3_ACCESS_KEY_ID ?? ""
+	const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY ?? ""
+	if (!rawEndpoint || !bucket || !accessKeyId || !secretAccessKey)
+		throw new HttpError("NOT_CONFIGURED", "File uploads are misconfigured")
+	const base = rawEndpoint.replace(/\/$/, "")
+	const { host } = new URL(base)
+	const destinationPath = `/${bucket}/${encodeKey(destinationKey)}`
+	const copySource = `/${bucket}/${encodeKey(sourceKey)}`
+	const now = new Date()
+	const amzDate = now.toISOString().replaceAll(/[:-]|\.\d{3}/g, "")
+	const dateStamp = amzDate.slice(0, 8)
+	const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${EMPTY_SHA256}\nx-amz-copy-source:${copySource}\nx-amz-date:${amzDate}\n`
+	const signedHeaders = "host;x-amz-content-sha256;x-amz-copy-source;x-amz-date"
+	const canonicalRequest = `PUT\n${destinationPath}\n\n${canonicalHeaders}\n${signedHeaders}\n${EMPTY_SHA256}`
+	const scope = `${dateStamp}/auto/s3/aws4_request`
+	const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`
+	const dateKey = createHmac("sha256", `AWS4${secretAccessKey}`).update(dateStamp).digest()
+	const regionKey = createHmac("sha256", dateKey).update("auto").digest()
+	const serviceKey = createHmac("sha256", regionKey).update("s3").digest()
+	const signingKey = createHmac("sha256", serviceKey).update("aws4_request").digest()
+	const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex")
+	const authorization = `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
+
+	for (let attempt = 1; attempt <= 3; attempt += 1) {
+		try {
+			const response = await fetch(`${base}${destinationPath}`, {
+				headers: {
+					authorization,
+					"x-amz-content-sha256": EMPTY_SHA256,
+					"x-amz-copy-source": copySource,
+					"x-amz-date": amzDate,
+				},
+				method: "PUT",
+			})
+			if (response.ok) return
+			const detail = (await response.text()).slice(0, 500)
+			if (response.status < 500 && response.status !== 429)
+				throw new Error(`${response.status} ${response.statusText}: ${detail}`)
+			if (attempt === 3) throw new Error(`${response.status} ${response.statusText}: ${detail}`)
+		} catch (err) {
+			if (attempt === 3) throw err
+		}
+		await sleep(250 * 2 ** (attempt - 1))
 	}
 }
 
