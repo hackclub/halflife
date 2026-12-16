@@ -197,6 +197,7 @@ export function installProjectsMocks(): void {
 						? { fromSeconds: 0, toSeconds: 100 }
 						: { fromSeconds: 200, toSeconds: 300 },
 			),
+		refreshLinkCache: () => Promise.resolve({ error: null, notFound: false, seconds: 3600, stale: false }),
 		windowIntersection: (
 			a: { fromSeconds: number; toSeconds: number },
 			b: { fromSeconds: number; toSeconds: number },
