@@ -97,3 +97,16 @@ export const sessionUpdateSchema = sessionCreateSchema
 			.optional(),
 	})
 	.strict()
+
+/** Narrow repair for a broken journal image: the missing source named in the entry and the replacement upload. */
+export const replaceMissingImageSchema = z
+	.object({
+		newObjectKey: z
+			.string()
+			.trim()
+			.min(1)
+			.max(500)
+			.regex(/^[A-Za-z0-9/_.-]+$/, "Not a valid object key"),
+		oldSrc: z.string().trim().min(1).max(2000),
+	})
+	.strict()

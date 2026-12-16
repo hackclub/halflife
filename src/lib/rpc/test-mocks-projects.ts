@@ -33,6 +33,7 @@ export const projectsState = {
 		repo: "https://github.com/x/y",
 		unavailable: false,
 	} as { [_: string]: unknown },
+	confirmedUpload: { contentType: "image/png", folder: "sessions" } as { [_: string]: unknown } | null,
 	disputeDuplicate: false,
 	ensureCalls: [] as { [_: string]: unknown }[],
 	hackatimeNotFound: false,
@@ -65,6 +66,7 @@ export const projectsState = {
 	} as { [_: string]: unknown },
 	submitCalls: [] as { [_: string]: unknown }[],
 	unsubmitCalls: [] as { [_: string]: unknown }[],
+	uploadExists: false,
 	warmupCalls: [] as { [_: string]: unknown }[],
 	warmupOpen: true,
 }
@@ -140,12 +142,13 @@ export function installProjectsMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/uploads/confirmed", () => ({
-		requireConfirmedUpload: () => Promise.resolve({}),
+		requireConfirmedUpload: () => Promise.resolve(projectsState.confirmedUpload ?? {}),
 		requireConfirmedUploads: () => Promise.resolve(new Map()),
 	}))
 	void mock.module("@/lib/uploads/r2", () => ({
 		isOwnedKey: () => true,
-		publicUrlFor: () => null,
+		objectExists: () => Promise.resolve(projectsState.uploadExists),
+		publicUrlFor: (key: string | null | undefined) => (key ? `https://assets.test/${key}` : null),
 	}))
 	void mock.module("@/lib/lapse", () => ({
 		lapseTimelapseUrl: () => Promise.resolve(undefined),

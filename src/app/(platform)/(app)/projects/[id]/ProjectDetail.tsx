@@ -361,7 +361,7 @@ export function ProjectDetail({
 							nothing on the record yet. Journal entries, timelapses and reels land here as you log them.
 						</p>
 					) : (
-						<Timeline items={data.timeline} weekFor={weekFor} />
+						<Timeline items={data.timeline} repairProjectId={id} weekFor={weekFor} />
 					)}
 				</Panel>
 			</ProjectSection>

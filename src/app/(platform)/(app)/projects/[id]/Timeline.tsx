@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import { IconCheck, IconFilm, IconPencil, IconPlay, IconWarning } from "@/components/platform/icons"
 import { Markdown, textWithImages } from "@/components/platform/Markdown"
+import type { ImageRepairContext } from "@/components/platform/MarkdownImage"
 import { ReportButton } from "@/components/platform/report/ReportButton"
 import { Chip } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
@@ -20,6 +21,7 @@ export function Timeline({
 	items,
 	weekFor,
 	allowReport = false,
+	repairProjectId,
 }: {
 	items: TimelineItem[]
 	/** The trail week a phase of this project ran in, for the "Week 3" labels. */
@@ -28,6 +30,8 @@ export function Timeline({
 	 * Whether journal entries and reels carry a report button. On for someone else's project, off on your own – reporting your own work is noise.
 	 */
 	allowReport?: boolean
+	/** Set on the owner's own project so broken journal pictures can be replaced in place. */
+	repairProjectId?: string
 }) {
 	// Which week each moment belongs to is said once, where that week starts, rather than on every entry – and only once there are two weeks to tell apart. A reel carries no phase, so it sits in whichever week is running when it comes up.
 	const split = new Set(items.map(phaseOf).filter(Boolean)).size > 1
@@ -59,7 +63,7 @@ export function Timeline({
 			<li className="relative grid scroll-mt-24 grid-cols-[32px_minmax(0,1fr)] gap-x-4" id={item.id} key={item.id}>
 				<Marker item={item} />
 				<div className="min-w-0 pt-1">
-					<Body allowReport={allowReport} item={item} />
+					<Body allowReport={allowReport} item={item} repairProjectId={repairProjectId} />
 				</div>
 			</li>,
 		)
@@ -100,7 +104,15 @@ function When({ at }: { at: number }) {
 
 const PHASE = { BUILD: "build", DESIGN: "design" } as const
 
-function Body({ item, allowReport }: { item: TimelineItem; allowReport: boolean }) {
+function Body({
+	item,
+	allowReport,
+	repairProjectId,
+}: {
+	item: TimelineItem
+	allowReport: boolean
+	repairProjectId?: string
+}) {
 	if (item.kind === "session")
 		return (
 			// The anchor an approval's justification links each devlog to (see lib/review-platform/justification).
@@ -123,7 +135,10 @@ function Body({ item, allowReport }: { item: TimelineItem; allowReport: boolean 
 					)}
 					<When at={item.at} />
 				</header>
-				<EntryBody source={item.body} />
+				<EntryBody
+					repair={repairProjectId ? { projectId: repairProjectId, sessionId: item.id } : undefined}
+					source={item.body}
+				/>
 				{item.lapses.length > 0 && <Lapses lapses={item.lapses} />}
 			</article>
 		)
@@ -201,7 +216,7 @@ function Body({ item, allowReport }: { item: TimelineItem; allowReport: boolean 
 /**
  * A journal entry, folded when it runs long. The timeline is for reading the story of a project, and one entry pasted in at a thousand lines should not push every other moment off the page – so past about a dozen lines it fades out behind a toggle, and the whole of it is one click away.
  */
-function EntryBody({ source }: { source: string }) {
+function EntryBody({ source, repair }: { source: string; repair?: ImageRepairContext }) {
 	const box = useRef<HTMLDivElement>(null)
 	const content = useRef<HTMLDivElement>(null)
 	const [long, setLong] = useState(false)
@@ -237,7 +252,7 @@ function EntryBody({ source }: { source: string }) {
 				ref={box}
 			>
 				<div ref={content}>
-					<Markdown className="grid gap-2.5 text-[0.9rem] leading-relaxed text-navy" source={source} />
+					<Markdown className="grid gap-2.5 text-[0.9rem] leading-relaxed text-navy" repair={repair} source={source} />
 				</div>
 			</div>
 			{long && (
