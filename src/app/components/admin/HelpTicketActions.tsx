@@ -11,7 +11,7 @@ import { rpc } from "@/lib/rpc/client"
 
 export function HelpTicketCloseButtons({ helpChannel, helpTs }: { helpChannel: string; helpTs: string }) {
 	return (
-		<>
+		<div className="hl-row">
 			<ActionButton
 				action={() => rpc.admin.closeHelpTicket({ helpChannel, helpTs, reason: "superseded" })}
 				confirm="Close this ticket as superseded? Its thread will say the answer has moved on, and it leaves the queue."
@@ -22,7 +22,7 @@ export function HelpTicketCloseButtons({ helpChannel, helpTs }: { helpChannel: s
 				confirm="Close this ticket as stale? Its thread will say it sat too long, and it leaves the queue."
 				label="Stale"
 			/>
-		</>
+		</div>
 	)
 }
 

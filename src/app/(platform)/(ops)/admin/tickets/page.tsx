@@ -115,10 +115,13 @@ export default async function AdminHelpTicketsPage({
 
 			<Panel title={`${active.label} help tickets · ${fmtInt(shown)}`}>
 				{filter === "open" && staleCount > 0 ? (
-					<p>
-						{fmtInt(staleCount)} open {staleCount === 1 ? "ticket is" : "tickets are"} older than {STALE_AFTER_DAYS}{" "}
-						days. <StaleTicketsButton count={staleCount} />
-					</p>
+					<div className="hl-row">
+						<span>
+							{fmtInt(staleCount)} open {staleCount === 1 ? "ticket is" : "tickets are"} older than {STALE_AFTER_DAYS}{" "}
+							days.
+						</span>
+						<StaleTicketsButton count={staleCount} />
+					</div>
 				) : null}
 				{tickets.length === 0 ? (
 					<EmptyState>
