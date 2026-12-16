@@ -61,6 +61,7 @@ describe("rollUpHours pair overlap", () => {
 			cachedOverlap: { windows: [{ end: 100, seconds: 1800, start: 0 }] },
 		}
 		const recordings = {
+			undated: [],
 			unwindowed: false,
 			windows: [{ hackatimeProject: "firmware", window: { end: 100, start: 0 } }],
 		}

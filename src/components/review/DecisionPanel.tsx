@@ -32,6 +32,15 @@ const projectFields = (
 ): { deflationReason?: string; projectHours?: number } =>
 	on && hours !== null ? { deflationReason: note.trim(), projectHours: hours } : {}
 
+/** Why the decision route refuses to approve on the computed Hackatime figure without an override (see `assertHackatimeCurrent`), or null when it doesn't. */
+function hackatimeUnsettledReason(breakdown: ReviewDetail["breakdown"]): string | null {
+	if (breakdown.hackatimeStale) return "Hackatime is stale"
+	if (breakdown.hackatimeOverlapUnknown) return "Hackatime's overlap with Lapse recordings couldn't be checked"
+	if (breakdown.hackatimePairOverlapUnknown)
+		return "Hackatime time the design phase also counts couldn't be measured apart"
+	return null
+}
+
 /** What the hours justification is for, and whether approving needs it. */
 function hoursJustificationHint(
 	project: boolean,
@@ -149,6 +158,7 @@ export function DecisionPanel({
 	const replacesLabel = replaces === "RETURNED" ? "return" : replaces === "REJECTED" ? "rejection" : null
 	// A changed decision tells the maker why, approval included: the message is all they get to explain it.
 	const messageMissing = (replacing || replacesLabel !== null) && !feedback.trim()
+	const hackatimeUnsettled = hackatimeUnsettledReason(detail.breakdown)
 
 	// A reviewer may lower a tier or keep it; raising it past what the maker asked for mints parts money, which is MANAGE_CREDIT's call. The decision route enforces this; the select only stops offering what would be refused.
 	const tierCap = viewer.canSetGrant ? null : project.requestedTier
@@ -305,10 +315,10 @@ export function DecisionPanel({
 							) : null}
 						</div>
 					) : null}
-					{detail.breakdown.hackatimeStale && !projectDeflation.on ? (
+					{hackatimeUnsettled && !projectDeflation.on ? (
 						<Field
 							error={hoursInvalid ? "Hours must be 0 or more" : null}
-							hint={`Hackatime is stale, so the total has to be set by hand. Computed: ${fmtHours(detail.breakdown.computedTotal)}.`}
+							hint={`${hackatimeUnsettled}, so the total has to be set by hand. Computed: ${fmtHours(detail.breakdown.computedTotal)}.`}
 							id="hours_override"
 							label="Hours override"
 						>
@@ -365,7 +375,7 @@ export function DecisionPanel({
 							|| (design && !picked)
 							|| grantInvalid
 							|| hoursInvalid
-							|| (detail.breakdown.hackatimeStale && hoursValue === null)
+							|| (hackatimeUnsettled !== null && hoursValue === null)
 							|| hoursJustificationMissing
 							|| unjustified !== undefined
 						}
