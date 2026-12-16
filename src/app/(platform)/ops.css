@@ -469,11 +469,13 @@
 		border-width: 2px;
 	}
 
+	/* A callout can carry a bare link or an ID that has no break in it, so the text breaks wherever it has to rather than running out of the box. */
 	.hl-callout {
 		padding: 0.85rem 1rem;
 		background: var(--color-surface-raised);
 		border: 2px solid var(--color-accent);
 		border-radius: var(--radius-button);
+		overflow-wrap: anywhere;
 	}
 	/* An alert carries a wash of its own hue, border, ground and text alike, so the warning or danger reads before the sentence does. The text inks are the badge inks, which clear 4.5:1 on that wash in both modes. Mixed with the card ground rather than left transparent, so one value follows light and dark. */
 	.hl-callout--danger {
