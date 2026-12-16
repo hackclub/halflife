@@ -1,5 +1,6 @@
 import "server-only"
 import { Phase, type Theme } from "@/lib/enums"
+import { HttpError } from "@/lib/errors"
 import {
 	fetchProjectSeconds,
 	measurePairOverlap,
@@ -13,15 +14,17 @@ import {
 	type Interval,
 	type MeasuredWindow,
 	overlapFromCache,
+	overlapUncheckable,
 	overlapWindowsFor,
 	pairOverlapSeconds,
 	parseCachedOverlap,
 	type RecordedWindow,
 	type RecordingsCoverage,
 	timelapseWindow,
+	type UndatedRecording,
 } from "@/lib/hours-overlap"
 import { countsTowardJournalHours, finiteHours, journalHoursOf } from "@/lib/hours-rollup"
-import { type LapseTimelapse, listMyTimelapses } from "@/lib/lapse"
+import { type LapseTimelapse, listMyTimelapses, listPublicTimelapses } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -253,8 +256,9 @@ export async function getHoursBreakdown(
 		}
 
 		// Subtract the minutes this link counted that a Lapse recording of the same sitting already covers. Without this the same sitting is paid twice, or paid as Hackatime time with no devlog behind it. A link with no recording naming it has nothing to compare, and no request to make.
-		// A recording with no window cannot be asked about at all: its tracked seconds, if any, stay in this total but the overlap reads as unchecked, which blocks an approval that leans on it.
-		if (recordings.unwindowed) hackatimeOverlapUnknown = true
+		// A recording with no window cannot be asked about at all: its tracked seconds, if any, stay in this total but the overlap reads as unchecked, which blocks an approval that leans on it. Only for a link the recording could belong to, by the same label rule as the windows.
+		const uncheckable = overlapUncheckable(recordings, link.hackatimeProject)
+		if (uncheckable) hackatimeOverlapUnknown = true
 		const trackedSeconds = linkSeconds
 
 		// The shared stretch with DESIGN, taken off BUILD before any Lapse subtraction so the two never take
@@ -325,7 +329,7 @@ export async function getHoursBreakdown(
 			approvedSeconds: null,
 			claimedSeconds: linkSeconds,
 			id: link.id,
-			overlapChecked: overlap !== null && !recordings.unwindowed,
+			overlapChecked: overlap !== null && !uncheckable,
 			overlapSeconds: lapseSubtracted,
 			pairChecked,
 			pairOverlapSeconds: pairSubtracted,
@@ -360,20 +364,21 @@ export async function getHoursBreakdown(
 }
 
 /**
- * One maker's Lapse recordings as coverage: the dated windows, whether any recording could not be windowed, and the Lapse ids already attached somewhere (so a live account read can tell its own recordings from orphans without asking twice).
+ * One maker's Lapse recordings as coverage: the dated windows, the recordings that could not be windowed, and the Lapse ids already attached somewhere (so a live account read can tell its own recordings from orphans without asking twice).
  */
 export interface MakerRecordings extends RecordingsCoverage {
 	attachedIds: string[]
+	undated: UndatedRecording[]
 	windows: RecordedWindow[]
 }
 
 /** No recordings held: the coverage every default falls back to, so a missing entry reads as a complete set of none. */
-export const emptyRecordings = (): MakerRecordings => ({ attachedIds: [], unwindowed: false, windows: [] })
+export const emptyRecordings = (): MakerRecordings => ({ attachedIds: [], undated: [], unwindowed: false, windows: [] })
 
 /**
  * Every Lapse recording this maker holds, with the window it covers when it has one.
  *
- * Nothing filters on the entry here. A recording's Hackatime time comes off the link whether its entry is live, deleted, or a tracked entry that claims nothing (see getHoursBreakdown). A recording row with no start or no duration has no window to ask Hackatime about; it is reported as `unwindowed` rather than dropped, because dropped would read exactly like "no recordings", and the seconds it covers would count unchecked.
+ * Nothing filters on the entry here. A recording's Hackatime time comes off the link whether its entry is live, deleted, or a tracked entry that claims nothing (see getHoursBreakdown). A recording row with no start or no duration has no window to ask Hackatime about; it is reported as `undated` rather than dropped, because dropped would read exactly like "no recordings", and the seconds it covers would count unchecked. A live account read dates it from Lapse.
  */
 export async function makerRecordings(
 	client: DbOrTx,
@@ -388,18 +393,26 @@ export async function makerRecordings(
 /**
  * Fold one page of the maker's Lapse account recordings into held coverage: the ones attached nowhere are orphans, and their windows count exactly like attached ones.
  *
- * A recording already attached is skipped – its stored window stands, label and all, rather than being re-read from the account. An orphan with no usable window flags the coverage unwindowed like an undated row does.
+ * A recording already attached keeps its stored window, label and all, rather than being re-read from the account; one stored with no window takes the window Lapse reports, under the label it was attached with. An orphan with no usable window is undated like an undated row.
  */
 export function accountRecordings(held: MakerRecordings, timelapses: readonly LapseTimelapse[]): MakerRecordings {
 	const windows = [...held.windows]
-	let { unwindowed } = held
+	const undated = [...held.undated]
 	for (const t of timelapses) {
-		if (held.attachedIds.includes(t.id)) continue
 		const window = timelapseWindow(t.createdAt, t.durationSeconds)
+		if (held.attachedIds.includes(t.id)) {
+			const at = undated.findIndex(recording => recording.id === t.id)
+			const stored = undated[at]
+			if (stored && window) {
+				windows.push({ hackatimeProject: stored.hackatimeProject ?? t.hackatimeProject, window })
+				undated.splice(at, 1)
+			}
+			continue
+		}
 		if (window) windows.push({ hackatimeProject: t.hackatimeProject, window })
-		else unwindowed = true
+		else undated.push({ hackatimeProject: t.hackatimeProject, id: t.id })
 	}
-	return { attachedIds: held.attachedIds, unwindowed, windows }
+	return { attachedIds: held.attachedIds, undated, unwindowed: held.unwindowed, windows }
 }
 
 /** Pages of a maker's published timelapses read in one account merge. Fifty a page, so this bounds the account at a thousand recordings – past that the coverage reads unwindowed rather than pretending it was all seen. */
@@ -408,7 +421,9 @@ const ACCOUNT_PAGE_LIMIT = 20
 /**
  * Held coverage plus the maker's Lapse account, for the reads that decide money (a live breakdown, a cache warm).
  *
- * Recordings in the account that were never picked into a journal entry are invisible to the database read, and their sittings' Hackatime seconds would count with no devlog behind them – lapse data with nothing to decide on. Reading the account closes that; heartbeats alone never have to stand in for a recording nobody attached. A maker who never linked Lapse has no account to read and the held coverage stands; one who linked and let the 30-day token lapse may well hold orphans, so an unreadable account flags the coverage unwindowed instead of empty.
+ * Recordings in the account that were never picked into a journal entry are invisible to the database read, and their sittings' Hackatime seconds would count with no devlog behind them – lapse data with nothing to decide on. Reading the account closes that; heartbeats alone never have to stand in for a recording nobody attached. A maker who never linked Lapse has no account to read and the held coverage stands.
+ *
+ * Lapse tokens last 30 days with no refresh, so a maker who linked and stopped recording loses the owner's read. That must not hold their approval hostage to a sign-in they have no reason to make: their public recordings are read without a token instead. Those carry no Hackatime project, so they are measured against every link (see `windowsForLink`), and unlisted ones go unseen – the same coverage a maker who never linked Lapse gets. Only a Lapse that cannot be read at all, which a retry resolves, flags the coverage unwindowed.
  */
 async function mergeAccountRecordings(client: DbOrTx, userId: string, held: MakerRecordings): Promise<MakerRecordings> {
 	try {
@@ -421,9 +436,18 @@ async function mergeAccountRecordings(client: DbOrTx, userId: string, held: Make
 			cursor = nextCursor
 		}
 		return { ...coverage, unwindowed: true }
-	} catch {
-		const linked = await client.orm.public.Account.where({ providerId: "lapse", userId }).select("id").first()
-		return linked ? { ...held, unwindowed: true } : held
+	} catch (err) {
+		const lapse = await client.orm.public.Account.where({ providerId: "lapse", userId })
+			.orderBy(row => row.updatedAt.desc())
+			.select("accountId")
+			.first()
+		if (!lapse) return held
+		if (!(err instanceof HttpError && err.code === "LAPSE_NOT_LINKED")) return { ...held, unwindowed: true }
+		try {
+			return accountRecordings(held, await listPublicTimelapses(lapse.accountId))
+		} catch {
+			return { ...held, unwindowed: true }
+		}
 	}
 }
 
@@ -456,7 +480,7 @@ export async function recordingsByOwner(
 			if (t.externalId) held.attachedIds.push(t.externalId)
 			const window = timelapseWindow(parseNullableTimestamp(t.recordedAt), t.coveredSeconds)
 			if (window) held.windows.push({ hackatimeProject: t.hackatimeProject ?? null, window })
-			else held.unwindowed = true
+			else held.undated.push({ hackatimeProject: t.hackatimeProject ?? null, id: t.externalId ?? null })
 		}
 		byOwner.set(s.themeProject.userId, held)
 	}

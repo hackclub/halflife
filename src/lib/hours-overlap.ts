@@ -88,14 +88,33 @@ export interface RecordedWindow {
 	window: Interval
 }
 
+/** A recording with no start or no duration, so no window exists to ask Hackatime about. `id` is its Lapse id, when it has one, so an account read can date it. */
+export interface UndatedRecording {
+	hackatimeProject: string | null
+	id: string | null
+}
+
 /**
- * What a maker's recordings cover: the dated windows, and whether any recording could not be windowed at all.
+ * What a maker's recordings cover: the dated windows, the recordings that could not be windowed, and whether the coverage could not be read through at all.
  *
- * `unwindowed` is true when a Lapse row holds no start or no duration, so no window exists to ask Hackatime about. That recording may cover tracked seconds nobody can locate, so a link measured against this coverage reads as unchecked rather than deduplicated – the overlap is unknown, not zero.
+ * An undated recording may cover tracked seconds nobody can locate, so a link it could belong to reads as unchecked rather than deduplicated – the overlap is unknown, not zero. Which links that is follows the same label rule as the windows (`windowsForLink`). `unwindowed` is the blanket case: the maker's Lapse account could not be read through, so any link may be affected.
  */
 export interface RecordingsCoverage {
+	undated: readonly UndatedRecording[]
 	unwindowed: boolean
 	windows: readonly RecordedWindow[]
+}
+
+/**
+ * Whether a link's overlap cannot be checked: the coverage is unreadable, or an undated recording names this link's project or none at all. One naming another project says nothing about this link, exactly as its window would not.
+ */
+export function overlapUncheckable(recordings: RecordingsCoverage, hackatimeProject: string): boolean {
+	return (
+		recordings.unwindowed
+		|| recordings.undated.some(
+			recording => recording.hackatimeProject === null || recording.hackatimeProject === hackatimeProject,
+		)
+	)
 }
 
 /**

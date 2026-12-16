@@ -3,7 +3,7 @@ import type { Models } from "@/app/generated/prisma8/contract.d"
 import { type BomLine, bomLockReason, listBom } from "@/lib/bom"
 import { THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewPass, type ReviewResult } from "@/lib/enums"
+import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewPass, ReviewResult } from "@/lib/enums"
 import type { FundingState } from "@/lib/funding-state"
 import { designFundingDetail, designFundingStates } from "@/lib/funding-state-queries"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
@@ -261,7 +261,9 @@ function reelItem(p: ProjectPostRow): TimelineItem {
 /** The project's timeline: entries and reels, with each hand-in as its submitted and reviewed moments, newest first. */
 function buildTimeline(project: {
 	buildReviewComments: string | null
+	buildStatus: PhaseStatus
 	designReviewComments: string | null
+	designStatus: PhaseStatus
 	posts: readonly ProjectPostRow[]
 	submissions: readonly {
 		createdAt: Date
@@ -282,6 +284,9 @@ function buildTimeline(project: {
 	}
 	for (const sub of project.submissions) {
 		if (!sub.resolvedAt || !sub.resolvedResult) continue
+		// A T1 approval held for T2 resolves the hand-in but leaves the phase in_review: it is not an approval until T2 applies it.
+		const status = sub.phase === Phase.DESIGN ? project.designStatus : project.buildStatus
+		if (sub.resolvedResult === ReviewResult.APPROVED && status === PhaseStatus.in_review) continue
 		const latest = latestResolved.get(sub.phase) === sub.id
 		timeline.push({
 			at: sub.resolvedAt.getTime(),
