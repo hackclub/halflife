@@ -260,7 +260,7 @@ export function ProjectManageSections({
 				<ManageSection title="Force submit">
 					<p className="hl-hint" style={{ marginTop: 0 }}>
 						Hands the phase in for the maker, past the submissions window, the opening date of the week, the repo checks
-						and the maker's submission limit. Any parts shortfall still needs the maker to agree to it themselves.
+						and the maker&apos;s submission limit. Any parts shortfall still needs the maker to agree to it themselves.
 					</p>
 					<div className="hl-stack hl-stack--tight">
 						{designForce ? (
