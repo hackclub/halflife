@@ -81,7 +81,7 @@ function SubmitFooter({ sheet }: { sheet: SubmitSheet }) {
 
 export function SubmitModal({ checkpoint }: { checkpoint: Checkpoint }) {
 	const sheet = useSubmitSheet(checkpoint)
-	const { closeSheet, isBuild, step, week } = sheet
+	const { closeSheet, discardDraft, draftRestored, hasDraft, isBuild, step, week } = sheet
 
 	return (
 		<Modal
@@ -95,6 +95,20 @@ export function SubmitModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		>
 			{sheet.confirmDialog}
 			<SubmitNotices sheet={sheet} />
+			{hasDraft && (
+				<div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+					<p className="hand text-[0.78rem] text-navy-soft" role="status">
+						{draftRestored ? "Draft restored, autosaves as you type" : "Draft autosaved"}
+					</p>
+					<button
+						className="label rounded-full px-3 py-1 text-navy-soft underline decoration-dashed underline-offset-4 hover:text-coral-deep"
+						onClick={discardDraft}
+						type="button"
+					>
+						Discard draft
+					</button>
+				</div>
+			)}
 
 			{step === 1 && <FilesStep sheet={sheet} />}
 			{!isBuild && step === 2 && <PartsStep sheet={sheet} />}

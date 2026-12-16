@@ -6,6 +6,8 @@ import { sleep } from "@/lib/concurrency"
 import { HttpError, messageOf } from "@/lib/errors"
 import { isRecord } from "@/lib/unknown"
 
+export { isUploadFolder, UPLOAD_FOLDERS, type UploadFolder } from "@/lib/uploads/folders"
+
 const DEFAULT_MAX_UPLOAD_BYTES = 104_857_600
 
 /**
@@ -106,12 +108,12 @@ export function isVideoBytes(bytes: Uint8Array): boolean {
 	return bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3 && hasWebmVideoTrack(bytes)
 }
 
-export const UPLOAD_FOLDERS = ["sessions", "covers", "timelapses", "posts", "shop"] as const
-export type UploadFolder = (typeof UPLOAD_FOLDERS)[number]
-
-/** Whether a string names one of the folders this app uploads into. */
-export function isUploadFolder(value: string): value is UploadFolder {
-	return (UPLOAD_FOLDERS as readonly string[]).includes(value)
+/** The MIME type an extension maps to. Uploads validate that the extension and type agree, so the extension decides the type for an object already in the bucket. */
+export function contentTypeForKey(key: string): string | null {
+	const dot = key.lastIndexOf(".")
+	if (dot === -1) return null
+	const ext = key.slice(dot + 1).toLowerCase()
+	return EXTENSION_MIME[ext]?.[0] ?? null
 }
 
 export interface UploadedObjectSummary {
