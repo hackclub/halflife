@@ -244,6 +244,13 @@ function installCoreMocks(): void {
 			HcbGrantTopUp: {
 				where: () => fakeChain(() => null),
 			},
+			HcbShopGrantCard: {
+				where: () =>
+					fakeChain(
+						() => null,
+						() => dbState.grantCardRows,
+					),
+			},
 			PhaseSubmission: {
 				where: () =>
 					fakeChain(
