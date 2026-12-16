@@ -1,6 +1,7 @@
 import db, { isUniqueViolation } from "../src/lib/prisma8"
 import {
 	contentTypeForKey,
+	copyObject,
 	isUploadConfigured,
 	listUploadedObjects,
 	type UploadedObjectSummary,
@@ -18,6 +19,8 @@ import { runBackfill } from "./lib/airtable-backfill"
  *
  * The confirmation record was added on 2026-11-18, and the migration that created its table backfilled nothing. The hourly upload sweep treats a missing row as an abandoned upload and deletes it, so without this every pre-existing cover, reel, journal picture, submission attachment, demo video, shop image and timelapse object is deleted once it is past the sweep's day grace. Rows are only created for objects that are still in the bucket and have a known owner and extension; keys whose object is already gone are counted and reported rather than invented.
  *
+ * A referenced root key whose object was already deleted can still be recovered when its pre-migration `<bucket>/<key>` twin is still in the bucket: the script copies that legacy object back to the root key before recording it.
+ *
  * Read-only unless `--commit` is passed. Safe to run again: a key that already has a row is skipped.
  *
  * Run `bun run uploads:backfill-objects` (dry run), then `bun run uploads:backfill-objects -- --commit` to write.
@@ -33,6 +36,10 @@ interface PlannedUpload {
 	folder: string
 	objectKey: string
 	userId: string
+}
+
+interface RestorableUpload extends PlannedUpload {
+	source: string
 }
 
 function publicOrigin(): string | null {
@@ -58,6 +65,7 @@ async function main(): Promise<void> {
 		process.exitCode = 1
 		return
 	}
+	const bucketName = process.env.S3_BUCKET_NAME ?? ""
 
 	const references = new Map<string, string>()
 	const sourceCounts = new Map<string, number>()
@@ -120,6 +128,7 @@ async function main(): Promise<void> {
 	const recorded = new Set((await db.orm.public.UploadedObject.select("objectKey").all()).map(row => row.objectKey))
 
 	const plan: PlannedUpload[] = []
+	const restorable: RestorableUpload[] = []
 	const missingFromBucket: string[] = []
 	const invalidKeys: string[] = []
 	const unknownOwners: string[] = []
@@ -136,8 +145,13 @@ async function main(): Promise<void> {
 			invalidKeys.push(key)
 			continue
 		}
-		const object = bucket.get(key)
-		if (!object) {
+		let stored = bucket.get(key)
+		let legacySource: string | null = null
+		if (!stored) {
+			legacySource = `${bucketName}/${key}`
+			stored = bucket.get(legacySource)
+		}
+		if (!stored) {
 			missingFromBucket.push(`${key} (${source})`)
 			continue
 		}
@@ -150,23 +164,30 @@ async function main(): Promise<void> {
 			unknownTypes.push(key)
 			continue
 		}
-		plan.push({
-			byteSize: object.size,
+		const row: PlannedUpload = {
+			byteSize: stored.size,
 			contentHash: contentHashFromName(parts.name),
 			contentType,
 			folder: parts.folder,
 			objectKey: key,
 			userId: parts.userId,
-		})
+		}
+		if (legacySource === null) plan.push(row)
+		else restorable.push({ ...row, source: legacySource })
 	}
 
 	const byFolder = new Map<string, number>()
-	for (const row of plan) byFolder.set(row.folder, (byFolder.get(row.folder) ?? 0) + 1)
+	for (const row of [...plan, ...restorable]) byFolder.set(row.folder, (byFolder.get(row.folder) ?? 0) + 1)
 
 	console.log(
-		`${alreadyRecorded} already recorded, ${plan.length} to backfill, ${missingFromBucket.length} referenced but missing from the bucket`,
+		`${alreadyRecorded} already recorded, ${plan.length} to backfill, ${restorable.length} recoverable from legacy copies, ${missingFromBucket.length} referenced but missing from the bucket`,
 	)
 	for (const [folder, count] of byFolder) console.log(`  ${folder}: ${count}`)
+	if (restorable.length > 0) {
+		console.log("will restore these from their legacy copies:")
+		for (const row of restorable.slice(0, 5)) console.log(`  ${row.source}\n    → ${row.objectKey}`)
+		if (restorable.length > 5) console.log(`  and ${restorable.length - 5} more`)
+	}
 	const skipped: [string, string[]][] = [
 		["referenced but missing from the bucket", missingFromBucket],
 		["not in the app's key shape", invalidKeys],
@@ -180,10 +201,43 @@ async function main(): Promise<void> {
 		if (keys.length > 5) console.warn(`  and ${keys.length - 5} more`)
 	}
 
-	if (plan.length === 0) return
+	if (plan.length === 0 && restorable.length === 0) return
 	if (!commit) {
 		console.log("\ndry run; pass --commit to write")
 		return
+	}
+
+	if (restorable.length > 0) {
+		let restored = 0
+		let nextRestore = 0
+		const restoreOne = async (): Promise<void> => {
+			while (nextRestore < restorable.length) {
+				const index = nextRestore
+				nextRestore += 1
+				const row = restorable[index]
+				if (!row) continue
+				try {
+					await copyObject(row.source, row.objectKey)
+					plan.push({
+						byteSize: row.byteSize,
+						contentHash: row.contentHash,
+						contentType: row.contentType,
+						folder: row.folder,
+						objectKey: row.objectKey,
+						userId: row.userId,
+					})
+					restored += 1
+				} catch (err) {
+					console.error(
+						`failed to restore ${row.objectKey} from ${row.source}:`,
+						err instanceof Error ? err.message : err,
+					)
+					process.exitCode = 1
+				}
+			}
+		}
+		await Promise.all(Array.from({ length: Math.min(8, restorable.length) }, () => restoreOne()))
+		console.log(`restored ${restored}/${restorable.length} objects from legacy copies`)
 	}
 
 	let written = 0
