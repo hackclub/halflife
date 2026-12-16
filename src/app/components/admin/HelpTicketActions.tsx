@@ -13,6 +13,11 @@ export function HelpTicketCloseButtons({ helpChannel, helpTs }: { helpChannel: s
 	return (
 		<div className="hl-row">
 			<ActionButton
+				action={() => rpc.admin.closeHelpTicket({ helpChannel, helpTs, reason: "helped" })}
+				confirm="Close this ticket as helped? Its thread will say it was helped by the Half Life team, and it leaves the queue. No helper is credited, since staff closes do not record who answered."
+				label="Helped"
+			/>
+			<ActionButton
 				action={() => rpc.admin.closeHelpTicket({ helpChannel, helpTs, reason: "superseded" })}
 				confirm="Close this ticket as superseded? Its thread will say the answer has moved on, and it leaves the queue."
 				label="Superseded"

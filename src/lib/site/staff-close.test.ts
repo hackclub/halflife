@@ -47,9 +47,19 @@ describe("staffCloseBlocks", () => {
 	})
 })
 
+describe("staffCloseBlocks for a helped close", () => {
+	test("credits the Half Life team, not a person", () => {
+		const blocks = staffCloseBlocks(undefined, "helped", ref)
+		expect(JSON.stringify(blocks)).toContain("helped by the Half Life team")
+		expect(JSON.stringify(blocks)).not.toContain("closed by the Half Life team")
+	})
+})
+
 describe("staffClosedAck", () => {
 	test("says why the ticket closed, for each reason", () => {
 		expect(staffClosedAck("superseded")).toContain("moved on")
 		expect(staffClosedAck("stale")).toContain("sitting here")
+		expect(staffClosedAck("helped")).toContain("sorted")
+		expect(staffClosedAck("helped")).not.toContain("closed")
 	})
 })

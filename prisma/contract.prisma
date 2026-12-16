@@ -548,7 +548,7 @@ namespace public {
     createdAt     TimestampString(3)  @default(now())
     resolvedAt    TimestampString(3)?
     resolvedBy    String?
-    /// Why the ticket closed: `answered` from the Slack buttons, `superseded` or `stale` from the admin tickets page. Null while open, and on tickets closed before this column existed, which count as answered. Only the admin reasons are left off the helpers' leaderboard.
+    /// Why the ticket closed: `answered` from the Slack buttons, `helped`, `superseded` or `stale` from the admin tickets page. Null while open, and on tickets closed before this column existed, which count as answered. Only the admin reasons are left off the helpers' leaderboard.
     closeReason   String?
 
     @@index([helpChannel, helpTs], map: "help_ticket_helpChannel_helpTs_key", unique: true)

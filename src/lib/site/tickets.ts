@@ -84,6 +84,7 @@ export function closedAck(): string {
 
 /** The thread's note when staff close a ticket without an answer. Says why it was closed, and points the asker back to the channel if they are still stuck. */
 export function staffClosedAck(reason: StaffCloseReason): string {
+	if (reason === "helped") return closedAck()
 	const why =
 		reason === "superseded" ? "the answer has moved on since it was asked" : "it has been sitting here for a while"
 	return `oh! this one's been closed, since ${why}. if you're still stuck, just send another message in #half-life-help and someone'll pick it up :D`
@@ -262,6 +263,7 @@ export function resolveBlocks(
 
 /** The note a staff close leaves on the thread. Carries the resolved block's id, so reopening strips it like any other resolved note. */
 export function staffClosedContext(reason: StaffCloseReason): SlackBlock {
+	if (reason === "helped") return resolvedContext(null)
 	return {
 		block_id: RESOLVED_CONTEXT_BLOCK_ID,
 		elements: [

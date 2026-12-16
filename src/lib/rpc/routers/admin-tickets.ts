@@ -17,7 +17,7 @@ const manageTickets = writePermissionProcedure(Permission.MANAGE_USERS)
 const closeTicketInput = z.object({
 	helpChannel: z.string().min(1),
 	helpTs: z.string().min(1),
-	reason: z.enum(["superseded", "stale"]),
+	reason: z.enum(["helped", "superseded", "stale"]),
 })
 
 export const adminTicketsRouter = {
