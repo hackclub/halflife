@@ -345,6 +345,13 @@ export function TierPicker({
 				})}
 			</div>
 
+			{!fundingDeclined && (
+				<p className="hand mt-2 text-[0.82rem] leading-snug text-navy-soft">
+					If a reviewer approves fewer hours than this tier&rsquo;s funded block, your tier – and its grant – steps down
+					to what those hours earn.
+				</p>
+			)}
+
 			{/* A cart past the tier's funding still hands in, as a grant that covers part of it – so the box saying so is a requirement rather than a note, and the shortfall is named in dollars rather than left to be found later. It sits under the tier picker because it is that choice it is about, and it disappears the moment a tier that covers the cart is picked. Declining makes the whole cart theirs, so there is no shortfall to agree to. */}
 			{bomOverCap && !fundingDeclined && (
 				<SketchCheckbox

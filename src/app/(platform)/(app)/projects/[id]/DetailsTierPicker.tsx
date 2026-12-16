@@ -60,6 +60,10 @@ export function DetailsTierPicker({
 							</OptionRow>
 						)
 					})}
+					<p className="text-[0.82rem] leading-snug text-navy-soft">
+						If a reviewer approves fewer hours than your tier&rsquo;s funded block, your tier – and its grant – steps
+						down to what those hours earn.
+					</p>
 					{pacingToPrinter && (
 						<p className="text-[0.82rem] leading-snug text-navy-soft">
 							{readyToSubmit ? (

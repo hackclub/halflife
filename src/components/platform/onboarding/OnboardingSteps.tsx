@@ -366,7 +366,9 @@ export function TierStep({ flow }: { flow: OnboardingFlowContext }) {
 									/>
 									<h3 className="text-[1.2rem] leading-tight font-extrabold text-navy" id={headingId}>
 										{tier.name}: ${tier.grantUsd}{" "}
-										<span className="font-semibold text-navy-soft">({tier.estimate})</span>
+										<span className="font-semibold text-navy-soft">
+											({tier.estimate} · first {tier.fundingHours}h funded)
+										</span>
 									</h3>
 									{chosen ? (
 										<Chip tone="teal">
@@ -413,6 +415,11 @@ export function TierStep({ flow }: { flow: OnboardingFlowContext }) {
 					)
 				})}
 			</fieldset>
+			<p className="text-[0.92rem] leading-relaxed text-navy-soft">
+				The grant covers your tier&rsquo;s first funded hours; every approved hour past them earns coins instead. If a
+				reviewer approves fewer hours than your tier&rsquo;s funded block, your tier – and its grant – steps down to
+				what those hours earn.
+			</p>
 			{/* A starter's tier is already set, so its Next carries no tier. */}
 			<StepActions
 				busy={busy}

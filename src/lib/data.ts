@@ -1,4 +1,6 @@
 import { isFreestyle } from "./config/freestyle"
+import { COINS_PER_HOUR, MAX_COINS_PER_PROJECT } from "./config/program"
+import { TIERS } from "./config/tiers"
 import { EXAMPLE_JOURNAL_URL, README_GUIDE_URL } from "./routes"
 import type { DocArticle } from "./types"
 
@@ -33,7 +35,7 @@ export const DOCS: DocArticle[] = [
 			{
 				heading: "What you get",
 				paragraphs: [
-					"Every project gets parts funding for its tier: $30, $65, or $100; higher tiers require more hours to earn funding. Working more time on your project beyond your tier earns coins, which you can spend in the shop. That is, once the funding for your chosen tier has been achieved, every extra approved hour earns 5 coins.",
+					`Every project gets parts funding for its tier: ${TIERS.map(t => `$${t.grantUsd}`).join(", ")}; higher tiers require more hours to earn funding. Working more time on your project beyond your tier earns coins, which you can spend in the shop. That is, once the funding for your chosen tier has been achieved, every extra approved hour earns ${COINS_PER_HOUR} coins.`,
 					"If you finish all 10 weeks, a 3D printer is shipped to you. You can change your printer at any time: pick it as your goal and work toward it through the season. Earn enough coins every week and the entry-level printer is guaranteed; go further and you can aim for bigger prizes.",
 				],
 			},
@@ -119,11 +121,10 @@ export const DOCS: DocArticle[] = [
 		body: [
 			{
 				heading: "The three tiers",
-				list: [
-					"Tier 1: $30, for a focused build like your first board.",
-					"Tier 2: $65, for a board with more going on.",
-					"Tier 3: $100, for an ambitious build.",
-				],
+				list: TIERS.map(
+					t =>
+						`${t.name}: $${t.grantUsd}, ${t.id === 1 ? "for a focused build like your first board" : t.id === 2 ? "for a board with more going on" : "for an ambitious build"}.`,
+				),
 				paragraphs: [
 					"Every project gets funding for its parts, and your tier sets how much. Pick the one that fits the size of what you want to build.",
 				],
@@ -136,23 +137,24 @@ export const DOCS: DocArticle[] = [
 			},
 			{
 				heading: "Time to submit",
-				list: ["Tier 1: 6 hours.", "Tier 2: 13 hours.", "Tier 3: 20 hours."],
+				list: TIERS.map(t => `${t.name}: ${t.fundingHours} hours.`),
 				paragraphs: [
 					"Bigger builds take longer to design well, so each tier has a minimum amount of design time before you can submit:",
+					"If a reviewer approves fewer hours than your tier's funded block, your tier steps down to the highest tier those hours earn, grant included – below Tier 1's hours there is no parts grant at all. Hours past your funded block still earn coins either way.",
 				],
 			},
 			{
 				heading: "Coins",
 				list: [
-					"Design week: your tier's funded hours pay for your parts and earn no coins. Every approved hour past them earns 5 coins.",
+					`Design week: your tier's funded hours pay for your parts and earn no coins. Every approved hour past them earns ${COINS_PER_HOUR} coins.`,
 					"Parts money only buys parts. If you hand a grant card back, the part you did not spend is paid to you as coins, up to your tier's grant amount.",
-					"If you decline parts funding, no hours are spent on parts, so every approved hour earns 5 coins.",
-					"Build week: nothing is funded, so every hour earns 5 coins.",
+					`If you decline parts funding, no hours are spent on parts, so every approved hour earns ${COINS_PER_HOUR} coins.`,
+					`Build week: nothing is funded, so every hour earns ${COINS_PER_HOUR} coins.`,
 					"Every coin is spendable on anything: your printer goal, or the shop.",
-					"Each submission is capped at 250 coins (50 hours).",
+					`Each submission is capped at ${MAX_COINS_PER_PROJECT} coins (${MAX_COINS_PER_PROJECT / COINS_PER_HOUR} hours).`,
 				],
 				paragraphs: [
-					"Coins track the work you do beyond what your project needs. Coins are earned at 5 per approved hour, but only after that tier's funding is achieved – or from the first hour if you decline the funding.",
+					`Coins track the work you do beyond what your project needs. Coins are earned at ${COINS_PER_HOUR} per approved hour, but only after that tier's funding is achieved – or from the first hour if you decline the funding.`,
 				],
 			},
 			{

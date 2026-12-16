@@ -64,6 +64,7 @@ export interface OnboardingView {
 		id: number
 		name: string
 		grantUsd: number
+		fundingHours: number
 		estimate: string
 		showcase: readonly { title: string; image: string; href: string }[]
 	}[]
@@ -116,6 +117,7 @@ export const OnboardingViewSchema: z.ZodType<OnboardingView> = z.object({
 	tiers: z.array(
 		z.object({
 			estimate: z.string(),
+			fundingHours: z.number(),
 			grantUsd: z.number(),
 			id: z.number(),
 			name: z.string(),
@@ -191,6 +193,7 @@ export function toOnboardingView(state: OnboardingStateData): OnboardingView {
 		suggestedTier: state.suggestedTier,
 		tiers: TIERS.map(tier => ({
 			estimate: tier.estimate,
+			fundingHours: tier.fundingHours,
 			grantUsd: tier.grantUsd,
 			id: tier.id,
 			name: tier.name,
