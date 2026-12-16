@@ -1,14 +1,17 @@
 import type { Metadata, Route } from "next"
 import Link from "next/link"
 import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
+import { HelpTicketCloseButtons, StaleTicketsButton } from "@/app/components/admin/HelpTicketActions"
 import { TabKeys } from "@/app/components/admin/TabKeys"
 import { Badge, EmptyState, PageHeader, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
+import { closeReasonLabel, STALE_AFTER_DAYS } from "@/lib/help-ticket-close"
 import { fmtInt } from "@/lib/numbers"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
 import {
 	countHelpTickets,
+	countStaleHelpTickets,
 	type HelpTicketPerson,
 	type HelpTicketRow,
 	type HelpTicketState,
@@ -16,7 +19,7 @@ import {
 } from "@/lib/queries/admin-tickets"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
-import { formatAgoMs } from "@/lib/time"
+import { DAY_MS, formatAgoMs } from "@/lib/time"
 
 export const metadata: Metadata = {
 	title: "Help tickets",
@@ -76,19 +79,20 @@ export default async function AdminHelpTicketsPage({
 	const filter: Filter = FILTERS.find(item => item.id === status)?.id ?? "open"
 	const active = FILTERS.find(item => item.id === filter) ?? ({ id: "open", label: "Open" } as const)
 
-	const [counts, { items: tickets, nextCursor }] = await Promise.all([
+	const [counts, { items: tickets, nextCursor }, staleCount] = await Promise.all([
 		countHelpTickets(),
 		listHelpTickets(filter, { cursor }),
+		countStaleHelpTickets(new Date(Date.now() - STALE_AFTER_DAYS * DAY_MS)),
 	])
 	const shown = filter === "open" ? counts.open : filter === "closed" ? counts.closed : counts.open + counts.closed
 	const now = await requestTime()
 
 	const head =
 		filter === "open"
-			? ["Asked by", "Opened", "Waiting", "Message"]
+			? ["Asked by", "Opened", "Waiting", "Message", "Close as"]
 			: filter === "closed"
-				? ["Asked by", "Opened", "Closed", "Closed by", "Took", "Message"]
-				: ["Asked by", "Opened", "Status", "Closed", "Closed by", "Message"]
+				? ["Asked by", "Opened", "Closed", "Closed by", "Took", "Reason", "Message"]
+				: ["Asked by", "Opened", "Status", "Closed", "Closed by", "Reason", "Message"]
 
 	return (
 		<section className="hl-stack">
@@ -110,6 +114,12 @@ export default async function AdminHelpTicketsPage({
 			<TabKeys current={filterHref(filter)} hrefs={tabHrefs(FILTERS, item => filterHref(item.id))} />
 
 			<Panel title={`${active.label} help tickets · ${fmtInt(shown)}`}>
+				{filter === "open" && staleCount > 0 ? (
+					<p>
+						{fmtInt(staleCount)} open {staleCount === 1 ? "ticket is" : "tickets are"} older than {STALE_AFTER_DAYS}{" "}
+						days. <StaleTicketsButton count={staleCount} />
+					</p>
+				) : null}
 				{tickets.length === 0 ? (
 					<EmptyState>
 						{filter === "open"
@@ -154,6 +164,7 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 					<td className="hl-mono">
 						{ticket.resolvedAt ? formatAgoMs(ticket.resolvedAt.getTime() - ticket.createdAt.getTime()) : "-"}
 					</td>
+					<td>{closeReasonLabel(ticket.closeReason)}</td>
 				</>
 			) : null}
 			{filter === "all" ? (
@@ -163,6 +174,7 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 					<td>
 						{ticket.closedBySlackId ? <PersonCell person={ticket.closedBy} slackId={ticket.closedBySlackId} /> : "-"}
 					</td>
+					<td>{ticket.resolvedAt ? closeReasonLabel(ticket.closeReason) : "-"}</td>
 				</>
 			) : null}
 			<td className="hl-mono">
@@ -171,6 +183,11 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 					{ticket.helpChannel}
 				</div>
 			</td>
+			{filter === "open" ? (
+				<td>
+					<HelpTicketCloseButtons helpChannel={ticket.helpChannel} helpTs={ticket.helpTs} />
+				</td>
+			) : null}
 		</tr>
 	)
 }

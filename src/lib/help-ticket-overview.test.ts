@@ -222,4 +222,18 @@ describe("buildHelpTicketOverview", () => {
 		expect(overview.oldestWaitMs).toBeNull()
 		expect(overview.windows.every(w => w.opened === 0 && w.closed === 0)).toBe(true)
 	})
+
+	test("keeps staff closes off the helpers' board, though the ticket is still closed", () => {
+		const overview = buildHelpTicketOverview(
+			[
+				closed(30 * MINUTE_MS, HOUR_MS),
+				{ ...closed(DAY_MS, HOUR_MS), closeReason: "stale" },
+				{ ...closed(DAY_MS, 2 * HOUR_MS), closeReason: "superseded" },
+			],
+			NOW,
+			"UTC",
+		)
+		expect(overview.helpers.map(h => h.slackId)).toEqual(["helper-1"])
+		expect(overview.helpers[0]).toMatchObject({ today: 1, total: 1 })
+	})
 })

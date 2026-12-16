@@ -22,6 +22,7 @@ export interface HelpTicketRow {
 	authorSlackId: string
 	closedBy: HelpTicketPerson | null
 	closedBySlackId: string | null
+	closeReason: string | null
 	createdAt: Date
 	helpChannel: string
 	helpTs: string
@@ -55,6 +56,7 @@ export async function listHelpTickets(
 
 	let filtered = db.orm.public.HelpTicket.select(
 		"authorSlackId",
+		"closeReason",
 		"createdAt",
 		"helpChannel",
 		"helpTs",
@@ -95,6 +97,7 @@ export async function listHelpTickets(
 			authorSlackId: row.authorSlackId,
 			closedBy: row.resolvedBy ? (people.get(row.resolvedBy) ?? null) : null,
 			closedBySlackId: row.resolvedBy,
+			closeReason: row.closeReason,
 			createdAt: parseDbTimestamp(row.createdAt),
 			helpChannel: row.helpChannel,
 			helpTs: row.helpTs,
@@ -129,6 +132,28 @@ export async function countHelpTickets(since?: Date): Promise<{ closed: number; 
 	return { closed: closed.count, open: open.count }
 }
 
+/** Open tickets opened before `cutoff`: the backlog the bulk close works through, and how many it has left. */
+export async function countStaleHelpTickets(cutoff: Date): Promise<number> {
+	const { count } = await db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNull())
+		.where(ticket => ticket.createdAt.lt(formatDbTimestamp(cutoff)))
+		.aggregate(a => ({ count: a.count() }))
+	return count
+}
+
+/** The oldest open tickets opened before `cutoff`, longest-waiting first, up to `limit`. */
+export async function listStaleHelpTickets(
+	cutoff: Date,
+	limit: number,
+): Promise<{ helpChannel: string; helpTs: string }[]> {
+	const rows = await db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNull())
+		.where(ticket => ticket.createdAt.lt(formatDbTimestamp(cutoff)))
+		.select("helpChannel", "helpTs")
+		.orderBy([ticket => ticket.createdAt.asc(), ticket => ticket.id.asc()])
+		.limit(limit)
+		.all()
+	return rows
+}
+
 /** The overview figures with the names to dress them in: every Slack ID on the board, labelled and linked where an account holds it. */
 export interface HelpTicketOverviewData {
 	/** Account name, then (for helpers, whose Slack names are fetched) Slack display name, then the Slack ID itself. */
@@ -149,12 +174,20 @@ export interface HelpTicketOverviewData {
 export async function getHelpTicketOverview(now: Date = new Date()): Promise<HelpTicketOverviewData> {
 	const [{ programTimezone }, rows] = await Promise.all([
 		getProgramSettings(),
-		db.orm.public.HelpTicket.select("authorSlackId", "createdAt", "id", "resolvedAt", "resolvedBy").all(),
+		db.orm.public.HelpTicket.select(
+			"authorSlackId",
+			"closeReason",
+			"createdAt",
+			"id",
+			"resolvedAt",
+			"resolvedBy",
+		).all(),
 	])
 	const overview = buildHelpTicketOverview(
 		rows.map(row => ({
 			authorSlackId: row.authorSlackId,
 			closedBySlackId: row.resolvedBy,
+			closeReason: row.closeReason,
 			createdAt: parseDbTimestamp(row.createdAt),
 			id: row.id,
 			resolvedAt: parseNullableTimestamp(row.resolvedAt),
