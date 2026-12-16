@@ -18,6 +18,7 @@ import { useFundingDecline } from "./funding-decline"
 import type { UploadedImage } from "./ImageUploads"
 import type { SubmissionReel } from "./SubmissionReelPicker"
 import { useSubmitBom } from "./submit-bom"
+import { useSubmitDraft } from "./submit-draft"
 import { canAdvance as canAdvanceFrom, nextBlocker as nextBlockerFor, type SubmitGates } from "./submit-gates"
 
 export interface SubmitSheet {
@@ -40,6 +41,8 @@ export interface SubmitSheet {
 	declinedFunding: boolean
 	descriptionLength: number
 	descriptionReady: boolean
+	discardDraft(): void
+	draftRestored: boolean
 	extraNotes: string
 	failureHowToFix: string
 	failureWhatBroke: string
@@ -48,6 +51,7 @@ export interface SubmitSheet {
 	fundingDeclined: boolean
 	goal: PrinterGoal
 	hasCover: boolean
+	hasDraft: boolean
 	hours: number
 	isBuild: boolean
 	nextBlocker(): string | null
@@ -145,14 +149,23 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 	// A Displays project can have no microcontroller, and so no firmware to hand in. This is the maker's confirmation of that; the server honours it only when firmware is the one check missing.
 	const [noMicrocontroller, setNoMicrocontroller] = useState(false)
 	const { clip, clipUrl, closingPostId, reuseClosingReel, setClip, setClipUrl, setClosingPostId } = useClosingReel()
-	// Handed in: the reel that closed the week is offered for posting online.
-	const [works, setWorks] = useState<"yes" | "no" | null>(null)
-	// The failure write-up's two halves, handed in instead of a demo video when the build does not work yet.
-	const [failureWhatBroke, setFailureWhatBroke] = useState("")
-	const [failureHowToFix, setFailureHowToFix] = useState("")
-	// What the maker writes for the reviewer: notes on any hand-in, and on a resubmission what changed since the review that returned it, which stands in for the old "I fixed everything" box.
-	const [extraNotes, setExtraNotes] = useState("")
-	const [changesSinceLast, setChangesSinceLast] = useState("")
+	// Handed in: the reel that closed the week is offered for posting online. The choice of working or not, the failure write-up's two halves (handed in instead of a demo video when the build does not work yet), and the reviewer notes are autosaved to this browser as they are typed.
+	const {
+		changesSinceLast,
+		clearDraft,
+		discardDraft,
+		draftRestored,
+		extraNotes,
+		failureHowToFix,
+		failureWhatBroke,
+		hasDraft,
+		setChangesSinceLast,
+		setExtraNotes,
+		setFailureHowToFix,
+		setFailureWhatBroke,
+		setWorks,
+		works,
+	} = useSubmitDraft(checkpoint.id, submissionsUsed)
 	// Null while checking. The server runs the same checks at submit, so this only decides whether the sheet lets you get that far.
 	const [repoResult, setRepoResult] = useState<RepoCheckResult | null>(null)
 	const [submitting, setSubmitting] = useState(false)
@@ -295,6 +308,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 			setSubmitError(refused)
 			return
 		}
+		clearDraft()
 		// Into the store rather than local state: the refresh this triggers flips the week to in_review, and the checkpoint router shows the celebration from there so it survives.
 		if (postId && !isBuild)
 			setSharePost({
@@ -338,6 +352,8 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		declinedFunding,
 		descriptionLength,
 		descriptionReady,
+		discardDraft,
+		draftRestored,
 		extraNotes,
 		failureHowToFix,
 		failureWhatBroke,
@@ -346,6 +362,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		fundingDeclined,
 		goal,
 		hasCover,
+		hasDraft,
 		hours,
 		isBuild,
 		nextBlocker,
