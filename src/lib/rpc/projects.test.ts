@@ -17,12 +17,14 @@ beforeEach(() => {
 	programState.weekOpen = true
 	projectsState.analyticsCalls = []
 	projectsState.blocked = null
+	projectsState.confirmedUpload = { contentType: "image/png", folder: "sessions" }
 	projectsState.ensureCalls = []
 	projectsState.propagateCalls = []
 	projectsState.repoSyncCalls = []
 	projectsState.repoSyncFull = { repo: "https://github.com/x/y", syncRepoDiffers: true }
 	projectsState.submitCalls = []
 	projectsState.unsubmitCalls = []
+	projectsState.uploadExists = false
 	projectsState.warmupCalls = []
 	projectsState.warmupOpen = true
 	profileState.identityNeeded = true
@@ -50,6 +52,7 @@ beforeEach(() => {
 	}
 	dbState.projectSubmissions = []
 	dbState.sessionRow = {
+		content: "![Broken board](https://assets.test/sessions/user-admin/oldhash.png)",
 		effectiveDate: "2026-01-01",
 		hoursApproved: null,
 		hoursClaimed: 1,
@@ -221,6 +224,64 @@ describe("sessions", () => {
 			client.projects.updateSession({ id: "project-1", sessionId: "session-1", title: "new" }),
 		)
 		expect(orpcCode(err)).toBe("NOT_FOUND")
+	})
+
+	test("replaceMissingImage swaps only the broken image destination and audits it", async () => {
+		process.env.S3_PUBLIC_URL = "https://assets.test"
+		const oldSrc = "https://assets.test/sessions/user-admin/oldhash.png"
+		const newObjectKey = "sessions/user-admin/newhash.png"
+		const result = await client.projects.replaceMissingImage({
+			id: "project-1",
+			newObjectKey,
+			oldSrc,
+			sessionId: "session-1",
+		})
+		expect(result).toEqual({
+			content: `![Broken board](https://assets.test/${newObjectKey})`,
+			src: `https://assets.test/${newObjectKey}`,
+		})
+		expect(auditState.entries.map(e => e.action)).toEqual(["USER_UPDATE_SESSION"])
+	})
+
+	test("replaceMissingImage allows re-uploading the exact same content-addressed key", async () => {
+		process.env.S3_PUBLIC_URL = "https://assets.test"
+		const src = "https://assets.test/sessions/user-admin/oldhash.png"
+		projectsState.uploadExists = true
+		const result = await client.projects.replaceMissingImage({
+			id: "project-1",
+			newObjectKey: "sessions/user-admin/oldhash.png",
+			oldSrc: src,
+			sessionId: "session-1",
+		})
+		expect(result).toEqual({ content: `![Broken board](${src})`, src })
+	})
+
+	test("replaceMissingImage refuses a non-image upload", async () => {
+		process.env.S3_PUBLIC_URL = "https://assets.test"
+		projectsState.confirmedUpload = { contentType: "video/mp4", folder: "sessions" }
+		const err = await capture(() =>
+			client.projects.replaceMissingImage({
+				id: "project-1",
+				newObjectKey: "sessions/user-admin/new.mp4",
+				oldSrc: "https://assets.test/sessions/user-admin/oldhash.png",
+				sessionId: "session-1",
+			}),
+		)
+		expect(orpcCode(err)).toBe("VALIDATION_FAILED")
+	})
+
+	test("replaceMissingImage refuses a source that is still in the bucket", async () => {
+		process.env.S3_PUBLIC_URL = "https://assets.test"
+		projectsState.uploadExists = true
+		const err = await capture(() =>
+			client.projects.replaceMissingImage({
+				id: "project-1",
+				newObjectKey: "sessions/user-admin/newhash.png",
+				oldSrc: "https://assets.test/sessions/user-admin/oldhash.png",
+				sessionId: "session-1",
+			}),
+		)
+		expect(orpcCode(err)).toBe("VALIDATION_FAILED")
 	})
 })
 

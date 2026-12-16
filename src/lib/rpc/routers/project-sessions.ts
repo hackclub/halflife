@@ -7,6 +7,7 @@ import { lockUserCredit } from "@/lib/currency"
 import { HoursSource, MediaType, Phase, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { refreshOverlap } from "@/lib/hours"
+import { replaceJournalImageUrl } from "@/lib/journal-image-repair"
 import { verifyOwnTimelapses } from "@/lib/lapse"
 import { lockKey } from "@/lib/locks"
 import { EDITABLE_PHASE_STATUSES, statusFor } from "@/lib/phase"
@@ -24,17 +25,29 @@ import {
 	workedDayFor,
 } from "@/lib/program"
 import { scheduleRepoSync } from "@/lib/repo-sync"
-import { assertPhaseEditable, logGateAudit, mustFound, ownProjectQuery } from "@/lib/rpc/router-helpers"
+import {
+	assertNotRateLimited,
+	assertPhaseEditable,
+	logGateAudit,
+	mustFound,
+	ownProjectQuery,
+} from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import { cuid } from "@/lib/schemas/common"
-import { sessionCreateSchema, sessionUpdateSchema } from "@/lib/schemas/session"
+import {
+	MAX_SESSION_CONTENT,
+	replaceMissingImageSchema,
+	sessionCreateSchema,
+	sessionUpdateSchema,
+} from "@/lib/schemas/session"
 import { reconcileSessionTimelapses } from "@/lib/session-timelapses"
 import { recomputeStreak } from "@/lib/streak"
 import { stampSessionTiming } from "@/lib/submissions"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
-import { requireConfirmedUploads } from "@/lib/uploads/confirmed"
-import { isOwnedKey } from "@/lib/uploads/r2"
+import { requireConfirmedUpload, requireConfirmedUploads } from "@/lib/uploads/confirmed"
+import { isOwnedKey, objectExists, publicUrlFor } from "@/lib/uploads/r2"
+import { keyFromStoredReference, parseObjectKey } from "@/lib/uploads/referenced"
 import { warmupPhaseOf } from "@/lib/warmup"
 
 /**
@@ -246,6 +259,82 @@ export const projectSessionsRouter = {
 
 		return { session }
 	}),
+
+	/**
+	 * Replace one missing picture in a journal entry with a freshly uploaded one, without reopening the entry for editing.
+	 *
+	 * This exists for recovery from the upload-sweep incident: affected entries are often in closed or decided weeks, so the normal edit path refuses them. It is deliberately narrow — only a missing `sessions/<userId>/...` image already present in that owned entry's Markdown can be swapped, and the replacement must be a confirmed image upload in the caller's own sessions folder.
+	 */
+	replaceMissingImage: writeProcedure
+		.input(replaceMissingImageSchema.extend({ id: cuid, sessionId: cuid }))
+		.handler(async ({ context, input }) => {
+			const userId = context.gate.user.id
+			assertNotRateLimited(`journal-image-repair:${userId}`, "Slow down. Try again in a moment", 30, 60_000)
+			const loaded = await loadOwnedSession(userId, input.id, input.sessionId)
+			if (!loaded?.themeProject) throw new HttpError("NOT_FOUND", "Session not found")
+
+			const oldKey = keyFromStoredReference(input.oldSrc, process.env.S3_PUBLIC_URL ?? "")
+			const oldParts = oldKey === null ? null : parseObjectKey(oldKey)
+			if (!oldKey || !oldParts || oldParts.folder !== "sessions" || oldParts.userId !== userId)
+				throw new HttpError("VALIDATION_FAILED", "That is not a missing journal image in this entry")
+
+			const newParts = parseObjectKey(input.newObjectKey)
+			if (newParts?.folder !== "sessions" || newParts.userId !== userId || !isOwnedKey(userId, input.newObjectKey))
+				throw new HttpError("VALIDATION_FAILED", "Choose an image uploaded to your own session folder")
+
+			const confirmed = await requireConfirmedUpload(userId, input.newObjectKey, ["sessions"])
+			if (!confirmed.contentType.startsWith("image/"))
+				throw new HttpError("VALIDATION_FAILED", "That upload is not an image")
+
+			if (input.newObjectKey !== oldKey && (await objectExists(oldKey)))
+				throw new HttpError("VALIDATION_FAILED", "That image is still available")
+
+			const newUrl = publicUrlFor(input.newObjectKey)
+			if (!newUrl) throw new HttpError("NOT_CONFIGURED", "File uploads are not configured on this deployment")
+
+			const initial = replaceJournalImageUrl(loaded.content ?? "", input.oldSrc, newUrl)
+			if (initial.replaced === 0) throw new HttpError("NOT_FOUND", "That image is no longer in this entry")
+			if (initial.content.length > MAX_SESSION_CONTENT)
+				throw new HttpError("VALIDATION_FAILED", "That image link is too long for this entry")
+
+			const updated = await db.transaction(async tx => {
+				await lockKey(tx, `journal:${userId}`)
+				const current = await tx.orm.public.WorkSession.where({
+					deletedAt: null,
+					id: input.sessionId,
+					themeProjectId: input.id,
+				})
+					.where(session =>
+						session.themeProject.some(project => and(project.deletedAt.isNull(), project.userId.eq(userId))),
+					)
+					.select("content")
+					.first()
+				if (!current) throw new HttpError("NOT_FOUND", "Session not found")
+				const replacement = replaceJournalImageUrl(current.content ?? "", input.oldSrc, newUrl)
+				if (replacement.replaced === 0) throw new HttpError("NOT_FOUND", "That image is no longer in this entry")
+				if (replacement.content.length > MAX_SESSION_CONTENT)
+					throw new HttpError("VALIDATION_FAILED", "That image link is too long for this entry")
+				if (replacement.content !== (current.content ?? ""))
+					await tx.orm.public.WorkSession.where({ id: input.sessionId }).update({ content: replacement.content })
+				return replacement
+			})
+
+			await logGateAudit(context.gate, {
+				action: AuditAction.USER_UPDATE_SESSION,
+				metadata: {
+					replacedImage: {
+						from: input.oldSrc,
+						projectId: input.id,
+						to: newUrl,
+					},
+				},
+				targetId: input.sessionId,
+				targetType: "WorkSession",
+			})
+			after(() => scheduleRepoSync(input.id))
+
+			return { content: updated.content, src: newUrl }
+		}),
 
 	/**
 	 * Change a finished entry's words, hours, and timelapses. The node stays where it is – this is the same session, corrected, not another one.
