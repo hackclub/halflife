@@ -1,5 +1,5 @@
 import { isFreestyle } from "./config/freestyle"
-import { COINS_PER_HOUR, MAX_COINS_PER_PROJECT } from "./config/program"
+import { COINS_PER_HOUR } from "./config/program"
 import { TIERS } from "./config/tiers"
 import { EXAMPLE_JOURNAL_URL, README_GUIDE_URL } from "./routes"
 import type { DocArticle } from "./types"
@@ -151,7 +151,6 @@ export const DOCS: DocArticle[] = [
 					`If you decline parts funding, no hours are spent on parts, so every approved hour earns ${COINS_PER_HOUR} coins.`,
 					`Build week: nothing is funded, so every hour earns ${COINS_PER_HOUR} coins.`,
 					"Every coin is spendable on anything: your printer goal, or the shop.",
-					`Each submission is capped at ${MAX_COINS_PER_PROJECT} coins (${MAX_COINS_PER_PROJECT / COINS_PER_HOUR} hours).`,
 				],
 				paragraphs: [
 					`Coins track the work you do beyond what your project needs. Coins are earned at ${COINS_PER_HOUR} per approved hour, but only after that tier's funding is achieved – or from the first hour if you decline the funding.`,
