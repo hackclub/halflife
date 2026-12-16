@@ -1,3 +1,4 @@
+import { FIRST_REVIEW_TARGET_DAYS } from "@/lib/config/review-goal"
 import db from "@/lib/prisma8"
 import { ANONYMOUS_ARI, type ProjectReviewStats, type WeekReviewProgress } from "./review-store"
 import { getSlackUserNames } from "./slack"
@@ -97,6 +98,10 @@ export async function buildReviewSummary(stats: ProjectReviewStats): Promise<str
 			stats.submitted,
 			{ plural: "submissions", singular: "submission" },
 			{ plural: "were handed in", singular: "was handed in" },
-		)} and ${creditedLine(stats.reviewed, "review")}`,
+		)} and ${creditedLine(stats.reviewed, "review")}${
+			stats.firstWaitingPastTarget > 0 && stats.oldestFirstPending !== null
+				? ` · ${stats.firstWaitingPastTarget} first hand-in${stats.firstWaitingPastTarget === 1 ? "" : "s"} past ${FIRST_REVIEW_TARGET_DAYS}d (oldest ${stats.oldestFirstPending.ageDays}d, since ${stats.oldestFirstPending.submittedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" })})`
+				: ""
+		}`,
 	})
 }

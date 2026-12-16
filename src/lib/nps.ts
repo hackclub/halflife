@@ -108,6 +108,21 @@ export function combineNpsSummaries(summaries: Iterable<NpsSummary | null>): Nps
  */
 export const isWithinFirstDay = (joinedAt: Date, now: Date): boolean => now.getTime() - joinedAt.getTime() < DAY_MS
 
+/** What a maker has actually done on Half Life, as the three facts the prompt gate reads. */
+export interface NpsActivity {
+	posts: boolean
+	sessions: boolean
+	submissions: boolean
+}
+
+/**
+ * Whether an account has used Half Life at all: a journal session, a hand-in, or a posted reel.
+ *
+ * Account age alone never made someone ready to score the programme – accounts sat untouched past their first day (signed up, onboarded, never journalled) and met the blocking prompt as their first real interaction, which is what the detractor comments about scoring before using the site are describing. Onboarding completion does not count either: the first devlog is the first use the prompt has anything to ask about.
+ */
+export const hasUsedSite = (activity: NpsActivity): boolean =>
+	activity.posts || activity.sessions || activity.submissions
+
 /** An NPS round. Round 1 was answered on the Signups table and is only summarised now; the prompt asks the current round. */
 export type NpsRound = 1 | 2
 

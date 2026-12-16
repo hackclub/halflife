@@ -3,6 +3,7 @@ import { scheduleForWeek, themeLabel, WARMUP_THEME } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
 import type { QueueFacets } from "@/lib/review-platform/queue-filters"
 import type { ReviewFacets } from "@/lib/review-platform/types"
+import { DAY_MS } from "@/lib/time"
 
 /** A program week as the queue names it: the warm-up, or the theme and phase scheduled for it. */
 export function weekLabel(week: number): string {
@@ -13,6 +14,8 @@ export function weekLabel(week: number): string {
 }
 
 export interface FacetRow {
+	/** When the hand-in was submitted, as the stored timestamp text. Only the waits read it; the pickers ignore it like every other extra column. */
+	createdAt?: string
 	starter: string | null
 	tier: number | null
 	week: number | null
@@ -79,4 +82,18 @@ export function facetOptions(rows: FacetRow[], facets: QueueFacets): ReviewFacet
 		tiers: numbered(tierCounts, facets.tier, tier => `Tier ${tier}`),
 		weeks: numbered(weekCounts, facets.week, weekLabel),
 	}
+}
+
+/**
+ * How long the current tab's ships have been waiting: the oldest age and the median age, in whole days.
+ *
+ * Computed from the facet rows the pickers already read (their submitted-at now rides along), so the header figure cannot disagree with the list under it. The median is the middle age (the upper of the two middles on an even count) – the value half the queue is older than, which is the number a reviewer scanning for staleness actually needs. Null when nothing is waiting.
+ */
+export function queueWaits(
+	createdAts: readonly number[],
+	now: number,
+): { medianDays: number; oldestDays: number } | null {
+	if (createdAts.length === 0) return null
+	const ages = createdAts.map(at => Math.max(0, Math.floor((now - at) / DAY_MS))).toSorted((a, b) => a - b)
+	return { medianDays: ages[Math.floor(ages.length / 2)] ?? 0, oldestDays: ages.at(-1) ?? 0 }
 }

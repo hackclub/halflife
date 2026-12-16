@@ -15,6 +15,7 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 		designDeadlineAt: null,
 		experience: null,
 		goalId: "ender-3-v3-se",
+		hackatimeStaleWeeks: [],
 		journalWindow: { earliest: "2026-01-05", today: "2026-01-05" },
 		manualHoursByDay: {},
 		now: NOW,
@@ -169,6 +170,41 @@ describe("deriveTrail", () => {
 		const earnFrom = trail.weeks[0]?.earnFrom ?? 0
 		expect(trail.pendingCoins(1)).toBe(Math.max(0, 10 - earnFrom) * COINS_PER_HOUR)
 		expect(trail.pendingCoins(3)).toBe(Math.max(0, 10 - earnFrom) * COINS_PER_HOUR)
+	})
+
+	test("a returned week's Submit is current ahead of the next undone checkpoint", () => {
+		const trail = deriveTrail(
+			snapshot({
+				offBookHours: { 2: 10 },
+				phaseStatusByWeek: { 2: "update_requested" },
+				progress: {
+					"w2-project": doneEntry(0),
+					"w2-reel-idea": doneEntry(0),
+					"w2-submit": doneEntry(0),
+				},
+				weekOpensAt: { 1: NOW - 1, 2: NOW - 1 },
+			}),
+			NOW,
+		)
+		expect(trail.currentCheckpointId).toBe("w2-submit")
+
+		// The same returned week after its Monday-to-Sunday window ran out: the puck reads shut, but the design deadline is still open, so it is still where next points.
+		const passed = deriveTrail(
+			snapshot({
+				designDeadlineAt: NOW + 100_000,
+				offBookHours: { 2: 10 },
+				phaseStatusByWeek: { 2: "update_requested" },
+				progress: {
+					"w2-project": doneEntry(0),
+					"w2-reel-idea": doneEntry(0),
+					"w2-submit": doneEntry(0),
+				},
+				weekClosesAt: { 2: NOW - 1000 },
+				weekOpensAt: { 1: NOW - 1, 2: NOW - 1 },
+			}),
+			NOW,
+		)
+		expect(passed.currentCheckpointId).toBe("w2-submit")
 	})
 
 	test("finds a warm-up by project and addresses its checkpoints by id", () => {

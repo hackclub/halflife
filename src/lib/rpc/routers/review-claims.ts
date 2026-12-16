@@ -1,4 +1,5 @@
 import { AuditAction } from "@/lib/audit"
+import { MAX_LIVE_CLAIMS_PER_REVIEWER } from "@/lib/config/review-goal"
 import { HttpError } from "@/lib/errors"
 import { Permission } from "@/lib/permissions"
 import { claimSubmission, releaseClaim } from "@/lib/review-claims"
@@ -12,6 +13,11 @@ export const reviewClaimsRouter = {
 	/** Claim a ship for review. */
 	claim: reviewWrite.input(idInput).handler(async ({ context, input }) => {
 		const result = await claimSubmission(input.id, context.gate.user.id)
+		if (!result.ok && "capped" in result)
+			throw new HttpError(
+				"CONFLICT",
+				`You already hold ${MAX_LIVE_CLAIMS_PER_REVIEWER} live claims. Decide one or hand one back before claiming another ship.`,
+			)
 		if (!result.ok)
 			throw new HttpError(
 				"CLAIMED_BY_OTHER",

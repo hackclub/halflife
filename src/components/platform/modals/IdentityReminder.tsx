@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useSyncExternalStore } from "react"
 import {
 	getAddressReminderOpen,
@@ -8,6 +9,7 @@ import {
 import { ReminderModal } from "@/components/platform/modals/ReminderModal"
 import { useDueReminder } from "@/components/platform/modals/useDueReminder"
 import { IDENTITY_REMINDER_KEY, IDENTITY_REMINDER_SNOOZE_MS, identityReminderDue } from "@/lib/identity-reminder"
+import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { rpc } from "@/lib/rpc/client"
 
 /** Where a maker goes to verify their identity with Hack Club. */
@@ -50,7 +52,17 @@ export function IdentityReminder({ blocked = false }: { blocked?: boolean }) {
 			sub="Your design is approved, and grants and shop orders wait on this. Hack Club takes a while to check, so there is nothing you need to do while you wait: keep building, and this goes away once it is done."
 			title="Verify your identity"
 		>
-			Verify with Hack Club Auth. Once it is confirmed, we pick it up the next time you come back to Half Life.
+			Verify with Hack Club Auth. Once it is confirmed, we pick it up the next time you come back to Half Life. If
+			verification keeps failing or never arrives, open a ticket in{" "}
+			<Link
+				className="font-semibold text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
+				href={HELP_CHANNEL_URL}
+				rel="noopener noreferrer"
+				target="_blank"
+			>
+				#half-life-help
+			</Link>{" "}
+			and we can sort it out with you.
 		</ReminderModal>
 	)
 }

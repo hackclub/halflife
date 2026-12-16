@@ -37,7 +37,8 @@ async function main(): Promise<void> {
 			audit.helpTs
 			&& (audit.category === "candidate"
 				|| audit.category === "needs-review"
-				|| audit.category === "clobbered-resolved")
+				|| audit.category === "clobbered-resolved"
+				|| audit.category === "stale-resolved")
 		)
 			permalinks.set(audit.helpTs, await getPermalink(helpChannel, audit.helpTs).catch(() => null))
 
@@ -48,9 +49,10 @@ async function main(): Promise<void> {
 		const reactions = [audit.parentPending ? "pending" : null, audit.parentResolved ? "resolved-reaction" : null]
 			.filter(Boolean)
 			.join(",")
+		const ack = audit.ackTs ? ` ack=${audit.ackTs} ackBy=${audit.ackResolvedBy ?? "?"}` : ""
 		const text = audit.reminderText ? ` text="${audit.reminderText.slice(0, 90)}"` : ""
 		const permalink = audit.helpTs ? permalinks.get(audit.helpTs) : null
-		return `${opened} helpTs=${audit.helpTs} author=${audit.authorId ?? "?"} reminderTs=${audit.reminderTs ?? "-"} db=${dbState} mirror=${mirror} reactions=${reactions || "none"}${text} permalink=${permalink ?? "?"}; ${audit.reasons.join("; ")}`
+		return `${opened} helpTs=${audit.helpTs} author=${audit.authorId ?? "?"} reminderTs=${audit.reminderTs ?? "-"} db=${dbState} mirror=${mirror} reactions=${reactions || "none"}${ack}${text} permalink=${permalink ?? "?"}; ${audit.reasons.join("; ")}`
 	}
 
 	const printSection = (title: string, section: TicketThreadAudit[]): void => {
@@ -69,6 +71,10 @@ async function main(): Promise<void> {
 	printSection(
 		"CLOBBERED BUT ALREADY RESOLVED - no repair needed",
 		audits.filter(audit => audit.category === "clobbered-resolved"),
+	)
+	printSection(
+		"STALE-RESOLVED - separate ack resolved it, reminder buttons still live",
+		audits.filter(audit => audit.category === "stale-resolved"),
 	)
 
 	const counts: { [_: string]: number } = {}

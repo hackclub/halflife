@@ -22,6 +22,7 @@ import {
 	spentFromReturn,
 } from "@/lib/hcb-buffer-topups"
 import { lockKey } from "@/lib/locks"
+import { notifyFundingIssued } from "@/lib/notifications"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { restoreExportRows, supersedeLiveCards } from "@/lib/starter-card-records"
 import { STARTER_TIER_ID } from "@/lib/starter-funding"
@@ -237,6 +238,15 @@ export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput)
 	)
 	const toRecord = [...cardRows.values()].filter(row => !liveProjects.has(row.themeProjectId))
 	const cardsRecorded = input.apply && toRecord.length > 0 ? await recordExportCards(toRecord) : toRecord.length
+
+	// A recorded card is money the maker can now spend and the moment their funding stage reads funded, so they are told here – the CSV path's equivalent of the card process's issuance notice.
+	if (input.apply)
+		for (const record of toRecord)
+			await notifyFundingIssued({
+				amountCents: record.amountCents,
+				phase: record.phase,
+				themeProjectId: record.themeProjectId,
+			})
 
 	const missing = reported
 		.filter(row => row.verdict === "missing" && supersedeList.has(row.rowId))

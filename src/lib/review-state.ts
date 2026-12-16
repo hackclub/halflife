@@ -199,6 +199,27 @@ export function disputePhaseStatusBadgeTone(
 	return "info"
 }
 
+/**
+ * How long a hand-in has been waiting, in whole days handed in, said plainly.
+ *
+ * The count is made where the hand-in is read (server-side, against its submitted-at) and only the wording lives here, so the project page and any other surface naming a wait cannot disagree about what "6 days" means.
+ */
+export function waitingLabel(days: number): string {
+	if (days <= 0) return "waiting less than a day"
+	if (days === 1) return "waiting 1 day"
+	return `waiting ${days} days`
+}
+
+/**
+ * How big the review queue is, in projects still waiting.
+ *
+ * The maker's own place in it is deliberately not said: a position promises an order reviewers may not keep (re-reviews, claims, kinds), while the queue's size is a plain fact that sets expectations either way.
+ */
+export function queueLabel(projects: number): string {
+	if (projects === 1) return "1 project in the review queue"
+	return `${projects} projects in the review queue`
+}
+
 /** Tailwind background for a state's dot, in the platform's own state colours. */
 export const REVIEW_STATUS_DOT: { [_ in PhaseStatus]: string } = {
 	approved: "bg-teal",

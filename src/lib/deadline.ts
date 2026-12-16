@@ -13,6 +13,18 @@ export function formatDeadline(at: Date | number, timeZone: string, style: "long
 }
 
 /**
+ * A deadline in the reader's own timezone, for surfaces only a browser draws (the trail's plates and banners).
+ *
+ * The close itself never moves – it is still 11:59 PM in the programme's timezone for everyone – but a maker in
+ * another zone reads the same instant as their own evening, which is the honest version of the deadline they face.
+ * Client-side only in practice: a server render would resolve to the server's zone, so callers show the
+ * programme-zone string until mounted and this one after.
+ */
+export function formatDeadlineLocal(at: Date | number): string {
+	return formatDeadline(at, Intl.DateTimeFormat().resolvedOptions().timeZone)
+}
+
+/**
  * A calendar date the short way – "Oct 5". For incidental dates (a submitted stamp, a series range), where the weekday and year the deadline formatter carries would be noise.
  */
 export function formatShortDate(at: Date | number | string): string {

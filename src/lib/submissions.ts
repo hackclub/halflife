@@ -29,7 +29,6 @@ import {
 	SUBMISSIONS_CLOSED_MESSAGE,
 	weekNumberForDate,
 } from "@/lib/program"
-import { assertNoOwedReel } from "@/lib/reel-gate"
 import { checkRepo } from "@/lib/repo-checks"
 import { RESUBMISSION_LIMIT, SUBMISSION_LIMIT_MESSAGE, submissionBudget } from "@/lib/resubmissions"
 import { parseDbTimestamp } from "@/lib/time"
@@ -234,8 +233,7 @@ export async function submitPhase(
 			`Attach a video of the project working before submitting this build, or write up what broke and how you would fix it (at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters on each).`,
 		)
 
-	// Handing a week in is a checkpoint too; a deleted reel still owed holds it. A forced submit answers for it instead.
-	if (!options.force) await assertNoOwedReel(userId)
+	// A deleted reel still owed no longer holds a hand-in: the checkpoint reopens and stays visibly undone, but submitting (closing reel attached below) is not made to wait on re-recording it.
 
 	// A submission must not be able to file someone else's evidence as its own. Refuse rather than filter: silently dropping a stranger's key hands back a success with the evidence missing, which the maker only finds out at review.
 	const foreign = attachmentKeys.filter(key => !isOwnedKey(userId, key))
@@ -281,6 +279,7 @@ export async function submitPhase(
 		const repoChecks = await checkRepo(project.githubRepo, project.theme, {
 			artifactLinks: project.artifactLinks,
 			description: project.description,
+			phase,
 		})
 		const blocking = repoChecks.checks.filter(check => check.blocking && check.status === "fail")
 		// The Displays week asks for firmware because most display projects drive one from a microcontroller. A display driven some other way has no firmware to hand in, and the maker says so with the box; see firmwareWaiverCovers for what it may clear.

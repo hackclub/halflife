@@ -10,10 +10,12 @@ import {
 	latestFinalResult,
 	type ProvisionalApprovalReview,
 	projectReviewState,
+	queueLabel,
 	REVIEW_STATUS_DOT,
 	REVIEW_STATUS_TEXT,
 	reviewChipTone,
 	reviewTone,
+	waitingLabel,
 } from "@/lib/review-state"
 
 describe("projectReviewState", () => {
@@ -174,6 +176,21 @@ describe("disputePhaseStatusText", () => {
 		expect(disputePhaseStatusText("in_review", false, null)).toBe("in review")
 		expect(disputePhaseStatusText("in_review", false, "APPROVED")).toBe("in review")
 		expect(disputePhaseStatusText("approved", true, "REJECTED")).toBe("approved")
+	})
+})
+
+describe("waitingLabel / queueLabel", () => {
+	test("says a wait in whole days", () => {
+		expect(waitingLabel(0)).toBe("waiting less than a day")
+		expect(waitingLabel(-2)).toBe("waiting less than a day")
+		expect(waitingLabel(1)).toBe("waiting 1 day")
+		expect(waitingLabel(6)).toBe("waiting 6 days")
+	})
+
+	test("says how many projects are in the queue, never the maker's place in it", () => {
+		expect(queueLabel(1)).toBe("1 project in the review queue")
+		expect(queueLabel(2)).toBe("2 projects in the review queue")
+		expect(queueLabel(823)).toBe("823 projects in the review queue")
 	})
 })
 

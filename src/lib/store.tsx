@@ -69,6 +69,7 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 		designDeadline,
 		designDeadlineAt,
 		designDeadlinePassed,
+		hackatimeStale,
 		hoursOf,
 		isHeld,
 		isPassed,
@@ -98,6 +99,7 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 
 	const [openCheckpoint, setOpenCheckpoint] = useState<string | null>(null)
 	const [sharePost, setSharePost] = useState<SharePost | null>(null)
+	const [submittedReceipt, setSubmittedReceipt] = useState<string | null>(null)
 	const [tourStep, setTourStep] = useState(0)
 	const refreshWeeks = useCallback(() => setNow(Date.now()), [])
 	const ceremony = useStoreCeremony({
@@ -190,6 +192,7 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 			editSession,
 			ensureProject,
 			finishOnboarding,
+			hackatimeStale,
 			hoursOf,
 			isHeld,
 			isPassed,
@@ -243,6 +246,7 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 			ensureProject,
 			facts,
 			finishOnboarding,
+			hackatimeStale,
 			hoursOf,
 			isHeld,
 			isOpen,
@@ -298,8 +302,10 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 			setPhase,
 			setPreviewFreestyle,
 			setSharePost,
+			setSubmittedReceipt,
 			setTourStep,
 			sharePost,
+			submittedReceipt,
 			tourStep,
 		}),
 		[
@@ -317,8 +323,10 @@ export function StoreProvider({ snapshot, children }: { snapshot: StoreSnapshot;
 			setPhase,
 			setPreviewFreestyle,
 			setSharePost,
+			setSubmittedReceipt,
 			setTourStep,
 			sharePost,
+			submittedReceipt,
 			tourStep,
 		],
 	)

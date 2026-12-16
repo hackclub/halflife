@@ -105,6 +105,12 @@ describe("parseBomCsv", () => {
 		expect(out.lines.slice(1).map(l => l.link)).toEqual([null, null])
 	})
 
+	test("salvages a vendor name parked in the link column", () => {
+		const out = parseBomCsv("Part,Link\nr1,JLCPCB\nr2,Mouser Electronics\n")
+		expect(out.lines.map(l => l.link)).toEqual([null, null])
+		expect(out.lines.map(l => l.vendor)).toEqual(["JLCPCB", "Mouser Electronics"])
+	})
+
 	test("drops bare numeric placeholders from a link column", () => {
 		const out = parseBomCsv("Part,Link\nr1,0\nr2,1\nr3,10.5\n")
 		expect(out.lines.map(l => l.link)).toEqual([null, null, null])

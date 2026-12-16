@@ -314,7 +314,7 @@ export function weekCloseFor(
 }
 
 export const WEEK_CLOSED_MESSAGE =
-	"This week has passed! Submit what you have. If you need more time, ask in the Slack channel."
+	"This week has passed! Submit what you have – its journal entries, hours and reels are frozen now. If you need more time, ask in the Slack channel."
 
 /**
  * Whether work can still be logged against a project's week. Passed weeks can still be submitted – that is the whole point of closing them – but not added to, edited or trimmed.

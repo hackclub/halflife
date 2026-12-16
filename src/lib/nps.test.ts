@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
 	CURRENT_NPS_ROUND,
 	combineNpsSummaries,
+	hasUsedSite,
 	isWithinFirstDay,
 	NPS_ROUNDS,
 	type NpsRound,
@@ -136,5 +137,17 @@ describe("combineNpsSummaries", () => {
 	test("has no score when nothing has answered in any summary", () => {
 		expect(combineNpsSummaries([])).toEqual({ detractors: 0, passives: 0, promoters: 0, responses: 0, score: null })
 		expect(combineNpsSummaries([null])).toEqual({ detractors: 0, passives: 0, promoters: 0, responses: 0, score: null })
+	})
+})
+
+describe("hasUsedSite", () => {
+	test("an account with no session, hand-in or post has not used the site yet", () => {
+		expect(hasUsedSite({ posts: false, sessions: false, submissions: false })).toBe(false)
+	})
+
+	test("any one of them is use", () => {
+		expect(hasUsedSite({ posts: true, sessions: false, submissions: false })).toBe(true)
+		expect(hasUsedSite({ posts: false, sessions: true, submissions: false })).toBe(true)
+		expect(hasUsedSite({ posts: false, sessions: false, submissions: true })).toBe(true)
 	})
 })

@@ -1,4 +1,5 @@
 import type { Models } from "@/app/generated/prisma8/contract.d"
+import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -12,6 +13,12 @@ export interface ShopOrderPublic {
 	fulfillmentMethod: Models.public_ShopOrder["fulfillmentMethod"]
 	fulfillmentStage: Models.public_ShopOrder["fulfillmentStage"]
 	fulfillmentUpdatedAt: Date | null
+	/** When this order's grant card was issued, when it was paid for that way. Null until then. */
+	grantCardIssuedAt: Date | null
+	/** The grant card's own status alongside its issue date, so a maker can tell issued from still-preparing. Null with no card. */
+	grantCardStatus: Models.public_HcbShopGrantCard["status"] | null
+	/** The public HCB page for this order's grant card, when HCB issued one. Null until then. */
+	grantCardUrl: string | null
 	heldAt: Date | null
 	holdReason: string | null
 	id: string
@@ -97,12 +104,22 @@ export function toShopOrderStaffView(row: ShopOrderStaffRow): ShopOrderStaffView
 /** Parse a public-view order row's timestamps. Prisma 8 reads them as PostgreSQL text. */
 type ShopOrderPublicRow = Pick<Models.public_ShopOrder, (typeof shopOrderPublicFields)[number]>
 
-export function toShopOrderPublic(row: ShopOrderPublicRow): ShopOrderPublic {
+export function toShopOrderPublic(
+	row: ShopOrderPublicRow,
+	grantCard?: {
+		hcbCardGrantId: string | null
+		issuedAt: string | null
+		status: Models.public_HcbShopGrantCard["status"]
+	} | null,
+): ShopOrderPublic {
 	return {
 		...row,
 		cancelledAt: parseNullableTimestamp(row.cancelledAt),
 		fulfilledAt: parseNullableTimestamp(row.fulfilledAt),
 		fulfillmentUpdatedAt: parseNullableTimestamp(row.fulfillmentUpdatedAt),
+		grantCardIssuedAt: grantCard ? parseNullableTimestamp(grantCard.issuedAt) : null,
+		grantCardStatus: grantCard?.status ?? null,
+		grantCardUrl: grantCard?.hcbCardGrantId ? hcbGrantUrl(grantCard.hcbCardGrantId) : null,
 		heldAt: parseNullableTimestamp(row.heldAt),
 		placedAt: parseDbTimestamp(row.placedAt),
 		rejectedAt: parseNullableTimestamp(row.rejectedAt),

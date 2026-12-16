@@ -1,6 +1,6 @@
 # Orchard jobs
 
-Step definitions for the thirteen scheduled jobs, plus the `orchard job` commands that create them. `docs/RUNBOOK.md` has the jobs table; this directory is what actually recreates them.
+Step definitions for the fourteen scheduled jobs, plus the `orchard job` commands that create them. `docs/RUNBOOK.md` has the jobs table; this directory is what actually recreates them.
 
 Every job is a single `app` step pointed at the Half-Life deployment, so the command runs inside the app image with the deployment's own environment. `INTEGRATION_API_KEY` is already there – no job duplicates it.
 
@@ -31,6 +31,7 @@ Repeat per job with the cron from the table below. To change an existing job's s
 | `shop-grant-topup` | `35 * * * *` | cluster-internal |
 | `upload-sweep` | `47 * * * *` | cluster-internal |
 | `airtable-phone-backfill` | `30 6 * * *` | app step, runs in the image (`scripts/backfill-airtable-phone.ts --commit`) |
+| `grant-card-reconcile` | `5 * * * *` | app step, runs in the image (`scripts/reconcile-grant-card-exports.ts --apply`) |
 
 ## Three things that decide whether this works
 

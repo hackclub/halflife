@@ -20,9 +20,9 @@ async function readNeeded(): Promise<boolean | null> {
 }
 
 /**
- * Warns a maker whose parts are funded but have nowhere to go.
+ * Warns a maker whose approved design has no mailing address on file.
  *
- * The same shape as the NPS prompt and mounted in the shell rather than on one page, because an approved design is no longer something you only look at on the trail. It is dismissible, unlike NPS, and comes back after an hour (lib/address-reminder) – the work stays approved and unshipped however many times it is closed.
+ * The same shape as the NPS prompt and mounted in the shell rather than on one page, because an approved design is no longer something you only look at on the trail. It is dismissible, unlike NPS, and comes back after an hour (lib/address-reminder) – the work stays approved and address-less however many times it is closed.
  *
  * It waits its turn: the intro ceremony, the goal question and picker, an open checkpoint, the Doomscroller and the NPS prompt all own the screen first, so this never opens two dialogs at once. Return from Hack Club Auth and it checks again, so an address added while it was open makes it disappear rather than linger for the rest of the snooze. The identity reminder waits for this one to close, so the two never stack.
  */
@@ -44,8 +44,8 @@ export function AddressReminder({ blocked = false }: { blocked?: boolean }) {
 			open={canShow}
 			snooze={snooze}
 			snoozeLabel="Remind me later"
-			sub="Your design was approved, but there's no mailing address on your Hack Club account. We have nowhere to send the parts."
-			title="We can't ship your parts yet"
+			sub="Your design was approved, but there's no mailing address on your Hack Club account. We need one for your funding paperwork and for anything you order in the shop."
+			title="Add a mailing address"
 		>
 			Add a mailing address in Hack Club Auth and we&apos;ll pick it up automatically. Once it&apos;s saved there, this
 			reminder stops.

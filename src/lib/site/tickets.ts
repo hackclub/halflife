@@ -76,6 +76,11 @@ export function helpedAck(helperId: string): string {
 	return `oh! <@${helperId}> has this one sorted, so you're all set! if anything else comes up, just send another message in #half-life-help and someone'll pick it up :D`
 }
 
+/** The same beat when a ticket was closed but nobody recorded who closed it, so there is no helper to mention. Used by the needs-review repair pass, which restores those threads generically rather than inventing a closer. */
+export function closedAck(): string {
+	return "oh! this one's been sorted, so you're all set! if anything else comes up, just send another message in #half-life-help and someone'll pick it up :D"
+}
+
 /** The same beat for the author resolving their own ticket, with no mention –
  *
  * * they'd be pinging themselves over their own click.
@@ -200,12 +205,13 @@ export function ticketHistory(authorId: string, priorTickets: number): SlackBloc
 	}
 }
 
-export function resolvedContext(byUserId: string, note?: string): SlackBlock {
+/** The resolved note. A null closer (a ticket closed before anyone recorded who, restored generically by the needs-review repair) names the team instead of inventing a helper. */
+export function resolvedContext(byUserId: string | null, note?: string): SlackBlock {
 	return {
 		block_id: RESOLVED_CONTEXT_BLOCK_ID,
 		elements: [
 			{
-				text: `✅ helped by <@${byUserId}>${note ? `: ${note}` : ""}`,
+				text: `✅ helped by ${byUserId ? `<@${byUserId}>` : "the Half Life team"}${note ? `: ${note}` : ""}`,
 				type: "mrkdwn",
 			},
 		],
@@ -225,7 +231,7 @@ export function carriesResolveActions(blocks: SlackBlock[] | undefined): boolean
 /** Strips whichever action blocks are present and appends a resolved note plus a reopen button – shared by all three resolution buttons since a message only ever carries one action block. The reopen button rides the same ref the resolution just consumed, so reopening rebuilds from it. */
 export function resolveBlocks(
 	blocks: SlackBlock[] | undefined,
-	byUserId: string,
+	byUserId: string | null,
 	note?: string,
 	ref?: TicketRef & { ticketsChannel: string },
 ): SlackBlock[] {

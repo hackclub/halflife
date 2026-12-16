@@ -317,25 +317,29 @@ export const projectsRouter = {
 	 *
 	 * Advisory only: the submit procedure runs the same checks itself before it lets a phase through, so nothing here is an authorisation. A read, and only a read.
 	 */
-	preflight: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
-		const project = await ownProjectQuery(db, context.gate.user.id, input.id)
-			.select("artifactLinks", "description", "designStatus", "githubRepo", "theme")
-			.first()
-		if (!project) throw new HttpError("NOT_FOUND", "Project not found")
+	preflight: sessionProcedure
+		.input(idInput.extend({ phase: phaseSchema.optional() }))
+		.handler(async ({ context, input }) => {
+			const project = await ownProjectQuery(db, context.gate.user.id, input.id)
+				.select("artifactLinks", "description", "designStatus", "githubRepo", "theme")
+				.first()
+			if (!project) throw new HttpError("NOT_FOUND", "Project not found")
 
-		const checks = await checkRepo(project.githubRepo, project.theme, {
-			artifactLinks: project.artifactLinks,
-			description: project.description,
-		})
-		const address =
-			project.designStatus !== PhaseStatus.approved && (await handInAddressMissing(context.gate.user.id))
-				? [ADDRESS_CHECK]
-				: []
-		const bomGap = bomGapCheck(bomGaps(await listBom(input.id)))
-		const parts = bomGap ? [bomGap] : []
-		const identity = (await identityNeeded(context.gate.user.id)) ? [IDENTITY_CHECK] : []
-		return { ...checks, checks: [...checks.checks, ...address, ...parts, ...identity] }
-	}),
+			// The phase being handed in, when the caller knows it (the submit sheet does; the project page's read-only checks ask after the design, as they always have).
+			const checks = await checkRepo(project.githubRepo, project.theme, {
+				artifactLinks: project.artifactLinks,
+				description: project.description,
+				phase: input.phase ?? Phase.DESIGN,
+			})
+			const address =
+				project.designStatus !== PhaseStatus.approved && (await handInAddressMissing(context.gate.user.id))
+					? [ADDRESS_CHECK]
+					: []
+			const bomGap = bomGapCheck(bomGaps(await listBom(input.id)))
+			const parts = bomGap ? [bomGap] : []
+			const identity = (await identityNeeded(context.gate.user.id)) ? [IDENTITY_CHECK] : []
+			return { ...checks, checks: [...checks.checks, ...address, ...parts, ...identity] }
+		}),
 
 	/**
 	 * Hand a phase in for review.

@@ -39,6 +39,8 @@ export type BomPayload = z.infer<typeof BomPayloadSchema>
 export interface Draft {
 	link: string
 	name: string
+	/** Bought with no product page (locally, in person): the link is waived and the vendor name stands alone. */
+	noPage: boolean
 	purpose: string
 	quantity: string
 	unitCostUsd: string
@@ -48,6 +50,7 @@ export interface Draft {
 export const FIELD_NAMES: { [_ in keyof Draft]: string } = {
 	link: "Link",
 	name: "Part",
+	noPage: "Product page",
 	purpose: "What it's for",
 	quantity: "Qty",
 	unitCostUsd: "Unit $",
@@ -64,7 +67,15 @@ export function requiredMessage(fields: (keyof Draft)[]): string {
 	return `Fill out the required fields: ${fields.map(k => FIELD_NAMES[k]).join(", ")}.`
 }
 
-export const EMPTY: Draft = { link: "", name: "", purpose: "", quantity: "1", unitCostUsd: "", vendor: "" }
+export const EMPTY: Draft = {
+	link: "",
+	name: "",
+	noPage: false,
+	purpose: "",
+	quantity: "1",
+	unitCostUsd: "",
+	vendor: "",
+}
 
 /**
  * Pasted prices often carry a `$` (`$12.50`) or commas (`1,299.99`), which `Number` would reject. Strip them so pasting just works.
@@ -78,6 +89,7 @@ export function draftOf(line: BomLine): Draft {
 	return {
 		link: line.link ?? "",
 		name: line.name,
+		noPage: line.link === null,
 		purpose: line.purpose ?? "",
 		quantity: String(line.quantity),
 		unitCostUsd: line.unitCostUsd ? String(line.unitCostUsd) : "",

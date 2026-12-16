@@ -98,8 +98,8 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 					isBuild
 						? works === "no"
 							? `No working video yet? Both boxes below are required – at least ${BUILD_WRITEUP_SECTION_MIN_CHARS} characters each on what broke and how you would fix it.`
-							: "Thirty to sixty seconds of the project working, with your voice explaining what it does."
-						: "One last reel walking through the finished design. Thirty seconds is plenty."
+							: "Thirty to sixty seconds of the project working, with your voice or captions explaining what it does."
+						: "One last reel walking through the finished design. Thirty seconds is plenty – a clip you already filmed works, with voice or captions."
 				}
 			>
 				{isBuild ? (works === "no" ? "Say what is not working" : "Show it working") : "Final submission reel"}
@@ -127,8 +127,8 @@ export function ReelStep({ sheet }: { sheet: SubmitSheet }) {
 						</p>
 						<p className="text-[0.88rem] leading-snug text-navy-soft">
 							{isBuild
-								? "Point the camera at the thing, turn it on, and talk over it."
-								: "Pan across the schematic, the layout, and the render."}
+								? "Film the thing working – now, from your gallery, or on your phone – and talk over it or caption it."
+								: "Pan across the schematic, the layout, and the render. A clip you already filmed is fine too."}
 						</p>
 						<ReelCapture
 							objectKey={clip}

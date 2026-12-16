@@ -38,17 +38,21 @@ export function BomExtraRow({
 		if (await onSave(cents)) setDraft(cents ? cents.toFixed(2) : "")
 	}
 
+	// Below sm the row stacks like the parts rows above it (see BomLineRow): the two dash cells hide, and the amount sits under its label at full width.
 	return (
-		<tr className="border-b border-dashed border-line/60 align-middle last:border-0">
-			<td className="py-2.5 pr-3">
+		<tr className="block border-b border-dashed border-line/60 align-middle last:border-0 sm:table-row">
+			<td className="block px-1 pt-2.5 sm:table-cell sm:px-3 sm:py-2.5 sm:pr-3">
 				<label className="block font-semibold text-navy" htmlFor={id}>
 					{label}
 				</label>
 				<span className="block text-[0.8rem] leading-snug text-navy-soft">{hint}</span>
 			</td>
-			<td className="px-3 py-2.5 text-navy-soft">-</td>
-			<td className="px-3 py-2.5 text-navy-soft">-</td>
-			<td className="px-3 py-1.5 font-semibold text-navy tabular-nums" colSpan={locked ? 2 : 3}>
+			<td className="hidden px-3 py-2.5 text-navy-soft sm:table-cell">-</td>
+			<td className="hidden px-3 py-2.5 text-navy-soft sm:table-cell">-</td>
+			<td
+				className="block px-1 py-1.5 pb-2.5 font-semibold text-navy tabular-nums sm:table-cell sm:px-3 sm:py-1.5"
+				colSpan={locked ? 2 : 3}
+			>
 				{locked ? (
 					formatUsd(value)
 				) : (

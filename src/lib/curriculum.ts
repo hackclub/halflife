@@ -262,8 +262,8 @@ export function checkpointsFor(
 			kind: "reel",
 			reelBrief:
 				k === 1
-					? "Screen-share what you have and narrate one decision you reversed."
-					: "Put the last version next to this one and say what moved.",
+					? "Screen-share what you have and say – out loud or in the caption – one decision you reversed."
+					: "Put the last version next to this one and say what moved, in voice or in the caption.",
 			title: `${progressReelHours(meta.phase, k)}h progress reel`,
 			weekId: meta.id,
 		})
@@ -294,7 +294,7 @@ export function checkpointsFor(
 			branch: meta.id === 1 ? "idea" : undefined,
 			id: id("reel-idea"),
 			kind: "reel",
-			reelBrief: "Talk about the idea you're thinking about designing this week.",
+			reelBrief: "Talk about the idea you're thinking about designing this week – out loud, or in the caption instead.",
 			title: "Idea reel",
 			weekId: meta.id,
 		})

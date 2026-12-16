@@ -108,6 +108,7 @@ export interface Trail {
 	designDeadlineAt: number | null
 	/** Whether that moment is behind us, by the store's own clock (the server's on the first paint). */
 	designDeadlinePassed: boolean
+	hackatimeStale(weekId: number): boolean
 	hoursOf(week: Week): number
 	isHeld(id: string): boolean
 	isPassed(id: string): boolean
@@ -455,6 +456,8 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 
 	const overlapUnchecked = (weekId: number) => save.overlapUncheckedWeeks.includes(weekId)
 
+	const hackatimeStale = (weekId: number) => save.hackatimeStaleWeeks.includes(weekId)
+
 	/**
 	 * Hours on the reel clock: what the written devlogs carry, the last of them including the time tracked since it was written.
 	 *
@@ -524,10 +527,20 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 
 	// Once the first devlog is written the opening fork is settled on the skip arm, so the unposted idea reel stops being the trail's answer to "where next" – it stays open as an extra, not as the current.
 	const skipSettled = save.progress["w1-entry-1"]?.done ?? false
-	const currentCheckpointId =
+	// A week sent back for changes is the thing needing action, ahead of whatever is merely next: its Submit node stays done (it was handed in), so the plain first-undone walk below would scroll past it to a later week and the dashboard would answer "where next" with the wrong week. Unlocked is not the test here: on a week that has since passed the puck reads shut (resubmission goes through the project page), but while the design deadline has not closed the maker can still hand it in again, which is what makes it current.
+	const returnedSubmitId =
 		allCheckpoints.find(
-			c => !(save.progress[c.id]?.done ?? false) && isUnlocked(c.id) && !(skipSettled && c.id === WEEK1_IDEA_REEL_ID),
+			c =>
+				(c.kind === "submit" || c.kind === "demo")
+				&& save.phaseStatusByWeek[c.weekId] === "update_requested"
+				&& (isUnlocked(c.id) || !gate.designClosed(c.weekId)),
 		)?.id ?? null
+	const currentCheckpointId =
+		returnedSubmitId
+		?? allCheckpoints.find(
+			c => !(save.progress[c.id]?.done ?? false) && isUnlocked(c.id) && !(skipSettled && c.id === WEEK1_IDEA_REEL_ID),
+		)?.id
+		?? null
 
 	return {
 		allCheckpoints,
@@ -536,6 +549,7 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 		designDeadline,
 		designDeadlineAt: save.designDeadlineAt,
 		designDeadlinePassed,
+		hackatimeStale,
 		hoursOf,
 		isHeld,
 		isPassed,

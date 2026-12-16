@@ -12,7 +12,7 @@ import { isWeekOpen } from "@/lib/program"
 /**
  * Deleting a reel, and the debt it leaves.
  *
- * A reel checkpoint is done while a live reel carries its key, so deleting the last one reopens the checkpoint by itself. What this adds is the other half: until that reel is re-recorded, nothing else on the map moves. Every other checkpoint is held, and the server refuses the work that would complete one – a journal entry, a different checkpoint's reel, a submit.
+ * A reel checkpoint is done while a live reel carries its key, so deleting the last one reopens the checkpoint by itself and the trail goes on showing it undone. What used to hold the rest of the map hostage no longer does: journaling and submitting proceed (the softening in P1 #17 – an accidentally deleted reel should not freeze weeks of work). The one refusal left is posting a *different* reel while one is owed, which points the maker at re-recording the owed one first.
  *
  * Only a week that can still take work can owe a reel. A week in review or decided keeps its reels as the record it was judged on, and a passed week can never be re-recorded, so neither can have a reel deleted from it. That is what keeps the debt payable: anything owed is always somewhere the maker can go and pay it.
  */
@@ -120,7 +120,7 @@ export async function buildDemoObjectKey(
 }
 
 /**
- * Refuse work while a deleted reel is owed. `checkpointKey` is the reel being posted, if this is a reel: re-recording an owed one is the way out, so that one – and only that one – goes through.
+ * Refuse posting a different reel while a deleted one is still owed. `checkpointKey` is the reel being posted: re-recording the owed one is the way out, so that one goes through. Journaling and submitting no longer consult this at all.
  */
 export async function assertNoOwedReel(userId: string, checkpointKey?: string | null): Promise<void> {
 	const owed = await getOwedReelKeys(userId)

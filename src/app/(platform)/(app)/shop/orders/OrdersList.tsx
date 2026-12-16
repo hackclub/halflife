@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button, Chip, Panel } from "@/components/platform/ui"
 import type { ShopOrderStatus } from "@/lib/enums"
-import { STAGE_LABELS } from "@/lib/fulfillment"
+import { STAGE_LABELS, STAGE_NEXT } from "@/lib/fulfillment"
 import { plural } from "@/lib/numbers"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import type { ShopOrderPublic } from "@/lib/shop"
@@ -129,7 +129,27 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 
 								<div className="mt-3 grid gap-1.5 text-[0.85rem] leading-snug text-navy-soft">
 									{order.deliveryPreference === "GRANT_CARD" ? (
-										<p>You asked for a grant card instead of shipping.</p>
+										<p>
+											You asked for a grant card instead of shipping.
+											{order.grantCardIssuedAt && (
+												<>
+													{" "}
+													Issued {when(order.grantCardIssuedAt)} –{" "}
+													{order.grantCardUrl ? (
+														<a
+															className="font-semibold text-sky-ink underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
+															href={order.grantCardUrl}
+															rel="noopener noreferrer"
+															target="_blank"
+														>
+															view your card in HCB
+														</a>
+													) : (
+														"check your email from HCB for the card."
+													)}
+												</>
+											)}
+										</p>
 									) : order.deliveryPreference === "SHIP" ? (
 										<p>You asked for this to be shipped to your Hack Club address.</p>
 									) : null}
@@ -137,7 +157,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 										<p>
 											{stage === "UNFULFILLED"
 												? "Not ordered from the shop yet."
-												: `Fulfilment: ${STAGE_LABELS[stage].toLowerCase()}.`}
+												: `Fulfilment: ${STAGE_LABELS[stage].toLowerCase()}. ${STAGE_NEXT[stage]}`}
 										</p>
 									) : null}
 									{order.status === "FULFILLED" ? (

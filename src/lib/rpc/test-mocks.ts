@@ -582,6 +582,7 @@ function installReviewMocks(): void {
 	}))
 	void mock.module("@/lib/notifications", () => ({
 		notifyDisputeReply: () => Promise.resolve(),
+		notifyFundingIssued: () => Promise.resolve(),
 		notifyReviewOutcome: () => Promise.resolve(),
 		notifyStaffDispute: () => {
 			projectsState.notifyCalls.push("staff")

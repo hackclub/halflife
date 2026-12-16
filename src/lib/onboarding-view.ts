@@ -3,7 +3,7 @@ import { EXPERIENCE_OPTIONS, isBeginner, ONBOARDING_STEPS, weekIntroFor } from "
 import { THEMES } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { WEEK_META } from "@/lib/curriculum"
-import { type HardwareExperience, Theme } from "@/lib/enums"
+import type { HardwareExperience, Theme } from "@/lib/enums"
 
 /** A starter project as the client shows it: everything but which weeks it belongs to. */
 export interface StarterProjectView {
@@ -18,6 +18,8 @@ export interface StarterProjectView {
 export interface OnboardingStateData {
 	completed: boolean
 	experience: HardwareExperience | null
+	lateJoinerUntil: Date | null
+	programWeek: number
 	project: {
 		id: string
 		title: string
@@ -40,6 +42,10 @@ export interface OnboardingView {
 	completed: boolean
 	experience: HardwareExperience | null
 	experienceOptions: readonly { value: HardwareExperience; label: string; hint: string }[]
+	/** When this late joiner's reopened weeks run until (ISO), or null when onboarding reopened nothing still open. */
+	lateJoinerUntil: string | null
+	/** The programme week happening now. */
+	programWeek: number
 	project: {
 		title: string
 		description: string
@@ -58,6 +64,7 @@ export interface OnboardingView {
 		id: number
 		name: string
 		grantUsd: number
+		fundingHours: number
 		estimate: string
 		showcase: readonly { title: string; image: string; href: string }[]
 	}[]
@@ -92,6 +99,8 @@ export const OnboardingViewSchema: z.ZodType<OnboardingView> = z.object({
 	completed: z.boolean(),
 	experience: HardwareExperienceSchema.nullable(),
 	experienceOptions: z.array(z.object({ hint: z.string(), label: z.string(), value: HardwareExperienceSchema })),
+	lateJoinerUntil: z.string().nullable(),
+	programWeek: z.number(),
 	project: z.object({
 		description: z.string(),
 		requestedTier: z.number().nullable(),
@@ -108,6 +117,7 @@ export const OnboardingViewSchema: z.ZodType<OnboardingView> = z.object({
 	tiers: z.array(
 		z.object({
 			estimate: z.string(),
+			fundingHours: z.number(),
 			grantUsd: z.number(),
 			id: z.number(),
 			name: z.string(),
@@ -123,6 +133,19 @@ export const OnboardingViewSchema: z.ZodType<OnboardingView> = z.object({
 		})
 		.nullable(),
 })
+
+/**
+ * A tier's showcase projects for one theme, or none when the tier showcases another theme's work.
+ *
+ * Read through a plain index signature rather than by theme key: the tiers are a heterogeneous const whose showcase objects are keyed by theme, and indexing the union by a variable theme is exactly the unsafe spread this avoids.
+ */
+function showcaseForTheme(
+	tier: (typeof TIERS)[number],
+	theme: string,
+): readonly { href: string; image: string; title: string }[] {
+	const byTheme: { [_: string]: readonly { href: string; image: string; title: string }[] } = tier.showcase
+	return byTheme[theme] ?? []
+}
 
 /**
  * The procedures and the dashboard modal deliberately share this view model. The server remains authoritative for progress; the client only chooses which answered step to display.
@@ -146,6 +169,8 @@ export function toOnboardingView(state: OnboardingStateData): OnboardingView {
 		completed: state.completed,
 		experience: state.experience,
 		experienceOptions: EXPERIENCE_OPTIONS,
+		lateJoinerUntil: state.lateJoinerUntil?.toISOString() ?? null,
+		programWeek: state.programWeek,
 		project: {
 			description: state.project.description ?? "",
 			requestedTier: state.project.requestedTier,
@@ -168,10 +193,11 @@ export function toOnboardingView(state: OnboardingStateData): OnboardingView {
 		suggestedTier: state.suggestedTier,
 		tiers: TIERS.map(tier => ({
 			estimate: tier.estimate,
+			fundingHours: tier.fundingHours,
 			grantUsd: tier.grantUsd,
 			id: tier.id,
 			name: tier.name,
-			showcase: [...(tier.showcase[Theme.PCB] ?? [])],
+			showcase: [...showcaseForTheme(tier, state.theme)],
 		})),
 		weekIntro: intro,
 	}

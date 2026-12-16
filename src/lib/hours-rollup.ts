@@ -1,4 +1,4 @@
-import { COINS_PER_HOUR, MAX_COINS_PER_PROJECT } from "@/lib/config/program"
+import { COINS_PER_HOUR } from "@/lib/config/program"
 import { getTierOrThrow } from "@/lib/config/tiers"
 import { HoursSource } from "@/lib/enums"
 import {
@@ -47,6 +47,10 @@ export interface LinkRow {
 	/** The Hackatime project's name, which is how a recording is paired with this link. */
 	hackatimeProject?: string
 	hoursApproved: number | null
+	/**
+	 * Why the last sync failed, when it did. Optional because most readers of a link row never select it; the store snapshot selects it to badge weeks whose tracked time may be missing (see `hackatimeStaleWeeks` there).
+	 */
+	lastFetchError?: string | null
 }
 
 /**
@@ -204,8 +208,6 @@ export type CoinSplit = {
  * The printer on the wall no longer sizes any of this: a tier decides how many hours the project itself eats, and everything past that is simply earned. What a machine asks per week is still paced in ./config/printers.ts, but that pace is guidance the goal tracker reads – warnings, never a second pot of money.
  *
  * Undershooting needs no special case: an approval below the funded line earns nothing and the participant falls behind their own pace, which is exactly what the goal tracker is for.
- *
- * Minted coins are capped, because `approvedHours` can come from a reviewer typing into a box and a fat-fingered 1000 should not mint five thousand coins.
  */
 export function designCoinsFor(tierId: number, approvedHours: number, opts: { fundedHours?: number } = {}): CoinSplit {
 	const tier = getTierOrThrow(tierId)
@@ -226,14 +228,14 @@ export function buildCoinsFor(approvedHours: number): CoinSplit {
 }
 
 /**
- * Hours to coins, rounded UP and capped.
+ * Hours to coins, rounded UP.
  *
  * Up rather than down because the budget sheet paces in fractional hours – the A1 Mini asks 4.64 a week – and coins are whole. Flooring 4.64 * 5 = 23.2 to 23 loses a coin a week, which over five design weeks leaves an A1 Mini saver one coin short of the machine they were told they were on track for. Rounding up costs a handful of coins and keeps the promise the goal tracker makes.
  *
- * Capped, because `approvedHours` can come from a reviewer typing into a box and a fat-fingered 1000 should not mint five thousand coins.
+ * Uncapped here: the approved-hours input itself is bounded (`MAX_APPROVED_HOURS` in config/program), so a mistyped figure cannot mint an absurd sum through this path either. (A 250-coin mint cap lived here until Dec 2026; prod and snapshot ledgers showed no genuine approval ever reaching it, so it was removed rather than documented around.)
  */
 function earnCoins(hours: number): number {
 	// Rounded to millionths before the ceiling: the funded block is subtracted as a float, so 7.4 - 6 arrives as 1.4000000000000004 and times 5 as 7.000000000000002, which would otherwise mint an extra coin.
 	const coins = Math.round(hours * COINS_PER_HOUR * 1e6) / 1e6
-	return Math.min(Math.ceil(coins), MAX_COINS_PER_PROJECT)
+	return Math.ceil(coins)
 }

@@ -1,10 +1,11 @@
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { THEMES, themeLabel } from "@/lib/config/program"
+import { FIRST_REVIEW_TARGET_DAYS } from "@/lib/config/review-goal"
 import { PhaseStatus, ReviewPass, type Theme } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { currentWeekNumber } from "@/lib/program"
-import { DAY_MS, formatDbTimestamp } from "@/lib/time"
+import { DAY_MS, formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { tallyBoard } from "./leaderboard"
 
 export interface ProjectReviewStats {
@@ -12,6 +13,8 @@ export interface ProjectReviewStats {
 	 * Review progress per started design week, oldest first: how many of the week's submitted projects have at least one live review. Weeks that have not started yet are omitted, so the section grows with the programme.
 	 */
 	byWeek: WeekReviewProgress[]
+	/** First hand-ins still waiting at least the first-review target (`FIRST_REVIEW_TARGET_DAYS`). */
+	firstWaitingPastTarget: number
 	/**
 	 * The same board over the last 7 days rather than every review on file. One query, so it cannot disagree with a table of daily runs that happened to be missed.
 	 */
@@ -20,6 +23,12 @@ export interface ProjectReviewStats {
 	 * Who reviewed what, busiest first, keyed by lower-cased email. Email rather than account because Ari's reviewers hold no Half Life account; `"ari"` is Ari's anonymous decisions, which have no address at all. Ties break by key so the order is stable between runs.
 	 */
 	leaderboard: BoardEntry[]
+	/**
+	 * The oldest first hand-in still waiting on a review, across every week, with how long it has waited.
+	 *
+	 * The one number per-week progress cannot say: a week can read 90% reviewed while its last hand-in ages unreviewed for a month. Null when nothing waits.
+	 */
+	oldestFirstPending: { ageDays: number; submittedAt: Date } | null
 	/** Submissions decided since `since`, by the moment they were decided, whoever decided them – including Ari. */
 	reviewed: number
 	/** Phase submissions handed in since `since`, by `createdAt`. */
@@ -150,7 +159,17 @@ async function getWeekReviewProgress(): Promise<WeekReviewProgress[]> {
 export async function getProjectReviewStats(since: Date, now: Date = new Date()): Promise<ProjectReviewStats> {
 	const sinceText = formatDbTimestamp(since)
 	const boardSinceText = formatDbTimestamp(new Date(now.getTime() - 7 * DAY_MS))
-	const [submitted, reviewRows, recentReviewRows, byWeek] = await Promise.all([
+	const targetCutoffText = formatDbTimestamp(new Date(now.getTime() - FIRST_REVIEW_TARGET_DAYS * DAY_MS))
+	// First hand-ins only, by the same test the queue's Resub tag uses (lib/review-platform/queue-search): no earlier hand-in for the same project and phase.
+	const firstPastTargetPlan = db.raw
+		.sql`SELECT count(*)::text AS "count" FROM "phase_submission" s WHERE s."resolvedAt" IS NULL AND s."createdAt" <= ${targetCutoffText} AND NOT EXISTS (SELECT 1 FROM "phase_submission" o WHERE o."themeProjectId" = s."themeProjectId" AND o."phase" = s."phase" AND o."createdAt" < s."createdAt")`
+		.returnsRow({ count: "pg/text@1" })
+		.build()
+	const oldestFirstPlan = db.raw
+		.sql`SELECT s."createdAt" AS "createdAt" FROM "phase_submission" s WHERE s."resolvedAt" IS NULL AND NOT EXISTS (SELECT 1 FROM "phase_submission" o WHERE o."themeProjectId" = s."themeProjectId" AND o."phase" = s."phase" AND o."createdAt" < s."createdAt") ORDER BY s."createdAt" ASC LIMIT 1`
+		.returnsRow({ createdAt: "pg/text@1" })
+		.build()
+	const [submitted, reviewRows, recentReviewRows, byWeek, firstPastRows, oldestFirstRows] = await Promise.all([
 		db.orm.public.PhaseSubmission.where(submission => submission.createdAt.gte(sinceText)).aggregate(a => ({
 			count: a.count(),
 		})),
@@ -164,6 +183,8 @@ export async function getProjectReviewStats(since: Date, now: Date = new Date())
 			.select("reviewerEmail", "reviewerId", "reviewerName")
 			.all(),
 		getWeekReviewProgress(),
+		db.query(firstPastTargetPlan),
+		db.query(oldestFirstPlan),
 	])
 
 	// Canonical emails for console reviewers, so a decision-time address in a different case still lands on the same row.
@@ -178,10 +199,18 @@ export async function getProjectReviewStats(since: Date, now: Date = new Date())
 		).map(user => [user.id, { email: user.email }]),
 	)
 
+	const oldestFirstAt = oldestFirstRows[0] ? parseDbTimestamp(oldestFirstRows[0].createdAt) : null
 	return {
 		byWeek,
+		firstWaitingPastTarget: Number(firstPastRows[0]?.count ?? 0),
 		last7DaysLeaderboard: reviewerBoard(recentReviewRows, usersById),
 		leaderboard: reviewerBoard(reviewRows, usersById),
+		oldestFirstPending: oldestFirstAt
+			? {
+					ageDays: Math.max(0, Math.floor((now.getTime() - oldestFirstAt.getTime()) / DAY_MS)),
+					submittedAt: oldestFirstAt,
+				}
+			: null,
 		reviewed: reviewRows.length,
 		submitted: submitted.count,
 	}

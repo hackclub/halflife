@@ -4,6 +4,7 @@ import { AGE_BUCKETS, AgeBar, Legend, OUTCOME_COLOR, ReviewFlowChart } from "@/a
 import { ReviewLeaderboard } from "@/app/components/admin/ReviewLeaderboard"
 import { ShareDonut } from "@/app/components/admin/ShareCharts"
 import { Panel, Stat, Table } from "@/app/components/ui"
+import { FIRST_REVIEW_TARGET_DAYS } from "@/lib/config/review-goal"
 import { formatDeadline } from "@/lib/deadline"
 import type { Phase } from "@/lib/enums"
 import { fmtInt } from "@/lib/numbers"
@@ -317,7 +318,8 @@ export async function ReviewsTab() {
 									<span className="text-[0.78rem] text-(--color-ink-muted) tabular-nums">
 										<b className="text-(--color-ink-strong)">{fmtInt(p.open)}</b> open · {fmtInt(p.resubmissions)}{" "}
 										resubmissions · {fmtInt(p.claimed)} claimed · median {formatAgoMs(p.medianWaitMs)} · oldest{" "}
-										{formatAgoMs(p.oldestWaitMs)}
+										{formatAgoMs(p.oldestWaitMs)} · first median {formatAgoMs(p.firstMedianWaitMs)} · first P90{" "}
+										{formatAgoMs(p.firstP90WaitMs)} · {fmtInt(p.firstOverTarget)} first past {FIRST_REVIEW_TARGET_DAYS}d
 									</span>
 								</div>
 								<AgeBar ages={p.ages} />
@@ -326,7 +328,9 @@ export async function ReviewsTab() {
 						<p className="hl-hint hl-note">
 							Open is every hand-in the /reviews queue lists: unresolved, on a project that still exists. Waits run from
 							the hand-in to now; claimed counts live claims only. Resubmissions are the open hand-ins that follow an
-							earlier hand-in for the same project and phase. Hover a segment for its count.
+							earlier hand-in for the same project and phase. First median and P90 are first hand-ins only, and past{" "}
+							{FIRST_REVIEW_TARGET_DAYS}d counts those first hand-ins already waiting at least the first-review target.
+							Hover a segment for its count.
 						</p>
 					</Panel>
 

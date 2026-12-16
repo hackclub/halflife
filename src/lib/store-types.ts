@@ -85,6 +85,12 @@ export interface Ctx {
 	finishOnboarding(): void
 	/** The printer your earnings are paced against. See config/printers. */
 	goalId: string
+	/**
+	 * Whether this week's Hackatime time may be missing recent coding time, because a link never synced or last failed to.
+	 *
+	 * True means the total is possibly short, not wrong: the scheduled sync, or Sync now on the project page, is what fills it. Anything showing a week total reads this so it can say which totals may be incomplete.
+	 */
+	hackatimeStale(weekId: number): boolean
 	/** What a week is worth, a warm-up's included. See `weekHours`. */
 	hoursOf(week: Week): number
 	/** Whether a checkpoint is held until a deleted reel is re-recorded. */
@@ -239,9 +245,13 @@ export interface UiCtx {
 	setPreviewFreestyle(on: boolean): void
 	/** Show the share prompt after a hand-in, or clear it. */
 	setSharePost(share: SharePost | null): void
+	/** Show the hand-in receipt for a checkpoint, or clear it. */
+	setSubmittedReceipt(checkpointId: string | null): void
 	setTourStep(n: number): void
 	/** The share prompt waiting after a hand-in, if any. Cleared when it closes. */
 	sharePost: SharePost | null
+	/** The checkpoint whose hand-in just landed and owes its maker a receipt, if any. Cleared when the receipt closes. */
+	submittedReceipt: string | null
 	tourStep: number
 }
 

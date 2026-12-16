@@ -16,11 +16,6 @@ export const CREDIT_NAME_PLURAL = "coins"
 export const COINS_PER_HOUR = 5
 
 /**
- * Ceiling on SPENDABLE coins minted per phase. `approvedHours` can come from a reviewer typing into a box, and a fat-fingered 1000 should not mint five thousand coins. Applied per phase, so one project's design and build together can mint up to twice this; the banked half needs no cap: it is bounded by the goal's weekly banking rate by construction.
- */
-export const MAX_COINS_PER_PROJECT = 250
-
-/**
  * The most hours one phase may be approved for.
  *
  * An hour count can come from a person typing into a box or from a machine posting a number, and either can be wrong by three orders of magnitude. A figure that can be typed must not be able to mint an absurd amount of money, so the bound lives here rather than in each place that reads hours: the console's override, the per-entry hours decisions and the machine path all answer to this one number.

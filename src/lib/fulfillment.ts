@@ -18,3 +18,12 @@ export const STAGE_LABELS: { [_ in ShopFulfillmentStage]: string } = {
 	SENT_FOR_DELIVERY: "Sent for delivery",
 	UNFULFILLED: "Unfulfilled",
 }
+
+/** What happens next at each stage, in the buyer's words – the stage name alone left "ordered to HQ" reading as if it were already on its way to the maker. */
+export const STAGE_NEXT: { [_ in ShopFulfillmentStage]: string } = {
+	CANCELLED: "",
+	ORDERED: "Ordered from the supplier, on its way to us.",
+	ORDERED_TO_HQ: "Ordered to HQ – it ships to you from there.",
+	SENT_FOR_DELIVERY: "Sent for delivery.",
+	UNFULFILLED: "Waiting for staff to order it.",
+}

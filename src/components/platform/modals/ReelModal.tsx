@@ -195,13 +195,18 @@ export function ReelModal({ checkpoint }: { checkpoint: Checkpoint }) {
 							<IconCamera className="text-base" /> Your clip
 						</p>
 						<p className="text-[0.88rem] leading-snug text-navy-soft">
-							Vertical, 30 to 60 seconds, filmed on whatever you have. No editing required.
+							Vertical, 30 to 60 seconds, filmed on whatever you have – or a clip you already shot. No editing required,
+							and captions can do the talking instead of voice.
 						</p>
 						<ReelCapture objectKey={clip} onCaptured={capture} />
 					</div>
 
 					<Field
-						hint={captionReady ? "One line. Say what changed." : `At least 8 characters (${captionLength}/8).`}
+						hint={
+							captionReady
+								? "One line. Say what changed – captions count instead of voice."
+								: `At least 8 characters (${captionLength}/8).`
+						}
 						id="reel-caption"
 						label="Caption"
 					>

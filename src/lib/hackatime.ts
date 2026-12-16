@@ -114,21 +114,28 @@ export async function fetchProjectSeconds(
  *
  * The picker has to quote the same number the link will store: without the window it shows the project's all-time total while the link counts only its scheduled week, so the option and the linked row disagree the moment somebody picks it.
  */
+/**
+ * The maker's Hackatime projects in a window, and whether Hackatime could be read at all.
+ *
+ * `unavailable` is the difference between "Hackatime is down or unparseable" and "you really have no projects":
+ * collapsed into one empty list, the picker told both stories as "No other Hackatime projects yet", sending
+ * makers to look for a problem in their own account instead of retrying in a minute.
+ */
 export async function listUserProjects(
 	hackatimeUserId: string,
 	window?: { fromSeconds: number; toSeconds: number },
-): Promise<{ name: string; totalSeconds: number }[]> {
+): Promise<{ projects: { name: string; totalSeconds: number }[]; unavailable: boolean }> {
 	try {
 		const res = await fetchWithRetry(statsUrl(hackatimeUserId, window), {
 			cache: "no-store",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		})
-		if (!res.ok) return []
+		if (!res.ok) return { projects: [], unavailable: true }
 		const parsed = StatsProjectsBody.safeParse(await res.json())
-		if (!parsed.success) return []
-		return projectsByName(parsed.data.data?.projects ?? [])
+		if (!parsed.success) return { projects: [], unavailable: true }
+		return { projects: projectsByName(parsed.data.data?.projects ?? []), unavailable: false }
 	} catch {
-		return []
+		return { projects: [], unavailable: true }
 	}
 }
 

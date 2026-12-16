@@ -1,4 +1,5 @@
 import "server-only"
+import { and } from "@prisma/orm-postgres/orm-client"
 import { cachedAirtableWalk } from "@/lib/airtable/cache"
 import {
 	type AirtableConfig,
@@ -15,6 +16,7 @@ import { fieldKey, formulaRef, NPS_RESPONSES } from "@/lib/airtable/schema"
 import {
 	CURRENT_NPS_ROUND,
 	type DatedNpsScore,
+	hasUsedSite,
 	isWithinFirstDay,
 	type NpsRound,
 	type NpsSummary,
@@ -88,6 +90,33 @@ async function joinedWithinDay(userId: string): Promise<boolean> {
 	return user ? isWithinFirstDay(parseDbTimestamp(user.createdAt), new Date()) : false
 }
 
+/**
+ * Whether the account has done anything on Half Life yet: a journal session, a hand-in, or a posted reel.
+ *
+ * Account age was the only gate before, and it let through everyone who signed up, finished setup, and never journalled – then scored a programme they had not used, behind a modal they could not dismiss. Onboarding completion deliberately does not count: the first devlog is the first use the prompt has anything to ask about.
+ */
+async function hasUsedHalfLife(userId: string): Promise<boolean> {
+	const [foundSession, foundSubmission, foundPost] = await Promise.all([
+		db.orm.public.WorkSession.where({ deletedAt: null })
+			.where(session =>
+				session.themeProject.some(project => and(project.deletedAt.isNull(), project.userId.eq(userId))),
+			)
+			.select("id")
+			.first(),
+		db.orm.public.PhaseSubmission.where(submission =>
+			submission.themeProject.some(project => and(project.deletedAt.isNull(), project.userId.eq(userId))),
+		)
+			.select("id")
+			.first(),
+		db.orm.public.Post.where({ deletedAt: null, userId }).select("id").first(),
+	])
+	return hasUsedSite({
+		posts: foundPost !== null && foundPost !== undefined,
+		sessions: foundSession !== null && foundSession !== undefined,
+		submissions: foundSubmission !== null && foundSubmission !== undefined,
+	})
+}
+
 /** The caller's row for the current round, found by its key. */
 async function findRoundRow(config: AirtableConfig, userId: string): Promise<AirtableRecord | null> {
 	const key = npsRoundKey(CURRENT_NPS_ROUND, userId)
@@ -106,12 +135,13 @@ export type NpsState = { score: number | null; textsDone: boolean } | { skipped:
 /**
  * Where the caller stands in the current round. The score gates the dashboard, and the texts keep the follow-up up until one of them is saved.
  *
- * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped rather than blocking when Airtable is unconfigured or unreachable, so a broken table never parks anyone behind a form that cannot save. An account that joined less than a day ago is skipped too.
+ * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped rather than blocking when Airtable is unconfigured or unreachable, so a broken table never parks anyone behind a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is.
  */
 export async function readNpsState(userId: string): Promise<NpsState> {
 	if (await joinedWithinDay(userId)) return { skipped: "new_account" }
 	const config = getAirtableConfig()
 	if (!config) return { skipped: "not_configured" }
+	if (!(await hasUsedHalfLife(userId))) return { skipped: "not_started" }
 	try {
 		const row = await findRoundRow(config, userId)
 		if (!row) return npsStateOf(null)

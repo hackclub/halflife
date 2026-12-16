@@ -187,7 +187,7 @@ export function installProjectsMocks(): void {
 					? { error: null, notFound: true, seconds: 0, stale: false }
 					: { error: null, notFound: false, seconds: 3600, stale: false },
 			),
-		listUserProjects: () => Promise.resolve([{ name: "proj-a", totalSeconds: 3600 }]),
+		listUserProjects: () => Promise.resolve({ projects: [{ name: "proj-a", totalSeconds: 3600 }], unavailable: false }),
 		measurePairOverlap: () => Promise.resolve({ buildLinkId: null, intersection: null, seconds: null, unknown: false }),
 		phaseWeekWindow: (_theme: string, phase: string) =>
 			Promise.resolve(

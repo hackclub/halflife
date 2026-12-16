@@ -53,6 +53,8 @@ export interface TicketDbEvidence {
 export type TicketMirrorState = "queued" | "resolved-edited" | "unknown"
 
 export interface TicketMirrorEvidence {
+	/** Who the mirror says resolved it, when its resolved wording names them. */
+	resolvedBy: string | null
 	state: TicketMirrorState
 	ts: string
 }
@@ -73,15 +75,20 @@ export type TicketReminderCategory =
 	| "legacy-ack"
 	| "needs-review"
 	| "no-reminder"
+	| "stale-resolved"
 	| "unrecognized-bot-message"
 
 export interface TicketThreadAudit {
+	/** Who a separate resolved ack in the thread names, for stale-resolved threads. */
+	ackResolvedBy: string | null
+	ackTs: string | null
 	authorId: string | null
 	category: TicketReminderCategory
 	dbPresent: boolean
 	dbResolved: boolean
 	helpChannel: string
 	helpTs: string | null
+	mirrorResolvedBy: string | null
 	mirrorState: TicketMirrorState | null
 	mirrorTs: string | null
 	parentPending: boolean
@@ -89,6 +96,15 @@ export interface TicketThreadAudit {
 	reasons: string[]
 	reminderText: string | null
 	reminderTs: string | null
+}
+
+/** Who resolved a ticket according to its mirror: the mention in the resolved top-level text, else in the blocks' resolved note. */
+function mirrorResolvedBy(message: SlackHistoryMessage): string | null {
+	return (
+		/Ticket resolved by <@([A-Z0-9]+)>/.exec(message.text ?? "")?.[1]
+		?? /helped by <@([A-Z0-9]+)>/.exec(JSON.stringify(message.blocks ?? []))?.[1]
+		?? null
+	)
 }
 
 /** The queued/resolved wording of a tickets-channel mirror, read off its top-level text. */
@@ -111,7 +127,7 @@ export function findTicketMirror(
 	const matches = messages.flatMap(message => {
 		if (!message.ts) return []
 		if (!message.text?.includes(digits) && !JSON.stringify(message.blocks ?? []).includes(digits)) return []
-		return [{ state: mirrorStateForText(message.text), ts: message.ts }]
+		return [{ resolvedBy: mirrorResolvedBy(message), state: mirrorStateForText(message.text), ts: message.ts }]
 	})
 	return matches.find(match => match.state === "queued") ?? matches[0] ?? null
 }
@@ -119,6 +135,20 @@ export function findTicketMirror(
 /** Whether a reply was posted by the bot: its user id when known, else any bot-id-bearing message. */
 function isBotMessage(message: SlackThreadMessage, botUserId: string | null): boolean {
 	return botUserId ? message.user === botUserId : Boolean(message.bot_id)
+}
+
+/**
+ * Who a separate resolved ack names as the helper, in either wording the tickets-channel button ever posted.
+ *
+ * Before 2026-10-15 that button posted its ack as a new thread message and left the reminder's buttons live, so a thread can carry both a still-open reminder and a resolved ack.
+ */
+function ackResolver(text: string | undefined): string | null {
+	if (!text) return null
+	return (
+		/<@([A-Z0-9]+)> has this one sorted/.exec(text)?.[1]
+		?? /You're all set — <@([A-Z0-9]+)> marked this as helped/.exec(text)?.[1]
+		?? null
+	)
 }
 
 /** The resolved-ack wordings posted as their own message before resolution started editing the reminder in place. */
@@ -136,18 +166,21 @@ function isLegacyAckText(text: string | undefined): boolean {
 /**
  * Classify one help thread by the state of the bot's reminder inside it.
  *
- * The reminder is the bot reply carrying resolution actions, or the first bot reply when no bot reply carries any (the clobbered case, where the actions are gone). A clobbered reminder only becomes a repair candidate with positive evidence the ticket is still open: a pending reaction on the question, or a queued mirror. Evidence it already resolved (database row, resolved reaction, edited mirror) makes it `clobbered-resolved`; conflicting or missing evidence is `needs-review`, never an automatic candidate, because restoring open buttons on a closed ticket would resurrect it.
+ * The reminder is the bot reply carrying resolution actions, or the first bot reply when no bot reply carries any (the clobbered case, where the actions are gone). A clobbered reminder only becomes a repair candidate with positive evidence the ticket is still open: a pending reaction on the question, or a queued mirror. Evidence it already resolved (database row, resolved reaction, edited mirror) makes it `clobbered-resolved`; conflicting or missing evidence is `needs-review`, never an automatic candidate, because restoring open buttons on a closed ticket would resurrect it. A still-open reminder with a separate resolved ack in the same thread is `stale-resolved`: the tickets-channel button resolved it without editing the reminder, leaving live buttons on a closed ticket.
  */
 export function classifyTicketThread(input: TicketThreadAuditInput): TicketThreadAudit {
 	const parent = input.replies[0] ?? null
 	const reactionNames = new Set((parent?.reactions ?? []).flatMap(reaction => (reaction.name ? [reaction.name] : [])))
 	const base: TicketThreadAudit = {
+		ackResolvedBy: null,
+		ackTs: null,
 		authorId: input.dbTicket?.authorSlackId ?? parent?.user ?? null,
 		category: "no-reminder",
 		dbPresent: input.dbTicket !== null,
 		dbResolved: input.dbTicket !== null && input.dbTicket.resolvedAt !== null,
 		helpChannel: input.helpChannel,
 		helpTs: parent?.ts ?? null,
+		mirrorResolvedBy: input.mirror?.resolvedBy ?? null,
 		mirrorState: input.mirror?.state ?? null,
 		mirrorTs: input.mirror?.ts ?? null,
 		parentPending: reactionNames.has(PENDING_REACTION),
@@ -167,10 +200,26 @@ export function classifyTicketThread(input: TicketThreadAuditInput): TicketThrea
 
 	if (carriesResolveActions(reminder.blocks)) {
 		const hasReopen = reminder.blocks?.some(block => block.block_id === REOPEN_ACTIONS_BLOCK_ID)
+		if (hasReopen)
+			return {
+				...withReminder,
+				category: "healthy-resolved",
+				reasons: ["reminder carries the reopen button"],
+			}
+		// A separate resolved ack alongside a still-open reminder means the tickets-channel button resolved this ticket without ever editing the reminder (the pre-2026-10-15 path): the buttons are stale, not live.
+		const ack = botReplies.find(reply => reply.ts !== reminder.ts && ackResolver(reply.text) !== null)
+		if (ack)
+			return {
+				...withReminder,
+				ackResolvedBy: ackResolver(ack.text),
+				ackTs: ack.ts ?? null,
+				category: "stale-resolved",
+				reasons: ["reminder still carries the resolution buttons, but a separate bot ack already resolved this ticket"],
+			}
 		return {
 			...withReminder,
-			category: hasReopen ? "healthy-resolved" : "healthy-open",
-			reasons: [hasReopen ? "reminder carries the reopen button" : "reminder carries the resolution buttons"],
+			category: "healthy-open",
+			reasons: ["reminder carries the resolution buttons"],
 		}
 	}
 	if (reminder.blocks?.some(block => block.block_id === RESOLVED_CONTEXT_BLOCK_ID))

@@ -2,10 +2,14 @@
 
 import Link from "next/link"
 import { IconCart, IconWarning } from "@/components/platform/icons"
+import { useNow } from "@/lib/browser-state"
 import { ImageUploads } from "./ImageUploads"
 import { ModalTitle } from "./Modal"
-import { BomTable, SketchCheckbox, TierPicker } from "./submit-parts"
+import { BomTable, SketchCheckbox, SubmitNotice, TierPicker } from "./submit-parts"
 import type { SubmitSheet } from "./submit-sheet"
+
+/** Lines priced longer ago than this are warned about at hand-in: prices move, and the grant pays this list as written. */
+const STALE_PRICE_MS = 30 * 24 * 60 * 60 * 1000
 
 /** A design week's parts step: the list, the decline, the cart proof, and the tier it is all priced against. */
 export function PartsStep({ sheet }: { sheet: SubmitSheet }) {
@@ -33,6 +37,10 @@ export function PartsStep({ sheet }: { sheet: SubmitSheet }) {
 		tierShort,
 		toggleDeclinedFunding,
 	} = sheet
+	const nowDate = useNow()
+	const staleLines = (bom?.items ?? []).filter(
+		line => (nowDate?.getTime() ?? 0) - new Date(line.updatedAt).getTime() > STALE_PRICE_MS,
+	)
 	return (
 		<div>
 			<ModalTitle
@@ -44,11 +52,28 @@ export function PartsStep({ sheet }: { sheet: SubmitSheet }) {
 			>
 				{fundingDeclined ? "Finalise your tier" : "Finalise your BOM and tier"}
 			</ModalTitle>
+			{fundingDeclined && (
+				<p className="hand mt-2 text-[0.82rem] text-navy-soft">
+					Declining means no grant card is issued for this design, and the grant does not turn into coins instead.
+				</p>
+			)}
 
 			{/* Declined funding hides the parts list and its edit note – there is nothing to check. */}
 			{!fundingDeclined && (
 				<>
 					<BomTable bom={bom} bomError={bomError} bomTotal={bomTotal} />
+					{staleLines.length > 0 && (
+						<div className="mt-5">
+							<SubmitNotice
+								icon={<IconWarning className="mt-0.5 shrink-0 text-xl text-gold-ink" />}
+								title={`${staleLines.length} ${staleLines.length === 1 ? "line" : "lines"} priced over 30 days ago.`}
+								tone="gold"
+							>
+								Prices move, and the grant pays the list as written, capped at your tier amount. Recheck those prices on
+								your project page before handing in.
+							</SubmitNotice>
+						</div>
+					)}
 					{/* One place to change the list: the project page. The sheet reads it, so what is handed in is what the maker kept there. */}
 					{project && (
 						<p className="hand mt-2 text-[0.82rem] text-navy-soft">

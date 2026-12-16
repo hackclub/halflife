@@ -92,7 +92,8 @@ export const hackatimeLinkSchema = z
 /** One line of a bill of materials, as the maker writes it. */
 export const bomItemSchema = z
 	.object({
-		link: httpsUrl,
+		// Null only for a line bought with no product page (locally, in person): the maker ticks that on the line, and the vendor name still stands.
+		link: httpsUrl.nullable(),
 		name: boundedText(120, 1),
 		// Every field is required: a reviewer prices the tier from this list, and a line without a vendor, a link or a price is one they cannot check.
 		purpose: boundedText(200, 1),

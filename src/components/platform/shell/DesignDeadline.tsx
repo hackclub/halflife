@@ -5,6 +5,7 @@ import { DEADLINE_COPY } from "@/components/platform/path/WeekCountdown"
 import { onAccent } from "@/components/platform/ui"
 import { useClock } from "@/lib/browser-state"
 import { cx } from "@/lib/cx"
+import { formatDeadlineLocal } from "@/lib/deadline"
 import { countdownParts, pad2 } from "@/lib/site/countdown"
 import { useStore } from "@/lib/store"
 
@@ -31,7 +32,11 @@ function useDesignDeadline(): { deadline: string; parts: ReturnType<typeof count
 	const remaining = now === null ? null : designDeadlineAt - now.getTime()
 	// The store's clock only moves at week boundaries, so the moment the deadline passes, the tick is what hides it.
 	if (remaining !== null && remaining <= 0) return null
-	return { deadline: designDeadline, parts: remaining === null ? null : countdownParts(remaining) }
+	// Before the first tick the card cannot know the reader's zone, so it shows the programme-zone string; after it, the same instant in theirs.
+	return {
+		deadline: remaining === null ? designDeadline : formatDeadlineLocal(designDeadlineAt),
+		parts: remaining === null ? null : countdownParts(remaining),
+	}
 }
 
 /** `12d 04:33:12`, or placeholder dashes of the same width before the first tick. */

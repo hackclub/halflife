@@ -22,6 +22,8 @@ export interface QueueFilters extends QueueFacets {
 	q: string
 	/** "" for every ship, "first" for a project's first hand-in of the phase, or "resub" for one that follows an earlier hand-in (see `resubmissionIds`). */
 	round: "" | "first" | "resub"
+	/** "" for every ship, "7d" for hand-ins submitted at least seven days ago (the age the queue's tone already calls bad), or "14d" for those past the first-review target (`FIRST_REVIEW_TARGET_DAYS`). */
+	waiting: "" | "7d" | "14d"
 }
 
 /** What a queue search looks for: an id to match exactly, and text to match anywhere in the project's title, repo or maker's names. */
@@ -59,6 +61,7 @@ export function queueFiltersFrom(params: {
 	round?: string
 	starter?: string
 	tier?: string
+	waiting?: string
 	week?: string
 }): QueueFilters {
 	const tier = Number(params.tier)
@@ -69,6 +72,7 @@ export function queueFiltersFrom(params: {
 		round: params.round === "first" || params.round === "resub" ? params.round : "",
 		starter: isStarterFilter(params.starter) ? params.starter : "",
 		tier: isTierId(tier) ? tier : null,
+		waiting: params.waiting === "7d" || params.waiting === "14d" ? params.waiting : "",
 		week: /^\d{1,2}$/.test(params.week ?? "") ? Number(params.week) : null,
 	}
 }
@@ -82,6 +86,7 @@ export function queueFilterParams(filters: QueueFilters): URLSearchParams {
 	if (filters.week !== null) params.set("week", String(filters.week))
 	if (filters.tier !== null) params.set("tier", String(filters.tier))
 	if (filters.starter) params.set("starter", filters.starter)
+	if (filters.waiting) params.set("waiting", filters.waiting)
 	if (filters.q) params.set("q", filters.q)
 	return params
 }

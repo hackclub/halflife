@@ -39,6 +39,10 @@ export interface OnboardingState {
 	/** The step to show now. */
 	current: OnboardingStep | null
 	experience: HardwareExperience | null
+	/** When this late joiner's reopened weeks run until, or null when onboarding reopened nothing still open. */
+	lateJoinerUntil: Date | null
+	/** The programme week happening now, so the explainer can name the week they are joining in. */
+	programWeek: number
 	project: {
 		id: string
 		title: string
@@ -86,15 +90,15 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 	// ones only, on the first unpenalized read after the penalty lifts: the `found` branch below.
 	const penalized =
 		user.bannedAt !== null || (user.suspendedUntil !== null && parseDbTimestamp(user.suspendedUntil) > new Date())
+	const settings = await getProgramSettings()
 
 	let project: ReturnType<typeof pickProject>
 	let theme: Theme
 	if (found) {
 		project = pickProject(found)
 		;({ theme } = found)
-		if (!penalized) await grantLateJoinerWindows(userId, theme, await getProgramSettings(), { missingOnly: true })
+		if (!penalized) await grantLateJoinerWindows(userId, theme, settings, { missingOnly: true })
 	} else {
-		const settings = await getProgramSettings()
 		theme = themeForCurrentWeek(settings.eventStartDate, settings.programTimezone)
 		project = pickProject(await ensureThemeProject(userId, theme))
 		// A late joiner is onboarded into the theme whose design week is happening now – which, after week five, is a
@@ -103,12 +107,27 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 		if (!penalized) await grantLateJoinerWindows(userId, theme, settings, { missingOnly: false })
 	}
 
+	// The late-joiner explainer's facts, read after any grant above so a first read already sees the window it was given:
+	// the programme week happening now, and the furthest still-open extension on this theme's two weeks.
+	const programWeek = weekNumberForDate(settings.eventStartDate, new Date(), settings.programTimezone)
+	const windowRows = await db.orm.public.WeekExtension.where({ userId })
+		.where(row => row.week.in([scheduledWeekFor(theme, Phase.DESIGN), scheduledWeekFor(theme, Phase.BUILD)]))
+		.select("submissionExtensionUntil")
+		.all()
+	const at = new Date()
+	const lateJoinerUntil = windowRows.reduce<Date | null>((latest, row) => {
+		const until = parseDbTimestamp(row.submissionExtensionUntil)
+		return until > at && (latest === null || until > latest) ? until : latest
+	}, null)
+
 	const reached = clampStep(user.onboardingStep)
 
 	return {
 		completed: user.onboardingCompletedAt !== null,
 		current: stepAt(reached) ?? null,
 		experience: user.hardwareExperience,
+		lateJoinerUntil,
+		programWeek,
 		project: {
 			...project,
 			tierLocked: project.starterProjectId !== null,

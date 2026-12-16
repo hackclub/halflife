@@ -8,7 +8,9 @@ import { RepoSyncSettings } from "@/components/platform/RepoSyncSettings"
 import { ProjectChoiceCard, StarterProjectCard } from "@/components/platform/StarterProjectCard"
 import { Button, Chip, Field, OptionRow, Panel } from "@/components/platform/ui"
 import { STARTER_MODIFICATION_NOTE } from "@/lib/config/onboarding"
+import { weekHandsInLine } from "@/lib/config/repo-checks"
 import { cx } from "@/lib/cx"
+import { formatDeadlineLocal } from "@/lib/deadline"
 import type { HardwareExperience } from "@/lib/enums"
 import type { OnboardingView } from "@/lib/onboarding-view"
 import { EXAMPLE_JOURNAL_URL } from "@/lib/routes"
@@ -137,6 +139,7 @@ export function ExperienceStep({ flow }: { flow: OnboardingFlowContext }) {
 export function WeekStep({ flow }: { flow: OnboardingFlowContext }) {
 	const { busy, back, chooseStart, send, setStart, start, view } = flow
 	if (!view.weekIntro) return null
+	const handsIn = weekHandsInLine(view.weekIntro.painting)
 	return (
 		<div className="space-y-6">
 			{/* What the week is: its painting, then the words. */}
@@ -148,6 +151,26 @@ export function WeekStep({ flow }: { flow: OnboardingFlowContext }) {
 					theme={view.weekIntro.painting}
 				/>
 			</div>
+
+			{/* The beginner primer the curriculum already wrote for this week, finally rendered where a beginner meets the week: what it is and why, before the starter fork asks them to choose. */}
+			{view.weekIntro.primer && (
+				<p className="max-w-[62ch] text-[0.92rem] leading-relaxed text-navy-soft">{view.weekIntro.primer}</p>
+			)}
+			{handsIn && (
+				<p className="hand text-[0.88rem] leading-snug text-navy-soft">
+					{handsIn} – the reviewer checklist in the submit sheet spells out exactly what each of those needs.
+				</p>
+			)}
+			{/* Saying the late-joiner deal out loud at the moment it is granted: without this a maker joining in week 3
+			    cannot tell whether week 1's project is still possible, or until when. */}
+			{view.lateJoinerUntil && (
+				<p className="max-w-[62ch] text-[0.92rem] leading-relaxed text-navy-soft">
+					<strong className="font-extrabold text-navy">Joining in week {view.programWeek}?</strong> This project&rsquo;s
+					design and build weeks had already closed, so we reopened them for you until{" "}
+					{formatDeadlineLocal(new Date(view.lateJoinerUntil))}. Journal and hand in by then – after that its journal
+					freezes like everyone else&rsquo;s. Need longer? Ask in the Slack channel for an extension.
+				</p>
+			)}
 
 			{view.beginner && view.starterProjects.length > 0 ? (
 				// The fork. Two ways in, side by side and the same shape, each with its own select button (the cards hold links, so the whole card cannot be one), then the step's Next.
@@ -343,7 +366,9 @@ export function TierStep({ flow }: { flow: OnboardingFlowContext }) {
 									/>
 									<h3 className="text-[1.2rem] leading-tight font-extrabold text-navy" id={headingId}>
 										{tier.name}: ${tier.grantUsd}{" "}
-										<span className="font-semibold text-navy-soft">({tier.estimate})</span>
+										<span className="font-semibold text-navy-soft">
+											({tier.estimate} · first {tier.fundingHours}h funded)
+										</span>
 									</h3>
 									{chosen ? (
 										<Chip tone="teal">
@@ -390,6 +415,11 @@ export function TierStep({ flow }: { flow: OnboardingFlowContext }) {
 					)
 				})}
 			</fieldset>
+			<p className="text-[0.92rem] leading-relaxed text-navy-soft">
+				The grant covers your tier&rsquo;s first funded hours; every approved hour past them earns coins instead. If a
+				reviewer approves fewer hours than your tier&rsquo;s funded block, your tier – and its grant – steps down to
+				what those hours earn.
+			</p>
 			{/* A starter's tier is already set, so its Next carries no tier. */}
 			<StepActions
 				busy={busy}
@@ -417,7 +447,8 @@ export function TrackingStep({ flow }: { flow: OnboardingFlowContext }) {
 					here&rsquo;s an example
 				</a>
 				). A <strong className="text-navy">timelapse</strong> is a screenrecording or video of yourself working on your
-				project. Every approved hour you log past the funding for your chosen tier earns{" "}
+				project. Editor time can count too: link Hackatime on your project page and those hours sync in about every 15
+				minutes. Every approved hour you log past the funding for your chosen tier earns{" "}
 				<strong className="rounded bg-gold-pale px-1 text-gold-ink">5 coins</strong>. Those funded hours pay for your
 				parts instead. Any parts money you do not spend is paid to you as coins if you hand the card back, up to your
 				tier&apos;s grant. Coins are spent in the shop.

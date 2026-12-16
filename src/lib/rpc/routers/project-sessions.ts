@@ -23,7 +23,6 @@ import {
 	weekCloseFor,
 	workedDayFor,
 } from "@/lib/program"
-import { assertNoOwedReel } from "@/lib/reel-gate"
 import { scheduleRepoSync } from "@/lib/repo-sync"
 import { assertPhaseEditable, logGateAudit, mustFound, ownProjectQuery } from "@/lib/rpc/router-helpers"
 import { writeProcedure } from "@/lib/rpc/server"
@@ -68,8 +67,7 @@ export const projectSessionsRouter = {
 		const access = await getSubmissionAccess(context.gate.user.id, input.id)
 		if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
 
-		// A new entry completes a checkpoint, so a deleted reel still owed holds it.
-		await assertNoOwedReel(context.gate.user.id)
+		// A deleted reel still owed no longer holds journaling: its checkpoint stays visibly undone until re-recorded, but logging work is not made to wait on it.
 
 		if (project.theme === Theme.WARMUP && input.phase !== warmupPhaseOf(project))
 			throw new HttpError("VALIDATION_FAILED", "Entries on a warm-up project go on the phase it is submitted as")

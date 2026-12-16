@@ -5,9 +5,10 @@ import { textWithImages } from "@/components/platform/Markdown"
 import { Button, Chip, Panel } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import { FUNDING_STATE_TEXT, fundingChipTone } from "@/lib/funding-state"
+import { formatUsd } from "@/lib/money"
 import { fmtDate, fmtHours } from "@/lib/projects"
 import type { ProjectPageData } from "@/lib/queries/project-page"
-import { REVIEW_STATUS_DOT, REVIEW_STATUS_TEXT, reviewChipTone } from "@/lib/review-state"
+import { queueLabel, REVIEW_STATUS_DOT, REVIEW_STATUS_TEXT, reviewChipTone, waitingLabel } from "@/lib/review-state"
 import { HELP_CHANNEL_URL } from "@/lib/routes"
 import { useStoreUi } from "@/lib/store"
 
@@ -102,6 +103,50 @@ export function SubmissionBudgetPanel({ phases }: { phases: ProjectPageData["pha
 	)
 }
 
+/**
+ * Where a hand-in still waiting sits: handed in when, how long it has been there, and how many projects are queued – or the approval already made, held for the final check.
+ *
+ * Null when the phase is not waiting on a review. Decided phases already carry their decided date in the header row.
+ */
+function waitingLine(phase: ProjectPageData["phases"][number]): string | null {
+	if (phase.status !== "in_review" || phase.submittedAt === null) return null
+	const handedIn = `Handed in ${fmtDate(phase.submittedAt)}`
+	if (phase.provisionalApproval)
+		return phase.provisionalAt === null
+			? handedIn
+			: `${handedIn} · reviewer approved ${fmtDate(phase.provisionalAt)} · final check underway`
+	if (phase.waitingDays === null) return handedIn
+	return `${handedIn} · ${waitingLabel(phase.waitingDays)}${phase.queueTotal === null ? "" : ` · ${queueLabel(phase.queueTotal)}`}`
+}
+
+/**
+ * Where an approved design's money stands and what happens next, in one line.
+ *
+ * The chip alone left makers waiting on a word with no amount, date or next step, and unable to tell who buys the parts. The order of operations is said outright in every stage: the card arrives by email from HCB, then the maker orders from their BOM vendors with it – Half Life never ships the parts.
+ */
+function fundingLine(phase: ProjectPageData["phases"][number]): string | null {
+	if (phase.fundingState === "funded") {
+		const returned =
+			phase.fundingReturnCoins === null
+				? ""
+				: phase.fundingReturnPaid
+					? ` ${phase.fundingReturnCoins} coins from the returned card are already in your balance.`
+					: ` When HCB confirms the return, ${phase.fundingReturnCoins} coins come back to your balance.`
+		return phase.fundingAmountCents === null
+			? `Funded – your grant card has been issued. Check your email from HCB, then order your parts from the vendors on your BOM.${returned}`
+			: `Funded ${formatUsd(phase.fundingAmountCents / 100)}${phase.fundingIssuedAt === null ? "" : ` · card issued ${fmtDate(phase.fundingIssuedAt)}`} – order your parts from the vendors on your BOM with your HCB card. Anything left unspent comes back as coins when you hand the card back.${returned}`
+	}
+	if (phase.fundingExportPending)
+		return "In the latest payment batch – your grant has been exported to HCB and is being confirmed. You'll get an email from HCB when your card is issued, then order your parts from your BOM vendors with the card."
+	if (phase.fundingState === "awaiting_funding")
+		return "Awaiting funding – grant cards are issued in batches, once identity verification is complete. You'll get an email from HCB when yours is issued, then order your parts from the vendors on your BOM with the card."
+	if (phase.fundingState === "queued")
+		return "Funding queued – once your design reaches the unified database, your card is issued in a batch. You'll get an email from HCB before you order your parts from your BOM vendors."
+	if (phase.fundingStatusUnknown)
+		return "Funding status unavailable right now – if your card has been issued you'll have an email from HCB. Check back shortly if nothing arrives."
+	return null
+}
+
 export function ReviewState({
 	projectId,
 	phases,
@@ -125,14 +170,26 @@ export function ReviewState({
 				{phases.map(p => {
 					const negative = p.status === "update_requested" || p.status === "rejected"
 					const remaining = Math.max(0, p.submissionLimit - p.submissionsUsed)
+					const waiting = waitingLine(p)
+					const funding = fundingLine(p)
 					return (
 						<li className="grid gap-2.5" key={p.phase}>
 							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-								<span aria-hidden className={cx("size-2.5 shrink-0 rounded-full", REVIEW_STATUS_DOT[p.status])} />
+								<span
+									aria-hidden
+									className={cx(
+										"size-2.5 shrink-0 rounded-full",
+										p.provisionalApproval ? "bg-teal" : REVIEW_STATUS_DOT[p.status],
+									)}
+								/>
 								<span className="text-[0.95rem] font-extrabold text-navy">
 									{p.phase === "DESIGN" ? "Design" : "Build"}
 								</span>
-								<Chip tone={reviewChipTone(p.status)}>{REVIEW_STATUS_TEXT[p.status]}</Chip>
+								{p.provisionalApproval ? (
+									<Chip tone="teal">reviewer approved · final check</Chip>
+								) : (
+									<Chip tone={reviewChipTone(p.status)}>{REVIEW_STATUS_TEXT[p.status]}</Chip>
+								)}
 								{p.fundingState && (
 									<Chip tone={fundingChipTone(p.fundingState)}>{FUNDING_STATE_TEXT[p.fundingState]}</Chip>
 								)}
@@ -140,6 +197,10 @@ export function ReviewState({
 									<span className="hand text-[0.82rem] text-navy-soft">decided {fmtDate(p.reviewedAt)}</span>
 								)}
 							</div>
+
+							{waiting && <p className="hand text-[0.84rem] leading-snug text-navy-soft">{waiting}</p>}
+
+							{funding && <p className="hand text-[0.84rem] leading-snug text-navy-soft">{funding}</p>}
 
 							<PhaseHours phase={p} />
 

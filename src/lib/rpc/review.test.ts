@@ -68,6 +68,11 @@ describe("review procedures", () => {
 		const err = await capture(() => client.review.claim({ id: "sub-1" }))
 		expect(orpcCode(err)).toBe("CLAIMED_BY_OTHER")
 		expect(err instanceof Error ? err.message : "").toContain("Sam is reviewing this until")
+
+		claimState.result = { capped: true, ok: false }
+		const cappedErr = await capture(() => client.review.claim({ id: "sub-1" }))
+		expect(orpcCode(cappedErr)).toBe("CONFLICT")
+		expect(cappedErr instanceof Error ? cappedErr.message : "").toContain("already hold 5 live claims")
 	})
 
 	test("releaseClaim delegates and audits", async () => {

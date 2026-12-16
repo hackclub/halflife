@@ -91,7 +91,7 @@ describe("findTicketMirror", () => {
 			],
 			"1757.0001",
 		)
-		expect(mirror).toEqual({ state: "queued", ts: "1757.0010" })
+		expect(mirror).toEqual({ resolvedBy: null, state: "queued", ts: "1757.0010" })
 	})
 
 	test("matches an edited-resolved mirror by the permalink in its blocks, and prefers a queued one", () => {
@@ -105,13 +105,17 @@ describe("findTicketMirror", () => {
 			text: "Ticket resolved by <@UHELPER>",
 			ts: "1757.0010",
 		}
-		expect(findTicketMirror([edited], "1757.0001")).toEqual({ state: "resolved-edited", ts: "1757.0010" })
+		expect(findTicketMirror([edited], "1757.0001")).toEqual({
+			resolvedBy: "UHELPER",
+			state: "resolved-edited",
+			ts: "1757.0010",
+		})
 		expect(
 			findTicketMirror(
 				[edited, { text: "Reopened ticket from <@UAUTHOR>: https://x/p17570001", ts: "1757.0020" }],
 				"1757.0001",
 			),
-		).toEqual({ state: "queued", ts: "1757.0020" })
+		).toEqual({ resolvedBy: null, state: "queued", ts: "1757.0020" })
 	})
 
 	test("returns null when no mirror mentions the question", () => {
@@ -125,6 +129,35 @@ describe("classifyTicketThread", () => {
 		expect(audit.category).toBe("healthy-open")
 		expect(audit.authorId).toBe("UAUTHOR")
 		expect(audit.reminderTs).toBe("1757.0002")
+	})
+
+	test("reads a still-open reminder with a separate resolved ack as stale-resolved, whoever the ack names", () => {
+		const dashAck = thread([
+			parent(["safari-loading"]),
+			botReply(),
+			botReply({ text: "oh! <@UHELPER> has this one sorted – you're all set!", ts: "1757.0003" }),
+		])
+		expect(dashAck.category).toBe("stale-resolved")
+		expect(dashAck.ackResolvedBy).toBe("UHELPER")
+		expect(dashAck.ackTs).toBe("1757.0003")
+
+		const legacyAck = thread([
+			parent(),
+			botReply(),
+			botReply({ text: "You're all set — <@UHELPER> marked this as helped.", ts: "1757.0004" }),
+		])
+		expect(legacyAck.category).toBe("stale-resolved")
+		expect(legacyAck.ackResolvedBy).toBe("UHELPER")
+	})
+
+	test("keeps a reopen-carrying reminder healthy-resolved even with a separate ack alongside", () => {
+		const audit = thread([
+			parent(),
+			botReply({ blocks: [{ block_id: "reopen_actions", elements: [], type: "actions" }] }),
+			botReply({ text: "oh! <@UHELPER> has this one sorted, so you're all set!", ts: "1757.0003" }),
+		])
+		expect(audit.category).toBe("healthy-resolved")
+		expect(audit.ackTs).toBeNull()
 	})
 
 	test("reads a reminder carrying the reopen button as healthy-resolved", () => {
@@ -158,6 +191,7 @@ describe("classifyTicketThread", () => {
 		expect(byReaction.reminderText).toBe(DENIAL)
 
 		const byMirror = thread([parent(), botReply({ blocks: undefined, text: DENIAL })], null, {
+			resolvedBy: null,
 			state: "queued",
 			ts: "1757.0010",
 		})
@@ -176,6 +210,14 @@ describe("classifyTicketThread", () => {
 			botReply({ blocks: undefined, text: DENIAL }),
 		])
 		expect(byReaction.category).toBe("clobbered-resolved")
+
+		const byMirror = thread([parent(), botReply({ blocks: undefined, text: DENIAL })], null, {
+			resolvedBy: "UHELPER",
+			state: "resolved-edited",
+			ts: "1757.0010",
+		})
+		expect(byMirror.category).toBe("clobbered-resolved")
+		expect(byMirror.mirrorResolvedBy).toBe("UHELPER")
 	})
 
 	test("sends a clobbered reminder with conflicting or missing evidence to review, never to candidates", () => {

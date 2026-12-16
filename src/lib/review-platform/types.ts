@@ -70,6 +70,8 @@ export interface ReviewQueue {
 	next: string | null
 	previous: string | null
 	rows: ReviewRow[]
+	/** How long the pending ships have been waiting, oldest and median. Null off the pending tab and when nothing waits. */
+	waits: { medianDays: number; oldestDays: number } | null
 }
 
 export interface ReviewEntry {
