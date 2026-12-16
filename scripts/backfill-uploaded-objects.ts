@@ -19,7 +19,7 @@ import { runBackfill } from "./lib/airtable-backfill"
  *
  * The confirmation record was added on 2026-11-18, and the migration that created its table backfilled nothing. The hourly upload sweep treats a missing row as an abandoned upload and deletes it, so without this every pre-existing cover, reel, journal picture, submission attachment, demo video, shop image and timelapse object is deleted once it is past the sweep's day grace. Rows are only created for objects that are still in the bucket and have a known owner and extension; keys whose object is already gone are counted and reported rather than invented.
  *
- * A referenced root key whose object was already deleted can still be recovered when its pre-migration `<bucket>/<key>` twin is still in the bucket: the script copies that legacy object back to the root key before recording it.
+ * A referenced root key whose object was already deleted can still be recovered when its pre-migration `<bucket>/<key>` twin or another bucket key with the same content hash is still there: the script copies that object back to the root key before recording it.
  *
  * Read-only unless `--commit` is passed. Safe to run again: a key that already has a row is skipped.
  *
@@ -125,6 +125,16 @@ async function main(): Promise<void> {
 	} while (cursor)
 	console.log(`${bucket.size} objects in the bucket`)
 
+	const byContentHash = new Map<string, UploadedObjectSummary[]>()
+	for (const object of bucket.values()) {
+		const name = object.key.slice(object.key.lastIndexOf("/") + 1)
+		const hash = contentHashFromName(name)
+		if (!hash) continue
+		const list = byContentHash.get(hash) ?? []
+		list.push(object)
+		byContentHash.set(hash, list)
+	}
+
 	const recorded = new Set((await db.orm.public.UploadedObject.select("objectKey").all()).map(row => row.objectKey))
 
 	const plan: PlannedUpload[] = []
@@ -146,10 +156,24 @@ async function main(): Promise<void> {
 			continue
 		}
 		let stored = bucket.get(key)
-		let legacySource: string | null = null
+		let copySource: string | null = null
 		if (!stored) {
-			legacySource = `${bucketName}/${key}`
-			stored = bucket.get(legacySource)
+			const legacyKey = `${bucketName}/${key}`
+			const legacy = bucket.get(legacyKey)
+			if (legacy) {
+				stored = legacy
+				copySource = legacyKey
+			}
+		}
+		if (!stored) {
+			const hash = contentHashFromName(parts.name)
+			const copy = (hash === null ? [] : (byContentHash.get(hash) ?? [])).find(
+				object => object.key !== key && !object.key.startsWith(`${bucketName}/`),
+			)
+			if (copy) {
+				stored = copy
+				copySource = copy.key
+			}
 		}
 		if (!stored) {
 			missingFromBucket.push(`${key} (${source})`)
@@ -172,19 +196,19 @@ async function main(): Promise<void> {
 			objectKey: key,
 			userId: parts.userId,
 		}
-		if (legacySource === null) plan.push(row)
-		else restorable.push({ ...row, source: legacySource })
+		if (copySource === null) plan.push(row)
+		else restorable.push({ ...row, source: copySource })
 	}
 
 	const byFolder = new Map<string, number>()
 	for (const row of [...plan, ...restorable]) byFolder.set(row.folder, (byFolder.get(row.folder) ?? 0) + 1)
 
 	console.log(
-		`${alreadyRecorded} already recorded, ${plan.length} to backfill, ${restorable.length} recoverable from legacy copies, ${missingFromBucket.length} referenced but missing from the bucket`,
+		`${alreadyRecorded} already recorded, ${plan.length} to backfill, ${restorable.length} recoverable from bucket copies, ${missingFromBucket.length} referenced but missing from the bucket`,
 	)
 	for (const [folder, count] of byFolder) console.log(`  ${folder}: ${count}`)
 	if (restorable.length > 0) {
-		console.log("will restore these from their legacy copies:")
+		console.log("will restore these from their source copies:")
 		for (const row of restorable.slice(0, 5)) console.log(`  ${row.source}\n    → ${row.objectKey}`)
 		if (restorable.length > 5) console.log(`  and ${restorable.length - 5} more`)
 	}
@@ -237,7 +261,7 @@ async function main(): Promise<void> {
 			}
 		}
 		await Promise.all(Array.from({ length: Math.min(8, restorable.length) }, () => restoreOne()))
-		console.log(`restored ${restored}/${restorable.length} objects from legacy copies`)
+		console.log(`restored ${restored}/${restorable.length} objects from bucket copies`)
 	}
 
 	let written = 0
