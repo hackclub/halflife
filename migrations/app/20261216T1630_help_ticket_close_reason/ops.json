@@ -1,0 +1,125 @@
+[
+  {
+    "id": "addNativeEnumValue.AuditAction.ADMIN_CLOSE_HELP_TICKET",
+    "label": "Add value \"ADMIN_CLOSE_HELP_TICKET\" to enum type \"AuditAction\"",
+    "summary": "Adds value \"ADMIN_CLOSE_HELP_TICKET\" to enum type \"AuditAction\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AuditAction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AuditAction\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"AuditAction\""
+        }
+      },
+      {
+        "description": "ensure value \"ADMIN_CLOSE_HELP_TICKET\" is absent from enum type \"AuditAction\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_CLOSE_HELP_TICKET"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"ADMIN_CLOSE_HELP_TICKET\" in enum type \"AuditAction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"ADMIN_CLOSE_HELP_TICKET\" to enum type \"AuditAction\"",
+        "sql": "ALTER TYPE \"public\".\"AuditAction\" ADD VALUE 'ADMIN_CLOSE_HELP_TICKET'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"ADMIN_CLOSE_HELP_TICKET\" exists on enum type \"AuditAction\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_CLOSE_HELP_TICKET"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"ADMIN_CLOSE_HELP_TICKET\" in enum type \"AuditAction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.help_ticket.closeReason",
+    "label": "Add column \"closeReason\" to \"help_ticket\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "closeReason",
+        "table": "help_ticket"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"closeReason\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "help_ticket",
+          "closeReason"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"closeReason\" on \"help_ticket\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"closeReason\"",
+        "sql": "ALTER TABLE \"public\".\"help_ticket\" ADD COLUMN \"closeReason\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"closeReason\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "help_ticket",
+          "closeReason"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"closeReason\" on \"help_ticket\""
+        }
+      },
+      {
+        "description": "verify column \"closeReason\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "help_ticket",
+          "closeReason",
+          "text"
+        ]
+      }
+    ]
+  }
+]
