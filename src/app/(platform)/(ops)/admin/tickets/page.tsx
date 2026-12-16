@@ -18,6 +18,7 @@ import {
 	listHelpTickets,
 } from "@/lib/queries/admin-tickets"
 import { requestTime } from "@/lib/request-time"
+import { slackThreadUrl } from "@/lib/routes"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
 import { DAY_MS, formatAgoMs } from "@/lib/time"
 
@@ -181,7 +182,9 @@ function TicketRow({ filter, now, ticket }: { filter: Filter; now: Date; ticket:
 				</>
 			) : null}
 			<td className="hl-mono">
-				{ticket.helpTs}
+				<a href={slackThreadUrl(ticket.helpChannel, ticket.helpTs)} rel="noopener noreferrer" target="_blank">
+					{ticket.helpTs}
+				</a>
 				<div className="hl-hint" title={ticket.helpChannel}>
 					{ticket.helpChannel}
 				</div>
