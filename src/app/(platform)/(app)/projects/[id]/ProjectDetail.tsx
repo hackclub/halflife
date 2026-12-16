@@ -148,16 +148,16 @@ export function ProjectDetail({
 		? readinessPhaseData.submissionLimit - readinessPhaseData.submissionsUsed
 		: SUBMISSION_LIMIT
 	const descriptionLength = project.description.trim().length
-	const starterReady = usesStarterDefaultDescription(project.starterProjectId ?? null, project.description)
+	const usesStarterDefault = usesStarterDefaultDescription(project.starterProjectId ?? null, project.description)
 	const hasSession = sessions.some(s => s.phase === readinessPhaseEnum && s.hours > 0)
 	const readinessRows: ReadinessRow[] = [
 		{
-			detail: starterReady
-				? descriptionLength >= MIN_PROJECT_DESCRIPTION_CHARS
+			detail: usesStarterDefault
+				? "Replace the starter default with your own words"
+				: descriptionLength >= MIN_PROJECT_DESCRIPTION_CHARS
 					? `${descriptionLength} characters`
-					: `Write at least ${MIN_PROJECT_DESCRIPTION_CHARS} characters – you have ${descriptionLength}`
-				: "Replace the starter default with your own words",
-			done: descriptionLength >= MIN_PROJECT_DESCRIPTION_CHARS && starterReady,
+					: `Write at least ${MIN_PROJECT_DESCRIPTION_CHARS} characters – you have ${descriptionLength}`,
+			done: !usesStarterDefault && descriptionLength >= MIN_PROJECT_DESCRIPTION_CHARS,
 			label: "Description",
 		},
 		{
