@@ -65,6 +65,7 @@
 		"test:e2e:only": "bun --bun x playwright test",
 		"test:e2e:ui": "bun --bun x playwright test --ui",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.hurt.json",
+		"uploads:backfill-objects": "bun --conditions=react-server scripts/backfill-uploaded-objects.ts",
 		"uploads:backfill-urls": "bun --conditions=react-server scripts/backfill-upload-urls.ts",
 		"uploads:migrate-legacy": "bun scripts/migrate-legacy-uploads.ts",
 		"vendors:backfill-purchases": "bun --conditions=react-server scripts/backfill-vendor-purchases.ts",
