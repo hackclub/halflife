@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { MarkdownImage } from "@/components/platform/MarkdownImage"
 import { attrUrl } from "@/lib/attr-url"
 import { INLINE, safeHref, safeSrc } from "@/lib/markdown"
 
@@ -20,14 +21,7 @@ export function inline(text: string, key: string): ReactNode[] {
 			const src = safeSrc(m[2])
 			out.push(
 				src ? (
-					// arbitrary remote source typed by the maker
-					<img
-						alt={m[1]}
-						className="my-1 block max-w-full rounded-xl border-2 border-line"
-						key={k}
-						loading="lazy"
-						src={attrUrl(src)}
-					/>
+					<MarkdownImage alt={m[1] ?? ""} key={k} src={attrUrl(src)} />
 				) : (
 					<span className="hand text-navy-soft" key={k}>
 						{m[1] || "image"}
