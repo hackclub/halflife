@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures"
 
-const DIALOG = "We can't ship your parts yet"
+const DIALOG = "Add a mailing address"
 
 test("the address reminder is closeable, and comes back once its hour has passed", async ({ openAs }) => {
 	const { page } = await openAs({ onboarding: "complete" })
