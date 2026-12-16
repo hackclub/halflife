@@ -98,11 +98,11 @@ export async function lapseCredentials(userId: string): Promise<{ lapseUserId: s
 }
 
 /**
- * One call into Lapse's REST API, unwrapped from its `{ ok, data }` envelope. A 401 means the token died early (revoked, or Lapse rotated its keys) and is reported as not-linked so the UI offers the same way back in.
+ * One call into Lapse's REST API, unwrapped from its `{ ok, data }` envelope. A 401 means the token died early (revoked, or Lapse rotated its keys) and is reported as not-linked so the UI offers the same way back in. A null token makes an anonymous call, for Lapse's public routes.
  */
 async function call<T>(
 	schema: z.ZodType<T>,
-	accessToken: string,
+	accessToken: string | null,
 	path: string,
 	query?: { [_: string]: string },
 ): Promise<T> {
@@ -115,7 +115,10 @@ async function call<T>(
 		// bounded body) instead of failing the maker's request on the first blip.
 		res = await fetchWithRetry(url, {
 			cache: "no-store",
-			headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
+			headers: {
+				Accept: "application/json",
+				...(accessToken === null ? {} : { Authorization: `Bearer ${accessToken}` }),
+			},
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		})
 	} catch (err) {
@@ -223,6 +226,18 @@ export async function listMyTimelapses(
 		{ limit: "50", ...(cursor ? { cursor } : {}) },
 	)
 	return { nextCursor: data.nextCursor, timelapses: data.timelapses.map(toTimelapse) }
+}
+
+/**
+ * A maker's public, finished timelapses, read with no token: what anyone sees on their Lapse profile.
+ *
+ * For when the maker's own token is gone. Lapse leaves out unlisted timelapses and the private fields, so none of these names a Hackatime project.
+ */
+export async function listPublicTimelapses(lapseUserId: string): Promise<LapseTimelapse[]> {
+	const data = await call(z.object({ timelapses: z.array(RawTimelapseSchema) }), null, "/timelapse/findByUser", {
+		user: lapseUserId,
+	})
+	return data.timelapses.map(toTimelapse)
 }
 
 /**

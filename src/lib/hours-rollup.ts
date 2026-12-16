@@ -4,6 +4,7 @@ import { HoursSource } from "@/lib/enums"
 import {
 	capSubtraction,
 	overlapFromCache,
+	overlapUncheckable,
 	overlapWindowsFor,
 	parseCachedOverlap,
 	parseCachedPairOverlap,
@@ -17,11 +18,11 @@ import { round2 } from "@/lib/money"
  * queries behind them.
  *
  * `rollUpHours`'s recordings default is the empty coverage `emptyRecordings` in `lib/hours` returns, minus
- * its `attachedIds`: the rollup reads only the coverage fields (`windows`, `unwindowed`).
+ * its `attachedIds`: the rollup reads only the coverage fields (`windows`, `undated`, `unwindowed`).
  */
 
 /** No recordings held, as a fresh coverage object per call – the default `rollUpHours` falls back to. */
-const noRecordings = (): RecordingsCoverage => ({ unwindowed: false, windows: [] })
+const noRecordings = (): RecordingsCoverage => ({ undated: [], unwindowed: false, windows: [] })
 
 /**
  * The summation half of getHoursBreakdown, separated so a caller that has already loaded sessions and links in bulk can apply the SAME rules without issuing three more queries per project.
@@ -152,7 +153,7 @@ export function rollUpHours(
 			hackatimePairOverlapSeconds += subtracted
 			seconds -= subtracted
 		}
-		if (recordings.unwindowed) hackatimeOverlapUnknown = true
+		if (overlapUncheckable(recordings, link.hackatimeProject ?? "")) hackatimeOverlapUnknown = true
 		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject ?? "")
 		if (windows.length > 0) {
 			const overlap = overlapFromCache(windows, parseCachedOverlap(link.cachedOverlap))

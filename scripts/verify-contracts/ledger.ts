@@ -173,7 +173,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 			hoursSource: Source.MANUAL,
 		},
 	]
-	const namedRecordings = { unwindowed: false, windows: [named] }
+	const namedRecordings = { undated: [], unwindowed: false, windows: [named] }
 
 	const deduped = rollUpHours(devlog, [measuredLink], null, namedRecordings)
 	check(
@@ -204,7 +204,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	check("rollup · a recording from another week takes its Hackatime time out", otherWeek.hackatimeHours === 0)
 
 	// Case 2: a devlog whose recording names no project is still measured against the link. The label is missing, not the sitting: Hackatime's seconds inside the window are what comes off, and an unmeasured unnamed window is unchecked rather than counted.
-	const unnamedRecordings = { unwindowed: false, windows: [unnamed] }
+	const unnamedRecordings = { undated: [], unwindowed: false, windows: [unnamed] }
 	const unnamedTotal = rollUpHours(devlog, [measuredLink], null, unnamedRecordings)
 	check(
 		"rollup · a recording with no project name is deduplicated like a named one",
@@ -216,7 +216,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	)
 
 	// Case 3b: a recording naming another project does not touch this link, even on the same devlog.
-	const otherTotal = rollUpHours(devlog, [measuredLink], null, { unwindowed: false, windows: [otherName] })
+	const otherTotal = rollUpHours(devlog, [measuredLink], null, { undated: [], unwindowed: false, windows: [otherName] })
 	check(
 		"rollup · a recording naming another project does not deduplicate this link",
 		otherTotal.computedTotal === 4 && otherTotal.hackatimeHours === 2,
@@ -232,17 +232,17 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		`unknown=${cold.hackatimeOverlapUnknown}, total=${cold.computedTotal}`,
 	)
 
-	// A recording that could not be windowed at all (no stored start) leaves the dated windows measured but the overlap unchecked: its seconds may sit inside this link and nothing can say.
-	const unwindowedTotal = rollUpHours(devlog, [measuredLink], null, { unwindowed: true, windows: [named] })
+	// Coverage that could not be read through (Lapse unreachable) leaves the dated windows measured but the overlap unchecked: a recording's seconds may sit inside this link and nothing can say.
+	const unwindowedTotal = rollUpHours(devlog, [measuredLink], null, { undated: [], unwindowed: true, windows: [named] })
 	check(
-		"rollup · an unwindowed recording flags the overlap unknown while dated windows still deduct",
+		"rollup · unreadable coverage flags the overlap unknown while dated windows still deduct",
 		unwindowedTotal.hackatimeOverlapUnknown
 			&& unwindowedTotal.hackatimeHours === 0
 			&& unwindowedTotal.hackatimeOverlapSeconds === 7200,
 		`unknown=${unwindowedTotal.hackatimeOverlapUnknown}, hackatime ${unwindowedTotal.hackatimeHours}`,
 	)
 
-	// An account recording attached nowhere is an orphan: its window joins the coverage, so its Hackatime seconds come off a link even though no journal entry carries it. One already attached is not added twice, and an orphan with no usable window flags the coverage instead.
+	// An account recording attached nowhere is an orphan: its window joins the coverage, so its Hackatime seconds come off a link even though no journal entry carries it. One already attached is not added twice, and an orphan with no usable window is kept as undated instead.
 	const orphan = {
 		createdAt: T,
 		durationSeconds: 7200,
@@ -254,7 +254,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		title: "Orphan sitting",
 		visibility: "PUBLIC" as const,
 	}
-	const merged = accountRecordings({ attachedIds: ["attached1"], unwindowed: false, windows: [] }, [
+	const merged = accountRecordings({ attachedIds: ["attached1"], undated: [], unwindowed: false, windows: [] }, [
 		orphan,
 		{ ...orphan, id: "attached1" },
 	])
@@ -264,7 +264,10 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		`windows ${merged.windows.length}, unwindowed ${merged.unwindowed}`,
 	)
 	const mergedUndated = accountRecordings(merged, [{ ...orphan, durationSeconds: 0, id: "orphan2" }])
-	check("rollup · an undated orphan flags the coverage unwindowed", mergedUndated.unwindowed)
+	check(
+		"rollup · an undated orphan is kept as undated, not dropped",
+		!mergedUndated.unwindowed && mergedUndated.undated.some(undated => undated.id === "orphan2"),
+	)
 
 	// A measurement made for one week's share of a recording takes only that share off.
 	const partial = {
@@ -290,11 +293,12 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		`got ${overridden.computedTotal}`,
 	)
 	const overriddenUnwindowed = rollUpHours(devlog, [{ ...measuredLink, hoursApproved: 5 }], null, {
+		undated: [],
 		unwindowed: true,
 		windows: [],
 	})
 	check(
-		"rollup · a reviewer override stands over an unwindowed recording too",
+		"rollup · a reviewer override stands over unreadable coverage too",
 		overriddenUnwindowed.computedTotal === 7 && !overriddenUnwindowed.hackatimeOverlapUnknown,
 		`got ${overriddenUnwindowed.computedTotal}`,
 	)
@@ -336,7 +340,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		devlog,
 		[{ cachedOverlap: null, cachedSeconds: 3600, hackatimeProject: "firmware", hoursApproved: null }],
 		null,
-		{ unwindowed: false, windows: [] },
+		{ undated: [], unwindowed: false, windows: [] },
 	)
 	check(
 		"rollup · untracked hours still add to a journal entry",
@@ -347,7 +351,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	// The common case: nobody records anything, so the two tools add up as they always did.
 	check(
 		"rollup · an unrecorded project is unchanged",
-		rollUpHours(devlog, [measuredLink], null, { unwindowed: false, windows: [] }).computedTotal === 4,
+		rollUpHours(devlog, [measuredLink], null, { undated: [], unwindowed: false, windows: [] }).computedTotal === 4,
 	)
 
 	// A frozen phase keeps the number it was approved at.
@@ -362,7 +366,7 @@ export async function checkHackatimeOverlap(): Promise<void> {
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verification script over an untyped source
 		[{ cachedSeconds: 7200, hackatimeProject: "firmware" }] as never,
 		null,
-		{ unwindowed: false, windows: [] },
+		{ undated: [], unwindowed: false, windows: [] },
 	)
 	check(
 		"rollup · a link missing hoursApproved is not read as an override",
@@ -371,8 +375,8 @@ export async function checkHackatimeOverlap(): Promise<void> {
 	check(
 		"rollup · a link missing cachedSeconds counts as nothing rather than NaN",
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- verification script over an untyped source
-		rollUpHours(devlog, [{ hoursApproved: null }] as never, null, { unwindowed: false, windows: [] }).hackatimeHours
-			=== 0,
+		rollUpHours(devlog, [{ hoursApproved: null }] as never, null, { undated: [], unwindowed: false, windows: [] })
+			.hackatimeHours === 0,
 	)
 
 	// Merging is what stops two windows describing one minute from counting it twice.
