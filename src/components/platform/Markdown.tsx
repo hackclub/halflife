@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { MarkdownImage } from "@/components/platform/MarkdownImage"
+import { type ImageRepairContext, MarkdownImage } from "@/components/platform/MarkdownImage"
 import { attrUrl } from "@/lib/attr-url"
 import { INLINE, safeHref, safeSrc } from "@/lib/markdown"
 
@@ -7,7 +7,7 @@ import { INLINE, safeHref, safeSrc } from "@/lib/markdown"
  * Enough Markdown for a journal entry, and deliberately no more: headings, emphasis, code, links, images, lists, quotes and rules. Everything renders as React elements rather than injected HTML, so an entry can never smuggle markup into the page – which matters because every word of this is typed by a maker and, on the Explore feed, read by everybody else.
  */
 
-export function inline(text: string, key: string): ReactNode[] {
+export function inline(text: string, key: string, repair?: ImageRepairContext): ReactNode[] {
 	const out: ReactNode[] = []
 	let last = 0
 	let n = 0
@@ -21,7 +21,12 @@ export function inline(text: string, key: string): ReactNode[] {
 			const src = safeSrc(m[2])
 			out.push(
 				src ? (
-					<MarkdownImage alt={m[1] ?? ""} key={k} src={attrUrl(src)} />
+					<MarkdownImage
+						alt={m[1] ?? ""}
+						key={k}
+						repair={repair ? { ...repair, oldSrc: src } : undefined}
+						src={attrUrl(src)}
+					/>
 				) : (
 					<span className="hand text-navy-soft" key={k}>
 						{m[1] || "image"}
@@ -72,7 +77,15 @@ export function textWithImages(text: string, key: string): ReactNode[] {
 
 const HEADING = ["text-[1.15rem]", "text-[1.05rem]", "text-[0.98rem]"]
 
-export function Markdown({ source, className }: { source: string; className?: string }) {
+export function Markdown({
+	source,
+	className,
+	repair,
+}: {
+	source: string
+	className?: string
+	repair?: ImageRepairContext
+}) {
 	const lines = source.replaceAll("\r\n", "\n").split("\n")
 	// Every loop below is already bounded by `lines.length`; this states that invariant in a form the compiler can use rather than asserting past it.
 	const at = (n: number): string => lines[n] ?? ""
@@ -121,7 +134,7 @@ export function Markdown({ source, className }: { source: string; className?: st
 			const Tag = (["h3", "h4", "h5"] as const)[level - 1] ?? "h3"
 			out.push(
 				<Tag className={`${HEADING[level - 1] ?? HEADING[0]} leading-tight font-extrabold text-navy`} key={key}>
-					{inline(heading[2] ?? "", key)}
+					{inline(heading[2] ?? "", key, repair)}
 				</Tag>,
 			)
 			i += 1
@@ -136,7 +149,7 @@ export function Markdown({ source, className }: { source: string; className?: st
 			}
 			out.push(
 				<blockquote className="border-l-2 border-violet pl-3.5 text-navy-soft italic" key={key}>
-					{inline(body.join(" "), key)}
+					{inline(body.join(" "), key, repair)}
 				</blockquote>,
 			)
 			continue
@@ -156,7 +169,7 @@ export function Markdown({ source, className }: { source: string; className?: st
 			out.push(
 				<List className={`grid gap-1 pl-5 ${ordered ? "list-decimal" : "list-disc"} marker:text-navy-faint`} key={key}>
 					{items.map((item, n) => (
-						<li key={`${key}-${n}`}>{inline(item, `${key}-${n}`)}</li>
+						<li key={`${key}-${n}`}>{inline(item, `${key}-${n}`, repair)}</li>
 					))}
 				</List>,
 			)
@@ -180,7 +193,7 @@ export function Markdown({ source, className }: { source: string; className?: st
 			para.push(at(i))
 			i += 1
 		}
-		out.push(<p key={key}>{inline(para.join(" "), key)}</p>)
+		out.push(<p key={key}>{inline(para.join(" "), key, repair)}</p>)
 	}
 
 	// Callers lay entries out as a grid, and a grid item will not shrink below its longest unbroken run – a pasted image URL, a long link, a code line – so one of those used to widen the whole entry and set every paragraph scrolling sideways with it. `min-w-0` on each block lets them shrink back to the column (a `<pre>` then scrolls inside itself, as it is built to), and `overflow-wrap: anywhere` breaks a word that is wider than the line.
