@@ -1,3 +1,4 @@
+import { isStaffCloseReason } from "@/lib/help-ticket-close"
 import { median } from "@/lib/numbers"
 import { calendarDay, DAY_MS, eachDayBetween, HOUR_MS, MINUTE_MS, wallClockFields, zonedWallTime } from "@/lib/time"
 
@@ -5,6 +6,8 @@ import { calendarDay, DAY_MS, eachDayBetween, HOUR_MS, MINUTE_MS, wallClockField
 export interface OverviewTicket {
 	authorSlackId: string
 	closedBySlackId: string | null
+	/** Absent on rows from before the column existed, which read as answered. */
+	closeReason?: string | null
 	createdAt: Date
 	id: string
 	resolvedAt: Date | null
@@ -225,7 +228,7 @@ export function buildHelpTicketOverview(
 	const helperDayIndex = new Map(helperDays.map((day, i) => [day, i]))
 	const helperRows = new Map<string, HelperStats & { turnarounds: { [_ in HelperWindow]: number[] } }>()
 	for (const ticket of closedRows) {
-		if (!ticket.closedBySlackId || isSelfResolved(ticket)) continue
+		if (!ticket.closedBySlackId || isSelfResolved(ticket) || isStaffCloseReason(ticket.closeReason ?? null)) continue
 		const { resolvedAt } = ticket
 		if (!resolvedAt) continue
 		const existing = helperRows.get(ticket.closedBySlackId)

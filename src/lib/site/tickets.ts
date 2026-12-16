@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { STAFF_CLOSE_LABELS, type StaffCloseReason } from "@/lib/help-ticket-close"
 import { deleteMessage, type SlackBlock } from "./slack"
 
 /**
@@ -79,6 +80,13 @@ export function helpedAck(helperId: string): string {
 /** The same beat when a ticket was closed but nobody recorded who closed it, so there is no helper to mention. Used by the needs-review repair pass, which restores those threads generically rather than inventing a closer. */
 export function closedAck(): string {
 	return "oh! this one's been sorted, so you're all set! if anything else comes up, just send another message in #half-life-help and someone'll pick it up :D"
+}
+
+/** The thread's note when staff close a ticket without an answer. Says why it was closed, and points the asker back to the channel if they are still stuck. */
+export function staffClosedAck(reason: StaffCloseReason): string {
+	const why =
+		reason === "superseded" ? "the answer has moved on since it was asked" : "it has been sitting here for a while"
+	return `oh! this one's been closed, since ${why}. if you're still stuck, just send another message in #half-life-help and someone'll pick it up :D`
 }
 
 /** The same beat for the author resolving their own ticket, with no mention –
@@ -228,6 +236,17 @@ export function carriesResolveActions(blocks: SlackBlock[] | undefined): boolean
 	)
 }
 
+/** The blocks a message keeps once its resolution buttons and any earlier resolved note are taken off. */
+function withoutResolveBlocks(blocks: SlackBlock[] | undefined): SlackBlock[] {
+	return (blocks ?? []).filter(
+		block =>
+			block.block_id !== TICKET_ACTIONS_BLOCK_ID
+			&& block.block_id !== SELF_RESOLVE_ACTIONS_BLOCK_ID
+			&& block.block_id !== REOPEN_ACTIONS_BLOCK_ID
+			&& block.block_id !== RESOLVED_CONTEXT_BLOCK_ID,
+	)
+}
+
 /** Strips whichever action blocks are present and appends a resolved note plus a reopen button – shared by all three resolution buttons since a message only ever carries one action block. The reopen button rides the same ref the resolution just consumed, so reopening rebuilds from it. */
 export function resolveBlocks(
 	blocks: SlackBlock[] | undefined,
@@ -235,14 +254,31 @@ export function resolveBlocks(
 	note?: string,
 	ref?: TicketRef & { ticketsChannel: string },
 ): SlackBlock[] {
-	const kept = (blocks ?? []).filter(
-		block =>
-			block.block_id !== TICKET_ACTIONS_BLOCK_ID
-			&& block.block_id !== SELF_RESOLVE_ACTIONS_BLOCK_ID
-			&& block.block_id !== REOPEN_ACTIONS_BLOCK_ID
-			&& block.block_id !== RESOLVED_CONTEXT_BLOCK_ID,
-	)
+	const kept = withoutResolveBlocks(blocks)
 	kept.push(resolvedContext(byUserId, note))
+	if (ref) kept.push(reopenActions(ref))
+	return kept
+}
+
+/** The note a staff close leaves on the thread. Carries the resolved block's id, so reopening strips it like any other resolved note. */
+export function staffClosedContext(reason: StaffCloseReason): SlackBlock {
+	return {
+		block_id: RESOLVED_CONTEXT_BLOCK_ID,
+		elements: [
+			{ text: `🗂 closed by the Half Life team, as ${STAFF_CLOSE_LABELS[reason].toLowerCase()}`, type: "mrkdwn" },
+		],
+		type: "context",
+	}
+}
+
+/** The staff-close counterpart of `resolveBlocks`: the same buttons come off, the closed note and a reopen button go on. */
+export function staffCloseBlocks(
+	blocks: SlackBlock[] | undefined,
+	reason: StaffCloseReason,
+	ref?: TicketRef & { ticketsChannel: string },
+): SlackBlock[] {
+	const kept = withoutResolveBlocks(blocks)
+	kept.push(staffClosedContext(reason))
 	if (ref) kept.push(reopenActions(ref))
 	return kept
 }

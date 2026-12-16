@@ -1,5 +1,6 @@
 import "server-only"
 
+import { type HelpTicketCloseReason, isStaffCloseReason } from "@/lib/help-ticket-close"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { formatDbTimestamp } from "@/lib/time"
 import { tallyBoard } from "./leaderboard"
@@ -34,18 +35,24 @@ export async function rememberHelpTicket(input: {
 }
 
 /**
- * Marks a ticket resolved, called from all three resolution buttons.
+ * Marks a ticket resolved, called from all three resolution buttons and from the admin tickets page.
  *
- * `updateMany` rather than `update`: a ticket asked before the table existed, or one whose mirror post failed, has no row – resolving it is still a success, not an error. The `resolvedAt: null` guard makes a second resolution a no-op, so two people clicking at once (or a Slack redelivery) cannot move the closer or double-count the ticket in a summary.
+ * `updateMany` rather than `update`: a ticket asked before the table existed, or one whose mirror post failed, has no row – resolving it is still a success, not an error. The `resolvedAt: null` guard makes a second resolution a no-op, so two people clicking at once (or a Slack redelivery) cannot move the closer or double-count the ticket in a summary. Returns whether a row was closed by this call, which is how a caller tells a lost race from a ticket with no row.
  */
 export async function resolveHelpTicket(input: {
+	closeReason?: HelpTicketCloseReason
 	helpChannel: string
 	helpTs: string
-	resolvedBy: string
-}): Promise<void> {
-	await db.orm.public.HelpTicket.where({ helpChannel: input.helpChannel, helpTs: input.helpTs })
+	resolvedBy: string | null
+}): Promise<boolean> {
+	const count = await db.orm.public.HelpTicket.where({ helpChannel: input.helpChannel, helpTs: input.helpTs })
 		.where(ticket => ticket.resolvedAt.isNull())
-		.updateAndCount({ resolvedAt: formatDbTimestamp(new Date()), resolvedBy: input.resolvedBy })
+		.updateAndCount({
+			closeReason: input.closeReason ?? "answered",
+			resolvedAt: formatDbTimestamp(new Date()),
+			resolvedBy: input.resolvedBy,
+		})
+	return count > 0
 }
 
 /**
@@ -56,7 +63,7 @@ export async function resolveHelpTicket(input: {
 export async function reopenHelpTicket(input: { helpChannel: string; helpTs: string }): Promise<boolean> {
 	const count = await db.orm.public.HelpTicket.where({ helpChannel: input.helpChannel, helpTs: input.helpTs })
 		.where(ticket => ticket.resolvedAt.isNotNull())
-		.updateAndCount({ resolvedAt: null, resolvedBy: null })
+		.updateAndCount({ closeReason: null, resolvedAt: null, resolvedBy: null })
 	return count > 0
 }
 
@@ -75,10 +82,12 @@ export interface HelpTicketStats {
 	opened: number
 }
 
-/** Closers only: the helpers' competition, with self-resolutions left out. */
-function closerBoard(rows: { resolvedBy: string | null; authorSlackId: string }[]): HelpTicketStats["leaderboard"] {
+/** Closers only: the helpers' competition, with self-resolutions and staff closes left out. A staff close from the tickets page is a clear-out, not help given. */
+function closerBoard(
+	rows: { authorSlackId: string; closeReason: string | null; resolvedBy: string | null }[],
+): HelpTicketStats["leaderboard"] {
 	return tallyBoard(
-		rows,
+		rows.filter(row => !isStaffCloseReason(row.closeReason)),
 		row => row.resolvedBy,
 		(row, key) => key === row.authorSlackId,
 	).map(({ key: resolvedBy, count: closed }) => ({ closed, resolvedBy }))
@@ -93,12 +102,12 @@ export async function getHelpTicketStats(since: Date): Promise<HelpTicketStats> 
 		})),
 		db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.gte(sinceText))
 			.where(ticket => ticket.resolvedBy.isNotNull())
-			.select("authorSlackId", "resolvedBy")
+			.select("authorSlackId", "closeReason", "resolvedBy")
 			.all(),
 		// Every closed ticket ever, for the all-time board under the daily one.
 		db.orm.public.HelpTicket.where(ticket => ticket.resolvedAt.isNotNull())
 			.where(ticket => ticket.resolvedBy.isNotNull())
-			.select("authorSlackId", "resolvedBy")
+			.select("authorSlackId", "closeReason", "resolvedBy")
 			.all(),
 	])
 
