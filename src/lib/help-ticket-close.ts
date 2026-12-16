@@ -1,14 +1,14 @@
 /**
  * Why a help ticket closed.
  *
- * `answered` is what the Slack buttons record. The two staff reasons are set from the admin tickets page, for a ticket nobody is going to answer: `superseded` when the answer has moved on since it was asked, `stale` when it has simply sat too long. Only answered closes count toward the helpers' board, so clearing a backlog does not read as help given.
+ * `answered` is what the Slack buttons record. The staff reasons are set from the admin tickets page: `helped` when a helper answered but nobody pressed a button, `superseded` when the answer has moved on since it was asked, `stale` when it has simply sat too long. Only answered closes count toward the helpers' board: a staff close does not say who helped, so it is not credited to anyone.
  */
-export type HelpTicketCloseReason = "answered" | "superseded" | "stale"
+export type HelpTicketCloseReason = "answered" | "helped" | "superseded" | "stale"
 
 /** The reasons a staff member can close a ticket with. */
 export type StaffCloseReason = Exclude<HelpTicketCloseReason, "answered">
 
-export const STAFF_CLOSE_REASONS: readonly StaffCloseReason[] = ["superseded", "stale"]
+export const STAFF_CLOSE_REASONS: readonly StaffCloseReason[] = ["helped", "superseded", "stale"]
 
 /** How long a ticket has to have been open before the bulk close treats it as stale. */
 export const STALE_AFTER_DAYS = 30
@@ -17,17 +17,18 @@ export const STALE_AFTER_DAYS = 30
 export const BULK_CLOSE_LIMIT = 25
 
 export const STAFF_CLOSE_LABELS: { [_ in StaffCloseReason]: string } = {
+	helped: "Helped",
 	stale: "Stale",
 	superseded: "Superseded",
 }
 
 /** The label a stored reason reads as. A null reason is a ticket closed before the column existed, which was always an answer. */
 export function closeReasonLabel(reason: string | null): string {
-	if (reason === "superseded" || reason === "stale") return STAFF_CLOSE_LABELS[reason]
+	if (isStaffCloseReason(reason)) return STAFF_CLOSE_LABELS[reason]
 	return "Answered"
 }
 
 /** Whether a stored reason is one staff chose, which keeps the close off the helpers' board. */
-export function isStaffCloseReason(reason: string | null): boolean {
-	return reason === "superseded" || reason === "stale"
+export function isStaffCloseReason(reason: string | null): reason is StaffCloseReason {
+	return reason === "helped" || reason === "superseded" || reason === "stale"
 }
