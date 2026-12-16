@@ -469,8 +469,10 @@
 		border-width: 2px;
 	}
 
+	/* A callout can carry a bare link or an ID that has no break in it, so the text breaks wherever it has to rather than running out of the box. */
 	.hl-callout {
 		padding: 0.85rem 1rem;
+		overflow-wrap: anywhere;
 		background: var(--color-surface-raised);
 		border: 2px solid var(--color-accent);
 		border-radius: var(--radius-button);

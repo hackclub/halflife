@@ -168,7 +168,8 @@ export async function submitPhase(
 		phase,
 	)
 
-	const eligible = canSubmitPhase(project, phase, budget.resubmissions)
+	// An admin's forced hand-in is not held to the maker's three submissions: the budget limits the maker, not the staff handing a phase in for them.
+	const eligible = canSubmitPhase(project, phase, options.force ? 0 : budget.resubmissions)
 	if (!eligible.ok) throw new HttpError(eligible.code, eligible.message)
 
 	// A resubmission says what changed since the review that returned it, as Fabricate asks: the reviewer reads it first, and it is what the old "I fixed everything" box stood in for. A forced submit is an admin's, with nothing for the maker to answer. A first hand-in has no last review, so anything sent is dropped rather than stored.
@@ -360,8 +361,8 @@ export async function submitPhase(
 			await assertWeekStarted(scheduledWeekFor(project.theme, phase), userId)
 		}
 
-		// The budget is re-read on the transaction client for the same reason as the gate: a hand-in that landed between the pre-check and this write must be part of the count. The conditional claim below is what actually serialises two submits; this is the refusal that says why.
-		if (accessProject && statusFor(accessProject, phase) === PhaseStatus.update_requested) {
+		// The budget is re-read on the transaction client for the same reason as the gate: a hand-in that landed between the pre-check and this write must be part of the count. The conditional claim below is what actually serialises two submits; this is the refusal that says why. A forced hand-in is exempt, as at the pre-check.
+		if (!options.force && accessProject && statusFor(accessProject, phase) === PhaseStatus.update_requested) {
 			const currentRows = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId })
 				.select("createdAt", "id", "phase")
 				.all()
