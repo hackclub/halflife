@@ -227,7 +227,7 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Button disabled={zips.length === 0 || busy} onClick={() => void saveBack()} type="button">
-					<IconUpload className="text-sm" /> {busy ? (progress ?? "Saving…") : "Save my journal images back"}
+					<IconUpload className="text-sm" /> {busy ? (progress ?? "Saving…") : "Restore journal images"}
 				</Button>
 				{stillMissing > 0 ? (
 					<p className="text-[0.9rem] font-semibold text-navy-soft">
