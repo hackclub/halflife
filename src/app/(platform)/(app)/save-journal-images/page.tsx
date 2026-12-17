@@ -44,9 +44,7 @@ export default async function SaveJournalImagesPage() {
 							</a>{" "}
 							– it searches your browser cache for copies of the missing pictures.
 						</li>
-						<li>
-							Drop the zip it makes below. Pictures and matches.json go in together, exactly as the script left them.
-						</li>
+						<li>Drop the zip it makes below.</li>
 						<li>
 							Each picture is checked against its filename, then saved back to the journal entry that lost it. No
 							editing – and every ten distinct pictures you save back earns{" "}
