@@ -51,6 +51,8 @@ export function JournalHoursTab({
 	)
 	const lapseSeconds = entries.reduce((sum, e) => sum + e.timelapseSeconds, 0)
 	const lapseLabel = lapseSeconds > 0 ? ` · ${formatDuration(lapseSeconds)} recorded` : ""
+	const missingEntries = entries.filter(entry => (entry.missingImageCount ?? 0) > 0)
+	const missingImages = missingEntries.reduce((sum, entry) => sum + (entry.missingImageCount ?? 0), 0)
 	const projectDeflation = useProjectDeflation(detail)
 	const deflationRef = useRef<HTMLDivElement>(null)
 	useLapseKeys(deflationRef, !hidden)
@@ -102,6 +104,15 @@ export function JournalHoursTab({
 				<p className="field__hint">
 					Claim this review to change what {projectMode ? "the project" : "an entry"} counts as.
 				</p>
+			) : null}
+			{missingEntries.length > 0 ? (
+				<Paper title="Missing journal images" variant="flag">
+					<p>
+						{missingImages === 1 ? "1 journal image is missing" : `${missingImages} journal images are missing`} across{" "}
+						{missingEntries.length} {missingEntries.length === 1 ? "entry" : "entries"} because of a site-wide upload
+						incident. Do not return or reject this submission for missing journal images.
+					</p>
+				</Paper>
 			) : null}
 			{/* Fabricate keeps the maker's earlier hardware beside the journal on a wide screen, to weigh the hours against. */}
 			<div className={projectMode ? "deflation__grid deflation__grid--project" : "deflation__grid"}>

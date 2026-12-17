@@ -14,8 +14,15 @@ import type { ReviewEntry } from "@/lib/review-platform/types"
 
 /** An entry's body and pictures: the write-up when there is one, its images either way. */
 export function EntryBody({ entry }: { entry: ReviewEntry }) {
+	const missing = entry.missingImageCount ?? 0
 	return (
 		<>
+			{missing > 0 ? (
+				<div className="entry__missing-images" role="note">
+					<strong>{missing === 1 ? "1 journal image is missing" : `${missing} journal images are missing`}</strong>{" "}
+					because of a site-wide upload incident. Do not return or reject this submission for missing journal images.
+				</div>
+			) : null}
 			{entry.bodyHtml ? (
 				<div className="user-md" dangerouslySetInnerHTML={{ __html: entry.bodyHtml }} />
 			) : (

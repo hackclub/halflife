@@ -22,6 +22,7 @@ import {
 	justificationSignOff,
 } from "@/lib/review-platform/justification"
 import { renderReviewMarkdown } from "@/lib/review-platform/markdown"
+import { reviewImageKeys } from "@/lib/review-platform/missing-images"
 import type { QueueFilters } from "@/lib/review-platform/queue-filters"
 import { nextPending } from "@/lib/review-platform/queue-list"
 import { reviewRepoFrom } from "@/lib/review-platform/repo"
@@ -113,6 +114,7 @@ function entryOf(
 		title: string
 	},
 	submittedDay: string,
+	missingImageCount: number,
 ): ReviewEntry {
 	const images = session.media.flatMap(m => {
 		const url = publicUrlFor(m.objectKey)
@@ -126,6 +128,7 @@ function entryOf(
 		date: session.effectiveDate ?? submittedDay,
 		id: session.id,
 		imageUrls: images,
+		missingImageCount,
 		reviewerNote: session.reviewComments,
 		secondsSpent: Math.round(session.hoursClaimed * 3600),
 		timelapseSeconds: session.timelapses.reduce((sum, t) => sum + (t.coveredSeconds ?? t.runtimeSeconds ?? 0), 0),
@@ -381,7 +384,35 @@ export async function getReviewDetail(
 	const carriedDeflation =
 		status === "pending" ? await carriedProjectDeflation(row.themeProjectId, row.phase, sessions) : null
 
-	const entries: ReviewEntry[] = sessions.map(session => entryOf(session, row.createdAt.slice(0, 10)))
+	const origin = process.env.S3_PUBLIC_URL ?? ""
+	const imageKeysBySession = new Map(
+		sessions.map(session => [
+			session.id,
+			reviewImageKeys(
+				session.content,
+				session.media.map(media => media.objectKey),
+				origin,
+			),
+		]),
+	)
+	const allImageKeys = [...new Set([...imageKeysBySession.values()].flat())]
+	const recordedImageKeys =
+		allImageKeys.length === 0
+			? new Set<string>()
+			: new Set(
+					(
+						await db.orm.public.UploadedObject.where(image => image.objectKey.in(allImageKeys))
+							.select("objectKey")
+							.all()
+					).map(record => record.objectKey),
+				)
+
+	const missingImageCount = (sessionId: string): number =>
+		(imageKeysBySession.get(sessionId) ?? []).filter(key => !recordedImageKeys.has(key)).length
+
+	const entries: ReviewEntry[] = sessions.map(session =>
+		entryOf(session, row.createdAt.slice(0, 10), missingImageCount(session.id)),
+	)
 
 	const earlier: ReviewHistoryItem[] = historyOf(history, viewer)
 
