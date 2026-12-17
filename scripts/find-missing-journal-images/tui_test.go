@@ -218,6 +218,32 @@ func TestDoneViewOffersMediaRescan(t *testing.T) {
 	}
 }
 
+func TestDoneViewShowsSizes(t *testing.T) {
+	m := testModel()
+	m.state = stateDone
+	m.hashes = map[string]hashInfo{}
+	m.personalDone = true
+	m.extrasDone = true
+	m.cleanupDone = true
+	m.zipPath = "/tmp/out.zip"
+	m.zipSize = 4096
+	m.found = []*match{
+		{
+			Bytes: 2048,
+			Hash: strings.Repeat("a", 64),
+			Ext: "png",
+			Projects: []string{"PixxCraft"},
+		},
+	}
+	view := m.View()
+
+	for _, want := range []string{"(2.0 KB)", "(1 picture, 2.0 KB)", "(4.0 KB)"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("done view missing size %q:\n%s", want, view)
+		}
+	}
+}
+
 func TestExtrasInputSubmit(t *testing.T) {
 	dir := t.TempDir()
 	m := testModel()

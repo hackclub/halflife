@@ -40,6 +40,18 @@ func defaultOptions() *options {
 	}
 }
 
+// formatBytes is a human size for display: bytes under a kilobyte, otherwise one decimal place.
+func formatBytes(bytes int64) string {
+	switch {
+	case bytes < 1024:
+		return fmt.Sprintf("%d B", bytes)
+	case bytes < 1024*1024:
+		return fmt.Sprintf("%.1f KB", float64(bytes)/1024)
+	}
+
+	return fmt.Sprintf("%.1f MB", float64(bytes)/(1024*1024))
+}
+
 func isTerminal(f *os.File) bool {
 	return term.IsTerminal(int(f.Fd()))
 }
@@ -143,8 +155,20 @@ func runPlain(opts *options, hashes map[string]hashInfo, dirs, extraFiles []stri
 		return 1
 	}
 
-	fmt.Printf("\nFound %d matching image%s! Saved to %s\n", len(s.order), plural(len(s.order)), opts.out)
-	fmt.Printf("Created %s\n", zipPath)
+	var picturesBytes int64
+
+	for _, m := range s.order {
+		picturesBytes += int64(m.Bytes)
+	}
+
+	var zipSize int64
+
+	if st, serr := os.Stat(zipPath); serr == nil {
+		zipSize = st.Size()
+	}
+
+	fmt.Printf("\nFound %d matching image%s! Saved to %s (%s)\n", len(s.order), plural(len(s.order)), opts.out, formatBytes(picturesBytes))
+	fmt.Printf("Created %s (%s)\n", zipPath, formatBytes(zipSize))
 	fmt.Println("Upload that zip at https://halflife.hackclub.com/save-journal-images to put the pictures back.")
 
 	return 0

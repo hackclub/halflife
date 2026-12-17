@@ -26,6 +26,7 @@ type (
 
 	saveFinishedMsg struct {
 		zipPath string
+		zipSize int64
 		err error
 	}
 
@@ -58,6 +59,7 @@ type (
 		cancelled bool
 		zipPath string
 		saveErr error
+		zipSize int64
 		exitCode int
 		personalDone, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit, forceStopped, cleanupDone, cleanupYes, removedFolder bool
 		extraError, cleanupErr string
@@ -272,7 +274,7 @@ func (m *tuiModel) foundLine(mt *match) string {
 
 	var suffix strings.Builder
 
-	fmt.Fprintf(&suffix, " — %s.%s", short, mt.Ext)
+	fmt.Fprintf(&suffix, " — %s.%s (%s)", short, mt.Ext, formatBytes(int64(mt.Bytes)))
 	line.WriteString(dimStyle.Render(suffix.String()))
 
 	return line.String()
@@ -504,12 +506,25 @@ func (m *tuiModel) doneView(w int) string {
 	}
 
 	b.WriteString("\n")
+
+	var picturesBytes int64
+
+	for _, mt := range m.found {
+		picturesBytes += int64(mt.Bytes)
+	}
+
+	countLabel := fmt.Sprintf("%d pictures", len(m.found))
+
+	if len(m.found) == 1 {
+		countLabel = "1 picture"
+	}
+
 	b.WriteString("Saved to ")
 	b.WriteString(boldStyle.Render(m.opts.out))
-	b.WriteString("\n")
+	fmt.Fprintf(&b, " (%s, %s)\n", countLabel, formatBytes(picturesBytes))
 	b.WriteString("Created ")
 	b.WriteString(boldStyle.Render(m.zipPath))
-	b.WriteString("\n\n")
+	fmt.Fprintf(&b, " (%s)\n\n", formatBytes(m.zipSize))
 	b.WriteString(boldStyle.Render("Upload that zip at "))
 	b.WriteString(linkStyle.Render("halflife.hackclub.com/save-journal-images"))
 	b.WriteString(" to put the pictures back.\n")
@@ -552,8 +567,17 @@ func (m *tuiModel) saveCmd() tea.Msg {
 
 	zipPath, err := saveMatches(m.opts.out, m.found)
 
+	var zipSize int64
+
+	if err == nil {
+		if st, serr := os.Stat(zipPath); serr == nil {
+			zipSize = st.Size()
+		}
+	}
+
 	return saveFinishedMsg{
 		zipPath: zipPath,
+		zipSize: zipSize,
 		err: err,
 	}
 }
@@ -811,6 +835,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case saveFinishedMsg:
 		m.state = stateDone
 		m.zipPath = msg.zipPath
+		m.zipSize = msg.zipSize
 		m.saveErr = msg.err
 
 		if msg.err != nil {
