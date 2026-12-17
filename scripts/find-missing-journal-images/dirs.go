@@ -69,7 +69,7 @@ func (c *cacheDirs) addChromiumProfiles(userDataDir string) {
 		return
 	}
 
-	for _, sub := range []string{"Cache", filepath.Join("Service Worker", "CacheStorage")} {
+	for _, sub := range [...]string{"Cache", filepath.Join("Service Worker", "CacheStorage")} {
 		c.add(filepath.Join(userDataDir, sub))
 	}
 
@@ -85,7 +85,7 @@ func (c *cacheDirs) addChromiumProfiles(userDataDir string) {
 
 		profile := filepath.Join(userDataDir, e.Name())
 
-		for _, sub := range []string{"Cache", filepath.Join("Service Worker", "CacheStorage")} {
+		for _, sub := range [...]string{"Cache", filepath.Join("Service Worker", "CacheStorage")} {
 			c.add(filepath.Join(profile, sub))
 		}
 	}
@@ -124,16 +124,15 @@ func join(elem ...string) string {
 }
 
 // mediaFolderPaths are the personal folders offered after an empty first search: the places downloaded pictures tend to end up.
-func mediaFolderPaths() []string {
+func mediaFolderPaths() (paths [6]string) {
 	home, _ := os.UserHomeDir()
-	names := []string{"Desktop", "Downloads", "Documents", "Pictures", "Movies", "Videos"}
-	paths := make([]string, 0, len(names))
+	names := [...]string{"Desktop", "Downloads", "Documents", "Pictures", "Movies", "Videos"}
 
-	for _, name := range names {
-		paths = append(paths, join(home, name))
+	for i, name := range names {
+		paths[i] = join(home, name)
 	}
 
-	return paths
+	return
 }
 
 // discover finds the browser cache folders for this platform, plus any extra paths chosen on the options screen.
@@ -145,7 +144,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 	case "darwin":
 		caches := join(home, "Library", "Caches")
 
-		for _, p := range []string{
+		for _, p := range [...]string{
 			"Google/Chrome",
 			"Google/Chrome Beta",
 			"Google/Chrome Canary",
@@ -180,7 +179,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 
 		appSupport := join(home, "Library", "Application Support")
 
-		for _, p := range []string{
+		for _, p := range [...]string{
 			"Firefox/Profiles",
 			"zen/Profiles",
 			"Waterfox/Profiles",
@@ -201,7 +200,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 			roaming = join(home, "AppData", "Roaming")
 		}
 
-		for _, p := range []string{
+		for _, p := range [...]string{
 			"Google/Chrome/User Data",
 			"Google/Chrome Beta/User Data",
 			"Google/Chrome SxS/User Data",
@@ -223,7 +222,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 			c.addChromiumProfiles(join(local, filepath.FromSlash(p)))
 		}
 
-		for _, p := range []string{
+		for _, p := range [...]string{
 			"Mozilla/Firefox/Profiles",
 			"zen/Profiles",
 			"Waterfox/Profiles",
@@ -245,7 +244,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 			config = join(home, ".config")
 		}
 
-		browserDirs := []string{
+		browserDirs := [...]string{
 			"google-chrome",
 			"google-chrome-beta",
 			"google-chrome-unstable",
@@ -278,13 +277,13 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 			c.addFirefoxProfiles(full)
 		}
 
-		for _, snap := range []string{"chromium", "firefox", "brave", "helium", "vivaldi", "zen"} {
+		for _, snap := range [...]string{"chromium", "firefox", "brave", "helium", "vivaldi", "zen"} {
 			base := join(home, "snap", snap, "common")
 
 			c.add(join(base, ".cache"))
 			c.addChromiumProfiles(join(base, "chromium"))
 
-			for _, p := range []string{
+			for _, p := range [...]string{
 				".config/chromium",
 				".config/net.imput.helium",
 				".config/google-chrome",
@@ -297,7 +296,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 			c.addFirefoxProfiles(join(base, ".mozilla", "firefox"))
 		}
 
-		for _, flatpak := range []string{
+		for _, flatpak := range [...]string{
 			"com.google.Chrome",
 			"org.chromium.Chromium",
 			"com.brave.Browser",

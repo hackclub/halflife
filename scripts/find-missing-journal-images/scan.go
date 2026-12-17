@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -65,19 +66,20 @@ type (
 )
 
 var (
-	pngSig = []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
-	skipDirNames = map[string]bool{
-		"Code Cache": true,
-		"DawnCache": true,
-		"DawnGraphiteCache": true,
-		"GPUCache": true,
-		"GrShaderCache": true,
-		"ShaderCache": true,
-		"VideoDecodeStats": true,
+	gif87 = [6]byte{'G', 'I', 'F', '8', '7', 'a'}
+	gif89 = [6]byte{'G', 'I', 'F', '8', '9', 'a'}
+	jpegSig = [3]byte{0xff, 0xd8, 0xff}
+	pngSig = [8]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
+	riffSig = [4]byte{'R', 'I', 'F', 'F'}
+	skipDirNames = [...]string{
+		"Code Cache",
+		"DawnCache",
+		"DawnGraphiteCache",
+		"GPUCache",
+		"GrShaderCache",
+		"ShaderCache",
+		"VideoDecodeStats",
 	}
-	gif87 = []byte("GIF87a")
-	gif89 = []byte("GIF89a")
-	jpegSig = []byte{0xff, 0xd8, 0xff}
 )
 
 func gifLength(buf []byte, off int) int {
@@ -85,7 +87,7 @@ func gifLength(buf []byte, off int) int {
 		return 0
 	}
 
-	if !bytes.Equal(buf[off:off+6], gif87) && !bytes.Equal(buf[off:off+6], gif89) {
+	if !bytes.Equal(buf[off:off+6], gif87[:]) && !bytes.Equal(buf[off:off+6], gif89[:]) {
 		return 0
 	}
 
@@ -223,7 +225,7 @@ func jpegLength(buf []byte, off int) int {
 }
 
 func pngLength(buf []byte, off int) int {
-	if off+16 > len(buf) || !bytes.Equal(buf[off:off+8], pngSig) {
+	if off+16 > len(buf) || !bytes.Equal(buf[off:off+8], pngSig[:]) {
 		return 0
 	}
 
@@ -422,7 +424,7 @@ func (s *scanner) walk(dir string, visit func(string) bool) {
 		full := filepath.Join(dir, e.Name())
 
 		if e.IsDir() {
-			if !skipDirNames[e.Name()] {
+			if !slices.Contains(skipDirNames[:], e.Name()) {
 				s.walk(full, visit)
 			}
 		} else if e.Type().IsRegular() {
@@ -459,23 +461,10 @@ func webpLength(buf []byte, off int) int {
 }
 
 func (s *scanner) scanBuffer(buf []byte, file string) {
-	for start := bytes.Index(buf, pngSig); start != -1; {
-		if l := pngLength(buf, start); l > 0 {
-			s.addCandidate(buf, start, l, "png", file)
-		}
-
-		next := bytes.Index(buf[start+1:], pngSig)
-		if next < 0 {
-			break
-		}
-
-		start = start + 1 + next
-	}
-
-	for _, sig := range [][]byte{gif87, gif89} {
+	scanSignature := func(sig []byte, ext string, lengthOf func([]byte, int) int) {
 		for start := bytes.Index(buf, sig); start != -1; {
-			if l := gifLength(buf, start); l > 0 {
-				s.addCandidate(buf, start, l, "gif", file)
+			if l := lengthOf(buf, start); l > 0 {
+				s.addCandidate(buf, start, l, ext, file)
 			}
 
 			next := bytes.Index(buf[start+1:], sig)
@@ -487,12 +476,16 @@ func (s *scanner) scanBuffer(buf []byte, file string) {
 		}
 	}
 
-	for start := bytes.Index(buf, []byte("RIFF")); start != -1; {
+	scanSignature(pngSig[:], "png", pngLength)
+	scanSignature(gif87[:], "gif", gifLength)
+	scanSignature(gif89[:], "gif", gifLength)
+
+	for start := bytes.Index(buf, riffSig[:]); start != -1; {
 		if l := webpLength(buf, start); l > 0 {
 			s.addCandidate(buf, start, l, "webp", file)
 		}
 
-		next := bytes.Index(buf[start+4:], []byte("RIFF"))
+		next := bytes.Index(buf[start+4:], riffSig[:])
 		if next < 0 {
 			break
 		}
@@ -500,12 +493,12 @@ func (s *scanner) scanBuffer(buf []byte, file string) {
 		start = start + 4 + next
 	}
 
-	for start := bytes.Index(buf, jpegSig); start != -1; {
+	for start := bytes.Index(buf, jpegSig[:]); start != -1; {
 		if l := jpegLength(buf, start); l > 0 {
 			s.addCandidate(buf, start, l, "jpg", file)
 		}
 
-		next := bytes.Index(buf[start+3:], jpegSig)
+		next := bytes.Index(buf[start+3:], jpegSig[:])
 		if next < 0 {
 			break
 		}
