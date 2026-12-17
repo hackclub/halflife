@@ -59,7 +59,7 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
-		mediaIncluded, mediaDeclined, introDeclined, extrasDone, extrasDeclined bool
+		mediaIncluded, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit bool
 		extraError string
 		scanDirs, scanFiles []string
 		optCursor int
@@ -722,6 +722,8 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.introDeclined = true
 			case "enter":
 				if m.introDeclined {
+					m.declinedExit = true
+
 					return m, tea.Quit
 				}
 
@@ -786,6 +788,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.extraInput.Focus()
 
 					return m, textinput.Blink
+				}
+
+				if m.promptingPersonal() || m.promptingExtras() {
+					m.declinedExit = true
 				}
 
 				return m, tea.Quit

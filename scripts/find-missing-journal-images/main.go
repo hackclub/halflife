@@ -155,6 +155,9 @@ func main() {
 	// search. With no terminal (piped or redirected output) it runs plainly with defaults.
 	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
 		m := runTUI()
+		if m.declinedExit {
+			fmt.Println("No problem. Nothing was scanned or written – run this again any time.")
+		}
 
 		os.Exit(m.exitCode)
 	}

@@ -186,6 +186,10 @@ func TestIntroConfirmation(t *testing.T) {
 	if quitter.state != stateIntro {
 		t.Errorf("quitting the intro should not start scanning (state %v)", quitter.state)
 	}
+
+	if !quitter.declinedExit {
+		t.Error("choosing No at the intro should mark a declined exit")
+	}
 }
 
 func TestIntroViewExplainsAndAsks(t *testing.T) {
@@ -354,6 +358,10 @@ func TestRescanMediaPrompt(t *testing.T) {
 
 	if decliner.state != stateDone || decliner.mediaIncluded {
 		t.Errorf("declining should stay done without rescanning (state %v, mediaIncluded %v)", decliner.state, decliner.mediaIncluded)
+	}
+
+	if !decliner.declinedExit {
+		t.Error("choosing No at the rescan prompt should mark a declined exit")
 	}
 }
 
