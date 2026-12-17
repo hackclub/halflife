@@ -560,6 +560,14 @@ func (m *tuiModel) scanCmd() tea.Msg {
 	return nil
 }
 
+// showStats advances the displayed counters, never backwards: progress snapshots can be
+// delivered out of order against tick polls, and a stale one must not make the count drop.
+func (m *tuiModel) showStats(snap scanStats) {
+	if snap.FilesScanned > m.stats.FilesScanned || snap.FilesScanned == m.stats.FilesScanned && snap.BytesScanned >= m.stats.BytesScanned {
+		m.stats = snap
+	}
+}
+
 func (m *tuiModel) tickCmd() tea.Msg {
 	time.Sleep(120 * time.Millisecond)
 
@@ -746,10 +754,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Progress callbacks only fire every 2000 files, which can leave the counters
 			// sitting still for over a second on a slow stretch; poll them on the tick so
 			// the display tracks the scan continuously however few files completed.
-			if snap := addScanStats(m.baseStats, m.scanner.statsSnapshot()); snap != m.stats {
-				m.stats = snap
-			}
-
+			m.showStats(addScanStats(m.baseStats, m.scanner.statsSnapshot()))
 			return m, m.tickCmd
 		}
 
@@ -763,12 +768,14 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case scanningMsg:
 		m.current = msg.path
 	case progressMsg:
-		m.stats = msg.stats
+		m.showStats(addScanStats(m.baseStats, msg.stats))
 	case matchFoundMsg:
 		m.found = append(m.found, msg.match)
 	case scanFinishedMsg:
 		m.baseStats = addScanStats(m.baseStats, m.scanner.stats)
-		m.stats = m.baseStats
+
+		m.showStats(m.baseStats)
+
 		m.elapsed = time.Since(m.started)
 
 		if m.personalPending() || m.extrasPending() {

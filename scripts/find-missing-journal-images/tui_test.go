@@ -532,6 +532,37 @@ func TestStartFromOptionsResolves(t *testing.T) {
 	}
 }
 
+func TestStatsNeverGoDown(t *testing.T) {
+	m := testModel()
+	m.stats = scanStats{
+		BytesScanned: 4096,
+		FilesScanned: 100,
+	}
+
+	// A stale stage-local snapshot arriving late must not drop the count.
+	m.Update(progressMsg{
+		stats: scanStats{
+			BytesScanned: 512,
+			FilesScanned: 10,
+		},
+	})
+
+	if m.stats.FilesScanned != 100 {
+		t.Errorf("after stale progressMsg stats = %d files, want still 100", m.stats.FilesScanned)
+	}
+
+	m.Update(progressMsg{
+		stats: scanStats{
+			BytesScanned: 8192,
+			FilesScanned: 150,
+		},
+	})
+
+	if m.stats.FilesScanned != 150 {
+		t.Errorf("after fresh progressMsg stats = %d files, want 150", m.stats.FilesScanned)
+	}
+}
+
 func TestTickPollsScannerStats(t *testing.T) {
 	m := testModel()
 	m.state = stateScanning
