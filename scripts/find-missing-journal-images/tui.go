@@ -498,8 +498,12 @@ func (m *tuiModel) doneView(w int) string {
 	}
 
 	b.WriteString("\n")
-	fmt.Fprintf(&b, "Saved to %s\n", m.opts.out)
-	fmt.Fprintf(&b, "Created %s\n\n", m.zipPath)
+	b.WriteString("Saved to ")
+	b.WriteString(boldStyle.Render(m.opts.out))
+	b.WriteString("\n")
+	b.WriteString("Created ")
+	b.WriteString(boldStyle.Render(m.zipPath))
+	b.WriteString("\n\n")
 	b.WriteString(boldStyle.Render("Upload that zip at halflife.hackclub.com/save-journal-images"))
 	b.WriteString(" to put the pictures back.\n")
 	b.WriteString(dimStyle.Render("Press Enter to finish."))
