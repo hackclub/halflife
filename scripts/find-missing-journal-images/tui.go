@@ -696,6 +696,13 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.elapsed = time.Since(m.started)
 
 		if m.state == stateScanning {
+			// Progress callbacks only fire every 2000 files, which can leave the counters
+			// sitting still for over a second on a slow stretch; poll them on the tick so
+			// the display tracks the scan continuously however few files completed.
+			if snap := m.scanner.statsSnapshot(); snap != m.stats {
+				m.stats = snap
+			}
+
 			return m, m.tickCmd
 		}
 

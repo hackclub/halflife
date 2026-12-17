@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -463,5 +464,25 @@ func TestStartFromOptionsResolves(t *testing.T) {
 
 	if len(m.hashes) != len(embeddedHashes) {
 		t.Errorf("resolved hashes = %d, want the embedded %d", len(m.hashes), len(embeddedHashes))
+	}
+}
+
+func TestTickPollsScannerStats(t *testing.T) {
+	m := testModel()
+	m.state = stateScanning
+	m.started = time.Now()
+
+	m.scanner.mu.Lock()
+
+	m.scanner.stats.FilesScanned = 42
+	m.scanner.stats.BytesScanned = 4096
+
+	m.scanner.mu.Unlock()
+	m.Update(tickMsg{
+		at: time.Now(),
+	})
+
+	if m.stats.FilesScanned != 42 || m.stats.BytesScanned != 4096 {
+		t.Errorf("after a tick stats = %+v, want the scanner's 42 files / 4096 bytes", m.stats)
 	}
 }

@@ -471,6 +471,15 @@ func (s *scanner) readWholeFile(file string, size int64) ([]byte, func(), error)
 	return buf, release, nil
 }
 
+// statsSnapshot is a consistent copy of the counters, for display polling between progress callbacks.
+func (s *scanner) statsSnapshot() scanStats {
+	s.mu.Lock()
+
+	defer s.mu.Unlock()
+
+	return s.stats
+}
+
 // walk visits every regular file under dir (skipping shader/code caches), stopping when visit reports false or the scan is cancelled.
 func (s *scanner) walk(dir string, visit func(string) bool) {
 	if s.cancelled.Load() {
