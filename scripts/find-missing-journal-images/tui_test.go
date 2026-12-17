@@ -266,7 +266,7 @@ func TestOptionsNavigation(t *testing.T) {
 		}
 	}
 
-	for _, gone := range []string{"Plain text output", "Custom hash list", "Also scan these folders"} {
+	for _, gone := range []string{"Plain text output", "Custom hash list", "Also scan these folders", "Space to switch"} {
 		if strings.Contains(view, gone) {
 			t.Errorf("options view should no longer offer %q:\n%s", gone, view)
 		}

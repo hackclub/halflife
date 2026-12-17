@@ -1033,7 +1033,7 @@ func (m *tuiModel) optionsView() string {
 	rowStart(optRowStart)
 	b.WriteString(accentStyle.Render("Start looking"))
 	b.WriteString("\n\n")
-	b.WriteString(dimStyle.Render("↑↓ choose • ←→ or Space to switch • Enter to edit or confirm • Esc back"))
+	b.WriteString(dimStyle.Render("↑↓ choose • Enter to edit or confirm • Esc back"))
 	b.WriteString("\n")
 
 	return b.String()
