@@ -64,6 +64,9 @@ async function uploadRecoveryZip(file: File): Promise<{
 	return parsed.data
 }
 
+// The server cap for one recovery zip (lib/journal-recovery's MAX_RECOVERY_ZIP_BYTES), duplicated here so the page does not bundle the server's zip code just to check a size.
+const MAX_RECOVERY_ZIP_BYTES = 100 * 1024 * 1024
+
 function formatBytes(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`
 	if (bytes < 1024 * 1024) return `${Math.round(bytes / 102.4) / 10} KB`
@@ -93,13 +96,20 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 		if (!files) return
 		const picked = [...files]
 		const zipped = picked.filter(file => /\.zip$/i.test(file.name))
-		if (zipped.length === picked.length) setError(null)
+		const accepted = zipped.filter(file => file.size <= MAX_RECOVERY_ZIP_BYTES)
+		const oversize = zipped.find(file => file.size > MAX_RECOVERY_ZIP_BYTES)
+		if (oversize) {
+			setError(`That zip is ${formatBytes(oversize.size)} – recovery zips over 100 MB can't be saved back`)
+			if (accepted.length === 0) return
+		} else if (zipped.length === picked.length) setError(null)
 		else if (zipped.length === 0) {
 			setError("Only zip files can be saved back – drop the zip the recovery tool made, not the pictures one by one")
+
 			return
 		} else
 			setError("Only zip files can be saved back – drop the zip the recovery tool made, not the pictures one by one")
-		setZips(current => [...current, ...zipped])
+
+		setZips(current => [...current, ...accepted])
 	}
 
 	async function saveBack(): Promise<void> {
@@ -125,7 +135,10 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 			router.refresh()
 		} catch (err) {
 			setResults(collected)
-			setError(err instanceof Error ? err.message : "Those zips did not upload. Try again")
+
+			if (err instanceof TypeError)
+				setError("That upload didn't reach the server. Check your connection and try again.")
+			else setError(err instanceof Error ? err.message : "Those zips did not upload. Try again")
 		} finally {
 			setBusy(false)
 			setProgress(null)
