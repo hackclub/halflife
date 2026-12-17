@@ -59,7 +59,8 @@ func (c *cacheDirs) add(p string) {
 		}
 	}
 
-	c.dirs = append(kept, resolved)
+	kept = append(kept, resolved)
+	c.dirs = kept
 }
 
 func (c *cacheDirs) addChromiumProfiles(userDataDir string) {
@@ -326,11 +327,12 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 			continue
 		}
 
-		if st.Mode().IsRegular() {
+		switch {
+		case st.Mode().IsRegular():
 			extraFiles = append(extraFiles, p)
-		} else if st.IsDir() {
+		case st.IsDir():
 			c.add(p)
-		} else {
+		default:
 			warnings = append(warnings, fmt.Sprintf("Warning: --extra path is not a regular file or folder: %s", p))
 		}
 	}

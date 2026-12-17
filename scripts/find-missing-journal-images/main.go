@@ -86,7 +86,7 @@ func loadHashes(overridePath string) (map[string]hashInfo, error) {
 
 	obj, ok := decoded.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("the hash list is not in the expected format.")
+		return nil, fmt.Errorf("the hash list is not in the expected format")
 	}
 
 	hashes := make(map[string]hashInfo, len(obj))
@@ -141,13 +141,14 @@ func parseArgs(argv []string) (*options, error) {
 	}
 
 	for i := 0; i < len(argv); i++ {
-		if arg := argv[i]; arg == "--help" || arg == "-h" {
+		switch arg := argv[i]; arg {
+		case "--help", "-h":
 			opts.help = true
-		} else if arg == "--media" {
+		case "--media":
 			opts.media = true
-		} else if arg == "--no-tui" {
+		case "--no-tui":
 			opts.noTUI = true
-		} else if arg == "--extra" || arg == "--out" || arg == "--hashes" || arg == "--max-size-mb" {
+		case "--extra", "--hashes", "--max-size-mb", "--out":
 			if i+1 >= len(argv) || argv[i+1] == "" {
 				return opts, fmt.Errorf("%s needs a value", arg)
 			}
@@ -175,9 +176,11 @@ func parseArgs(argv []string) (*options, error) {
 
 				opts.maxSizeMB = parsed
 			}
-		} else if strings.HasPrefix(arg, "-") {
-			return opts, fmt.Errorf("unknown option: %s", arg)
-		} else {
+		default:
+			if strings.HasPrefix(arg, "-") {
+				return opts, fmt.Errorf("unknown option: %s", arg)
+			}
+
 			abs := arg
 
 			if resolved, err := filepath.Abs(arg); err == nil {

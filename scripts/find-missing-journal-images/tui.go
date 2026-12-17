@@ -55,7 +55,7 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
-		mediaIncluded bool
+		mediaIncluded, introDeclined bool
 	}
 )
 
@@ -77,6 +77,15 @@ var (
 	errorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#C73B3B"))
 	projectName = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#1C1A59"))
 )
+
+// confirmChoice renders one side of the proceed yes/no question, reversed-video when it is the side the arrows are on.
+func confirmChoice(label string, selected bool) string {
+	if selected {
+		return lipgloss.NewStyle().Bold(true).Reverse(true).Render(" " + label + " ")
+	}
+
+	return dimStyle.Render(" " + label + " ")
+}
 
 func formatElapsed(d time.Duration) string {
 	secs := int(d.Seconds())
@@ -161,7 +170,13 @@ func (m *tuiModel) foundLine(mt *match) string {
 		short = short[:12]
 	}
 
-	return okStyle.Render("✓ ") + projectName.Render(projects) + dimStyle.Render(fmt.Sprintf(" — %s.%s", short, mt.Ext))
+	var line strings.Builder
+
+	line.WriteString(okStyle.Render("✓ "))
+	line.WriteString(projectName.Render(projects))
+	line.WriteString(dimStyle.Render(fmt.Sprintf(" — %s.%s", short, mt.Ext)))
+
+	return line.String()
 }
 
 // introView is the confirmation screen: what the tool will touch, and what it will never touch, before a single file is read. Nothing scans until the maker says go.
@@ -180,20 +195,22 @@ func (m *tuiModel) introView() string {
 	b.WriteString("• It does not change or delete anything in your browser: reading only.\n")
 	b.WriteString("• If it finds nothing, it writes nothing.\n\n")
 
-	folders := fmt.Sprintf("It will look in %d folders to start with.", len(m.dirs))
+	var folders strings.Builder
+
+	fmt.Fprintf(&folders, "It will look in %d folders to start with.", len(m.dirs))
 
 	if m.opts.media {
-		folders += " That includes your Desktop, Downloads, Documents, Pictures and Movies, because you passed --media."
+		folders.WriteString(" That includes your Desktop, Downloads, Documents, Pictures and Movies, because you passed --media.")
 	}
 
 	if len(m.extraFiles) > 0 {
-		folders += fmt.Sprintf(" Plus %d file%s you passed with --extra.", len(m.extraFiles), plural(len(m.extraFiles)))
+		fmt.Fprintf(&folders, " Plus %d file%s you passed with --extra.", len(m.extraFiles), plural(len(m.extraFiles)))
 	}
 
-	folders += fmt.Sprintf(" Matches will be saved to %s.", m.opts.out)
-
-	b.WriteString(dimStyle.Render(folders) + "\n\n")
-	b.WriteString(boldStyle.Render("Press Enter to start looking") + dimStyle.Render(" • q to quit without scanning") + "\n")
+	fmt.Fprintf(&folders, " Matches will be saved to %s.", m.opts.out)
+	b.WriteString(dimStyle.Render(folders.String()) + "\n\n")
+	b.WriteString(boldStyle.Render("Do you want to proceed?") + "  " + confirmChoice("Yes", !m.introDeclined) + "   " + confirmChoice("No", m.introDeclined) + "\n")
+	b.WriteString(dimStyle.Render("← → to choose, Enter to confirm") + "\n")
 
 	return b.String()
 }
@@ -213,7 +230,7 @@ func (m *tuiModel) doneView(w int) string {
 
 	if m.saveErr != nil {
 		b.WriteString(errorStyle.Bold(true).Render("Could not save the recovered files") + "\n\n")
-		b.WriteString(fmt.Sprintf("Saving to %s failed: %v\n", m.opts.out, m.saveErr))
+		fmt.Fprintf(&b, "Saving to %s failed: %v\n", m.opts.out, m.saveErr)
 		b.WriteString(dimStyle.Render("Try a different output folder with --out <folder>.") + "\n\n")
 		b.WriteString(dimStyle.Render("Press Enter to finish."))
 
@@ -277,8 +294,8 @@ func (m *tuiModel) doneView(w int) string {
 	}
 
 	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf("Saved to %s\n", m.opts.out))
-	b.WriteString(fmt.Sprintf("Created %s\n\n", m.zipPath))
+	fmt.Fprintf(&b, "Saved to %s\n", m.opts.out)
+	fmt.Fprintf(&b, "Created %s\n\n", m.zipPath)
 	b.WriteString(boldStyle.Render("Upload that zip at halflife.hackclub.com/save-journal-images") + " to put the pictures back.\n")
 	b.WriteString(okStyle.Render("Thank you – every picture back helps someone's journal tell the truth.") + "\n\n")
 	b.WriteString(dimStyle.Render("Press Enter to finish."))
@@ -295,7 +312,7 @@ func (m *tuiModel) View() string {
 
 	if m.state == stateIntro {
 		b.WriteString(m.introView())
-		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+		return lipgloss.NewStyle().Padding(1, 2).Render(b.String())
 	}
 
 	b.WriteString(dimStyle.Render(fmt.Sprintf("Searching your browser caches for %d still-missing pictures…", len(m.hashes))) + "\n\n")
@@ -308,7 +325,7 @@ func (m *tuiModel) View() string {
 		}
 
 		b.WriteString(m.spinner.View() + " Scanning " + tailPath(where, w-12) + "\n")
-		b.WriteString(fmt.Sprintf("Scanned %d files (%d MB) in %d folders • found %d • %s elapsed\n", m.stats.FilesScanned, m.stats.BytesScanned/1048576, m.stats.DirsScanned, len(m.found), formatElapsed(m.elapsed)))
+		fmt.Fprintf(&b, "Scanned %d files (%d MB) in %d folders • found %d • %s elapsed\n", m.stats.FilesScanned, m.stats.BytesScanned/1048576, m.stats.DirsScanned, len(m.found), formatElapsed(m.elapsed))
 
 		if len(m.found) > 0 {
 			b.WriteString("\n" + okStyle.Bold(true).Render("Found so far:") + "\n")
@@ -337,7 +354,7 @@ func (m *tuiModel) View() string {
 		b.WriteString(m.doneView(w))
 	}
 
-	return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+	return lipgloss.NewStyle().Padding(1, 2).Render(b.String())
 }
 
 func (m *tuiModel) saveCmd() tea.Msg {
@@ -479,9 +496,17 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if m.state == stateIntro {
 			switch msg.String() {
-			case "enter", "y":
+			case "left":
+				m.introDeclined = false
+			case "right":
+				m.introDeclined = true
+			case "enter":
+				if m.introDeclined {
+					return m, tea.Quit
+				}
+
 				return m, m.startScanning()
-			case "ctrl+c", "esc", "n", "q":
+			case "ctrl+c", "esc":
 				return m, tea.Quit
 			}
 

@@ -150,7 +150,11 @@ func TestScanAndSaveRoundtrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	defer r.Close()
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	names := map[string][]byte{}
 
@@ -161,8 +165,9 @@ func TestScanAndSaveRoundtrip(t *testing.T) {
 		}
 
 		data, err := io.ReadAll(rc)
-
-		rc.Close()
+		if err := rc.Close(); err != nil {
+			t.Fatal(err)
+		}
 
 		if err != nil {
 			t.Fatal(err)

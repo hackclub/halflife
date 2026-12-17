@@ -67,17 +67,36 @@ func TestIntroConfirmation(t *testing.T) {
 	}
 
 	quitter := testModel()
-	_, quitCmd := quitter.Update(tea.KeyMsg{
-		Type: tea.KeyRunes,
-		Runes: []rune{'q'},
+
+	quitter.Update(tea.KeyMsg{
+		Type: tea.KeyRight,
 	})
 
+	if !quitter.introDeclined {
+		t.Fatal("right arrow should move the choice to No")
+	}
+
+	quitter.Update(tea.KeyMsg{
+		Type: tea.KeyLeft,
+	})
+
+	if quitter.introDeclined {
+		t.Fatal("left arrow should move the choice back to Yes")
+	}
+
+	quitter.Update(tea.KeyMsg{
+		Type: tea.KeyRight,
+	})
+
+	_, quitCmd := quitter.Update(tea.KeyMsg{
+		Type: tea.KeyEnter,
+	})
 	if quitCmd == nil {
-		t.Fatal("q on the intro screen should quit")
+		t.Fatal("confirming No on the intro screen should quit")
 	}
 
 	if _, ok := quitCmd().(tea.QuitMsg); !ok {
-		t.Error("q on the intro screen should produce a quit message")
+		t.Error("confirming No should produce a quit message")
 	}
 
 	if quitter.state != stateIntro {
@@ -94,7 +113,10 @@ func TestIntroViewExplainsAndAsks(t *testing.T) {
 		"What it does not do",
 		"No network access",
 		"passwords, cookies, browsing history",
-		"Press Enter to start looking",
+		"Do you want to proceed?",
+		"Yes",
+		"No",
+		"← → to choose, Enter to confirm",
 		"/tmp/recovery-out",
 	} {
 		if !strings.Contains(view, want) {

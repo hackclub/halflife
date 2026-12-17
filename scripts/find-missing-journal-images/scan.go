@@ -110,17 +110,16 @@ func gifLength(buf []byte, off int) int {
 		block := buf[p]
 		p++
 
-		if block == 0x3b {
+		switch block {
+		case 0x3b:
 			return p - off
-		}
-
-		if block == 0x21 {
+		case 0x21:
 			p++ // extension label
 
 			if !skipSubBlocks() {
 				return 0
 			}
-		} else if block == 0x2c {
+		case 0x2c:
 			if p+9 > len(buf) {
 				return 0
 			}
@@ -137,7 +136,7 @@ func gifLength(buf []byte, off int) int {
 			if !skipSubBlocks() {
 				return 0
 			}
-		} else {
+		default:
 			return 0
 		}
 	}
@@ -303,28 +302,30 @@ func saveMatches(outDir string, matches []*match) (string, error) {
 		return err
 	}
 
+	// Close errors are the zip's real errors – a flush that fails mid-close loses the archive – so every close is threaded into the result.
+	closeZip := func(err error) error {
+		if cerr := zw.Close(); err == nil {
+			err = cerr
+		}
+
+		if cerr := zipFile.Close(); err == nil {
+			err = cerr
+		}
+
+		return err
+	}
+
 	for _, m := range matches {
 		if err := writeEntry(filepath.Base(m.Saved), m.Data); err != nil {
-			zw.Close()
-			zipFile.Close()
-
-			return "", fmt.Errorf("writing %s into the zip: %w", m.Saved, err)
+			return "", closeZip(fmt.Errorf("writing %s into the zip: %w", m.Saved, err))
 		}
 	}
 
 	if err := writeEntry("matches.json", manifestText); err != nil {
-		zw.Close()
-		zipFile.Close()
-
-		return "", fmt.Errorf("writing matches.json into the zip: %w", err)
+		return "", closeZip(fmt.Errorf("writing matches.json into the zip: %w", err))
 	}
 
-	if err := zw.Close(); err != nil {
-		zipFile.Close()
-		return "", err
-	}
-
-	if err := zipFile.Close(); err != nil {
+	if err := closeZip(nil); err != nil {
 		return "", err
 	}
 
