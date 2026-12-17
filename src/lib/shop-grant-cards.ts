@@ -19,6 +19,7 @@ import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
 import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
+import { configuredOrigin } from "@/lib/origin"
 import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
 import {
 	NO_AMOUNT_REASON,
@@ -26,6 +27,7 @@ import {
 	shopGrantCardInstructions,
 	shopGrantCardInviteMessage,
 	shopGrantCardPurpose,
+	shopOrderUrl,
 } from "@/lib/shop-grant-card-policy"
 import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
 import { isLiveShopCard, isSettledShopCard } from "@/lib/shop-order"
@@ -304,7 +306,11 @@ export async function issueShopGrantCard(
 		grant = await createCardGrant({
 			amountCents: claimed.amountCents,
 			email,
-			instructions: shopGrantCardInstructions(order.orderNumber, order.itemNameSnapshot),
+			instructions: shopGrantCardInstructions(
+				order.orderNumber,
+				order.itemNameSnapshot,
+				shopOrderUrl(order.id, configuredOrigin()),
+			),
 			inviteMessage: shopGrantCardInviteMessage(order.itemNameSnapshot),
 			merchantIds: claimed.grantCardMerchantIds,
 			oneTimeUse: true,

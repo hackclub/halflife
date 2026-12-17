@@ -6,6 +6,7 @@ import {
 	shopGrantCardInstructions,
 	shopGrantCardInviteMessage,
 	shopGrantCardPurpose,
+	shopOrderUrl,
 } from "@/lib/shop-grant-card-policy"
 
 const order = (overrides: Partial<Parameters<typeof shopGrantCardBlockReason>[0]> = {}) => ({
@@ -84,8 +85,25 @@ describe("shopGrantCardBatchBlockReason", () => {
 })
 
 describe("shopGrantCardInstructions", () => {
-	test("names the order once and asks for the item", () => {
-		expect(shopGrantCardInstructions(12, "Soldering kit")).toBe('Order #12. Please use to purchase "Soldering kit"')
+	test("names the order, asks for the item, and links the order on the platform", () => {
+		const url = shopOrderUrl("ord_1", "https://halflife.hackclub.com")
+		expect(shopGrantCardInstructions(12, "Soldering kit", url)).toBe(
+			'Order #12. Please use to purchase "Soldering kit" – https://halflife.hackclub.com/shop/orders#order-ord_1',
+		)
+	})
+
+	test("names the order and the item alone when no origin is known", () => {
+		expect(shopGrantCardInstructions(12, "Soldering kit", shopOrderUrl("ord_1", null))).toBe(
+			'Order #12. Please use to purchase "Soldering kit"',
+		)
+	})
+})
+
+describe("shopOrderUrl", () => {
+	test("anchors the buyer's orders page on the order's row", () => {
+		expect(shopOrderUrl("ord_1", "https://halflife.hackclub.com/")).toBe(
+			"https://halflife.hackclub.com/shop/orders#order-ord_1",
+		)
 	})
 })
 

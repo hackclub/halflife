@@ -56,9 +56,16 @@ export function shopGrantCardBatchBlockReason(
 	return shopGrantCardBlockReason(order, payoutBlock, true)
 }
 
-/** What HCB shows on the grant: the order and the item, which is all a shop card has. */
-export function shopGrantCardInstructions(orderNumber: number, itemName: string): string {
-	return `Order #${orderNumber}. Please use to purchase "${itemName}"`
+/** The buyer's orders page, anchored on this order's row, or null when no origin is configured. */
+export function shopOrderUrl(orderId: string, origin: string | null): string | null {
+	if (!origin) return null
+	return `${origin.replace(/\/$/, "")}/shop/orders#order-${orderId}`
+}
+
+/** What HCB shows on the grant: the order and the item, then the order's page on the platform when one is known. */
+export function shopGrantCardInstructions(orderNumber: number, itemName: string, orderUrl: string | null): string {
+	const base = `Order #${orderNumber}. Please use to purchase "${itemName}"`
+	return orderUrl ? `${base} – ${orderUrl}` : base
 }
 
 /** The purpose HCB stores. It has to identify the attempt for a reconcile, and HCB caps it, so the item name is cut to fit. */
