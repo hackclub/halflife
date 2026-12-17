@@ -121,6 +121,19 @@ func join(elem ...string) string {
 	return filepath.Join(parts...)
 }
 
+// mediaFolderPaths are the personal folders --media adds to the search: the places downloaded pictures tend to end up.
+func mediaFolderPaths() []string {
+	home, _ := os.UserHomeDir()
+	names := []string{"Desktop", "Downloads", "Documents", "Pictures", "Movies", "Videos"}
+	paths := make([]string, 0, len(names))
+
+	for _, name := range names {
+		paths = append(paths, join(home, name))
+	}
+
+	return paths
+}
+
 // discover finds the browser cache folders for this platform, plus any --media folders and --extra paths.
 func discover(opts *options) (dirs, extraFiles, warnings []string) {
 	home, _ := os.UserHomeDir()
@@ -301,8 +314,8 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 	}
 
 	if opts.media {
-		for _, p := range []string{"Desktop", "Downloads", "Documents", "Pictures", "Movies", "Videos"} {
-			c.add(join(home, p))
+		for _, p := range mediaFolderPaths() {
+			c.add(p)
 		}
 	}
 

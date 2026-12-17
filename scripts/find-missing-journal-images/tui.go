@@ -55,21 +55,21 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
+		mediaIncluded bool
 	}
 )
 
 const (
-	stateScanning tuiState = iota
+	stateIntro tuiState = iota
+	stateScanning
 	stateSaving
 	stateDone
 )
 
-// The interactive display, used when the tool runs in a real terminal. The scan itself is
-// the same code the plain output uses; this only turns its callbacks into a living screen:
-// where it is looking, what it has covered, and every picture as it is found.
+// The interactive display, used when the tool runs in a real terminal. The scan itself is the same code the plain output uses; this only turns its callbacks into a living screen: where it is looking, what it has covered, and every picture as it is found.
 
 var (
-	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#7B519B"))
+	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF"))
 	okStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#048372"))
 	dimStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#676386"))
 	boldStyle = lipgloss.NewStyle().Bold(true)
@@ -95,7 +95,7 @@ func runTUI(opts *options, hashes map[string]hashInfo, dirs, extraFiles []string
 		dirs: dirs,
 		extraFiles: extraFiles,
 		scanner: s,
-		started: time.Now(),
+		mediaIncluded: opts.media,
 	}
 	m.spinner = spinner.New(spinner.WithSpinner(spinner.Dot))
 	m.spinner.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("#7B519B"))
@@ -128,6 +128,11 @@ func tailPath(path string, width int) string {
 	return "…" + string(runes[len(runes)-width+1:])
 }
 
+func (m *tuiModel) Init() tea.Cmd {
+	// Nothing is scanned until the maker confirms on the intro screen.
+	return m.spinner.Tick
+}
+
 func (m *tuiModel) contentWidth() int {
 	w := m.width
 	if w <= 0 {
@@ -157,6 +162,48 @@ func (m *tuiModel) foundLine(mt *match) string {
 	}
 
 	return okStyle.Render("✓ ") + projectName.Render(projects) + dimStyle.Render(fmt.Sprintf(" — %s.%s", short, mt.Ext))
+}
+
+// introView is the confirmation screen: what the tool will touch, and what it will never touch, before a single file is read. Nothing scans until the maker says go.
+func (m *tuiModel) introView() string {
+	var b strings.Builder
+
+	b.WriteString("\n")
+	b.WriteString("Some of your journal pictures were lost when the website had an upload\n")
+	b.WriteString("accident in December. Your browser may still hold a copy of each one\n")
+	b.WriteString("in its cache – this tool goes looking for them and zips up anything\n")
+	b.WriteString("it finds, ready to upload back at /save-journal-images.\n\n")
+	b.WriteString(boldStyle.Render("What this tool does") + "\n")
+	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave,\n")
+	b.WriteString("  Edge, Vivaldi, Opera, Firefox and Safari), plus any folders you\n")
+	b.WriteString("  name with --extra or --media.\n")
+	b.WriteString("• Reads those cache files and checks each picture-shaped chunk\n")
+	b.WriteString("  against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
+	b.WriteString(fmt.Sprintf("• Writes any matches it finds to %s – the pictures\n", m.opts.out))
+	b.WriteString("  plus a zip file for uploading to Half Life. That is all it writes.\n\n")
+	b.WriteString(boldStyle.Render("What it does not do") + "\n")
+	b.WriteString("• No network access: nothing is uploaded or sent anywhere by this tool.\n")
+	b.WriteString("• It does not read your passwords, cookies, browsing history, messages\n")
+	b.WriteString("  or documents – only browser cache files, plus folders you explicitly\n")
+	b.WriteString("  pass with --extra or --media.\n")
+	b.WriteString("• It does not change or delete anything in your browser: reading only.\n")
+	b.WriteString("• If it finds nothing, it writes nothing.\n\n")
+
+	folders := fmt.Sprintf("It will look in %d folders to start with.", len(m.dirs))
+
+	if m.opts.media {
+		folders += " That includes your Desktop, Downloads, Documents, Pictures and"
+		folders += "\nMovies, because you passed --media."
+	}
+
+	if len(m.extraFiles) > 0 {
+		folders += fmt.Sprintf("\nPlus %d file%s you passed with --extra.", len(m.extraFiles), plural(len(m.extraFiles)))
+	}
+
+	b.WriteString(dimStyle.Render(folders) + "\n\n")
+	b.WriteString(boldStyle.Render("Press Enter to start looking") + dimStyle.Render(" • q to quit without scanning") + "\n")
+
+	return b.String()
 }
 
 func (m *tuiModel) listBudget() int {
@@ -193,9 +240,20 @@ func (m *tuiModel) doneView(w int) string {
 
 	if len(m.found) == 0 {
 		b.WriteString(boldStyle.Render("No matching cached images were found. ") + "Nothing was written.\n\n")
+
+		if !m.mediaIncluded {
+			b.WriteString("Your pictures might still be sitting in your personal folders instead.\n")
+			b.WriteString(boldStyle.Render("Press m") + " to rescan including Desktop, Downloads, Documents,\nPictures, Movies and Videos – it only takes a moment longer.\n\n")
+		}
+
 		b.WriteString("If your browser keeps its cache somewhere unusual, run again with --extra <path>.\n")
 		b.WriteString("Or add --media to also look in Desktop, Downloads, Documents, Pictures and Movies.\n\n")
-		b.WriteString(dimStyle.Render("Press Enter to finish."))
+
+		if m.mediaIncluded {
+			b.WriteString(dimStyle.Render("Press Enter to finish."))
+		} else {
+			b.WriteString(dimStyle.Render("Press Enter to finish, or m to rescan those folders first."))
+		}
 
 		return b.String()
 	}
@@ -241,7 +299,13 @@ func (m *tuiModel) View() string {
 
 	w := m.contentWidth()
 
-	b.WriteString(titleStyle.Render("Half Life journal image recovery") + "\n")
+	b.WriteString(titleStyle.Render("HALF LIFE JOURNAL IMAGE RECOVERY") + "\n")
+
+	if m.state == stateIntro {
+		b.WriteString(m.introView())
+		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+	}
+
 	b.WriteString(dimStyle.Render(fmt.Sprintf("Searching your browser caches for %d still-missing pictures…", len(m.hashes))) + "\n\n")
 
 	switch m.state {
@@ -329,8 +393,56 @@ func (m *tuiModel) tickCmd() tea.Msg {
 	}
 }
 
-func (m *tuiModel) Init() tea.Cmd {
-	return tea.Batch(m.spinner.Tick, m.scanCmd, m.tickCmd)
+// startScanning begins the search after confirmation on the intro screen.
+func (m *tuiModel) startScanning() tea.Cmd {
+	m.state = stateScanning
+	m.started = time.Now()
+	m.elapsed = 0
+
+	return tea.Batch(m.scanCmd, m.tickCmd)
+}
+
+// rescanMediaFolders widens an empty search to the personal folders (--media), keeping everything already scanned out of the second pass.
+func (m *tuiModel) rescanMediaFolders() (tea.Cmd, bool) {
+	c := &cacheDirs{
+		dirs: append([]string{}, m.dirs...),
+	}
+
+	for _, p := range mediaFolderPaths() {
+		c.add(p)
+	}
+
+	known := map[string]bool{}
+
+	for _, d := range m.dirs {
+		known[d] = true
+	}
+
+	var added bool
+
+	for _, d := range c.dirs {
+		if !known[d] {
+			added = true
+		}
+	}
+
+	if !added {
+		return nil, false
+	}
+
+	m.dirs = c.dirs
+	m.extraFiles = nil
+	m.scanner = newScanner(m.opts, m.hashes)
+	m.found = nil
+	m.stats = scanStats{}
+	m.current = ""
+	m.cancelled = false
+	m.zipPath = ""
+	m.saveErr = nil
+	m.exitCode = 0
+	m.mediaIncluded = true
+
+	return m.startScanning(), true
 }
 
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -373,6 +485,17 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.exitCode = 1
 		}
 	case tea.KeyMsg:
+		if m.state == stateIntro {
+			switch msg.String() {
+			case "enter", "y":
+				return m, m.startScanning()
+			case "ctrl+c", "esc", "n", "q":
+				return m, tea.Quit
+			}
+
+			return m, nil
+		}
+
 		switch msg.String() {
 		case "ctrl+c", "esc", "q":
 			if m.state == stateScanning && !m.cancelled {
@@ -389,6 +512,12 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			if m.state == stateDone {
 				return m, tea.Quit
+			}
+		case "m":
+			if m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded {
+				if cmd, ok := m.rescanMediaFolders(); ok {
+					return m, cmd
+				}
 			}
 		}
 	}
