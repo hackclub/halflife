@@ -7,12 +7,12 @@ import { requireSessionPage } from "@/lib/page-guards"
 
 export const metadata: Metadata = {
 	description:
-		"Send back the journal pictures the recovery script found in your browser cache, and put them back where they belong.",
+		"Send back the journal pictures the recovery tool found in your browser cache, and put them back where they belong.",
 	title: "Save journal images",
 }
 
 /**
- * Where a maker brings the zip the recovery script made from their browser cache.
+ * Where a maker brings the zip the recovery tool made from their browser cache.
  *
  * The December upload sweep took journal pictures out of the bucket while the journal entries kept pointing at them. The script (`scripts/find-missing-journal-images/`) finds cached copies by their hash – the name the bucket key itself is built from – and this page takes that zip back: each verified picture is written to the exact key its journal references, so the entry heals with no edit on anyone's part.
  */
@@ -36,11 +36,11 @@ export default async function SaveJournalImagesPage() {
 							Download and run the{" "}
 							<a
 								className="font-bold text-violet-deep underline decoration-violet decoration-2 underline-offset-2 transition-colors hover:text-navy"
-								href="https://github.com/hackclub/halflife/tree/main/scripts/find-missing-journal-images"
+								href="https://github.com/hackclub/halflife/releases/latest"
 								rel="noreferrer"
 								target="_blank"
 							>
-								recovery script
+								recovery tool
 							</a>{" "}
 							– it searches your browser cache for copies of the missing pictures.
 						</li>
@@ -58,7 +58,7 @@ export default async function SaveJournalImagesPage() {
 						<h2 className="label mb-1.5 text-coral-deep">Still missing from your journals</h2>
 						<p className="hand text-[0.98rem] leading-relaxed text-navy-soft">
 							{missing.count === 1 ? "1 picture is" : `${missing.count} pictures are`} still missing
-							{missing.projects.length > 0 ? <> from {missing.projects.join(", ")}</> : null}. If the recovery script
+							{missing.projects.length > 0 ? <> from {missing.projects.join(", ")}</> : null}. If the recovery tool
 							found them, its zip will put them back.
 						</p>
 					</Panel>

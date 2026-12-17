@@ -71,7 +71,7 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * The recovery zip dropzone: pick (or drop) the zip the recovery script made, and each verified picture is bucketed back where its journal looks for it.
+ * The recovery zip dropzone: pick (or drop) the zip the recovery tool made, and each verified picture is bucketed back where its journal looks for it.
  *
  * Results are reported file by file, in the zip's own names, because a recovery is handled at a kitchen table: a picture that could not be saved says why, next to the ones that could, and nothing has to be re-run to learn which is which.
  */
@@ -95,10 +95,10 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 		const zipped = picked.filter(file => /\.zip$/i.test(file.name))
 		if (zipped.length === picked.length) setError(null)
 		else if (zipped.length === 0) {
-			setError("Only zip files can be saved back – drop the zip the recovery script made, not the pictures one by one")
+			setError("Only zip files can be saved back – drop the zip the recovery tool made, not the pictures one by one")
 			return
 		} else
-			setError("Only zip files can be saved back – drop the zip the recovery script made, not the pictures one by one")
+			setError("Only zip files can be saved back – drop the zip the recovery tool made, not the pictures one by one")
 		setZips(current => [...current, ...zipped])
 	}
 
@@ -163,8 +163,8 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 				</span>
 				<p className="text-[1rem] font-bold text-navy">Drop your recovery zip here</p>
 				<p className="hand max-w-[46ch] text-[0.92rem] leading-snug text-navy-soft">
-					The zip from running the recovery script – the one with hash-named pictures and matches.json in it. Each
-					picture goes straight back to the journal entry that lost it.
+					The zip from running the recovery tool – the one with hash-named pictures and matches.json in it. Each picture
+					goes straight back to the journal entry that lost it.
 				</p>
 				<span className={buttonClass({ variant: "outline" })}>
 					<IconUpload className="text-sm" /> Choose zip files
