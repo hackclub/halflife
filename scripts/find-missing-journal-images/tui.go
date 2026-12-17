@@ -68,24 +68,28 @@ const (
 
 // The interactive display, used when the tool runs in a real terminal. The scan itself is the same code the plain output uses; this only turns its callbacks into a living screen: where it is looking, what it has covered, and every picture as it is found.
 
+// The palette is picked for a dark terminal background: every colour below clears
+// comfortably against black, where the old programme purples and navy did not.
 var (
 	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF"))
-	okStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#048372"))
-	dimStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#676386"))
+	okStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#35D99A"))
+	dimStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#7FB3D5"))
 	boldStyle = lipgloss.NewStyle().Bold(true)
-	warnStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#8A6C4B"))
-	errorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#C73B3B"))
-	projectName = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#1C1A59"))
+	accentStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#C9A7EB"))
+	warnStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#F2B33D"))
+	errorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B"))
+	projectName = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#F6C63F"))
+	chosenStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#7B519B"))
 )
 
-// confirmChoice renders one side of the proceed yes/no question, reversed-video when it is the side the arrows are on.
+// confirmChoice renders one side of the proceed yes/no question, in a violet block when it is the side the arrows are on.
 func confirmChoice(label string, selected bool) string {
 	var cb strings.Builder
 
 	fmt.Fprintf(&cb, " %s ", label)
 
 	if selected {
-		return lipgloss.NewStyle().Bold(true).Reverse(true).Render(cb.String())
+		return chosenStyle.Render(cb.String())
 	}
 
 	return dimStyle.Render(cb.String())
@@ -116,7 +120,7 @@ func runTUI(opts *options, hashes map[string]hashInfo, dirs, extraFiles []string
 		mediaIncluded: opts.media,
 	}
 	m.spinner = spinner.New(spinner.WithSpinner(spinner.Dot))
-	m.spinner.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("#7B519B"))
+	m.spinner.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("#C9A7EB"))
 	p := tea.NewProgram(m)
 	m.program = p
 
@@ -198,11 +202,11 @@ func (m *tuiModel) introView() string {
 
 	b.WriteString("\n")
 	b.WriteString("Some of your journal pictures were lost when the website had an upload accident in December. Your browser may still hold a copy of each one in its cache – this tool goes looking for them and zips up anything it finds, ready to upload back at https://halflife.hackclub.com/save-journal-images.\n\n")
-	fmt.Fprintf(&b, "%s\n", boldStyle.Render("What this tool does"))
+	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What this tool does"))
 	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave, Edge, Vivaldi, Opera, Firefox and Safari), plus any folders you name with --extra or --media.\n")
 	b.WriteString("• Reads those cache files and checks each picture-shaped chunk against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
 	b.WriteString("• Writes any matches it finds to your output folder (below) – the pictures plus a zip file for uploading to Half Life. That is all it writes.\n\n")
-	fmt.Fprintf(&b, "%s\n", boldStyle.Render("What it does not do"))
+	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What it does not do"))
 	b.WriteString("• No network access: nothing is uploaded or sent anywhere by this tool.\n")
 	b.WriteString("• It does not read your passwords, cookies, browsing history, messages or documents – only browser cache files, plus folders you explicitly pass with --extra or --media.\n")
 	b.WriteString("• It does not change or delete anything in your browser: reading only.\n")
