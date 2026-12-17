@@ -169,36 +169,28 @@ func (m *tuiModel) introView() string {
 	var b strings.Builder
 
 	b.WriteString("\n")
-	b.WriteString("Some of your journal pictures were lost when the website had an upload\n")
-	b.WriteString("accident in December. Your browser may still hold a copy of each one\n")
-	b.WriteString("in its cache – this tool goes looking for them and zips up anything\n")
-	b.WriteString("it finds, ready to upload back at /save-journal-images.\n\n")
+	b.WriteString("Some of your journal pictures were lost when the website had an upload accident in December. Your browser may still hold a copy of each one in its cache – this tool goes looking for them and zips up anything it finds, ready to upload back at https://halflife.hackclub.com/save-journal-images.\n\n")
 	b.WriteString(boldStyle.Render("What this tool does") + "\n")
-	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave,\n")
-	b.WriteString("  Edge, Vivaldi, Opera, Firefox and Safari), plus any folders you\n")
-	b.WriteString("  name with --extra or --media.\n")
-	b.WriteString("• Reads those cache files and checks each picture-shaped chunk\n")
-	b.WriteString("  against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
-	b.WriteString(fmt.Sprintf("• Writes any matches it finds to %s – the pictures\n", m.opts.out))
-	b.WriteString("  plus a zip file for uploading to Half Life. That is all it writes.\n\n")
+	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave, Edge, Vivaldi, Opera, Firefox and Safari), plus any folders you name with --extra or --media.\n")
+	b.WriteString("• Reads those cache files and checks each picture-shaped chunk against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
+	b.WriteString("• Writes any matches it finds to your output folder (below) – the pictures plus a zip file for uploading to Half Life. That is all it writes.\n\n")
 	b.WriteString(boldStyle.Render("What it does not do") + "\n")
 	b.WriteString("• No network access: nothing is uploaded or sent anywhere by this tool.\n")
-	b.WriteString("• It does not read your passwords, cookies, browsing history, messages\n")
-	b.WriteString("  or documents – only browser cache files, plus folders you explicitly\n")
-	b.WriteString("  pass with --extra or --media.\n")
+	b.WriteString("• It does not read your passwords, cookies, browsing history, messages or documents – only browser cache files, plus folders you explicitly pass with --extra or --media.\n")
 	b.WriteString("• It does not change or delete anything in your browser: reading only.\n")
 	b.WriteString("• If it finds nothing, it writes nothing.\n\n")
 
 	folders := fmt.Sprintf("It will look in %d folders to start with.", len(m.dirs))
 
 	if m.opts.media {
-		folders += " That includes your Desktop, Downloads, Documents, Pictures and"
-		folders += "\nMovies, because you passed --media."
+		folders += " That includes your Desktop, Downloads, Documents, Pictures and Movies, because you passed --media."
 	}
 
 	if len(m.extraFiles) > 0 {
-		folders += fmt.Sprintf("\nPlus %d file%s you passed with --extra.", len(m.extraFiles), plural(len(m.extraFiles)))
+		folders += fmt.Sprintf(" Plus %d file%s you passed with --extra.", len(m.extraFiles), plural(len(m.extraFiles)))
 	}
+
+	folders += fmt.Sprintf(" Matches will be saved to %s.", m.opts.out)
 
 	b.WriteString(dimStyle.Render(folders) + "\n\n")
 	b.WriteString(boldStyle.Render("Press Enter to start looking") + dimStyle.Render(" • q to quit without scanning") + "\n")
@@ -243,7 +235,7 @@ func (m *tuiModel) doneView(w int) string {
 
 		if !m.mediaIncluded {
 			b.WriteString("Your pictures might still be sitting in your personal folders instead.\n")
-			b.WriteString(boldStyle.Render("Press m") + " to rescan including Desktop, Downloads, Documents,\nPictures, Movies and Videos – it only takes a moment longer.\n\n")
+			b.WriteString(boldStyle.Render("Press m") + " to rescan including Desktop, Downloads, Documents, Pictures, Movies and Videos – it only takes a moment longer.\n\n")
 		}
 
 		b.WriteString("If your browser keeps its cache somewhere unusual, run again with --extra <path>.\n")
@@ -287,7 +279,7 @@ func (m *tuiModel) doneView(w int) string {
 	b.WriteString("\n")
 	b.WriteString(fmt.Sprintf("Saved to %s\n", m.opts.out))
 	b.WriteString(fmt.Sprintf("Created %s\n\n", m.zipPath))
-	b.WriteString(boldStyle.Render("Upload that zip at /save-journal-images on Half Life") + " to put the pictures back.\n")
+	b.WriteString(boldStyle.Render("Upload that zip at halflife.hackclub.com/save-journal-images") + " to put the pictures back.\n")
 	b.WriteString(okStyle.Render("Thank you – every picture back helps someone's journal tell the truth.") + "\n\n")
 	b.WriteString(dimStyle.Render("Press Enter to finish."))
 

@@ -1,6 +1,6 @@
 // Command find-missing-journal-images recovers Half Life journal images lost in the December 2026 upload sweep, from copies still sitting in a browser cache.
 //
-// It scans the local browser caches (Chrome/Chromium/Helium/Brave/Edge/Vivaldi/Opera/ Firefox/Safari, on macOS/Linux/Windows) for cached image bytes whose SHA-256 matches one of the still-missing images. Matching images are saved and zipped for upload at /save-journal-images on Half Life. No network access; writes only when matches are found.
+// It scans the local browser caches (Chrome/Chromium/Helium/Brave/Edge/Vivaldi/Opera/ Firefox/Safari, on macOS/Linux/Windows) for cached image bytes whose SHA-256 matches one of the still-missing images. Matching images are saved and zipped for upload at halflife.hackclub.com/save-journal-images. No network access; writes only when matches are found.
 package main
 
 import (
@@ -46,7 +46,7 @@ Advanced options:
   --no-tui               use plain text output instead of the interactive display
 
 Matches are saved as <hash>.<ext> with matches.json, then zipped automatically.
-Upload the printed .zip file at /save-journal-images on Half Life. The tool itself makes no network requests.
+Upload the printed .zip file at https://halflife.hackclub.com/save-journal-images. The tool itself makes no network requests.
 `
 
 func fromSuffix(overridePath string) string {
@@ -268,7 +268,7 @@ func runPlain(opts *options, hashes map[string]hashInfo, dirs, extraFiles []stri
 
 	fmt.Printf("\nFound %d matching image%s! Saved to %s\n", len(s.order), plural(len(s.order)), opts.out)
 	fmt.Printf("Created %s\n", zipPath)
-	fmt.Println("Upload that zip at /save-journal-images on Half Life to put the pictures back.")
+	fmt.Println("Upload that zip at https://halflife.hackclub.com/save-journal-images to put the pictures back.")
 
 	return 0
 }
