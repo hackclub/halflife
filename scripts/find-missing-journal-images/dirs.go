@@ -123,7 +123,7 @@ func join(elem ...string) string {
 	return filepath.Join(parts...)
 }
 
-// mediaFolderPaths are the personal folders --media adds to the search: the places downloaded pictures tend to end up.
+// mediaFolderPaths are the personal folders offered after an empty first search: the places downloaded pictures tend to end up.
 func mediaFolderPaths() []string {
 	home, _ := os.UserHomeDir()
 	names := []string{"Desktop", "Downloads", "Documents", "Pictures", "Movies", "Videos"}
@@ -136,7 +136,7 @@ func mediaFolderPaths() []string {
 	return paths
 }
 
-// discover finds the browser cache folders for this platform, plus any --media folders and --extra paths.
+// discover finds the browser cache folders for this platform, plus any extra paths chosen on the options screen.
 func discover(opts *options) (dirs, extraFiles, warnings []string) {
 	home, _ := os.UserHomeDir()
 	c := &cacheDirs{}
@@ -324,7 +324,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 	for _, p := range opts.extras {
 		st, err := os.Stat(p)
 		if err != nil {
-			warnings = append(warnings, "Warning: --extra path not found: "+p)
+			warnings = append(warnings, "Warning: extra path not found: "+p)
 			continue
 		}
 
@@ -334,7 +334,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 		case st.IsDir():
 			c.add(p)
 		default:
-			warnings = append(warnings, "Warning: --extra path is not a regular file or folder: "+p)
+			warnings = append(warnings, "Warning: extra path is not a regular file or folder: "+p)
 		}
 	}
 

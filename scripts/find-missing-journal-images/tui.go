@@ -61,7 +61,7 @@ type (
 		exitCode int
 		mediaIncluded, mediaDeclined, introDeclined bool
 		optCursor int
-		optMedia, optPlain, editing bool
+		optPlain, editing bool
 		optOut, optExtras, optHashes, optMax textinput.Model
 		optionError string
 		optWarnings []string
@@ -85,8 +85,7 @@ const (
 // output – is chosen here, interactively, before the search starts.
 
 const (
-	optRowMedia = iota
-	optRowPlain
+	optRowPlain = iota
 	optRowOut
 	optRowExtras
 	optRowHashes
@@ -103,6 +102,7 @@ var (
 	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF"))
 	okStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#35D99A"))
 	dimStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#7FB3D5"))
+	parenStyle = lipgloss.NewStyle().Faint(true).Foreground(lipgloss.Color("#7FB3D5"))
 	boldStyle = lipgloss.NewStyle().Bold(true)
 	accentStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#C9A7EB"))
 	warnStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#F2B33D"))
@@ -172,6 +172,16 @@ func parseExtrasValue(value string) (paths []string) {
 	}
 
 	return
+}
+
+// splitParen splits display text at its first parenthesised aside, head keeping its trailing space, so the aside can be rendered faint.
+func splitParen(text string) (string, string, bool) {
+	idx := strings.Index(text, " (")
+	if idx < 0 {
+		return text, "", false
+	}
+
+	return text[:idx+1], text[idx+1:], true
 }
 
 func tailPath(path string, width int) string {
@@ -303,8 +313,12 @@ func (m *tuiModel) introView() string {
 	b.WriteString("  Edge, Vivaldi, Opera, Firefox and Safari), plus any extra folders\n")
 	b.WriteString("  you choose on the next screen.\n")
 	b.WriteString("• Reads those cache files and checks each picture-shaped chunk\n")
-	b.WriteString("  against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
-	b.WriteString("• Writes any matches it finds to your output folder (below) –\n")
+	b.WriteString("  against the fingerprints ")
+	b.WriteString(parenStyle.Render("(SHA-256 hashes)"))
+	b.WriteString(" of the missing pictures.\n")
+	b.WriteString("• Writes any matches it finds to your output folder ")
+	b.WriteString(parenStyle.Render("(below)"))
+	b.WriteString(" –\n")
 	b.WriteString("  the pictures plus a zip file for uploading to Half Life.\n")
 	b.WriteString("  That is all it writes.\n\n")
 	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What it does not do"))
@@ -346,14 +360,21 @@ func (m *tuiModel) doneView(w int) string {
 	if m.saveErr != nil {
 		fmt.Fprintf(&b, "%s\n\n", errorStyle.Bold(true).Render("Could not save the recovered files"))
 		fmt.Fprintf(&b, "Saving to %s failed: %v\n", m.opts.out, m.saveErr)
-		fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("Try a different output folder with --out <folder>."))
+		fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("Try a different output folder on the options screen."))
 		b.WriteString(dimStyle.Render("Press Enter to finish."))
 
 		return b.String()
 	}
 
 	for _, line := range summarise(m.stats, m.elapsed, m.opts.maxSizeMB) {
-		fmt.Fprintf(&b, "%s\n", dimStyle.Render(strings.TrimSpace(line)))
+		trimmed := strings.TrimSpace(line)
+
+		if head, paren, ok := splitParen(trimmed); ok {
+			fmt.Fprintf(&b, "%s", dimStyle.Render(head))
+			fmt.Fprintf(&b, "%s\n", parenStyle.Render(paren))
+		} else {
+			fmt.Fprintf(&b, "%s\n", dimStyle.Render(trimmed))
+		}
 	}
 
 	b.WriteString("\n")
@@ -377,7 +398,7 @@ func (m *tuiModel) doneView(w int) string {
 			fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
 		}
 
-		b.WriteString("If your browser keeps its cache somewhere unusual, run again with --extra <path>.\n")
+		b.WriteString("If your browser keeps its cache somewhere unusual, add it on the options screen and search again.\n")
 
 		if m.mediaIncluded {
 			b.WriteString("\n")
@@ -430,147 +451,6 @@ func (m *tuiModel) doneView(w int) string {
 	return b.String()
 }
 
-func (m *tuiModel) View() string {
-	var b strings.Builder
-
-	w := m.contentWidth()
-
-	fmt.Fprintf(&b, "%s\n", titleStyle.Render("HALF LIFE JOURNAL IMAGE RECOVERY"))
-
-	if m.state == stateIntro {
-		b.WriteString(m.introView())
-		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
-	}
-
-	if m.state == stateOptions {
-		b.WriteString(m.optionsView())
-		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
-	}
-
-	var searching strings.Builder
-
-	fmt.Fprintf(&searching, "Searching your browser caches for %d still-missing pictures…", len(m.hashes))
-	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(searching.String()))
-
-	switch m.state {
-	case stateScanning:
-		where := m.current
-		if where == "" {
-			where = "Starting…"
-		}
-
-		b.WriteString(m.spinner.View())
-		b.WriteString(" Scanning ")
-		b.WriteString(tailPath(where, w-12))
-		b.WriteString("\n")
-		fmt.Fprintf(&b, "Scanned %d files (%d MB) in %d folders • found %d • %s elapsed\n", m.stats.FilesScanned, m.stats.BytesScanned/1048576, m.stats.DirsScanned, len(m.found), formatElapsed(m.elapsed))
-
-		if len(m.found) > 0 {
-			b.WriteString("\n")
-			b.WriteString(okStyle.Bold(true).Render("Found so far:"))
-			b.WriteString("\n")
-
-			budget := m.listBudget()
-
-			var start int
-
-			if len(m.found) > budget {
-				start = len(m.found) - budget
-			}
-
-			for _, mt := range m.found[start:] {
-				b.WriteString(m.foundLine(mt))
-				b.WriteString("\n")
-			}
-		}
-
-		if m.cancelled {
-			fmt.Fprintf(&b, "%s\n", warnStyle.Render("\nStopping after this file – pictures found so far will still be saved."))
-		} else {
-			fmt.Fprintf(&b, "%s\n", dimStyle.Render("\nPress q to stop early (pictures found so far are still saved)."))
-		}
-	case stateSaving:
-		b.WriteString(m.spinner.View())
-		b.WriteString(" Saving your pictures and zipping them up…\n")
-	case stateDone:
-		b.WriteString(m.doneView(w))
-	}
-
-	return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
-}
-
-func (m *tuiModel) optionsView() string {
-	var b strings.Builder
-
-	b.WriteString("\n")
-	fmt.Fprintf(&b, "%s\n", accentStyle.Render("Search options"))
-	b.WriteString(dimStyle.Render("Change anything you like, or just start looking with the defaults."))
-	b.WriteString("\n\n")
-
-	if m.optionError != "" {
-		fmt.Fprintf(&b, "%s\n\n", errorStyle.Render(m.optionError))
-	}
-
-	for _, warning := range m.optWarnings {
-		fmt.Fprintf(&b, "%s\n", warnStyle.Render(warning))
-	}
-
-	if len(m.optWarnings) > 0 {
-		b.WriteString("\n")
-	}
-
-	rowStart := func(idx int) {
-		if m.optCursor == idx {
-			b.WriteString("▸ ")
-		} else {
-			b.WriteString("  ")
-		}
-	}
-	toggleRow := func(idx int, label string, on bool) {
-		rowStart(idx)
-		b.WriteString(label)
-		b.WriteString("  ")
-
-		if on {
-			b.WriteString(okStyle.Bold(true).Render("on"))
-		} else {
-			b.WriteString(dimStyle.Render("off"))
-		}
-
-		b.WriteString("\n")
-	}
-	textRow := func(idx int, label string, input *textinput.Model) {
-		rowStart(idx)
-		b.WriteString(label)
-		b.WriteString("  ")
-
-		switch {
-		case m.editing && m.optCursor == idx:
-			b.WriteString(input.View())
-		case input.Value() != "":
-			b.WriteString(input.Value())
-		default:
-			b.WriteString(dimStyle.Render(input.Placeholder))
-		}
-
-		b.WriteString("\n")
-	}
-
-	toggleRow(optRowMedia, "Also scan Desktop, Downloads, Documents, Pictures, Movies and Videos", m.optMedia)
-	toggleRow(optRowPlain, "Plain text output instead of this display", m.optPlain)
-	textRow(optRowOut, "Save matches to", &m.optOut)
-	textRow(optRowExtras, "Also scan these folders or files (; separated)", &m.optExtras)
-	textRow(optRowHashes, "Custom hash list file (blank = built-in list)", &m.optHashes)
-	textRow(optRowMaxSize, "Skip files larger than (MB)", &m.optMax)
-	rowStart(optRowStart)
-	b.WriteString(accentStyle.Render("Start looking"))
-	b.WriteString("\n\n")
-	b.WriteString(dimStyle.Render("↑↓ choose • ←→ or Space to switch • Enter to edit or confirm • Esc back"))
-	b.WriteString("\n")
-
-	return b.String()
-}
-
 func (m *tuiModel) saveCmd() tea.Msg {
 	// Nothing found writes nothing, exactly as the plain run does.
 	if len(m.scanner.order) == 0 {
@@ -609,10 +489,7 @@ func (m *tuiModel) scanCmd() tea.Msg {
 }
 
 func (m *tuiModel) setToggleOpt(on bool) {
-	switch m.optCursor {
-	case optRowMedia:
-		m.optMedia = on
-	case optRowPlain:
+	if m.optCursor == optRowPlain {
 		m.optPlain = on
 	}
 }
@@ -634,7 +511,7 @@ func (m *tuiModel) startScanning() tea.Cmd {
 	return tea.Batch(m.scanCmd, m.tickCmd)
 }
 
-// rescanMediaFolders widens an empty search to the personal folders (--media), keeping everything already scanned out of the second pass.
+// rescanMediaFolders widens an empty search to the personal folders, keeping everything already scanned out of the second pass.
 func (m *tuiModel) rescanMediaFolders() (tea.Cmd, bool) {
 	c := &cacheDirs{
 		dirs: append([]string{}, m.dirs...),
@@ -694,7 +571,6 @@ func (m *tuiModel) startFromOptions() tea.Cmd {
 		extras: parseExtrasValue(m.optExtras.Value()),
 		hashFile: absPathString(m.optHashes.Value()),
 		maxSizeMB: parsed,
-		media: m.optMedia,
 		out: absPathString(m.optOut.Value()),
 	}
 
@@ -875,16 +751,11 @@ func (m *tuiModel) updateOptions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "right":
 		m.setToggleOpt(true)
 	case " ":
-		switch m.optCursor {
-		case optRowMedia:
-			m.optMedia = !m.optMedia
-		case optRowPlain:
+		if m.optCursor == optRowPlain {
 			m.optPlain = !m.optPlain
 		}
 	case "enter":
 		switch m.optCursor {
-		case optRowMedia:
-			m.optMedia = !m.optMedia
 		case optRowPlain:
 			m.optPlain = !m.optPlain
 		case optRowStart:
@@ -899,4 +770,158 @@ func (m *tuiModel) updateOptions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// writeLabel writes an options row label with any parenthesised aside de-emphasised.
+func writeLabel(b *strings.Builder, label string) {
+	if head, paren, ok := splitParen(label); ok {
+		b.WriteString(head)
+		b.WriteString(parenStyle.Render(paren))
+
+		return
+	}
+
+	b.WriteString(label)
+}
+
+func (m *tuiModel) View() string {
+	var b strings.Builder
+
+	w := m.contentWidth()
+
+	fmt.Fprintf(&b, "%s\n", titleStyle.Render("HALF LIFE JOURNAL IMAGE RECOVERY"))
+
+	if m.state == stateIntro {
+		b.WriteString(m.introView())
+		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+	}
+
+	if m.state == stateOptions {
+		b.WriteString(m.optionsView())
+		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+	}
+
+	var searching strings.Builder
+
+	fmt.Fprintf(&searching, "Searching your browser caches for %d still-missing pictures…", len(m.hashes))
+	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(searching.String()))
+
+	switch m.state {
+	case stateScanning:
+		where := m.current
+		if where == "" {
+			where = "Starting…"
+		}
+
+		b.WriteString(m.spinner.View())
+		b.WriteString(" Scanning ")
+		b.WriteString(tailPath(where, w-12))
+		b.WriteString("\n")
+		fmt.Fprintf(&b, "Scanned %d files (%d MB) in %d folders • found %d • %s elapsed\n", m.stats.FilesScanned, m.stats.BytesScanned/1048576, m.stats.DirsScanned, len(m.found), formatElapsed(m.elapsed))
+
+		if len(m.found) > 0 {
+			b.WriteString("\n")
+			b.WriteString(okStyle.Bold(true).Render("Found so far:"))
+			b.WriteString("\n")
+
+			budget := m.listBudget()
+
+			var start int
+
+			if len(m.found) > budget {
+				start = len(m.found) - budget
+			}
+
+			for _, mt := range m.found[start:] {
+				b.WriteString(m.foundLine(mt))
+				b.WriteString("\n")
+			}
+		}
+
+		if m.cancelled {
+			fmt.Fprintf(&b, "%s\n", warnStyle.Render("\nStopping after this file – pictures found so far will still be saved."))
+		} else {
+			b.WriteString(dimStyle.Render("\nPress q to stop early "))
+			b.WriteString(parenStyle.Render("(pictures found so far are still saved)."))
+			b.WriteString("\n")
+		}
+	case stateSaving:
+		b.WriteString(m.spinner.View())
+		b.WriteString(" Saving your pictures and zipping them up…\n")
+	case stateDone:
+		b.WriteString(m.doneView(w))
+	}
+
+	return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+}
+
+func (m *tuiModel) optionsView() string {
+	var b strings.Builder
+
+	b.WriteString("\n")
+	fmt.Fprintf(&b, "%s\n", accentStyle.Render("Search options"))
+	b.WriteString(dimStyle.Render("Change anything you like, or just start looking with the defaults."))
+	b.WriteString("\n\n")
+
+	if m.optionError != "" {
+		fmt.Fprintf(&b, "%s\n\n", errorStyle.Render(m.optionError))
+	}
+
+	for _, warning := range m.optWarnings {
+		fmt.Fprintf(&b, "%s\n", warnStyle.Render(warning))
+	}
+
+	if len(m.optWarnings) > 0 {
+		b.WriteString("\n")
+	}
+
+	rowStart := func(idx int) {
+		if m.optCursor == idx {
+			b.WriteString("▸ ")
+		} else {
+			b.WriteString("  ")
+		}
+	}
+	toggleRow := func(idx int, label string, on bool) {
+		rowStart(idx)
+		writeLabel(&b, label)
+		b.WriteString("  ")
+
+		if on {
+			b.WriteString(okStyle.Bold(true).Render("on"))
+		} else {
+			b.WriteString(dimStyle.Render("off"))
+		}
+
+		b.WriteString("\n")
+	}
+	textRow := func(idx int, label string, input *textinput.Model) {
+		rowStart(idx)
+		writeLabel(&b, label)
+		b.WriteString("  ")
+
+		switch {
+		case m.editing && m.optCursor == idx:
+			b.WriteString(input.View())
+		case input.Value() != "":
+			b.WriteString(input.Value())
+		default:
+			b.WriteString(dimStyle.Render(input.Placeholder))
+		}
+
+		b.WriteString("\n")
+	}
+
+	toggleRow(optRowPlain, "Plain text output instead of this display", m.optPlain)
+	textRow(optRowOut, "Save matches to", &m.optOut)
+	textRow(optRowExtras, "Also scan these folders or files (; separated)", &m.optExtras)
+	textRow(optRowHashes, "Custom hash list file (blank = built-in list)", &m.optHashes)
+	textRow(optRowMaxSize, "Skip files larger than (MB)", &m.optMax)
+	rowStart(optRowStart)
+	b.WriteString(accentStyle.Render("Start looking"))
+	b.WriteString("\n\n")
+	b.WriteString(dimStyle.Render("↑↓ choose • ←→ or Space to switch • Enter to edit or confirm • Esc back"))
+	b.WriteString("\n")
+
+	return b.String()
 }

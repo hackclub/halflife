@@ -146,32 +146,32 @@ func TestOptionsNavigationAndToggles(t *testing.T) {
 	m := testModel()
 	m.state = stateOptions
 
-	m.Update(keyOf(tea.KeyDown))
-
-	if m.optCursor != optRowPlain {
-		t.Fatalf("cursor = %d, want plain row", m.optCursor)
-	}
-
+	// The first row is the plain-output toggle: Space and arrows switch it.
 	m.Update(tea.KeyMsg{
 		Type: tea.KeyRunes,
 		Runes: []rune{' '},
 	})
 
 	if !m.optPlain {
-		t.Error("space should toggle plain output on")
+		t.Error("space on the plain row should toggle plain output on")
 	}
 
-	m.Update(keyOf(tea.KeyUp))
 	m.Update(keyOf(tea.KeyRight))
 
-	if !m.optMedia {
-		t.Error("right on the media row should turn it on")
+	if !m.optPlain {
+		t.Error("right on the plain row should keep it on")
 	}
 
 	m.Update(keyOf(tea.KeyLeft))
 
-	if m.optMedia {
-		t.Error("left on the media row should turn it off")
+	if m.optPlain {
+		t.Error("left on the plain row should turn it off")
+	}
+
+	m.Update(keyOf(tea.KeyDown))
+
+	if m.optCursor != optRowOut {
+		t.Fatalf("cursor = %d, want output row after one down", m.optCursor)
 	}
 
 	for range 10 {
@@ -184,16 +184,14 @@ func TestOptionsNavigationAndToggles(t *testing.T) {
 
 	view := m.View()
 
-	for _, want := range []string{
-		"Search options",
-		"Also scan Desktop",
-		"Plain text output",
-		"Save matches to",
-		"Start looking",
-	} {
+	for _, want := range []string{"Search options", "Plain text output", "Save matches to", "Start looking"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("options view missing %q:\n%s", want, view)
 		}
+	}
+
+	if strings.Contains(view, "Also scan Desktop") {
+		t.Errorf("personal folders should not be an options toggle any more:\n%s", view)
 	}
 }
 
@@ -320,7 +318,9 @@ func TestStartFromOptionsResolvesAndPlain(t *testing.T) {
 
 	m := testModel()
 	m.state = stateOptions
-	m.optMedia = true
+
+	m.optExtras.SetValue(filepath.Join(home, "Downloads"))
+
 	cmd := m.startFromOptions()
 
 	if m.state != stateScanning {
@@ -340,7 +340,7 @@ func TestStartFromOptionsResolvesAndPlain(t *testing.T) {
 	}
 
 	if !found {
-		t.Errorf("personal folders were not resolved: %v", m.resolvedDirs)
+		t.Errorf("extra folder was not resolved: %v", m.resolvedDirs)
 	}
 
 	if len(m.resolvedHashes) != len(embeddedHashes) {
@@ -349,7 +349,9 @@ func TestStartFromOptionsResolvesAndPlain(t *testing.T) {
 
 	plain := testModel()
 	plain.state = stateOptions
-	plain.optMedia = true
+
+	plain.optExtras.SetValue(filepath.Join(home, "Downloads"))
+
 	plain.optPlain = true
 	cmd = plain.startFromOptions()
 

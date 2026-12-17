@@ -188,7 +188,7 @@ func runPlain(opts *options, hashes map[string]hashInfo, dirs, extraFiles []stri
 
 	if len(s.order) == 0 {
 		fmt.Println("No matching cached images were found. Nothing was written.")
-		fmt.Println("If your browser cache is in a non-standard place, run again with --extra <path>, or --media to also scan Downloads/Pictures/Desktop/Documents.")
+		fmt.Println("If your browser cache is in a non-standard place, add it on the options screen when you run this in a terminal.")
 
 		return 0
 	}
@@ -196,7 +196,7 @@ func runPlain(opts *options, hashes map[string]hashInfo, dirs, extraFiles []stri
 	zipPath, err := saveMatches(opts.out, s.order)
 	if err != nil {
 		fmt.Printf("\nError: could not save recovered files to %s: %v\n", opts.out, err)
-		fmt.Println("Try a different output folder with --out <folder>.")
+		fmt.Println("Try a different output folder on the options screen when you run this in a terminal.")
 
 		return 1
 	}
