@@ -78,7 +78,8 @@ export interface PaletteUser {
 	slackId: string | null
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// The local part takes the characters RFC 5322 allows, so brackets, colons and quotes around an address (`<mailto:…>`, `(…)`) are not part of it.
+const EMAIL = /^[\w!#$%&'*+.=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+$/
 // Slack IDs start with U (users) or W (enterprise users), then uppercase letters and digits.
 const SLACK_ID = /^[UW][A-Z0-9]{6,}$/
 
@@ -101,7 +102,8 @@ export const exactUser = (query: string, users: PaletteUser[]): PaletteUser | un
 export const hasUserDirectory = (groups: AdminNavGroup[]): boolean =>
 	groups.some(group => group.items.some(item => item.href === "/admin/users"))
 
-const SLACK_ID_IN_TEXT = /\b[UW][A-Za-z0-9]{6,}\b/i
+// Copied text writes a Slack ID in capitals, and it is a whole word of its own: a word such as "Welcome" or a local part such as "U0BER1GR3GX@…" is not one.
+const SLACK_ID_IN_TEXT = /(?<![\w.+-])[UW][A-Z0-9]{6,}(?![\w@])/
 const EMAIL_IN_TEXT = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
 
 /**

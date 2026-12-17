@@ -144,6 +144,7 @@ describe("isUserIdentifier", () => {
 		expect(isUserIdentifier("ada")).toBe(false)
 		expect(isUserIdentifier("ada@")).toBe(false)
 		expect(isUserIdentifier("U12")).toBe(false)
+		expect(isUserIdentifier("<mailto:ada@example.com>")).toBe(false)
 	})
 })
 
@@ -189,7 +190,23 @@ describe("clipboardUserIdentifier", () => {
 
 	test("a Slack mention copied from a message answers with its ID", () => {
 		expect(clipboardUserIdentifier("<@U0BER1GR3GX>")).toBe("U0BER1GR3GX")
-		expect(clipboardUserIdentifier("ask <@u0ber1gr3gx|ada> please")).toBe("u0ber1gr3gx")
+		expect(clipboardUserIdentifier("ask <@U0BER1GR3GX|ada> please")).toBe("U0BER1GR3GX")
+	})
+
+	test("an email copied from a message answers with the address, not the word before it", () => {
+		expect(clipboardUserIdentifier("Welcome lewin@hackclub.com")).toBe("lewin@hackclub.com")
+		expect(clipboardUserIdentifier("Username: ada@example.com")).toBe("ada@example.com")
+		expect(clipboardUserIdentifier("Hi Uriel2026@example.com")).toBe("Uriel2026@example.com")
+	})
+
+	test("an email wrapped as a mailto link or in brackets answers with the bare address", () => {
+		expect(clipboardUserIdentifier("<mailto:ada@example.com>")).toBe("ada@example.com")
+		expect(clipboardUserIdentifier("<mailto:ada@example.com|ada@example.com>")).toBe("ada@example.com")
+		expect(clipboardUserIdentifier("(ada@example.com)")).toBe("ada@example.com")
+	})
+
+	test("an email whose local part looks like a Slack ID answers with the address", () => {
+		expect(clipboardUserIdentifier("U0BER1GR3GX@example.com")).toBe("U0BER1GR3GX@example.com")
 	})
 
 	test("the first identifier in copied text answers", () => {
