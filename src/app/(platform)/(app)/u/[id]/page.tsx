@@ -3,7 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Avatar } from "@/components/platform/Avatar"
 import { WeekPainting } from "@/components/platform/art"
-import { IconChevronLeft, IconClock, IconFilm, IconFlame, IconPencil } from "@/components/platform/icons"
+import { IconChevronLeft, IconClock, IconFilm, IconFlame, IconPencil, IconRosette } from "@/components/platform/icons"
 import { ProjectThumb } from "@/components/platform/ProjectThumb"
 import { ReportButton } from "@/components/platform/report/ReportButton"
 import { Panel } from "@/components/platform/ui"
@@ -42,8 +42,24 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
 				<IconChevronLeft className="text-base" /> {profile.isViewer ? "Your trail" : "Doomscroller"}
 			</Link>
 
+			{profile.profileBanner && (
+				<div
+					className="mt-5 flex items-center gap-3 rounded-xl border-2 border-coral-deep bg-gradient-to-r from-[#fff3f5] via-[#fdeaf0] to-[#fce6f3] px-5 py-3 text-left"
+					role="note"
+				>
+					<IconRosette className="shrink-0 text-[1.5rem] text-coral-deep" />
+					<p className="min-w-0 text-[0.92rem] leading-snug font-extrabold tracking-[-0.01em] text-coral-dark [text-wrap:balance]">
+						{profile.profileBanner}
+					</p>
+				</div>
+			)}
+
 			{/* ---------- who ---------- */}
-			<Panel className="mt-5 bg-paper px-5 py-5 sm:px-7 sm:py-6" radius={22} tone="line">
+			<Panel
+				className={`${profile.profileBanner ? "mt-3" : "mt-5"} bg-paper px-5 py-5 sm:px-7 sm:py-6`}
+				radius={22}
+				tone="line"
+			>
 				<div className="flex flex-wrap items-center gap-4 sm:gap-5">
 					<Avatar className="size-20 text-[2rem]" image={profile.image} name={profile.name} shape="tile" />
 					<div className="min-w-0 flex-1">

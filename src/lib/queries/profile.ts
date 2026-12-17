@@ -47,6 +47,8 @@ export interface ProfileData {
 	/** When they joined the program, epoch ms. */
 	joinedAt: number
 	name: string
+	/** Optional banner text set on the account, shown at the top of the profile. */
+	profileBanner: string | null
 	projects: ProfileProject[]
 	/** How many published reels they have in total, for the header. */
 	reelCount: number
@@ -71,6 +73,7 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 				"joinedProgramAt",
 				"lastStreakDate",
 				"name",
+				"profileBanner",
 				"slackId",
 			)
 			.first(),
@@ -167,12 +170,14 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 		}
 	})
 
+	const profileBanner = user.profileBanner?.trim()
 	return {
 		id: user.id,
 		image: avatarUrl(user),
 		isViewer: user.id === viewerId,
 		joinedAt: parseDbTimestamp(user.joinedProgramAt ?? user.createdAt).getTime(),
 		name: displayName(user, "A maker"),
+		profileBanner: profileBanner ? profileBanner : null,
 		projects: shaped,
 		reelCount: counts.count,
 		reels,

@@ -73,6 +73,16 @@ export function IconTrophy(p: P) {
 	)
 }
 
+export function IconRosette(p: P) {
+	return (
+		<Ico {...p}>
+			<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+			<path d="m9.2 16.2-1.4 4.4 4.2-1.8 4.2 1.8-1.4-4.4" />
+			<path d="m12 7.8.9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3Z" />
+		</Ico>
+	)
+}
+
 export function IconFlame(p: P) {
 	return (
 		<Ico {...p}>
