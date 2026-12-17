@@ -59,7 +59,7 @@ export default async function SaveJournalImagesPage() {
 						<p className="hand text-[0.98rem] leading-relaxed text-navy-soft">
 							{missing.count === 1 ? "1 picture is" : `${missing.count} pictures are`} still missing
 							{missing.projects.length > 0 ? <> from {missing.projects.join(", ")}</> : null}. If the recovery script
-							found them on this device, its zip will put them back.
+							found them, its zip will put them back.
 						</p>
 					</Panel>
 				) : (
