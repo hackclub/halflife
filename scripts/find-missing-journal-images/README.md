@@ -6,7 +6,7 @@ No dependencies to install and no network access: it is a single Go binary with 
 
 ## Run it without building
 
-Ask HQ for a prebuilt binary for your system (Windows, macOS, Linux), then double-click / run it in a terminal:
+Download the build for your system from the [releases page](https://github.com/hackclub/halflife/releases) (look for the recovery tool release), then run it in a terminal. Windows and macOS may warn that the download is from an unknown publisher because the binaries are unsigned: on Windows choose **More info → Run anyway**; on macOS right-click the file and choose **Open**. The tool makes no network requests, as described above.
 
 ```
 find-missing-journal-images
