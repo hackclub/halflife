@@ -44,12 +44,36 @@ func testModel() *tuiModel {
 		width: 100,
 		height: 40,
 		dirs: []string{"/tmp/cache-a", "/tmp/cache-b"},
-		extraFiles: []string{"/tmp/one-file"},
 	}
 
 	m.initOptionInputs()
 
 	return m
+}
+
+func TestDoneViewExtrasOffer(t *testing.T) {
+	m := testModel()
+	m.state = stateDone
+	m.hashes = map[string]hashInfo{}
+	m.mediaIncluded = true
+
+	if view := m.View(); !strings.Contains(view, "also scan a folder or file of your choice?") {
+		t.Errorf("exhausted caches and personal folders should offer one folder or file of choice:\n%s", view)
+	}
+
+	if !m.promptingExtras() {
+		t.Error("promptingExtras should be true before the extras offer is answered")
+	}
+
+	m.extrasDone = true
+
+	if view := m.View(); strings.Contains(view, "also scan a folder or file of your choice?") {
+		t.Errorf("after the extras pass the offer should be gone:\n%s", view)
+	}
+
+	if !strings.Contains(m.View(), "Press Enter to finish.") {
+		t.Error("after the extras pass only finishing should remain")
+	}
 }
 
 func TestDoneViewOffersMediaRescan(t *testing.T) {
@@ -65,6 +89,49 @@ func TestDoneViewOffersMediaRescan(t *testing.T) {
 
 	if view := m.View(); strings.Contains(view, "Do you want to scan them too?") {
 		t.Errorf("after a media rescan the offer should be gone:\n%s", view)
+	}
+}
+
+func TestExtrasInputSubmit(t *testing.T) {
+	dir := t.TempDir()
+	m := testModel()
+	m.state = stateExtras
+	m.mediaIncluded = true
+	m.extrasDone = false
+	m.dirs = []string{"/tmp/cache-a"}
+
+	m.extraInput.SetValue(dir)
+	m.Update(keyOf(tea.KeyEnter))
+
+	if m.state != stateScanning {
+		t.Fatalf("state = %v, want scanning after submitting a folder", m.state)
+	}
+
+	if !m.extrasDone {
+		t.Error("submitting should mark the extras pass done")
+	}
+
+	var found bool
+
+	for _, d := range m.scanDirs {
+		if d == dir {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Errorf("chosen folder not queued for scanning: %v", m.scanDirs)
+	}
+
+	missing := testModel()
+	missing.state = stateExtras
+	missing.mediaIncluded = true
+
+	missing.extraInput.SetValue("/nonexistent-recovery-test/path")
+	missing.Update(keyOf(tea.KeyEnter))
+
+	if missing.state != stateExtras || missing.extraError == "" {
+		t.Errorf("missing path should stay on the input with an error (state %v, error %q)", missing.state, missing.extraError)
 	}
 }
 
@@ -152,8 +219,8 @@ func TestOptionsNavigation(t *testing.T) {
 
 	m.Update(keyOf(tea.KeyDown))
 
-	if m.optCursor != optRowExtras {
-		t.Fatalf("cursor = %d, want extras row after one down", m.optCursor)
+	if m.optCursor != optRowMaxSize {
+		t.Fatalf("cursor = %d, want max-size row after one down", m.optCursor)
 	}
 
 	for range 10 {
@@ -172,7 +239,7 @@ func TestOptionsNavigation(t *testing.T) {
 		}
 	}
 
-	for _, gone := range []string{"Plain text output", "Custom hash list"} {
+	for _, gone := range []string{"Plain text output", "Custom hash list", "Also scan these folders"} {
 		if strings.Contains(view, gone) {
 			t.Errorf("options view should no longer offer %q:\n%s", gone, view)
 		}
@@ -232,7 +299,6 @@ func TestRescanMediaPrompt(t *testing.T) {
 	m.state = stateDone
 	m.hashes = map[string]hashInfo{}
 	m.dirs = []string{filepath.Join(home, "some-cache")}
-	m.extraFiles = nil
 	_, cmd := m.Update(tea.KeyMsg{
 		Type: tea.KeyEnter,
 	})
@@ -296,15 +362,14 @@ func TestStartFromOptionsResolves(t *testing.T) {
 
 	t.Setenv("HOME", home)
 
-	if err := os.MkdirAll(filepath.Join(home, "Downloads"), 0o755); err != nil {
+	cacheDir := filepath.Join(home, ".cache", "google-chrome")
+
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	m := testModel()
 	m.state = stateOptions
-
-	m.optExtras.SetValue(filepath.Join(home, "Downloads"))
-
 	cmd := m.startFromOptions()
 
 	if m.state != stateScanning {
@@ -318,13 +383,13 @@ func TestStartFromOptionsResolves(t *testing.T) {
 	var found bool
 
 	for _, d := range m.dirs {
-		if d == filepath.Join(home, "Downloads") {
+		if d == cacheDir {
 			found = true
 		}
 	}
 
 	if !found {
-		t.Errorf("extra folder was not resolved: %v", m.dirs)
+		t.Errorf("browser cache folder was not resolved: %v", m.dirs)
 	}
 
 	if len(m.hashes) != len(embeddedHashes) {

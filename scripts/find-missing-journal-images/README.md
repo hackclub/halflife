@@ -2,7 +2,7 @@
 
 A small standalone tool that looks for copies of the Half Life journal pictures lost in the December 2026 upload sweep inside your browser caches, and zips up anything it finds. Upload the zip at https://halflife.hackclub.com/save-journal-images (while signed in) and each picture goes back to the journal that lost it.
 
-No dependencies to install and no network access: it is a single Go binary with no command-line flags. In a terminal it explains what it does, asks for confirmation, then offers an options screen (output folder, extra folders, size cap) before the search. Piping its output instead gives plain text lines with the defaults.
+No dependencies to install and no network access: it is a single Go binary with no command-line flags. In a terminal it explains what it does, asks for confirmation, then offers an options screen (output folder, size cap) before the search. Piping its output instead gives plain text lines with the defaults.
 
 ## Run it without building
 
@@ -12,9 +12,9 @@ Ask HQ for a prebuilt binary for your system (Windows, macOS, Linux), then doubl
 find-missing-journal-images
 ```
 
-Answer Yes to start, change anything on the options screen if you need to (turning on personal folders also looks in Desktop, Downloads, Documents, Pictures, Movies and Videos), and press Enter on **Start looking**. If the first search finds nothing, it asks whether to scan those personal folders too.
+Answer Yes to start, change the output folder or size cap on the options screen if you need to, and press Enter on **Start looking** to search your browser caches. If that finds nothing, it asks whether to scan your personal folders too (Desktop, Downloads, Documents, Pictures, Movies and Videos); if that also finds nothing, it offers one folder or file of your choice as a last resort.
 
-Matches are saved to `~/lost-journal-matches` (changeable on the options screen) as `<hash>.<ext>` files with a `matches.json`, plus `lost-journal-matches.zip` beside the folder. It writes nothing when it finds nothing. Press `q` in the display to stop early — pictures found so far are still saved.
+Matches are saved to `~/lost-journal-matches` (changeable on the options screen) as `<hash>.<ext>` files with a `matches.json`, plus `lost-journal-matches.zip` beside the folder. It writes nothing when it finds nothing. Press `Esc` in the display to stop early — pictures found so far are still saved.
 
 ## Build it yourself
 

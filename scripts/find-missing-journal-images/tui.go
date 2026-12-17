@@ -44,7 +44,7 @@ type (
 	tuiModel struct {
 		opts *options
 		hashes map[string]hashInfo
-		dirs, extraFiles []string
+		dirs []string
 		scanner *scanner
 		program *tea.Program
 		spinner spinner.Model
@@ -59,10 +59,12 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
-		mediaIncluded, mediaDeclined, introDeclined bool
+		mediaIncluded, mediaDeclined, introDeclined, extrasDone, extrasDeclined bool
+		extraError string
+		scanDirs, scanFiles []string
 		optCursor int
 		editing bool
-		optOut, optExtras, optMax textinput.Model
+		optOut, optMax, extraInput textinput.Model
 		optionError string
 		optWarnings []string
 	}
@@ -74,6 +76,7 @@ const (
 	stateScanning
 	stateSaving
 	stateDone
+	stateExtras
 )
 
 // The options screen replaces the old command-line flags: everything the flags could
@@ -82,7 +85,6 @@ const (
 
 const (
 	optRowOut = iota
-	optRowExtras
 	optRowMaxSize
 	optRowStart
 	optRowCount
@@ -93,7 +95,7 @@ const (
 // The palette is picked for a dark terminal background: every colour below clears
 // comfortably against black, where the old programme purples and navy did not.
 var (
-	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF"))
+	titleStyle = lipgloss.NewStyle().Bold(true).Underline(true).Foreground(lipgloss.Color("#FFFFFF"))
 	okStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#35D99A"))
 	dimStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#7FB3D5"))
 	parenStyle = lipgloss.NewStyle().Faint(true).Foreground(lipgloss.Color("#B0B5BC"))
@@ -217,8 +219,6 @@ func (m *tuiModel) focusedInput() *textinput.Model {
 	switch m.optCursor {
 	case optRowOut:
 		return &m.optOut
-	case optRowExtras:
-		return &m.optExtras
 	case optRowMaxSize:
 		return &m.optMax
 	}
@@ -252,7 +252,7 @@ func (m *tuiModel) foundLine(mt *match) string {
 
 func (m *tuiModel) initOptionInputs() {
 	m.optOut = newOptInput(m.opts.out, "~/lost-journal-matches")
-	m.optExtras = newOptInput("", "~/some/folder or file; separate several with ;")
+	m.extraInput = newOptInput("", "~/some/folder or file; separate several with ;")
 	m.optMax = newOptInput("100", "100")
 }
 
@@ -304,8 +304,9 @@ func (m *tuiModel) introView() string {
 	b.WriteString(parenStyle.Render("(Chrome, Chromium, Helium, Brave,"))
 	b.WriteString("\n")
 	b.WriteString(parenStyle.Render("  Edge, Vivaldi, Opera, Firefox and Safari)"))
-	b.WriteString(", plus any extra folders\n")
-	b.WriteString("  you choose on the next screen.\n")
+	b.WriteString(". If nothing turns\n")
+	b.WriteString("  up there or in your personal folders, it offers one folder or\n")
+	b.WriteString("  file of your choice as a last resort.\n")
 	b.WriteString("• Reads those cache files and checks each picture-shaped chunk\n")
 	b.WriteString("  against the fingerprints ")
 	b.WriteString(parenStyle.Render("(SHA-256 hashes)"))
@@ -320,8 +321,8 @@ func (m *tuiModel) introView() string {
 	b.WriteString("• It does ")
 	b.WriteString(boldStyle.Render("not"))
 	b.WriteString(" read your passwords, cookies, browsing history, messages\n")
-	b.WriteString("  or documents – only browser cache files, plus any extra folders\n")
-	b.WriteString("  you explicitly choose on the next screen.\n")
+	b.WriteString("  or documents – only browser cache files, plus the one folder\n")
+	b.WriteString("  or file you explicitly choose at the end, if it comes to that.\n")
 	b.WriteString("• It does ")
 	b.WriteString(boldStyle.Render("not"))
 	b.WriteString(" change or delete anything in your browser: reading only.\n")
@@ -392,10 +393,18 @@ func (m *tuiModel) doneView(w int) string {
 			fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
 		}
 
-		b.WriteString("If your browser keeps its cache somewhere unusual, add it on the options screen and search again.\n")
-
-		if m.mediaIncluded {
+		if m.mediaIncluded && !m.extrasDone {
+			b.WriteString("Still nothing in your personal folders.\n\n")
+			b.WriteString(boldStyle.Render("Do you want to also scan a folder or file of your choice?"))
+			b.WriteString("  ")
+			b.WriteString(confirmChoice("Yes", !m.extrasDeclined))
+			b.WriteString("   ")
+			b.WriteString(confirmChoice("No", m.extrasDeclined))
 			b.WriteString("\n")
+			fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
+		}
+
+		if m.extrasDone {
 			b.WriteString(dimStyle.Render("Press Enter to finish."))
 		}
 
@@ -445,6 +454,16 @@ func (m *tuiModel) doneView(w int) string {
 	return b.String()
 }
 
+// promptingExtras reports whether the results screen is currently asking about one folder or file of the maker's choice, offered only once caches and personal folders have both come up empty.
+func (m *tuiModel) promptingExtras() bool {
+	return m.state == stateDone && len(m.found) == 0 && m.mediaIncluded && !m.extrasDone
+}
+
+// promptingPersonal reports whether the results screen is currently asking about personal folders.
+func (m *tuiModel) promptingPersonal() bool {
+	return m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded
+}
+
 func (m *tuiModel) saveCmd() tea.Msg {
 	// Nothing found writes nothing, exactly as the plain run does.
 	if len(m.scanner.order) == 0 {
@@ -476,7 +495,7 @@ func (m *tuiModel) scanCmd() tea.Msg {
 		})
 	}
 
-	m.scanner.run(m.extraFiles, m.dirs)
+	m.scanner.run(m.scanFiles, m.scanDirs)
 	m.program.Send(scanFinishedMsg{})
 
 	return nil
@@ -515,20 +534,21 @@ func (m *tuiModel) rescanMediaFolders() (tea.Cmd, bool) {
 		known[d] = true
 	}
 
-	var added bool
+	var addedDirs []string
 
 	for _, d := range c.dirs {
 		if !known[d] {
-			added = true
+			addedDirs = append(addedDirs, d)
 		}
 	}
 
-	if !added {
+	if len(addedDirs) == 0 {
 		return nil, false
 	}
 
 	m.dirs = c.dirs
-	m.extraFiles = nil
+	m.scanDirs = addedDirs
+	m.scanFiles = nil
 	m.scanner = newScanner(m.opts, m.hashes)
 	m.found = nil
 	m.stats = scanStats{}
@@ -541,6 +561,80 @@ func (m *tuiModel) rescanMediaFolders() (tea.Cmd, bool) {
 	m.mediaDeclined = false
 
 	return m.startScanning(), true
+}
+
+// startExtrasScan validates the chosen paths and scans only what has not been scanned already.
+func (m *tuiModel) startExtrasScan() tea.Cmd {
+	m.extraError = ""
+	paths := parseExtrasValue(m.extraInput.Value())
+
+	if len(paths) == 0 {
+		m.extraError = "Type a folder or file path first."
+
+		return nil
+	}
+
+	c := &cacheDirs{
+		dirs: append([]string{}, m.dirs...),
+	}
+
+	var files, problems []string
+
+	for _, path := range paths {
+		switch st, err := os.Stat(path); {
+		case err != nil:
+			problems = append(problems, "Not found: "+path)
+		case st.Mode().IsRegular():
+			files = append(files, path)
+		case st.IsDir():
+			c.add(path)
+		default:
+			problems = append(problems, "Not a folder or file: "+path)
+		}
+	}
+
+	if len(problems) > 0 {
+		m.extraError = strings.Join(problems, " ")
+
+		return nil
+	}
+
+	known := map[string]bool{}
+
+	for _, d := range m.dirs {
+		known[d] = true
+	}
+
+	var newDirs []string
+
+	for _, d := range c.dirs {
+		if !known[d] {
+			newDirs = append(newDirs, d)
+		}
+	}
+
+	if len(newDirs) == 0 && len(files) == 0 {
+		m.extraError = "Those folders have already been scanned. Try a different folder or file."
+
+		return nil
+	}
+
+	m.extraInput.Blur()
+
+	m.dirs = c.dirs
+	m.scanDirs = newDirs
+	m.scanFiles = files
+	m.extrasDone = true
+	m.scanner = newScanner(m.opts, m.hashes)
+	m.found = nil
+	m.stats = scanStats{}
+	m.current = ""
+	m.cancelled = false
+	m.zipPath = ""
+	m.saveErr = nil
+	m.exitCode = 0
+
+	return m.startScanning()
 }
 
 // startFromOptions validates the choices, resolves folders and the hash list, and either
@@ -556,7 +650,6 @@ func (m *tuiModel) startFromOptions() tea.Cmd {
 	}
 
 	opts := &options{
-		extras: parseExtrasValue(m.optExtras.Value()),
 		maxSizeMB: parsed,
 		out: absPathString(m.optOut.Value()),
 	}
@@ -565,7 +658,7 @@ func (m *tuiModel) startFromOptions() tea.Cmd {
 	m.optWarnings = warnings
 
 	if len(dirs) == 0 && len(extras) == 0 {
-		m.optionError = "No browser cache folders were found. Turn on personal folders or add an extra folder or file above."
+		m.optionError = "No browser cache folders were found on this computer."
 
 		return nil
 	}
@@ -573,8 +666,8 @@ func (m *tuiModel) startFromOptions() tea.Cmd {
 	m.opts = opts
 	m.hashes = hashes
 	m.dirs = dirs
-	m.extraFiles = extras
-	m.mediaIncluded = opts.media
+	m.scanDirs = dirs
+	m.scanFiles = extras
 	m.scanner = newScanner(opts, hashes)
 
 	return m.startScanning()
@@ -645,6 +738,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateOptions(msg)
 		}
 
+		if m.state == stateExtras {
+			return m.updateExtrasInput(msg)
+		}
+
 		switch msg.String() {
 		case "ctrl+c", "esc", "q":
 			if m.state == stateScanning && !m.cancelled {
@@ -659,19 +756,35 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 		case "left":
-			if m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded {
+			if m.promptingPersonal() {
 				m.mediaDeclined = false
 			}
+
+			if m.promptingExtras() {
+				m.extrasDeclined = false
+			}
 		case "right":
-			if m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded {
+			if m.promptingPersonal() {
 				m.mediaDeclined = true
+			}
+
+			if m.promptingExtras() {
+				m.extrasDeclined = true
 			}
 		case "enter":
 			if m.state == stateDone {
-				if len(m.found) == 0 && !m.mediaIncluded && !m.mediaDeclined {
+				if m.promptingPersonal() && !m.mediaDeclined {
 					if cmd, ok := m.rescanMediaFolders(); ok {
 						return m, cmd
 					}
+				}
+
+				if m.promptingExtras() && !m.extrasDeclined {
+					m.state = stateExtras
+
+					m.extraInput.Focus()
+
+					return m, textinput.Blink
 				}
 
 				return m, tea.Quit
@@ -731,6 +844,28 @@ func (m *tuiModel) updateOptions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m *tuiModel) updateExtrasInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.extraInput.Blur()
+
+		m.extrasDone = true
+		m.state = stateDone
+
+		return m, nil
+	case "enter":
+		return m, m.startExtrasScan()
+	}
+
+	var cmd tea.Cmd
+
+	m.extraInput, cmd = m.extraInput.Update(msg)
+
+	return m, cmd
+}
+
 // writeLabel writes an options row label with any parenthesised aside de-emphasised.
 func writeLabel(b *strings.Builder, label string) {
 	if head, paren, ok := splitParen(label); ok {
@@ -757,6 +892,11 @@ func (m *tuiModel) View() string {
 
 	if m.state == stateOptions {
 		b.WriteString(m.optionsView())
+		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+	}
+
+	if m.state == stateExtras {
+		b.WriteString(m.extrasView())
 		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
 	}
 
@@ -800,7 +940,7 @@ func (m *tuiModel) View() string {
 		if m.cancelled {
 			fmt.Fprintf(&b, "%s\n", warnStyle.Render("\nStopping after this file – pictures found so far will still be saved."))
 		} else {
-			b.WriteString(dimStyle.Render("\nPress q to stop early "))
+			b.WriteString(dimStyle.Render("\nPress Esc to stop early "))
 			b.WriteString(parenStyle.Render("(pictures found so far are still saved)."))
 			b.WriteString("\n")
 		}
@@ -859,12 +999,32 @@ func (m *tuiModel) optionsView() string {
 	}
 
 	textRow(optRowOut, "Save matches to", &m.optOut)
-	textRow(optRowExtras, "Also scan these folders or files (; separated)", &m.optExtras)
 	textRow(optRowMaxSize, "Skip files larger than (MB)", &m.optMax)
 	rowStart(optRowStart)
 	b.WriteString(accentStyle.Render("Start looking"))
 	b.WriteString("\n\n")
 	b.WriteString(dimStyle.Render("↑↓ choose • ←→ or Space to switch • Enter to edit or confirm • Esc back"))
+	b.WriteString("\n")
+
+	return b.String()
+}
+
+func (m *tuiModel) extrasView() string {
+	var b strings.Builder
+
+	b.WriteString("\n")
+	fmt.Fprintf(&b, "%s\n\n", accentStyle.Render("One folder or file of your choice"))
+	b.WriteString("Type the path of a folder or file the tool has not looked in yet – a browser\n")
+	b.WriteString("cache in an unusual place, a backup drive, wherever copies might be.\n")
+	b.WriteString("Separate several paths with ; and press Enter to scan them.\n\n")
+
+	if m.extraError != "" {
+		fmt.Fprintf(&b, "%s\n\n", errorStyle.Render(m.extraError))
+	}
+
+	b.WriteString(m.extraInput.View())
+	b.WriteString("\n\n")
+	b.WriteString(dimStyle.Render("Enter to scan • Esc to finish without it"))
 	b.WriteString("\n")
 
 	return b.String()
