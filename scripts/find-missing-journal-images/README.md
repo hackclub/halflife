@@ -34,6 +34,6 @@ GOOS=linux   GOARCH=amd64 go build -o find-missing-journal-images-linux .
 
 ## Notes
 
-- The still-missing hash list is embedded from the December 2026 incident snapshot (the same payload the original JavaScript version carried). `--hashes <file.json>` accepts a replacement list: a JSON object mapping `sha256 -> {"e": "png", "p": ["Project"]}`, or that JSON text as a JSON string.
+- The still-missing hash list is embedded as a plain list in `hashes_data.go` (the December 2026 incident snapshot — the same hashes the original JavaScript version carried). `--hashes <file.json>` accepts a replacement list: a JSON object mapping `sha256 -> {"e": "png", "p": ["Project"]}`, or that JSON text as a JSON string.
 - Scans Chrome/Chromium/Helium/Brave/Edge/Vivaldi/Opera/Firefox/Safari caches on macOS, Linux and Windows, including Snap and Flatpak installs on Linux.
 - Files larger than `--max-size-mb` (default 100) are skipped unread.

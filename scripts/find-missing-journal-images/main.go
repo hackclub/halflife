@@ -1,19 +1,11 @@
-// Command find-missing-journal-images recovers Half Life journal images lost in the
-// December 2026 upload sweep, from copies still sitting in a browser cache.
+// Command find-missing-journal-images recovers Half Life journal images lost in the December 2026 upload sweep, from copies still sitting in a browser cache.
 //
-// It scans the local browser caches (Chrome/Chromium/Helium/Brave/Edge/Vivaldi/Opera/
-// Firefox/Safari, on macOS/Linux/Windows) for cached image bytes whose SHA-256 matches
-// one of the still-missing images. Matching images are saved and zipped for upload at
-// /save-journal-images on Half Life. No network access; writes only when matches are found.
+// It scans the local browser caches (Chrome/Chromium/Helium/Brave/Edge/Vivaldi/Opera/ Firefox/Safari, on macOS/Linux/Windows) for cached image bytes whose SHA-256 matches one of the still-missing images. Matching images are saved and zipped for upload at /save-journal-images on Half Life. No network access; writes only when matches are found.
 package main
 
 import (
-	"bytes"
-	"compress/gzip"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -70,30 +62,13 @@ func isTerminal(f *os.File) bool {
 }
 
 func loadHashes(overridePath string) (map[string]hashInfo, error) {
-	var raw []byte
+	if overridePath == "" {
+		return embeddedHashes, nil
+	}
 
-	if overridePath != "" {
-		var err error
-
-		raw, err = os.ReadFile(overridePath)
-		if err != nil {
-			return nil, fmt.Errorf("could not read hash list from %s: %w", overridePath, err)
-		}
-	} else {
-		compressed, err := base64.StdEncoding.DecodeString(payload)
-		if err != nil {
-			return nil, fmt.Errorf("could not read hash list: %w", err)
-		}
-
-		gz, err := gzip.NewReader(bytes.NewReader(compressed))
-		if err != nil {
-			return nil, fmt.Errorf("could not read hash list: %w", err)
-		}
-
-		raw, err = io.ReadAll(gz)
-		if err != nil {
-			return nil, fmt.Errorf("could not read hash list: %w", err)
-		}
+	raw, err := os.ReadFile(overridePath)
+	if err != nil {
+		return nil, fmt.Errorf("could not read hash list from %s: %w", overridePath, err)
 	}
 
 	// A hash file may hold the JSON text itself, double-encoded the way the original script accepted.
