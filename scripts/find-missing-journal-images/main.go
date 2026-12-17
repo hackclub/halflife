@@ -167,8 +167,9 @@ func runPlain(opts *options, hashes map[string]hashInfo, dirs, extraFiles []stri
 		zipSize = st.Size()
 	}
 
-	fmt.Printf("\nFound %d matching image%s! Saved to %s (%s)\n", len(s.order), plural(len(s.order)), opts.out, formatBytes(picturesBytes))
-	fmt.Printf("Created %s (%s)\n", zipPath, formatBytes(zipSize))
+	// Bold filepaths in plain output too, matching the display.
+	fmt.Printf("\nFound %d matching image%s! Saved to \x1b[1m%s\x1b[0m (%s)\n", len(s.order), plural(len(s.order)), opts.out, formatBytes(picturesBytes))
+	fmt.Printf("Created \x1b[1m%s\x1b[0m (%s)\n", zipPath, formatBytes(zipSize))
 	fmt.Println("Upload that zip at https://halflife.hackclub.com/save-journal-images to put the pictures back.")
 
 	return 0
