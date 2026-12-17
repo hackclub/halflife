@@ -17,6 +17,7 @@ import {
 	withHoursJustification,
 	withTechnicalFeatures,
 } from "@/lib/review-platform/justification"
+import { githubRepoFrom } from "@/lib/review-platform/repo"
 import type { ReviewDetail, ReviewViewer, UnifiedReviewDetail } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
 
@@ -114,13 +115,11 @@ function UnifiedReviewInner({
 	}
 
 	const byKey = new Map(detail.fields.map(column => [column.key, column]))
-	const laidOut = new Set([...REQUIRED.map(layout => layout.key), ...HIDDEN])
+	// A design's code and playable URLs are its repo, set at hand-in, so they sit with the other fields.
+	const shown: readonly Layout[] =
+		detail.kind === "design" ? REQUIRED.filter(l => l.key !== "codeUrl" && l.key !== "playableUrl") : REQUIRED
+	const laidOut = new Set([...shown.map(layout => layout.key), ...HIDDEN])
 	const other: Layout[] = detail.fields.filter(column => !laidOut.has(column.key)).map(column => ({ key: column.key }))
-	// A design's Playable URL is its repo, so the two are one field that writes both, unless an override already split them.
-	const oneUrl = detail.kind === "design" && initial.codeUrl === initial.playableUrl
-	const shown: readonly Layout[] = oneUrl
-		? REQUIRED.filter(l => l.key !== "playableUrl").map(l => (l.key === "codeUrl" ? { ...l, span: 4 } : l))
-		: REQUIRED
 	const age = ageFrom(initial.birthday ?? "")
 	const currentValue = (key: string): string => values[key] ?? ""
 	const edited = (key: string): boolean => currentValue(key).trim() !== (byKey.get(key)?.generated ?? "").trim()
@@ -130,11 +129,11 @@ function UnifiedReviewInner({
 		|| !sameList(screenshots, detail.screenshots)
 	const sent = detail.sent !== null
 	const outsideAge = age === null || age < 13 || age > 18
-	const hasFlags = detail.kind === "build" || sent || outsideAge || detail.airtableProblem !== null
+	const notGithub = detail.kind === "design" && githubRepoFrom(currentValue("codeUrl")) === null
+	const hasFlags = detail.kind === "build" || notGithub || sent || outsideAge || detail.airtableProblem !== null
 
 	function setField(key: string, value: string): void {
-		const both = oneUrl && key === "codeUrl"
-		setValues(current => ({ ...current, [key]: value, ...(both ? { playableUrl: value } : {}) }))
+		setValues(current => ({ ...current, [key]: value }))
 		setSaved(false)
 	}
 
@@ -168,7 +167,6 @@ function UnifiedReviewInner({
 				key={layout.key}
 				layout={layout}
 				onChange={value => setField(layout.key, value)}
-				oneUrl={oneUrl}
 				onReset={() => setField(layout.key, def.generated)}
 				onToggleExpanded={() => setExpanded(open => !open)}
 				value={currentValue(layout.key)}
@@ -335,6 +333,15 @@ function UnifiedReviewInner({
 													? "This build was handed in with a write-up instead of a demo video, so there is no Playable URL to send."
 													: "No playable video URL was generated for this build, so it cannot be sent to Unified until one is added below."
 												: null}
+										</p>
+									</Paper>
+								) : null}
+								{notGithub ? (
+									<Paper variant="flag">
+										<p className="field__hint">
+											{currentValue("codeUrl").trim() === ""
+												? "This design has no code URL."
+												: `The code URL isn't a GitHub repo link: ${currentValue("codeUrl")}`}
 										</p>
 									</Paper>
 								) : null}

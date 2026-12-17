@@ -8,7 +8,7 @@ const labelOf = (field: UnifiedField): string => field.label.replace(/^Optional 
 /**
  * One field of the unified record: its label, a reset back to the generated value once edited, and the input or textarea holding the admin's value.
  *
- * The form owns the values; this piece only renders one field's slice and reports edits back. A design's code URL writes the playable URL too (`oneUrl`), which the parent's change handler owns.
+ * The form owns the values; this piece only renders one field's slice and reports edits back.
  */
 export function UnifiedFieldInput({
 	def,
@@ -18,7 +18,6 @@ export function UnifiedFieldInput({
 	onChange,
 	onReset,
 	onToggleExpanded,
-	oneUrl,
 	value,
 }: {
 	def: UnifiedField
@@ -28,7 +27,6 @@ export function UnifiedFieldInput({
 	onChange(value: string): void
 	onReset(): void
 	onToggleExpanded(): void
-	oneUrl: boolean
 	value: string
 }): ReactNode {
 	const { key, rows, span } = layout
@@ -37,7 +35,7 @@ export function UnifiedFieldInput({
 		<div className={["field", span ? `unified__span-${span}` : ""].filter(Boolean).join(" ")}>
 			<div className="unified__label">
 				<label className="field__label" htmlFor={id}>
-					{oneUrl && key === "codeUrl" ? "Code & Playable URL" : labelOf(def)}
+					{labelOf(def)}
 				</label>
 				<span>
 					{edited ? (
