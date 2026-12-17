@@ -386,6 +386,20 @@ func TestIntroConfirmation(t *testing.T) {
 	}
 }
 
+func TestIntroShowsVersion(t *testing.T) {
+	oldVersion, oldDate := version, buildDate
+
+	defer func() {
+		version, buildDate = oldVersion, oldDate
+	}()
+
+	version, buildDate = "recovery-v1.2.3", "2026-12-17"
+
+	if view := testModel().View(); !strings.Contains(view, "recovery-v1.2.3") || !strings.Contains(view, "2026-12-17") {
+		t.Errorf("intro should show the version stamp:\n%s", view)
+	}
+}
+
 func TestIntroViewExplainsAndAsks(t *testing.T) {
 	view := testModel().View()
 

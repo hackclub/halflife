@@ -28,6 +28,15 @@ type (
 	}
 )
 
+var (
+	buildDate string
+
+	// loadHashes is the embedded missing-image list from hashes_data.go, plain and auditable;
+	// there is no custom-list option any more.
+	// version and buildDate are stamped at release time with -ldflags -X main.version=... -X main.buildDate=...
+	version = "dev"
+)
+
 // defaultOptions are the settings the interactive options screen starts from, and what a
 // non-terminal run uses as-is: built-in hash list, no personal folders, no extra paths.
 func defaultOptions() *options {
@@ -56,8 +65,6 @@ func isTerminal(f *os.File) bool {
 	return term.IsTerminal(int(f.Fd()))
 }
 
-// loadHashes is the embedded missing-image list from hashes_data.go, plain and auditable;
-// there is no custom-list option any more.
 func loadHashes() map[string]hashInfo {
 	return embeddedHashes
 }
@@ -202,4 +209,15 @@ func main() {
 	}
 
 	os.Exit(runPlain(opts, hashes, dirs, extraFiles))
+}
+
+func versionLabel() string {
+	switch {
+	case version == "dev":
+		return "Development build"
+	case buildDate != "":
+		return fmt.Sprintf("Version %s · built %s", version, buildDate)
+	}
+
+	return "Version " + version
 }

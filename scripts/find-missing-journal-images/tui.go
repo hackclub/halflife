@@ -324,6 +324,7 @@ func (m *tuiModel) introView() string {
 	var b strings.Builder
 
 	b.WriteString("\n")
+	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(versionLabel()))
 	b.WriteString("Some Half Life journal pictures were lost when the website had an upload\n")
 	b.WriteString("accident in December. Your browser may still hold a copy of each one\n")
 	b.WriteString("in its cache – this tool goes looking for them and zips up anything\n")
