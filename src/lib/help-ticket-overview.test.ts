@@ -68,6 +68,8 @@ describe("buildHelpTicketOverview", () => {
 		const [today, week, month] = overview.windows
 		expect(today).toEqual({
 			closed: 1,
+			closedAsStale: 0,
+			closedAsSuperseded: 0,
 			closedWithinHour: 1,
 			days: 1,
 			helperClosed: 1,
@@ -78,6 +80,8 @@ describe("buildHelpTicketOverview", () => {
 		})
 		expect(week).toEqual({
 			closed: 3,
+			closedAsStale: 0,
+			closedAsSuperseded: 0,
 			closedWithinHour: 1,
 			days: 7,
 			helperClosed: 2,
@@ -227,6 +231,7 @@ describe("buildHelpTicketOverview", () => {
 		const overview = buildHelpTicketOverview(
 			[
 				closed(30 * MINUTE_MS, HOUR_MS),
+				{ ...closed(DAY_MS, HOUR_MS), closeReason: "helped" },
 				{ ...closed(DAY_MS, HOUR_MS), closeReason: "stale" },
 				{ ...closed(DAY_MS, 2 * HOUR_MS), closeReason: "superseded" },
 			],
@@ -235,5 +240,20 @@ describe("buildHelpTicketOverview", () => {
 		)
 		expect(overview.helpers.map(h => h.slackId)).toEqual(["helper-1"])
 		expect(overview.helpers[0]).toMatchObject({ today: 1, total: 1 })
+		// The breakdown counts the helped close as a helper's, and superseded and stale each in their own column.
+		const [today] = overview.windows
+		expect(today).toMatchObject({
+			closed: 4,
+			closedAsStale: 1,
+			closedAsSuperseded: 1,
+			helperClosed: 2,
+			selfResolved: 0,
+		})
+		expect(overview.daily.at(-1)).toMatchObject({
+			closedAsStale: 1,
+			closedAsSuperseded: 1,
+			helperClosed: 2,
+			selfClosed: 0,
+		})
 	})
 })

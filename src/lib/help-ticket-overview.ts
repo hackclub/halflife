@@ -23,17 +23,21 @@ export const TICKET_RECENT_DAYS = 30
 export interface TicketWindow {
 	/** Tickets closed in the window, by anyone. */
 	closed: number
+	/** Tickets closed in the window as stale from the admin tickets page. */
+	closedAsStale: number
+	/** Tickets closed in the window as superseded from the admin tickets page. */
+	closedAsSuperseded: number
 	/** Tickets closed in the window (by `resolvedAt`) within an hour of opening. */
 	closedWithinHour: number
 	/** The window's length in days (`1` is today, not the last 24 hours). */
 	days: number
-	/** Tickets closed in the window by someone other than their author. */
+	/** Tickets closed in the window by someone other than their author, not as superseded or stale: an answered close, or a staff helped close. */
 	helperClosed: number
 	/** Median open-to-close time for tickets closed in the window, or null for none. */
 	medianCloseMs: number | null
 	/** Tickets opened in the window. */
 	opened: number
-	/** Tickets closed in the window by their own author ("I'm all set"). */
+	/** Tickets closed in the window by their own author ("I'm all set"), not as superseded or stale. */
 	selfResolved: number
 	/** Tickets opened in the window and still unresolved now. */
 	stillOpen: number
@@ -41,8 +45,12 @@ export interface TicketWindow {
 
 /** One program-timezone day of the flow chart, and the recent backlog's size at its end. */
 export interface TicketDay {
+	/** Tickets closed that day as stale from the admin tickets page. */
+	closedAsStale: number
+	/** Tickets closed that day as superseded from the admin tickets page. */
+	closedAsSuperseded: number
 	day: string
-	/** Tickets closed that day by someone other than their author. */
+	/** Tickets closed that day by someone other than their author, not as superseded or stale. */
 	helperClosed: number
 	/** Tickets opened that day and in the last-30-days set, unresolved at the day's end (now for today). */
 	openAtEnd: number
@@ -143,6 +151,12 @@ const closeMsOf = (ticket: OverviewTicket): number =>
 const isSelfResolved = (ticket: OverviewTicket): boolean =>
 	ticket.closedBySlackId !== null && ticket.closedBySlackId === ticket.authorSlackId
 
+/** Whether the ticket closed as superseded from the admin tickets page. */
+const isSuperseded = (ticket: OverviewTicket): boolean => ticket.closeReason === "superseded"
+
+/** Whether the ticket closed as stale from the admin tickets page. */
+const isStale = (ticket: OverviewTicket): boolean => ticket.closeReason === "stale"
+
 /**
  * The help-ticket queues as they stand, and how they have been moving.
  *
@@ -155,7 +169,9 @@ const isSelfResolved = (ticket: OverviewTicket): boolean =>
  *
  * Closures are counted by `resolvedAt`, openings by `createdAt`, on the day each happened. A self-resolution (the
  * author clicking "I'm all set") is reported apart from a helper's close everywhere, and never earns the author a
- * place on the helpers board, matching the daily Slack summary's leaderboard.
+ * place on the helpers board, matching the daily Slack summary's leaderboard. Closures as superseded or stale from
+ * the admin tickets page sit apart from both, so a clear-out never reads as help given, while a staff helped close
+ * still counts as a helper's.
  */
 export function buildHelpTicketOverview(
 	tickets: readonly OverviewTicket[],
@@ -183,12 +199,15 @@ export function buildHelpTicketOverview(
 		const closed = closedRows.filter(ticket => (ticket.resolvedAt?.getTime() ?? 0) >= from)
 		return {
 			closed: closed.length,
+			closedAsStale: closed.filter(isStale).length,
+			closedAsSuperseded: closed.filter(isSuperseded).length,
 			closedWithinHour: closed.filter(ticket => closeMsOf(ticket) <= HOUR_MS).length,
 			days,
-			helperClosed: closed.filter(ticket => !isSelfResolved(ticket)).length,
+			helperClosed: closed.filter(ticket => !isSelfResolved(ticket) && !isSuperseded(ticket) && !isStale(ticket))
+				.length,
 			medianCloseMs: median(closed.map(closeMsOf)),
 			opened: opened.length,
-			selfResolved: closed.filter(isSelfResolved).length,
+			selfResolved: closed.filter(ticket => isSelfResolved(ticket) && !isSuperseded(ticket) && !isStale(ticket)).length,
 			stillOpen: opened.filter(ticket => ticket.resolvedAt === null).length,
 		}
 	})
@@ -197,7 +216,15 @@ export function buildHelpTicketOverview(
 		calendarDay(new Date(nowMs - (TICKET_OVERVIEW_DAYS - 1) * DAY_MS), timeZone),
 		calendarDay(now, timeZone),
 	)
-	const daily: TicketDay[] = dayKeys.map(day => ({ day, helperClosed: 0, openAtEnd: 0, opened: 0, selfClosed: 0 }))
+	const daily: TicketDay[] = dayKeys.map(day => ({
+		closedAsStale: 0,
+		closedAsSuperseded: 0,
+		day,
+		helperClosed: 0,
+		openAtEnd: 0,
+		opened: 0,
+		selfClosed: 0,
+	}))
 	const byDay = new Map(daily.map(row => [row.day, row]))
 	for (const ticket of tickets) {
 		const openedRow = byDay.get(calendarDay(ticket.createdAt, timeZone))
@@ -205,7 +232,9 @@ export function buildHelpTicketOverview(
 		if (!ticket.resolvedAt) continue
 		const closedRow = byDay.get(calendarDay(ticket.resolvedAt, timeZone))
 		if (!closedRow) continue
-		if (isSelfResolved(ticket)) closedRow.selfClosed += 1
+		if (isSuperseded(ticket)) closedRow.closedAsSuperseded += 1
+		else if (isStale(ticket)) closedRow.closedAsStale += 1
+		else if (isSelfResolved(ticket)) closedRow.selfClosed += 1
 		else closedRow.helperClosed += 1
 	}
 	for (const row of daily) {
