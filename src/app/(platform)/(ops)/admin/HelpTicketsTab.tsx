@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { HelpLeaderboard } from "@/app/components/admin/HelpLeaderboard"
 import {
+	CLOSE_COLOR,
 	TICKET_WEEKDAYS,
 	TicketFlowChart,
 	TicketHeatmap,
@@ -67,6 +68,8 @@ export async function HelpTicketsTab() {
 						"Closed",
 						"By helpers",
 						"Self-resolved",
+						"Superseded",
+						"Stale",
 						"Still open",
 						"Median to close",
 						"Within an hour",
@@ -79,6 +82,8 @@ export async function HelpTicketsTab() {
 							<td className="hl-mono">{fmtInt(w.closed)}</td>
 							<td className="hl-mono">{fmtInt(w.helperClosed)}</td>
 							<td className="hl-mono">{fmtInt(w.selfResolved)}</td>
+							<td className="hl-mono">{fmtInt(w.closedAsSuperseded)}</td>
+							<td className="hl-mono">{fmtInt(w.closedAsStale)}</td>
 							<td className="hl-mono">{fmtInt(w.stillOpen)}</td>
 							<td className="hl-mono">{formatAgoMs(w.medianCloseMs)}</td>
 							<td className="hl-mono">{fmtInt(w.closedWithinHour)}</td>
@@ -86,10 +91,11 @@ export async function HelpTicketsTab() {
 					))}
 				</Table>
 				<p className="hl-hint hl-note">
-					Bars are tickets closed that day, split by who closed them; the dark tick is tickets opened that day. A tick
-					above its bar is a day the queue grew. &quot;Closed&quot; counts the click that resolved the ticket that day,
-					whenever it was opened; &quot;still open&quot; counts tickets opened in the window with no resolution yet.
-					Days are the program timezone&apos;s; hover a day for its counts.
+					Bars are tickets closed that day, split by who closed them and why, superseded and stale staff closes apart
+					from help given; the dark tick is tickets opened that day. A tick above its bar is a day the queue grew.
+					&quot;Closed&quot; counts the click that resolved the ticket that day, whenever it was opened; &quot;still
+					open&quot; counts tickets opened in the window with no resolution yet. Days are the program timezone&apos;s;
+					hover a day for its counts.
 				</p>
 			</Panel>
 
@@ -120,12 +126,14 @@ export async function HelpTicketsTab() {
 					<Panel title="Resolutions, 30 days">
 						<ShareDonut
 							centerLabel="closed"
-							colors={["var(--color-teal)", "var(--color-coin)"]}
+							colors={[CLOSE_COLOR.helper, CLOSE_COLOR.self, CLOSE_COLOR.superseded, CLOSE_COLOR.stale]}
 							empty="No tickets were closed in the last 30 days."
-							measure="Tickets closed in the last 30 days by who closed them"
+							measure="Tickets closed in the last 30 days by how they closed"
 							rows={[
 								{ label: "By helpers", value: month?.helperClosed ?? 0 },
 								{ label: "Self-resolved", value: month?.selfResolved ?? 0 },
+								{ label: "Closed as superseded", value: month?.closedAsSuperseded ?? 0 },
+								{ label: "Closed as stale", value: month?.closedAsStale ?? 0 },
 							]}
 						/>
 					</Panel>
