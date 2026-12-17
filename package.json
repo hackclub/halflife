@@ -88,7 +88,7 @@
 		"zod": "^4.6.7"
 	},
 	"dependencies": {
-		"@anthropic-ai/sdk": "^1.21.0",
+		"@anthropic-ai/sdk": "^1.22.0",
 		"@better-auth/kysely-adapter": "1.7.30",
 		"@orpc/client": "2.0.0-beta.55",
 		"@orpc/server": "2.0.0-beta.55",
@@ -102,10 +102,10 @@
 		"fzstd": "0.1.1",
 		"highlight.js": "11.12.0",
 		"isomorphic-dompurify": "^4.10.0",
-		"kysely": "^0.29.9",
+		"kysely": "^0.29.10",
 		"libarchive-wasm": "1.2.0",
 		"marked": "18.4.1",
-		"next": "^16.5.1",
+		"next": "^16.5.3",
 		"occt-import-js": "0.0.23",
 		"papaparse": "5.7.1",
 		"pdfjs-dist": "6.5.438",
