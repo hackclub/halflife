@@ -51,7 +51,7 @@ type (
 		state tuiState
 		width, height int
 		current string
-		stats scanStats
+		stats, baseStats scanStats
 		found []*match
 		started time.Time
 		elapsed time.Duration
@@ -59,7 +59,7 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
-		mediaIncluded, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit, forceStopped bool
+		personalDone, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit, forceStopped bool
 		extraError string
 		scanDirs, scanFiles []string
 		optCursor int
@@ -237,6 +237,11 @@ func (m *tuiModel) contentWidth() int {
 	return w
 }
 
+// extrasPending reports whether the folder-or-file-of-choice stage is still to come.
+func (m *tuiModel) extrasPending() bool {
+	return m.personalDone && !m.extrasDone
+}
+
 func (m *tuiModel) focusedInput() *textinput.Model {
 	switch m.optCursor {
 	case optRowOut:
@@ -376,6 +381,22 @@ func (m *tuiModel) listBudget() int {
 	return budget
 }
 
+// personalPending reports whether the personal-folders stage is still to come, whatever earlier stages found.
+func (m *tuiModel) personalPending() bool {
+	return !m.personalDone
+}
+
+// promptBlock renders one Yes/No question with arrow-key selection.
+func (m *tuiModel) promptBlock(b *strings.Builder, question string, declined bool) {
+	b.WriteString(questionStyle.Render(question))
+	b.WriteString("  ")
+	b.WriteString(confirmChoice("Yes", !declined))
+	b.WriteString("   ")
+	b.WriteString(confirmChoice("No", declined))
+	b.WriteString("\n")
+	fmt.Fprintf(b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
+}
+
 func (m *tuiModel) doneView(w int) string {
 	var b strings.Builder
 
@@ -415,29 +436,14 @@ func (m *tuiModel) doneView(w int) string {
 		b.WriteString(boldStyle.Render("No matching cached images were found. "))
 		b.WriteString("Nothing was written.\n\n")
 
-		if !m.mediaIncluded {
+		switch {
+		case m.personalPending():
 			b.WriteString("We could search your personal folders for pictures instead.\n\n")
-			b.WriteString(questionStyle.Render("Do you want to scan them too?"))
-			b.WriteString("  ")
-			b.WriteString(confirmChoice("Yes", !m.mediaDeclined))
-			b.WriteString("   ")
-			b.WriteString(confirmChoice("No", m.mediaDeclined))
-			b.WriteString("\n")
-			fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
-		}
-
-		if m.mediaIncluded && !m.extrasDone {
+			m.promptBlock(&b, "Do you want to scan them too?", m.mediaDeclined)
+		case m.extrasPending():
 			b.WriteString("Still nothing in your personal folders.\n\n")
-			b.WriteString(questionStyle.Render("Do you want to also scan a folder or file of your choice?"))
-			b.WriteString("  ")
-			b.WriteString(confirmChoice("Yes", !m.extrasDeclined))
-			b.WriteString("   ")
-			b.WriteString(confirmChoice("No", m.extrasDeclined))
-			b.WriteString("\n")
-			fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
-		}
-
-		if m.extrasDone {
+			m.promptBlock(&b, "Do you want to also scan a folder or file of your choice?", m.extrasDeclined)
+		default:
 			b.WriteString(dimStyle.Render("Press Enter to finish."))
 		}
 
@@ -477,34 +483,47 @@ func (m *tuiModel) doneView(w int) string {
 		fmt.Fprintf(&b, "%s\n", dimStyle.Render(more.String()))
 	}
 
+	if m.personalPending() {
+		b.WriteString("We could also search your personal folders for pictures.\n\n")
+		m.promptBlock(&b, "Do you want to scan them too?", m.mediaDeclined)
+
+		return b.String()
+	}
+
+	if m.extrasPending() {
+		b.WriteString("There may be more in a folder or file of your choice.\n\n")
+		m.promptBlock(&b, "Do you want to also scan a folder or file of your choice?", m.extrasDeclined)
+
+		return b.String()
+	}
+
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "Saved to %s\n", m.opts.out)
 	fmt.Fprintf(&b, "Created %s\n\n", m.zipPath)
 	b.WriteString(boldStyle.Render("Upload that zip at halflife.hackclub.com/save-journal-images"))
 	b.WriteString(" to put the pictures back.\n")
-	fmt.Fprintf(&b, "%s\n\n", okStyle.Render("Thank you – every picture back helps someone's journal tell the truth."))
 	b.WriteString(dimStyle.Render("Press Enter to finish."))
 
 	return b.String()
 }
 
-// promptingExtras reports whether the results screen is currently asking about one folder or file of the maker's choice, offered only once caches and personal folders have both come up empty.
+// promptingExtras reports whether the results screen is currently asking about one folder or file of the maker's choice, offered only once caches and personal folders have both been covered.
 func (m *tuiModel) promptingExtras() bool {
-	return m.state == stateDone && len(m.found) == 0 && m.mediaIncluded && !m.extrasDone
+	return m.state == stateDone && m.extrasPending()
 }
 
 // promptingPersonal reports whether the results screen is currently asking about personal folders.
 func (m *tuiModel) promptingPersonal() bool {
-	return m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded
+	return m.state == stateDone && m.personalPending()
 }
 
 func (m *tuiModel) saveCmd() tea.Msg {
 	// Nothing found writes nothing, exactly as the plain run does.
-	if len(m.scanner.order) == 0 {
+	if len(m.found) == 0 {
 		return saveFinishedMsg{}
 	}
 
-	zipPath, err := saveMatches(m.opts.out, m.scanner.order)
+	zipPath, err := saveMatches(m.opts.out, m.found)
 
 	return saveFinishedMsg{
 		zipPath: zipPath,
@@ -547,8 +566,13 @@ func (m *tuiModel) tickCmd() tea.Msg {
 func (m *tuiModel) startScanning() tea.Cmd {
 	m.state = stateScanning
 	m.forceStopped = false
-	m.started = time.Now()
+
+	if m.started.IsZero() {
+		m.started = time.Now()
+	}
+
 	m.elapsed = 0
+	m.stats = m.baseStats
 
 	return tea.Batch(m.scanCmd, m.tickCmd)
 }
@@ -585,14 +609,12 @@ func (m *tuiModel) rescanMediaFolders() (tea.Cmd, bool) {
 	m.scanDirs = addedDirs
 	m.scanFiles = nil
 	m.scanner = newScanner(m.opts, m.hashes)
-	m.found = nil
-	m.stats = scanStats{}
 	m.current = ""
 	m.cancelled = false
 	m.zipPath = ""
 	m.saveErr = nil
 	m.exitCode = 0
-	m.mediaIncluded = true
+	m.personalDone = true
 	m.mediaDeclined = false
 
 	return m.startScanning(), true
@@ -661,8 +683,6 @@ func (m *tuiModel) startExtrasScan() tea.Cmd {
 	m.scanFiles = files
 	m.extrasDone = true
 	m.scanner = newScanner(m.opts, m.hashes)
-	m.found = nil
-	m.stats = scanStats{}
 	m.current = ""
 	m.cancelled = false
 	m.zipPath = ""
@@ -720,7 +740,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Progress callbacks only fire every 2000 files, which can leave the counters
 			// sitting still for over a second on a slow stretch; poll them on the tick so
 			// the display tracks the scan continuously however few files completed.
-			if snap := m.scanner.statsSnapshot(); snap != m.stats {
+			if snap := addScanStats(m.baseStats, m.scanner.statsSnapshot()); snap != m.stats {
 				m.stats = snap
 			}
 
@@ -741,8 +761,16 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case matchFoundMsg:
 		m.found = append(m.found, msg.match)
 	case scanFinishedMsg:
-		m.stats = m.scanner.stats
+		m.baseStats = addScanStats(m.baseStats, m.scanner.stats)
+		m.stats = m.baseStats
 		m.elapsed = time.Since(m.started)
+
+		if m.personalPending() || m.extrasPending() {
+			m.state = stateDone
+
+			return m, nil
+		}
+
 		m.state = stateSaving
 
 		return m, m.saveCmd
@@ -825,22 +853,32 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "enter":
 			if m.state == stateDone {
-				if m.promptingPersonal() && !m.mediaDeclined {
+				if m.promptingPersonal() {
+					if m.mediaDeclined {
+						m.personalDone = true
+						m.mediaDeclined = false
+
+						return m, nil
+					}
+
 					if cmd, ok := m.rescanMediaFolders(); ok {
 						return m, cmd
 					}
 				}
 
-				if m.promptingExtras() && !m.extrasDeclined {
+				if m.promptingExtras() {
+					if m.extrasDeclined {
+						m.extrasDone = true
+						m.state = stateSaving
+
+						return m, m.saveCmd
+					}
+
 					m.state = stateExtras
 
 					m.extraInput.Focus()
 
 					return m, textinput.Blink
-				}
-
-				if m.promptingPersonal() || m.promptingExtras() {
-					m.declinedExit = true
 				}
 
 				return m, tea.Quit
@@ -908,6 +946,13 @@ func (m *tuiModel) updateExtrasInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.extraInput.Blur()
 
 		m.extrasDone = true
+
+		if len(m.found) > 0 {
+			m.state = stateSaving
+
+			return m, m.saveCmd
+		}
+
 		m.state = stateDone
 
 		return m, nil

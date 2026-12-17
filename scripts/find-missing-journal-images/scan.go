@@ -85,6 +85,18 @@ var (
 	}
 )
 
+// addScanStats sums two stages' counters for the cumulative display.
+func addScanStats(a, b scanStats) scanStats {
+	return scanStats{
+		BytesScanned: a.BytesScanned + b.BytesScanned,
+		DirsScanned: a.DirsScanned + b.DirsScanned,
+		FilesScanned: a.FilesScanned + b.FilesScanned,
+		FilesSkipped: a.FilesSkipped + b.FilesSkipped,
+		FilesTooLarge: a.FilesTooLarge + b.FilesTooLarge,
+		DirsUnreadable: a.DirsUnreadable + b.DirsUnreadable,
+	}
+}
+
 func gifLength(buf []byte, off int) int {
 	if off+13 > len(buf) {
 		return 0

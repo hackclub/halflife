@@ -120,7 +120,7 @@ func TestDoneViewExtrasOffer(t *testing.T) {
 	m := testModel()
 	m.state = stateDone
 	m.hashes = map[string]hashInfo{}
-	m.mediaIncluded = true
+	m.personalDone = true
 
 	if view := m.View(); !strings.Contains(view, "also scan a folder or file of your choice?") {
 		t.Errorf("exhausted caches and personal folders should offer one folder or file of choice:\n%s", view)
@@ -150,7 +150,7 @@ func TestDoneViewOffersMediaRescan(t *testing.T) {
 		t.Errorf("empty result should offer the media rescan:\n%s", view)
 	}
 
-	m.mediaIncluded = true
+	m.personalDone = true
 
 	if view := m.View(); strings.Contains(view, "Do you want to scan them too?") {
 		t.Errorf("after a media rescan the offer should be gone:\n%s", view)
@@ -161,7 +161,7 @@ func TestExtrasInputSubmit(t *testing.T) {
 	dir := t.TempDir()
 	m := testModel()
 	m.state = stateExtras
-	m.mediaIncluded = true
+	m.personalDone = true
 	m.extrasDone = false
 	m.dirs = []string{"/tmp/cache-a"}
 
@@ -190,13 +190,55 @@ func TestExtrasInputSubmit(t *testing.T) {
 
 	missing := testModel()
 	missing.state = stateExtras
-	missing.mediaIncluded = true
+	missing.personalDone = true
 
 	missing.extraInput.SetValue("/nonexistent-recovery-test/path")
 	missing.Update(keyOf(tea.KeyEnter))
 
 	if missing.state != stateExtras || missing.extraError == "" {
 		t.Errorf("missing path should stay on the input with an error (state %v, error %q)", missing.state, missing.extraError)
+	}
+}
+
+func TestFoundStillOffersLaterStages(t *testing.T) {
+	m := testModel()
+	m.state = stateDone
+	m.hashes = map[string]hashInfo{}
+	m.found = []*match{
+		{
+			Hash: strings.Repeat("a", 64),
+			Ext: "png",
+			Projects: []string{"PixxCraft"},
+		},
+	}
+	view := m.View()
+
+	if !strings.Contains(view, "We could also search your personal folders") {
+		t.Errorf("finding images in caches should still offer personal folders:\n%s", view)
+	}
+
+	if !strings.Contains(view, "Thank you for helping to save Half Life!") {
+		t.Errorf("finding images should show the celebration:\n%s", view)
+	}
+
+	if strings.Contains(view, "Saved to") {
+		t.Errorf("nothing should be saved before the later stages are answered:\n%s", view)
+	}
+
+	m.personalDone = true
+
+	if view := m.View(); !strings.Contains(view, "also scan a folder or file of your choice?") {
+		t.Errorf("after personal folders the extras offer should appear even with finds:\n%s", view)
+	}
+
+	m.extrasDone = true
+
+	if view := m.View(); !strings.Contains(view, "Saved to") {
+		t.Errorf("after every stage the saved lines should appear:\n%s", view)
+	}
+
+	if strings.Contains(m.View(), "tell the truth") {
+		t.Error("the old thank-you line should be gone")
 	}
 }
 
@@ -376,7 +418,7 @@ func TestRescanMediaPrompt(t *testing.T) {
 		t.Fatalf("state = %v, want scanning after confirming Yes", m.state)
 	}
 
-	if !m.mediaIncluded {
+	if !m.personalDone {
 		t.Error("media should count as included after the rescan")
 	}
 
@@ -410,23 +452,27 @@ func TestRescanMediaPrompt(t *testing.T) {
 		t.Fatal("right arrow should move the rescan choice to No")
 	}
 
-	_, quitCmd := decliner.Update(tea.KeyMsg{
+	decliner.Update(tea.KeyMsg{
 		Type: tea.KeyEnter,
 	})
-	if quitCmd == nil {
-		t.Fatal("confirming No should quit")
+
+	if decliner.state != stateDone || !decliner.personalDone {
+		t.Errorf("declining personal folders should advance to the extras offer (state %v, personalDone %v)", decliner.state, decliner.personalDone)
 	}
 
-	if _, ok := quitCmd().(tea.QuitMsg); !ok {
-		t.Error("confirming No should produce a quit message")
+	if decliner.declinedExit {
+		t.Error("declining personal folders should not be a declined exit")
 	}
 
-	if decliner.state != stateDone || decliner.mediaIncluded {
-		t.Errorf("declining should stay done without rescanning (state %v, mediaIncluded %v)", decliner.state, decliner.mediaIncluded)
-	}
+	decliner.Update(tea.KeyMsg{
+		Type: tea.KeyRight,
+	})
+	decliner.Update(tea.KeyMsg{
+		Type: tea.KeyEnter,
+	})
 
-	if !decliner.declinedExit {
-		t.Error("choosing No at the rescan prompt should mark a declined exit")
+	if decliner.state != stateSaving {
+		t.Errorf("declining the extras offer should save and finish (state %v)", decliner.state)
 	}
 }
 
