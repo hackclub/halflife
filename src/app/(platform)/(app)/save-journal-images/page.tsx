@@ -33,7 +33,16 @@ export default async function SaveJournalImagesPage() {
 					<h2 className="label mb-2 text-violet-deep">How this works</h2>
 					<ol className="hand grid list-decimal gap-1 pl-5 text-[0.98rem] leading-relaxed text-navy-soft">
 						<li>
-							Run the recovery script we sent you – it searches your browser cache for copies of the missing pictures.
+							Download and run the{" "}
+							<a
+								className="font-bold text-violet-deep underline decoration-violet decoration-2 underline-offset-2 transition-colors hover:text-navy"
+								href="https://github.com/hackclub/halflife/blob/main/scripts/find-missing-journal-images.mjs"
+								rel="noreferrer"
+								target="_blank"
+							>
+								recovery script
+							</a>{" "}
+							– it searches your browser cache for copies of the missing pictures.
 						</li>
 						<li>
 							Drop the zip it makes below. Pictures and matches.json go in together, exactly as the script left them.
