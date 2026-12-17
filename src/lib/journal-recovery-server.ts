@@ -1,9 +1,18 @@
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
-import type { JournalReference } from "@/lib/journal-recovery"
-import db from "@/lib/prisma8"
+import { logAuditTx } from "@/lib/audit"
+import { appendLedgerEntry, lockUserCredit } from "@/lib/currency"
+import { AuditAction, LedgerKind } from "@/lib/enums"
+import {
+	coinsAwardedForRecovery,
+	type JournalReference,
+	RECOVERY_BANNER_LINK,
+	RECOVERY_BANNER_TEXT,
+} from "@/lib/journal-recovery"
+import db, { type DbOrTx } from "@/lib/prisma8"
 import { reviewImageKeys } from "@/lib/review-platform/missing-images"
 import { containsPattern } from "@/lib/text"
+import { isRecord } from "@/lib/unknown"
 import { contentHashFromName, keysInMarkdown, parseObjectKey } from "@/lib/uploads/referenced"
 
 /**
@@ -131,4 +140,75 @@ export async function missingJournalImagesForUser(userId: string): Promise<Missi
 		if (title) projects.push(title)
 	}
 	return { count, projects }
+}
+
+/** What one recovery earned the maker who sent the pictures back. */
+export interface RecoveryCredit {
+	bannerGranted: boolean
+	coinsAwarded: number
+}
+
+/** The distinct picture hashes this maker has ever been credited with saving back, from their own recovery audit rows. */
+async function creditedRecoveryHashes(tx: DbOrTx, userId: string): Promise<Set<string>> {
+	const rows = await tx.orm.public.AuditLog.where({ action: AuditAction.USER_UPDATE_SESSION, actorId: userId })
+		.select("metadata")
+		.all()
+	const hashes = new Set<string>()
+	for (const row of rows) {
+		const { metadata } = row
+		if (!isRecord(metadata) || !Array.isArray(metadata.recoveredJournalImages)) continue
+		for (const entry of metadata.recoveredJournalImages)
+			if (isRecord(entry) && typeof entry.hash === "string" && /^[0-9a-f]{64}$/.test(entry.hash)) hashes.add(entry.hash)
+	}
+	return hashes
+}
+
+/**
+ * Credit one recovery: mint its coins, grant the banner on a first save-back, and write the audit row the next recovery counts from – one transaction under the maker's credit lock.
+ *
+ * Coins are one per ten distinct pictures over everything the maker has ever saved back (see `coinsAwardedForRecovery`), so the audit rows are the registry: the hashes in them are the credited set, and this recovery's fresh hashes are the ones not yet in it. The banner lands only on a profile with no banner yet, so an award someone already holds is never overwritten by helping.
+ */
+export function recordRecoveryCredit(
+	userId: string,
+	actorEmail: string | null,
+	bucketed: readonly { hash: string; key: string }[],
+	request: { ip: string | null; userAgent: string | null },
+): Promise<RecoveryCredit> {
+	return db.transaction(async tx => {
+		await lockUserCredit(tx, userId)
+		const credited = await creditedRecoveryHashes(tx, userId)
+		const fresh = new Set(bucketed.map(entry => entry.hash).filter(hash => !credited.has(hash)))
+		const coinsAwarded = coinsAwardedForRecovery(credited.size, fresh.size)
+
+		if (coinsAwarded > 0)
+			await appendLedgerEntry(tx, {
+				amount: coinsAwarded,
+				kind: LedgerKind.JOURNAL_RECOVERY,
+				note: "Recovered journal images",
+				userId,
+			})
+
+		let bannerGranted = false
+		if (fresh.size > 0) {
+			const me = await tx.orm.public.User.whereUnique({ id: userId }).select("profileBanner").first()
+			if (me && !me.profileBanner?.trim()) {
+				await tx.orm.public.User.where({ id: userId }).update({
+					profileBanner: RECOVERY_BANNER_TEXT,
+					profileBannerLink: RECOVERY_BANNER_LINK,
+				})
+				bannerGranted = true
+			}
+		}
+
+		await logAuditTx(tx, {
+			action: AuditAction.USER_UPDATE_SESSION,
+			actorEmail,
+			actorId: userId,
+			ip: request.ip,
+			metadata: { recoveredJournalImages: bucketed.map(entry => ({ hash: entry.hash, key: entry.key })) },
+			targetType: "UploadedObject",
+			userAgent: request.userAgent,
+		})
+		return { bannerGranted, coinsAwarded }
+	})
 }

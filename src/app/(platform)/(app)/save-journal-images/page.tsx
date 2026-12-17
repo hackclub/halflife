@@ -40,7 +40,8 @@ export default async function SaveJournalImagesPage() {
 						</li>
 						<li>
 							Each picture is checked against its filename, then saved back to the journal entry that lost it. No
-							editing.
+							editing – and every ten distinct pictures you save back earns a coin, with the Helped save Half Life
+							banner on your profile for saving any.
 						</li>
 					</ol>
 				</Panel>

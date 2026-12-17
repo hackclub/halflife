@@ -6,6 +6,7 @@ import { displayName } from "@/lib/display-name"
 import { Phase, PostStatus, Theme } from "@/lib/enums"
 import { type FeedItem, getCreatorReels } from "@/lib/feed"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
+import { RECOVERY_BANNER_TEXT } from "@/lib/journal-recovery"
 import { round2 } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
@@ -40,6 +41,8 @@ export interface ProfileProject {
 }
 
 export interface ProfileData {
+	/** Whether the banner is the journal-recovery award, which the profile draws blue rather than in the award coral. */
+	bannerIsRecovery: boolean
 	id: string
 	image: string | null
 	/** Whether the viewer is looking at their own profile. */
@@ -181,6 +184,7 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 			? rawBannerLink
 			: null
 	return {
+		bannerIsRecovery: profileBanner === RECOVERY_BANNER_TEXT,
 		id: user.id,
 		image: avatarUrl(user),
 		isViewer: user.id === viewerId,

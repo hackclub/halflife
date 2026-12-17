@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { zipSync } from "fflate"
 import {
 	classifyRecoveredEntry,
+	coinsAwardedForRecovery,
 	extractZipEntries,
 	hashFromEntryName,
 	MAX_RECOVERED_IMAGE_BYTES,
@@ -90,6 +91,20 @@ describe("extractZipEntries", () => {
 	test("is not a zip when the bytes are not one", () => {
 		expect(() => extractZipEntries(Buffer.from("definitely not a zip"))).toThrow("not a readable zip")
 		expect(() => extractZipEntries(Buffer.alloc(0))).toThrow("not a readable zip")
+	})
+})
+
+describe("coinsAwardedForRecovery", () => {
+	test("credits one coin per ten distinct pictures, on the cumulative count", () => {
+		expect(coinsAwardedForRecovery(0, 0)).toBe(0)
+		expect(coinsAwardedForRecovery(0, 9)).toBe(0)
+		expect(coinsAwardedForRecovery(0, 10)).toBe(1)
+		expect(coinsAwardedForRecovery(0, 25)).toBe(2)
+		// One at a time lands on the same coins as one zip: the tenth picture earns it, whenever it arrives.
+		expect(coinsAwardedForRecovery(9, 1)).toBe(1)
+		expect(coinsAwardedForRecovery(10, 9)).toBe(0)
+		expect(coinsAwardedForRecovery(19, 2)).toBe(1)
+		expect(coinsAwardedForRecovery(20, 10)).toBe(1)
 	})
 })
 

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { z } from "zod"
-import { IconCheck, IconUpload, IconWarning, IconX } from "@/components/platform/icons"
+import { IconCheck, IconCoin, IconUpload, IconWarning, IconX } from "@/components/platform/icons"
 import { Button, buttonClass } from "@/components/platform/ui"
 import { errorMessage } from "@/lib/api-error"
 import { cx } from "@/lib/cx"
@@ -32,6 +32,8 @@ interface ZipResults {
 }
 
 const recoveryResponseSchema = z.object({
+	bannerGranted: z.boolean(),
+	coinsAwarded: z.number(),
 	files: z.array(
 		z.object({
 			destinations: z.array(z.string()),
@@ -46,9 +48,12 @@ const recoveryResponseSchema = z.object({
 })
 
 /** Read a recovery response, or throw the server's own refusal in words a maker can act on. */
-async function uploadRecoveryZip(
-	file: File,
-): Promise<{ files: RecoveryFileResult[]; stillMissingForYou: number | null }> {
+async function uploadRecoveryZip(file: File): Promise<{
+	bannerGranted: boolean
+	coinsAwarded: number
+	files: RecoveryFileResult[]
+	stillMissingForYou: number | null
+}> {
 	const form = new FormData()
 	form.append("file", file)
 	const res = await fetch("/api/journal-recovery", { body: form, method: "POST" })
@@ -78,6 +83,8 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 	const [progress, setProgress] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [results, setResults] = useState<ZipResults[]>([])
+	const [coinsAwarded, setCoinsAwarded] = useState(0)
+	const [bannerGranted, setBannerGranted] = useState(false)
 	// The count the last upload reported, against the server count it was reported under: a refresh brings a new server count, and that takes over again.
 	const [reportedMissing, setReportedMissing] = useState<{ at: number; value: number } | null>(null)
 	const stillMissing = reportedMissing && reportedMissing.at === initialMissing ? reportedMissing.value : initialMissing
@@ -100,12 +107,16 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 		setBusy(true)
 		setError(null)
 		setResults([])
+		setCoinsAwarded(0)
+		setBannerGranted(false)
 		const collected: ZipResults[] = []
 		try {
 			for (const [index, zip] of zips.entries()) {
 				setProgress(zips.length > 1 ? `Saving back zip ${index + 1} of ${zips.length}…` : "Saving your pictures back…")
 				const outcome = await uploadRecoveryZip(zip)
 				collected.push({ files: outcome.files, zip: zip.name })
+				setCoinsAwarded(current => current + outcome.coinsAwarded)
+				if (outcome.bannerGranted) setBannerGranted(true)
 				if (outcome.stillMissingForYou !== null)
 					setReportedMissing({ at: initialMissing, value: outcome.stillMissingForYou })
 			}
@@ -255,6 +266,22 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 					{savedCount === 1
 						? "One picture is back where its journal looks for it. Refresh the project page and it will be there."
 						: `${savedCount} pictures are back where their journals look for them. Refresh your project pages and they will be there.`}
+				</p>
+			) : null}
+
+			{coinsAwarded > 0 ? (
+				<p className="flex items-start gap-2 text-[0.95rem] font-semibold text-gold-ink" role="status">
+					<IconCoin className="mt-0.5 shrink-0 text-[1.05rem] text-gold-deep" />
+					{coinsAwarded === 1
+						? "That's ten pictures saved back – 1 coin earned."
+						: `${coinsAwarded} coins earned – ten saved pictures to the coin.`}
+				</p>
+			) : null}
+
+			{bannerGranted ? (
+				<p className="flex items-start gap-2 text-[0.95rem] font-semibold text-sky-ink" role="status">
+					<IconCheck className="mt-0.5 shrink-0" />
+					Your profile earned the &ldquo;Helped save Half Life&rdquo; banner – thank you.
 				</p>
 			) : null}
 		</div>

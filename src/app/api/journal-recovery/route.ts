@@ -1,6 +1,5 @@
 import { fail, ok, parseUploadForm, rateLimitedInMemory } from "@/lib/api"
-import { logAudit } from "@/lib/audit"
-import { AuditAction } from "@/lib/enums"
+import { requestInfo } from "@/lib/audit"
 import { messageOf } from "@/lib/errors"
 import { withWriteSession } from "@/lib/guards"
 import {
@@ -11,7 +10,7 @@ import {
 	type RecoveredImage,
 	type RecoveryFileResult,
 } from "@/lib/journal-recovery"
-import { findJournalReferences, missingJournalImagesForUser } from "@/lib/journal-recovery-server"
+import { findJournalReferences, missingJournalImagesForUser, recordRecoveryCredit } from "@/lib/journal-recovery-server"
 import { recordConfirmedUpload } from "@/lib/uploads/confirmed"
 import { isUploadConfigured, objectExists, putObject } from "@/lib/uploads/r2"
 
@@ -130,15 +129,23 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 		results.push({ destinations: done, hash: image.hash, name: image.name, projects, reason: failed, status })
 	}
 
+	// Credit after bucketing: the pictures are saved either way, so a credit failure is logged and reported as no coins rather than failing a recovery that landed.
+	let coinsAwarded = 0
+	let bannerGranted = false
 	if (bucketed.length > 0)
-		await logAudit({
-			action: AuditAction.USER_UPDATE_SESSION,
-			actorEmail: gate.user.email,
-			actorId: gate.user.id,
-			metadata: { recoveredJournalImages: bucketed },
-			targetType: "UploadedObject",
-		})
+		try {
+			const { bannerGranted: granted, coinsAwarded: awarded } = await recordRecoveryCredit(
+				gate.user.id,
+				gate.user.email,
+				bucketed,
+				await requestInfo(),
+			)
+			coinsAwarded = awarded
+			bannerGranted = granted
+		} catch (err) {
+			console.error("[journal-recovery] could not credit the recovery:", err)
+		}
 
 	const missing = await missingJournalImagesForUser(gate.user.id).catch(() => null)
-	return ok({ files: results, stillMissingForYou: missing?.count ?? null })
+	return ok({ bannerGranted, coinsAwarded, files: results, stillMissingForYou: missing?.count ?? null })
 })

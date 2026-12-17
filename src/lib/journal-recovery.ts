@@ -22,6 +22,25 @@ export const MAX_RECOVERED_IMAGE_BYTES = 25 * 1024 * 1024
 /** The most uncompressed bytes one zip may expand to, all entries together. */
 export const MAX_RECOVERED_TOTAL_BYTES = 150 * 1024 * 1024
 
+/** Distinct pictures a maker saves back for one coin, counted over everything they have ever saved back – see `coinsAwardedForRecovery`. */
+export const RECOVERY_IMAGES_PER_COIN = 10
+
+/** The award banner a maker's profile gains for saving journal pictures back, and where it links. */
+export const RECOVERY_BANNER_TEXT = "Helped save Half Life"
+export const RECOVERY_BANNER_LINK = "/save-journal-images"
+
+/**
+ * Coins a recovery earns, from the distinct pictures the maker had already saved back and the fresh distinct ones this zip adds.
+ *
+ * Credited on the cumulative count, never per zip: nine pictures earn nothing yet, the tenth earns the coin whenever it arrives, and the same picture handed back twice counts once. A maker who drips one picture at a time and a maker who sends one zip of a hundred land on exactly the same coins for the same pictures.
+ */
+export function coinsAwardedForRecovery(previousDistinct: number, freshDistinct: number): number {
+	return (
+		Math.floor((previousDistinct + freshDistinct) / RECOVERY_IMAGES_PER_COIN)
+		- Math.floor(previousDistinct / RECOVERY_IMAGES_PER_COIN)
+	)
+}
+
 const HASHED_IMAGE_NAME = /^([0-9a-f]{64})\.([a-z0-9]+)$/i
 
 /** The SHA-256 and extension a recovered file's name claims, or null when it is not named the way the recovery script names its matches. */
