@@ -1,0 +1,4 @@
+# Built binaries and test artifacts from this directory.
+/find-missing-journal-images
+/find-missing-journal-images.exe
+*.test

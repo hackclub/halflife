@@ -178,7 +178,7 @@ func runPlain(opts *options, hashes map[string]hashInfo, dirs, extraFiles []stri
 func main() {
 	// In a terminal the tool is interactive: an explanation, an options screen, then the
 	// search. With no terminal (piped or redirected output) it runs plainly with defaults.
-	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+	if os.Getenv("TERM") != "dumb" && isTerminal(os.Stdin) && isTerminal(os.Stdout) {
 		m := runTUI()
 		if m.declinedExit {
 			fmt.Println("No problem. Nothing was scanned or written – run this again any time.")
