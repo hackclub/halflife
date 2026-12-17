@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -26,29 +25,23 @@ type (
 	options struct {
 		extras []string
 		hashFile string
-		help bool
 		maxSizeMB float64
-		media, noTUI bool
+		media bool
 		out string
 	}
 )
 
-const usage = `Half Life journal image recovery – find pictures the upload incident lost, in your browser cache.
+// defaultOptions are the settings the interactive options screen starts from, and what a
+// non-terminal run uses as-is: built-in hash list, no personal folders, no extra paths.
+func defaultOptions() *options {
+	home, _ := os.UserHomeDir()
 
-Usage:
-  find-missing-journal-images
-  find-missing-journal-images --media          also scan Desktop/Downloads/Documents/Pictures/Movies
-  find-missing-journal-images --extra <path>   also scan a custom folder or file (repeatable)
-  find-missing-journal-images --out <folder>   where to save matches and the zip (default ~/lost-journal-matches)
-
-Advanced options:
-  --hashes <file>        use a custom hash list (JSON)
-  --max-size-mb <n>      skip files larger than n MB (default 100)
-  --no-tui               use plain text output instead of the interactive display
-
-Matches are saved as <hash>.<ext> with matches.json, then zipped automatically.
-Upload the printed .zip file at https://halflife.hackclub.com/save-journal-images. The tool itself makes no network requests.
-`
+	return &options{
+		extras: []string{},
+		maxSizeMB: 100,
+		out: filepath.Join(home, "lost-journal-matches"),
+	}
+}
 
 func fromSuffix(overridePath string) string {
 	if overridePath == "" {
@@ -131,68 +124,6 @@ func newScanner(opts *options, hashes map[string]hashInfo) *scanner {
 		outDir: opts.out,
 		matches: map[string]*match{},
 	}
-}
-
-func parseArgs(argv []string) (*options, error) {
-	home, _ := os.UserHomeDir()
-	opts := &options{
-		extras: []string{},
-		maxSizeMB: 100,
-		out: filepath.Join(home, "lost-journal-matches"),
-	}
-
-	for i := 0; i < len(argv); i++ {
-		switch arg := argv[i]; arg {
-		case "--help", "-h":
-			opts.help = true
-		case "--media":
-			opts.media = true
-		case "--no-tui":
-			opts.noTUI = true
-		case "--extra", "--hashes", "--max-size-mb", "--out":
-			if i+1 >= len(argv) || argv[i+1] == "" {
-				return opts, fmt.Errorf("%s needs a value", arg)
-			}
-
-			i++
-			value := argv[i]
-			abs := value
-
-			if resolved, err := filepath.Abs(value); err == nil {
-				abs = resolved
-			}
-
-			switch arg {
-			case "--extra":
-				opts.extras = append(opts.extras, abs)
-			case "--out":
-				opts.out = abs
-			case "--hashes":
-				opts.hashFile = abs
-			case "--max-size-mb":
-				parsed, err := strconv.ParseFloat(value, 64)
-				if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed <= 0 {
-					return opts, fmt.Errorf("--max-size-mb must be a positive number, got %q", value)
-				}
-
-				opts.maxSizeMB = parsed
-			}
-		default:
-			if strings.HasPrefix(arg, "-") {
-				return opts, fmt.Errorf("unknown option: %s", arg)
-			}
-
-			abs := arg
-
-			if resolved, err := filepath.Abs(arg); err == nil {
-				abs = resolved
-			}
-
-			opts.extras = append(opts.extras, abs)
-		}
-	}
-
-	return opts, nil
 }
 
 func plural(n int) string {
@@ -278,25 +209,25 @@ func runPlain(opts *options, hashes map[string]hashInfo, dirs, extraFiles []stri
 }
 
 func main() {
-	opts, err := parseArgs(os.Args[1:])
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		fmt.Fprintln(os.Stderr, "Run with --help to see usage.")
-		os.Exit(1)
+	// In a terminal the tool is interactive: an explanation, an options screen, then the
+	// search. With no terminal (piped or redirected output) it runs plainly with defaults.
+	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
+		m := runTUI()
+		if m.plainRequested {
+			os.Exit(runPlain(m.resolvedOpts, m.resolvedHashes, m.resolvedDirs, m.resolvedExtras))
+		}
+
+		os.Exit(m.exitCode)
 	}
 
-	if opts.help {
-		fmt.Print(usage)
-		return
-	}
-
+	opts := defaultOptions()
 	dirs, extraFiles, warnings := discover(opts)
 
 	for _, warning := range warnings {
 		fmt.Fprintln(os.Stderr, warning)
 	}
 
-	hashes, err := loadHashes(opts.hashFile)
+	hashes, err := loadHashes("")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
@@ -304,14 +235,8 @@ func main() {
 
 	if len(dirs) == 0 && len(extraFiles) == 0 {
 		fmt.Fprintln(os.Stderr, "No browser cache folders were found automatically.")
-		fmt.Fprintln(os.Stderr, "If your browser keeps its cache in a custom place, run again with --extra <path> (folder or file).")
-		fmt.Fprintln(os.Stderr, "You can also try --media to scan Downloads/Pictures/Desktop/Documents.")
 		os.Exit(1)
 	}
 
-	if opts.noTUI || !isTerminal(os.Stdout) || !isTerminal(os.Stdin) {
-		os.Exit(runPlain(opts, hashes, dirs, extraFiles))
-	}
-
-	os.Exit(runTUI(opts, hashes, dirs, extraFiles))
+	os.Exit(runPlain(opts, hashes, dirs, extraFiles))
 }

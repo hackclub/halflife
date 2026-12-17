@@ -9,13 +9,29 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+func TestParseExtrasValue(t *testing.T) {
+	got := parseExtrasValue("~/a; /tmp/b ; ;")
+	if len(got) != 2 {
+		t.Fatalf("got %v, want 2 paths", got)
+	}
+
+	if got[1] != "/tmp/b" {
+		t.Errorf("second path = %q, want /tmp/b", got[1])
+	}
+}
+
+func keyOf(kind tea.KeyType) tea.KeyMsg {
+	return tea.KeyMsg{
+		Type: kind,
+	}
+}
+
 func testModel() *tuiModel {
 	opts := &options{
 		maxSizeMB: 100,
 		out: "/tmp/recovery-out",
 	}
-
-	return &tuiModel{
+	m := &tuiModel{
 		opts: opts,
 		hashes: map[string]hashInfo{
 			"a": {
@@ -30,6 +46,10 @@ func testModel() *tuiModel {
 		dirs: []string{"/tmp/cache-a", "/tmp/cache-b"},
 		extraFiles: []string{"/tmp/one-file"},
 	}
+
+	m.initOptionInputs()
+
+	return m
 }
 
 func TestDoneViewOffersMediaRescan(t *testing.T) {
@@ -50,20 +70,17 @@ func TestDoneViewOffersMediaRescan(t *testing.T) {
 
 func TestIntroConfirmation(t *testing.T) {
 	m := testModel()
-	_, cmd := m.Update(tea.KeyMsg{
+
+	m.Update(tea.KeyMsg{
 		Type: tea.KeyEnter,
 	})
 
-	if m.state != stateScanning {
-		t.Errorf("after Enter state = %v, want scanning", m.state)
+	if m.state != stateOptions {
+		t.Errorf("after confirming Yes state = %v, want options", m.state)
 	}
 
-	if cmd == nil {
-		t.Error("confirming should start the scan command")
-	}
-
-	if m.started.IsZero() {
-		t.Error("confirming should stamp the start time")
+	if !m.started.IsZero() {
+		t.Error("nothing should be stamped as started before the options are confirmed")
 	}
 
 	quitter := testModel()
@@ -122,6 +139,100 @@ func TestIntroViewExplainsAndAsks(t *testing.T) {
 		if !strings.Contains(view, want) {
 			t.Errorf("intro view missing %q:\n%s", want, view)
 		}
+	}
+}
+
+func TestOptionsNavigationAndToggles(t *testing.T) {
+	m := testModel()
+	m.state = stateOptions
+
+	m.Update(keyOf(tea.KeyDown))
+
+	if m.optCursor != optRowPlain {
+		t.Fatalf("cursor = %d, want plain row", m.optCursor)
+	}
+
+	m.Update(tea.KeyMsg{
+		Type: tea.KeyRunes,
+		Runes: []rune{' '},
+	})
+
+	if !m.optPlain {
+		t.Error("space should toggle plain output on")
+	}
+
+	m.Update(keyOf(tea.KeyUp))
+	m.Update(keyOf(tea.KeyRight))
+
+	if !m.optMedia {
+		t.Error("right on the media row should turn it on")
+	}
+
+	m.Update(keyOf(tea.KeyLeft))
+
+	if m.optMedia {
+		t.Error("left on the media row should turn it off")
+	}
+
+	for range 10 {
+		m.Update(keyOf(tea.KeyDown))
+	}
+
+	if m.optCursor != optRowStart {
+		t.Errorf("cursor should clamp at the start row, got %d", m.optCursor)
+	}
+
+	view := m.View()
+
+	for _, want := range []string{
+		"Search options",
+		"Also scan Desktop",
+		"Plain text output",
+		"Save matches to",
+		"Start looking",
+	} {
+		if !strings.Contains(view, want) {
+			t.Errorf("options view missing %q:\n%s", want, view)
+		}
+	}
+}
+
+func TestOptionsTextEditAndStartValidation(t *testing.T) {
+	m := testModel()
+	m.state = stateOptions
+	m.optCursor = optRowMaxSize
+
+	m.Update(keyOf(tea.KeyEnter))
+
+	if !m.editing {
+		t.Fatal("Enter on a text row should start editing")
+	}
+
+	for range 3 {
+		m.Update(tea.KeyMsg{
+			Type: tea.KeyBackspace,
+		})
+	}
+
+	for _, r := range "abc" {
+		m.Update(tea.KeyMsg{
+			Type: tea.KeyRunes,
+			Runes: []rune{r},
+		})
+	}
+
+	m.Update(keyOf(tea.KeyEnter))
+
+	if m.editing || m.optMax.Value() != "abc" {
+		t.Fatalf("editing = %v, value = %q, want committed abc", m.editing, m.optMax.Value())
+	}
+
+	m.optCursor = optRowStart
+
+	m.Update(keyOf(tea.KeyEnter))
+
+	if m.state != stateOptions || m.optionError == "" {
+		t.Errorf("bad size should stay on options with an error (state %v, error %q)", m.state, m.optionError)
 	}
 }
 
@@ -195,5 +306,62 @@ func TestRescanMediaPrompt(t *testing.T) {
 
 	if decliner.state != stateDone || decliner.mediaIncluded {
 		t.Errorf("declining should stay done without rescanning (state %v, mediaIncluded %v)", decliner.state, decliner.mediaIncluded)
+	}
+}
+
+func TestStartFromOptionsResolvesAndPlain(t *testing.T) {
+	home := t.TempDir()
+
+	t.Setenv("HOME", home)
+
+	if err := os.MkdirAll(filepath.Join(home, "Downloads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	m := testModel()
+	m.state = stateOptions
+	m.optMedia = true
+	cmd := m.startFromOptions()
+
+	if m.state != stateScanning {
+		t.Fatalf("state = %v, want scanning", m.state)
+	}
+
+	if cmd == nil {
+		t.Fatal("starting should return the scan command")
+	}
+
+	var found bool
+
+	for _, d := range m.resolvedDirs {
+		if d == filepath.Join(home, "Downloads") {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Errorf("personal folders were not resolved: %v", m.resolvedDirs)
+	}
+
+	if len(m.resolvedHashes) != len(embeddedHashes) {
+		t.Errorf("resolved hashes = %d, want the embedded %d", len(m.resolvedHashes), len(embeddedHashes))
+	}
+
+	plain := testModel()
+	plain.state = stateOptions
+	plain.optMedia = true
+	plain.optPlain = true
+	cmd = plain.startFromOptions()
+
+	if !plain.plainRequested {
+		t.Fatal("plain output choice should request a plain run")
+	}
+
+	if cmd == nil {
+		t.Fatal("plain start should return the quit command")
+	}
+
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Error("plain start should quit the display so main can run plainly")
 	}
 }

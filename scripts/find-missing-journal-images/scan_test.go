@@ -33,29 +33,6 @@ func TestEmbeddedPayload(t *testing.T) {
 	}
 }
 
-func TestParseArgs(t *testing.T) {
-	opts, err := parseArgs([]string{"--extra", "somedir", "--media", "otherfile", "--max-size-mb", "2.5"})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if !opts.media || opts.maxSizeMB != 2.5 || len(opts.extras) != 2 {
-		t.Errorf("unexpected opts: %+v", opts)
-	}
-
-	if _, err := parseArgs([]string{"--bogus"}); err == nil {
-		t.Error("unknown option should error")
-	}
-
-	if _, err := parseArgs([]string{"--out"}); err == nil {
-		t.Error("missing value should error")
-	}
-
-	if _, err := parseArgs([]string{"--max-size-mb", "0"}); err == nil {
-		t.Error("zero max size should error")
-	}
-}
-
 func mustPNG(t *testing.T) []byte {
 	t.Helper()
 

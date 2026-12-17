@@ -2,11 +2,15 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -56,14 +60,39 @@ type (
 		saveErr error
 		exitCode int
 		mediaIncluded, mediaDeclined, introDeclined bool
+		optCursor int
+		optMedia, optPlain, editing bool
+		optOut, optExtras, optHashes, optMax textinput.Model
+		optionError string
+		optWarnings []string
+		plainRequested bool
+		resolvedOpts *options
+		resolvedHashes map[string]hashInfo
+		resolvedDirs, resolvedExtras []string
 	}
 )
 
 const (
 	stateIntro tuiState = iota
+	stateOptions
 	stateScanning
 	stateSaving
 	stateDone
+)
+
+// The options screen replaces the old command-line flags: everything the flags could
+// set – personal folders, extra paths, output folder, hash list, size cap and plain
+// output – is chosen here, interactively, before the search starts.
+
+const (
+	optRowMedia = iota
+	optRowPlain
+	optRowOut
+	optRowExtras
+	optRowHashes
+	optRowMaxSize
+	optRowStart
+	optRowCount
 )
 
 // The interactive display, used when the tool runs in a real terminal. The scan itself is the same code the plain output uses; this only turns its callbacks into a living screen: where it is looking, what it has covered, and every picture as it is found.
@@ -81,6 +110,19 @@ var (
 	projectName = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#F6C63F"))
 	chosenStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#7B519B"))
 )
+
+func absPathString(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+
+	if resolved, err := filepath.Abs(trimmed); err == nil {
+		return resolved
+	}
+
+	return filepath.Clean(trimmed)
+}
 
 // confirmChoice renders one side of the proceed yes/no question, in a violet block when it is the side the arrows are on.
 func confirmChoice(label string, selected bool) string {
@@ -109,32 +151,27 @@ func formatElapsed(d time.Duration) string {
 	return sb.String()
 }
 
-func runTUI(opts *options, hashes map[string]hashInfo, dirs, extraFiles []string) int {
-	s := newScanner(opts, hashes)
-	m := &tuiModel{
-		opts: opts,
-		hashes: hashes,
-		dirs: dirs,
-		extraFiles: extraFiles,
-		scanner: s,
-		mediaIncluded: opts.media,
-	}
-	m.spinner = spinner.New(spinner.WithSpinner(spinner.Dot))
-	m.spinner.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("#C9A7EB"))
-	p := tea.NewProgram(m)
-	m.program = p
+func newOptInput(value, placeholder string) textinput.Model {
+	in := textinput.New()
+	in.Placeholder = placeholder
 
-	final, err := p.Run()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Could not start the interactive display: %v\n", err)
-		return 1
-	}
+	in.SetValue(value)
 
-	if fm, ok := final.(*tuiModel); ok {
-		return fm.exitCode
+	in.CharLimit = 512
+	in.Width = 44
+	in.Prompt = ""
+
+	return in
+}
+
+func parseExtrasValue(value string) (paths []string) {
+	for _, part := range strings.Split(value, ";") {
+		if p := absPathString(part); p != "" {
+			paths = append(paths, p)
+		}
 	}
 
-	return 0
+	return
 }
 
 func tailPath(path string, width int) string {
@@ -172,6 +209,21 @@ func (m *tuiModel) contentWidth() int {
 	return w
 }
 
+func (m *tuiModel) focusedInput() *textinput.Model {
+	switch m.optCursor {
+	case optRowOut:
+		return &m.optOut
+	case optRowExtras:
+		return &m.optExtras
+	case optRowHashes:
+		return &m.optHashes
+	case optRowMaxSize:
+		return &m.optMax
+	}
+
+	return &m.optOut
+}
+
 func (m *tuiModel) foundLine(mt *match) string {
 	projects := strings.Join(mt.Projects, ", ")
 	if projects == "" {
@@ -196,36 +248,77 @@ func (m *tuiModel) foundLine(mt *match) string {
 	return line.String()
 }
 
+func (m *tuiModel) initOptionInputs() {
+	m.optOut = newOptInput(m.opts.out, "~/lost-journal-matches")
+	m.optExtras = newOptInput("", "~/some/folder or file; separate several with ;")
+	m.optHashes = newOptInput("", "path/to/hashes.json")
+	m.optMax = newOptInput("100", "100")
+}
+
+// runTUI drives the whole interactive flow – intro, options, search, results – and
+// returns the final model so main can honour a plain-output request made on the options
+// screen and read the exit code.
+func runTUI() *tuiModel {
+	opts := defaultOptions()
+	m := &tuiModel{
+		opts: opts,
+		hashes: embeddedHashes,
+	}
+
+	m.initOptionInputs()
+
+	m.spinner = spinner.New(spinner.WithSpinner(spinner.Dot))
+	m.spinner.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("#C9A7EB"))
+	p := tea.NewProgram(m)
+	m.program = p
+
+	final, err := p.Run()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Could not start the interactive display: %v\n", err)
+
+		m.exitCode = 1
+
+		return m
+	}
+
+	if fm, ok := final.(*tuiModel); ok {
+		return fm
+	}
+
+	return m
+}
+
 // introView is the confirmation screen: what the tool will touch, and what it will never touch, before a single file is read. Nothing scans until the maker says go.
 func (m *tuiModel) introView() string {
 	var b strings.Builder
 
 	b.WriteString("\n")
-	b.WriteString("Some Half Life journal pictures were lost when the website had an upload accident in December. Your browser may still hold a copy of each one in its cache – this tool goes looking for them and zips up anything it finds, ready to upload back at https://halflife.hackclub.com/save-journal-images.\n\n")
+	b.WriteString("Some Half Life journal pictures were lost when the website had an upload\n")
+	b.WriteString("accident in December. Your browser may still hold a copy of each one\n")
+	b.WriteString("in its cache – this tool goes looking for them and zips up anything\n")
+	b.WriteString("it finds, ready to upload back at\n")
+	b.WriteString("https://halflife.hackclub.com/save-journal-images.\n\n")
 	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What this tool does"))
-	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave, Edge, Vivaldi, Opera, Firefox and Safari), plus any folders you name with --extra or --media.\n")
-	b.WriteString("• Reads those cache files and checks each picture-shaped chunk against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
-	b.WriteString("• Writes any matches it finds to your output folder (below) – the pictures plus a zip file for uploading to Half Life. That is all it writes.\n\n")
+	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave,\n")
+	b.WriteString("  Edge, Vivaldi, Opera, Firefox and Safari), plus any extra folders\n")
+	b.WriteString("  you choose on the next screen.\n")
+	b.WriteString("• Reads those cache files and checks each picture-shaped chunk\n")
+	b.WriteString("  against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
+	b.WriteString("• Writes any matches it finds to your output folder (below) –\n")
+	b.WriteString("  the pictures plus a zip file for uploading to Half Life.\n")
+	b.WriteString("  That is all it writes.\n\n")
 	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What it does not do"))
 	b.WriteString("• No network access: nothing is uploaded or sent anywhere by this tool.\n")
-	b.WriteString("• It does not read your passwords, cookies, browsing history, messages or documents – only browser cache files, plus folders you explicitly pass with --extra or --media.\n")
-	b.WriteString("• It does not change or delete anything in your browser: reading only.\n")
+	b.WriteString("• It does ")
+	b.WriteString(boldStyle.Render("not"))
+	b.WriteString(" read your passwords, cookies, browsing history, messages\n")
+	b.WriteString("  or documents – only browser cache files, plus any extra folders\n")
+	b.WriteString("  you explicitly choose on the next screen.\n")
+	b.WriteString("• It does ")
+	b.WriteString(boldStyle.Render("not"))
+	b.WriteString(" change or delete anything in your browser: reading only.\n")
 	b.WriteString("• If it finds nothing, it writes nothing.\n\n")
-
-	var folders strings.Builder
-
-	fmt.Fprintf(&folders, "It will look in %d folders to start with.", len(m.dirs))
-
-	if m.opts.media {
-		folders.WriteString(" That includes your Desktop, Downloads, Documents, Pictures and Movies, because you passed --media.")
-	}
-
-	if len(m.extraFiles) > 0 {
-		fmt.Fprintf(&folders, " Plus %d file%s you passed with --extra.", len(m.extraFiles), plural(len(m.extraFiles)))
-	}
-
-	fmt.Fprintf(&folders, " Matches will be saved to %s.", m.opts.out)
-	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(folders.String()))
+	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(fmt.Sprintf("Matches will be saved to %s.", m.opts.out)))
 	b.WriteString(boldStyle.Render("Do you want to proceed?"))
 	b.WriteString("  ")
 	b.WriteString(confirmChoice("Yes", !m.introDeclined))
@@ -346,7 +439,12 @@ func (m *tuiModel) View() string {
 
 	if m.state == stateIntro {
 		b.WriteString(m.introView())
-		return lipgloss.NewStyle().Padding(1, 2).Render(b.String())
+		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+	}
+
+	if m.state == stateOptions {
+		b.WriteString(m.optionsView())
+		return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
 	}
 
 	var searching strings.Builder
@@ -398,7 +496,79 @@ func (m *tuiModel) View() string {
 		b.WriteString(m.doneView(w))
 	}
 
-	return lipgloss.NewStyle().Padding(1, 2).Render(b.String())
+	return lipgloss.NewStyle().Padding(1, 2).Width(w + 4).Render(b.String())
+}
+
+func (m *tuiModel) optionsView() string {
+	var b strings.Builder
+
+	b.WriteString("\n")
+	fmt.Fprintf(&b, "%s\n", accentStyle.Render("Search options"))
+	b.WriteString(dimStyle.Render("Change anything you like, or just start looking with the defaults."))
+	b.WriteString("\n\n")
+
+	if m.optionError != "" {
+		fmt.Fprintf(&b, "%s\n\n", errorStyle.Render(m.optionError))
+	}
+
+	for _, warning := range m.optWarnings {
+		fmt.Fprintf(&b, "%s\n", warnStyle.Render(warning))
+	}
+
+	if len(m.optWarnings) > 0 {
+		b.WriteString("\n")
+	}
+
+	rowStart := func(idx int) {
+		if m.optCursor == idx {
+			b.WriteString("▸ ")
+		} else {
+			b.WriteString("  ")
+		}
+	}
+	toggleRow := func(idx int, label string, on bool) {
+		rowStart(idx)
+		b.WriteString(label)
+		b.WriteString("  ")
+
+		if on {
+			b.WriteString(okStyle.Bold(true).Render("on"))
+		} else {
+			b.WriteString(dimStyle.Render("off"))
+		}
+
+		b.WriteString("\n")
+	}
+	textRow := func(idx int, label string, input *textinput.Model) {
+		rowStart(idx)
+		b.WriteString(label)
+		b.WriteString("  ")
+
+		switch {
+		case m.editing && m.optCursor == idx:
+			b.WriteString(input.View())
+		case input.Value() != "":
+			b.WriteString(input.Value())
+		default:
+			b.WriteString(dimStyle.Render(input.Placeholder))
+		}
+
+		b.WriteString("\n")
+	}
+
+	toggleRow(optRowMedia, "Also scan Desktop, Downloads, Documents, Pictures, Movies and Videos", m.optMedia)
+	toggleRow(optRowPlain, "Plain text output instead of this display", m.optPlain)
+	textRow(optRowOut, "Save matches to", &m.optOut)
+	textRow(optRowExtras, "Also scan these folders or files (; separated)", &m.optExtras)
+	textRow(optRowHashes, "Custom hash list file (blank = built-in list)", &m.optHashes)
+	textRow(optRowMaxSize, "Skip files larger than (MB)", &m.optMax)
+	rowStart(optRowStart)
+	b.WriteString(accentStyle.Render("Start looking"))
+	b.WriteString("\n\n")
+	b.WriteString(dimStyle.Render("↑↓ choose • ←→ or Space to switch • Enter to edit or confirm • Esc back"))
+	b.WriteString("\n")
+
+	return b.String()
 }
 
 func (m *tuiModel) saveCmd() tea.Msg {
@@ -436,6 +606,15 @@ func (m *tuiModel) scanCmd() tea.Msg {
 	m.program.Send(scanFinishedMsg{})
 
 	return nil
+}
+
+func (m *tuiModel) setToggleOpt(on bool) {
+	switch m.optCursor {
+	case optRowMedia:
+		m.optMedia = on
+	case optRowPlain:
+		m.optPlain = on
+	}
 }
 
 func (m *tuiModel) tickCmd() tea.Msg {
@@ -499,6 +678,62 @@ func (m *tuiModel) rescanMediaFolders() (tea.Cmd, bool) {
 	return m.startScanning(), true
 }
 
+// startFromOptions validates the choices, resolves folders and the hash list, and either
+// begins the scan in the display or hands a plain run to main when plain output was chosen.
+func (m *tuiModel) startFromOptions() tea.Cmd {
+	m.optionError = ""
+	parsed, err := strconv.ParseFloat(strings.TrimSpace(m.optMax.Value()), 64)
+
+	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed <= 0 {
+		m.optionError = "Skip-files size must be a positive number of MB."
+
+		return nil
+	}
+
+	opts := &options{
+		extras: parseExtrasValue(m.optExtras.Value()),
+		hashFile: absPathString(m.optHashes.Value()),
+		maxSizeMB: parsed,
+		media: m.optMedia,
+		out: absPathString(m.optOut.Value()),
+	}
+
+	hashes, err := loadHashes(opts.hashFile)
+	if err != nil {
+		m.optionError = err.Error()
+
+		return nil
+	}
+
+	dirs, extras, warnings := discover(opts)
+	m.optWarnings = warnings
+
+	if len(dirs) == 0 && len(extras) == 0 {
+		m.optionError = "No browser cache folders were found. Turn on personal folders or add an extra folder or file above."
+
+		return nil
+	}
+
+	m.resolvedOpts = opts
+	m.resolvedHashes = hashes
+	m.resolvedDirs = dirs
+	m.resolvedExtras = extras
+	m.opts = opts
+	m.hashes = hashes
+	m.dirs = dirs
+	m.extraFiles = extras
+	m.mediaIncluded = opts.media
+	m.scanner = newScanner(opts, hashes)
+
+	if m.optPlain {
+		m.plainRequested = true
+
+		return tea.Quit
+	}
+
+	return m.startScanning()
+}
+
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -550,12 +785,18 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, tea.Quit
 				}
 
-				return m, m.startScanning()
+				m.state = stateOptions
+
+				return m, nil
 			case "ctrl+c", "esc":
 				return m, tea.Quit
 			}
 
 			return m, nil
+		}
+
+		if m.state == stateOptions {
+			return m.updateOptions(msg)
 		}
 
 		switch msg.String() {
@@ -589,6 +830,71 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 				return m, tea.Quit
 			}
+		}
+	}
+
+	return m, nil
+}
+
+func (m *tuiModel) updateOptions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.editing {
+		switch msg.String() {
+		case "enter", "esc":
+			m.focusedInput().Blur()
+
+			m.editing = false
+
+			return m, nil
+		}
+
+		var cmd tea.Cmd
+
+		*m.focusedInput(), cmd = m.focusedInput().Update(msg)
+
+		return m, cmd
+	}
+
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.state = stateIntro
+		m.introDeclined = false
+
+		return m, nil
+	case "k", "up":
+		if m.optCursor > 0 {
+			m.optCursor--
+		}
+	case "down", "j":
+		if m.optCursor < optRowCount-1 {
+			m.optCursor++
+		}
+	case "left":
+		m.setToggleOpt(false)
+	case "right":
+		m.setToggleOpt(true)
+	case " ":
+		switch m.optCursor {
+		case optRowMedia:
+			m.optMedia = !m.optMedia
+		case optRowPlain:
+			m.optPlain = !m.optPlain
+		}
+	case "enter":
+		switch m.optCursor {
+		case optRowMedia:
+			m.optMedia = !m.optMedia
+		case optRowPlain:
+			m.optPlain = !m.optPlain
+		case optRowStart:
+			return m, m.startFromOptions()
+		default:
+			m.focusedInput().Focus()
+
+			m.editing = true
+
+			return m, textinput.Blink
 		}
 	}
 
