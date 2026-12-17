@@ -138,14 +138,14 @@ if (platform === "darwin") {
 		addChromiumProfiles(full)
 		addFirefoxProfiles(full)
 	}
-	for (const snap of ["chromium", "firefox", "brave", "helium"]) {
+	for (const snap of ["chromium", "firefox", "brave", "helium", "vivaldi"]) {
 		const base = path.join(home, "snap", snap, "common")
 		addDir(path.join(base, ".cache"))
 		addDir(path.join(base, "chromium"))
 		addDir(path.join(base, ".mozilla", "firefox"))
 		addFirefoxProfiles(path.join(base, ".mozilla", "firefox"))
 	}
-	for (const flatpak of ["com.google.Chrome", "org.chromium.Chromium", "com.brave.Browser", "com.microsoft.Edge", "org.mozilla.firefox"]) {
+	for (const flatpak of ["com.google.Chrome", "org.chromium.Chromium", "com.brave.Browser", "com.microsoft.Edge", "org.mozilla.firefox", "com.vivaldi.Vivaldi"]) {
 		const base = path.join(home, ".var", "app", flatpak)
 		addDir(path.join(base, "cache"))
 		addDir(path.join(base, "config"))
