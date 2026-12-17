@@ -106,6 +106,7 @@ var (
 	projectName = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#F6C63F"))
 	chosenStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#7B519B"))
 	questionStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFD60A"))
+	linkStyle = lipgloss.NewStyle().Bold(true).Underline(true).Foreground(lipgloss.Color("#5EA9FF"))
 )
 
 // confirmChoice renders one side of the proceed yes/no question, in a violet block when it is the side the arrows are on.
@@ -325,7 +326,8 @@ func (m *tuiModel) introView() string {
 	b.WriteString("accident in December. Your browser may still hold a copy of each one\n")
 	b.WriteString("in its cache – this tool goes looking for them and zips up anything\n")
 	b.WriteString("it finds, ready to upload back at\n")
-	b.WriteString("https://halflife.hackclub.com/save-journal-images.\n\n")
+	b.WriteString(linkStyle.Render("https://halflife.hackclub.com/save-journal-images."))
+	b.WriteString("\n\n")
 	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What this tool does"))
 	b.WriteString("• Opens your browsers' cache folders ")
 	b.WriteString(parenStyle.Render("(Chrome, Chromium, Helium, Brave,"))
@@ -503,7 +505,8 @@ func (m *tuiModel) doneView(w int) string {
 	b.WriteString("Created ")
 	b.WriteString(boldStyle.Render(m.zipPath))
 	b.WriteString("\n\n")
-	b.WriteString(boldStyle.Render("Upload that zip at halflife.hackclub.com/save-journal-images"))
+	b.WriteString(boldStyle.Render("Upload that zip at "))
+	b.WriteString(linkStyle.Render("halflife.hackclub.com/save-journal-images"))
 	b.WriteString(" to put the pictures back.\n")
 	b.WriteString(dimStyle.Render("Press Enter to finish."))
 
