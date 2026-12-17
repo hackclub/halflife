@@ -41,6 +41,15 @@ export function coinsAwardedForRecovery(previousDistinct: number, freshDistinct:
 	)
 }
 
+/**
+ * Whether this recovery earns the one-off bonus coin for saving back more than one picture.
+ *
+ * Credited once, at the moment a maker's cumulative distinct count crosses from one or fewer to more than one: a first zip of five earns it at once, a first picture alone does not, and the second distinct picture whenever it arrives does. Re-uploading pictures already credited moves nothing, so the bonus cannot be farmed by dripping the same files back.
+ */
+export function recoveryBonusAwarded(previousDistinct: number, freshDistinct: number): boolean {
+	return previousDistinct <= 1 && previousDistinct + freshDistinct > 1
+}
+
 const HASHED_IMAGE_NAME = /^([0-9a-f]{64})\.([a-z0-9]+)$/i
 
 /** The SHA-256 and extension a recovered file's name claims, or null when it is not named the way the recovery script names its matches. */

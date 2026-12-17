@@ -8,6 +8,7 @@ import {
 	type JournalReference,
 	RECOVERY_BANNER_LINK,
 	RECOVERY_BANNER_TEXT,
+	recoveryBonusAwarded,
 } from "@/lib/journal-recovery"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { reviewImageKeys } from "@/lib/review-platform/missing-images"
@@ -145,6 +146,7 @@ export async function missingJournalImagesForUser(userId: string): Promise<Missi
 /** What one recovery earned the maker who sent the pictures back. */
 export interface RecoveryCredit {
 	bannerGranted: boolean
+	bonusCoinAwarded: boolean
 	coinsAwarded: number
 }
 
@@ -166,7 +168,7 @@ async function creditedRecoveryHashes(tx: DbOrTx, userId: string): Promise<Set<s
 /**
  * Credit one recovery: mint its coins, grant the banner on a first save-back, and write the audit row the next recovery counts from – one transaction under the maker's credit lock.
  *
- * Coins are one per ten distinct pictures over everything the maker has ever saved back (see `coinsAwardedForRecovery`), so the audit rows are the registry: the hashes in them are the credited set, and this recovery's fresh hashes are the ones not yet in it. The banner lands only on a profile with no banner yet, so an award someone already holds is never overwritten by helping.
+ * Coins are one per ten distinct pictures over everything the maker has ever saved back (see `coinsAwardedForRecovery`), plus one bonus coin the moment that cumulative count passes one picture (see `recoveryBonusAwarded`), so the audit rows are the registry: the hashes in them are the credited set, and this recovery's fresh hashes are the ones not yet in it. The banner lands only on a profile with no banner yet, so an award someone already holds is never overwritten by helping.
  */
 export function recordRecoveryCredit(
 	userId: string,
@@ -178,7 +180,8 @@ export function recordRecoveryCredit(
 		await lockUserCredit(tx, userId)
 		const credited = await creditedRecoveryHashes(tx, userId)
 		const fresh = new Set(bucketed.map(entry => entry.hash).filter(hash => !credited.has(hash)))
-		const coinsAwarded = coinsAwardedForRecovery(credited.size, fresh.size)
+		const bonusCoinAwarded = recoveryBonusAwarded(credited.size, fresh.size)
+		const coinsAwarded = coinsAwardedForRecovery(credited.size, fresh.size) + (bonusCoinAwarded ? 1 : 0)
 
 		if (coinsAwarded > 0)
 			await appendLedgerEntry(tx, {
@@ -209,6 +212,6 @@ export function recordRecoveryCredit(
 			targetType: "UploadedObject",
 			userAgent: request.userAgent,
 		})
-		return { bannerGranted, coinsAwarded }
+		return { bannerGranted, bonusCoinAwarded, coinsAwarded }
 	})
 }
