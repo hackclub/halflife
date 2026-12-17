@@ -319,7 +319,7 @@ func (m *tuiModel) introView() string {
 	b.WriteString("• Writes any matches it finds to your output folder ")
 	b.WriteString(parenStyle.Render("(see below)"))
 	b.WriteString(" –\n")
-	b.WriteString("  the pictures plus a zip file for uploading to Half Life.\n")
+	b.WriteString("  the pictures plus a .zip file for uploading to Half Life.\n")
 	b.WriteString("  That is all it writes.\n\n")
 	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What it does not do"))
 	b.WriteString("• No network access: nothing is uploaded or sent anywhere by this tool.\n")
