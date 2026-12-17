@@ -133,16 +133,17 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 	}
 
 	// Credit after bucketing: the pictures are saved either way, so a credit failure is logged and reported as no coins rather than failing a recovery that landed.
+	let bonusCoinAwarded = false
 	let coinsAwarded = 0
 	let bannerGranted = false
 	if (bucketed.length > 0)
 		try {
-			const { bannerGranted: granted, coinsAwarded: awarded } = await recordRecoveryCredit(
-				gate.user.id,
-				gate.user.email,
-				bucketed,
-				await requestInfo(),
-			)
+			const {
+				bannerGranted: granted,
+				bonusCoinAwarded: bonus,
+				coinsAwarded: awarded,
+			} = await recordRecoveryCredit(gate.user.id, gate.user.email, bucketed, await requestInfo())
+			bonusCoinAwarded = bonus
 			coinsAwarded = awarded
 			bannerGranted = granted
 		} catch (err) {
@@ -150,5 +151,11 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 		}
 
 	const missing = await missingJournalImagesForUser(gate.user.id).catch(() => null)
-	return ok({ bannerGranted, coinsAwarded, files: results, stillMissingForYou: missing?.count ?? null })
+	return ok({
+		bannerGranted,
+		bonusCoinAwarded,
+		coinsAwarded,
+		files: results,
+		stillMissingForYou: missing?.count ?? null,
+	})
 })

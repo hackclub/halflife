@@ -47,8 +47,9 @@ export default async function SaveJournalImagesPage() {
 						<li>Drop the zip it makes below.</li>
 						<li>
 							Every picture is checked and restored back to the site. Every ten distinct pictures you save back earns{" "}
-							<strong className="rounded bg-gold-pale px-1 text-gold-ink">1 coin</strong>, with the Helped save Half
-							Life banner on your profile for saving any.
+							<strong className="rounded bg-gold-pale px-1 text-gold-ink">1 coin</strong> – and saving back more than
+							one picture earns <strong className="rounded bg-gold-pale px-1 text-gold-ink">1 extra coin</strong>, with
+							the Helped save Half Life banner on your profile for saving any.
 						</li>
 					</ol>
 				</Panel>

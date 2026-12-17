@@ -7,6 +7,7 @@ import {
 	hashFromEntryName,
 	MAX_RECOVERED_IMAGE_BYTES,
 	planDestinations,
+	recoveryBonusAwarded,
 	sha256Hex,
 } from "@/lib/journal-recovery"
 
@@ -136,5 +137,21 @@ describe("planDestinations", () => {
 		expect(planDestinations(image, [], "user-me")).toEqual([
 			{ key: `sessions/user-me/${PNG_HASH}.png`, ownerId: "user-me", projectTitle: null, via: "uploads" },
 		])
+	})
+})
+
+describe("recoveryBonusAwarded", () => {
+	test("fires once, when the cumulative distinct count passes one picture", () => {
+		expect(recoveryBonusAwarded(0, 0)).toBe(false)
+		expect(recoveryBonusAwarded(0, 1)).toBe(false)
+		expect(recoveryBonusAwarded(0, 2)).toBe(true)
+		expect(recoveryBonusAwarded(0, 10)).toBe(true)
+		// Arriving piecemeal earns it on the second distinct picture, whenever that is.
+		expect(recoveryBonusAwarded(1, 1)).toBe(true)
+		// Re-uploading already-credited pictures (no fresh distinct) never re-earns it.
+		expect(recoveryBonusAwarded(1, 0)).toBe(false)
+		expect(recoveryBonusAwarded(2, 0)).toBe(false)
+		expect(recoveryBonusAwarded(2, 5)).toBe(false)
+		expect(recoveryBonusAwarded(10, 10)).toBe(false)
 	})
 })

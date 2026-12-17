@@ -33,6 +33,7 @@ interface ZipResults {
 
 const recoveryResponseSchema = z.object({
 	bannerGranted: z.boolean(),
+	bonusCoinAwarded: z.boolean(),
 	coinsAwarded: z.number(),
 	files: z.array(
 		z.object({
@@ -50,6 +51,7 @@ const recoveryResponseSchema = z.object({
 /** Read a recovery response, or throw the server's own refusal in words a maker can act on. */
 async function uploadRecoveryZip(file: File): Promise<{
 	bannerGranted: boolean
+	bonusCoinAwarded: boolean
 	coinsAwarded: number
 	files: RecoveryFileResult[]
 	stillMissingForYou: number | null
@@ -86,6 +88,7 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 	const [progress, setProgress] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
 	const [results, setResults] = useState<ZipResults[]>([])
+	const [bonusAwarded, setBonusAwarded] = useState(false)
 	const [coinsAwarded, setCoinsAwarded] = useState(0)
 	const [bannerGranted, setBannerGranted] = useState(false)
 	// The count the last upload reported, against the server count it was reported under: a refresh brings a new server count, and that takes over again.
@@ -117,6 +120,7 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 		setBusy(true)
 		setError(null)
 		setResults([])
+		setBonusAwarded(false)
 		setCoinsAwarded(0)
 		setBannerGranted(false)
 		const collected: ZipResults[] = []
@@ -125,6 +129,7 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 				setProgress(zips.length > 1 ? `Saving back zip ${index + 1} of ${zips.length}…` : "Saving your pictures back…")
 				const outcome = await uploadRecoveryZip(zip)
 				collected.push({ files: outcome.files, zip: zip.name })
+				if (outcome.bonusCoinAwarded) setBonusAwarded(true)
 				setCoinsAwarded(current => current + outcome.coinsAwarded)
 				if (outcome.bannerGranted) setBannerGranted(true)
 				if (outcome.stillMissingForYou !== null)
@@ -144,6 +149,15 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 			setProgress(null)
 		}
 	}
+
+	const perTenCoins = coinsAwarded - (bonusAwarded ? 1 : 0)
+	const coinLine =
+		perTenCoins === 1
+			? "That's ten pictures saved back – 1 coin earned."
+			: perTenCoins > 1
+				? `${perTenCoins} coins earned – ten saved pictures to the coin.`
+				: "More than one picture saved back – 1 bonus coin earned."
+	const coinSuffix = bonusAwarded && perTenCoins > 0 ? " Plus a bonus coin for saving back more than one picture." : ""
 
 	const savedCount = results
 		.flatMap(group => group.files)
@@ -285,9 +299,8 @@ export function SaveJournalImagesForm({ initialMissing }: { initialMissing: numb
 			{coinsAwarded > 0 ? (
 				<p className="flex items-start gap-2 text-[0.95rem] font-semibold text-gold-ink" role="status">
 					<IconCoin className="mt-0.5 shrink-0 text-[1.05rem] text-gold-deep" />
-					{coinsAwarded === 1
-						? "That's ten pictures saved back – 1 coin earned."
-						: `${coinsAwarded} coins earned – ten saved pictures to the coin.`}
+					{coinLine}
+					{coinSuffix}
 				</p>
 			) : null}
 
