@@ -4,6 +4,17 @@
 // - Build files (`/_next/static`): kept on first use, served from the copy after that. They are content-hashed, so a copy is never stale.
 // - Everything else the page asks for: the downloaded packs first (Cache Storage, filled by the page when a submission is downloaded), then the network.
 // - `/reviews/offline/media?url=…`: a downloaded video, by the address it came from. Firefox never sends a <video>'s request for another host through a service worker, so the page plays downloaded videos from this same-origin address instead.
+/**
+ * @typedef {{ request: Request, respondWith(response: Promise<Response>): void, waitUntil(promise: Promise<unknown>): void }} FetchEvent
+ * @typedef {{
+ *   addEventListener(type: string, listener: (event: FetchEvent) => void): void,
+ *   skipWaiting(): Promise<void>,
+ *   clients: { claim(): Promise<void> },
+ *   location: Location,
+ * }} ServiceWorkerGlobal
+ */
+const sw = /** @type {ServiceWorkerGlobal} */ (/** @type {unknown} */ (self))
+
 const META = "halflife-offline-meta"
 const ASSETS = "halflife-offline-assets"
 const SHELL = "/__offline/shell"
@@ -11,13 +22,13 @@ const ASSET_LIST = "/api/reviews/offline-assets"
 const NAVIGATION_TIMEOUT_MS = 4000
 const CONVERT = /^\/api\/reviews\/[^/]+\/files\/convert$/
 
-self.addEventListener("install", () => self.skipWaiting())
-self.addEventListener("activate", event => event.waitUntil(self.clients.claim()))
+sw.addEventListener("install", () => sw.skipWaiting())
+sw.addEventListener("activate", event => event.waitUntil(sw.clients.claim()))
 
-self.addEventListener("fetch", event => {
+sw.addEventListener("fetch", event => {
 	const { request } = event
 	const url = new URL(request.url)
-	const local = url.origin === self.location.origin
+	const local = url.origin === sw.location.origin
 	if (request.method === "POST" && local && CONVERT.test(url.pathname)) {
 		event.respondWith(convert(request, url))
 		return
@@ -29,9 +40,10 @@ self.addEventListener("fetch", event => {
 	else event.respondWith(fromPacks(request))
 })
 
-const json = (value, status = 200) =>
+const json = (/** @type {unknown} */ value, /** @type {number} */ status = 200) =>
 	new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" }, status })
 
+/** @param {FetchEvent} event @returns {Promise<Response>} */
 async function navigate(event) {
 	const { request } = event
 	const shell = async () => (await caches.open(META)).match(SHELL)
@@ -51,6 +63,7 @@ async function navigate(event) {
 	})()
 	// Handled below; this only stops a failure that lost the race from being reported as unhandled.
 	network.catch(() => undefined)
+	/** @type {Promise<Response | null>} */
 	const timeout = new Promise(resolve => setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS))
 	try {
 		const first = await Promise.race([network, timeout])
@@ -73,7 +86,7 @@ async function navigate(event) {
 async function keepAssets() {
 	const response = await fetch(ASSET_LIST, { credentials: "same-origin", headers: { Accept: "application/json" } })
 	if (!response.ok) return
-	const { assets } = await response.json()
+	const { assets } = /** @type {{ assets: string[] }} */ (await response.json())
 	const cache = await caches.open(ASSETS)
 	const keys = await cache.keys()
 	// The page kept above replaces the last one, so an earlier build's files are never asked for again.
@@ -90,6 +103,7 @@ async function keepAssets() {
 	}
 }
 
+/** @param {Request} request @returns {Promise<Response>} */
 async function asset(request) {
 	const cache = await caches.open(ASSETS)
 	const hit = await cache.match(request, { ignoreSearch: true })
@@ -99,6 +113,7 @@ async function asset(request) {
 	return response
 }
 
+/** @param {Request} request @returns {Promise<Response>} */
 async function fromPacks(request) {
 	const hit = await caches.match(request.url, { ignoreVary: true })
 	if (hit) {
@@ -108,6 +123,7 @@ async function fromPacks(request) {
 	return fetch(request)
 }
 
+/** @param {Request} request @param {URL} url @returns {Promise<Response>} */
 async function media(request, url) {
 	const target = url.searchParams.get("url") ?? ""
 	const hit = await caches.match(target, { ignoreVary: true })
@@ -117,6 +133,7 @@ async function media(request, url) {
 	return range ? slice(hit, range) : hit
 }
 
+/** @param {Response} response @param {string} range @returns {Promise<Response>} */
 async function slice(response, range) {
 	const match = /^bytes=(\d*)-(\d*)$/.exec(range)
 	if (!match || (!match[1] && !match[2])) return response
@@ -137,8 +154,9 @@ async function slice(response, range) {
 }
 
 // The file viewer asks the server to convert a model too big for the browser, then downloads the result. A model converted when its submission was downloaded is answered as done; anything else goes to the server.
+/** @param {Request} request @param {URL} url @returns {Promise<Response>} */
 async function convert(request, url) {
-	const converted = `${self.location.origin}${url.pathname.replace(/convert$/, "converted")}${url.search}`
+	const converted = `${sw.location.origin}${url.pathname.replace(/convert$/, "converted")}${url.search}`
 	if (await caches.match(converted)) return json({ state: "done" })
 	try {
 		return await fetch(request)

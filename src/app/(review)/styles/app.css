@@ -514,6 +514,13 @@
   .lapse-player__controls { padding-inline: 0.25rem; }
   .lapse-player__time { margin-left: 0.25rem; white-space: nowrap; }
 }
+.entry__missing-images {
+  margin: 0 0 var(--space-1);
+  padding: 0.6rem 0.8rem;
+  border: var(--border-hair) dotted var(--color-hc-red);
+  background: var(--panel-wash);
+  font-size: var(--text-small);
+}
 .entry__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5em 1em; align-items: baseline; }
 .entry__date { font-size: var(--text-small); color: var(--color-grey-3); font-weight: 400; }
 .entry__time { font-size: var(--text-small); font-variant-numeric: tabular-nums; }

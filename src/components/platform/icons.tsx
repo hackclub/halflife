@@ -73,6 +73,18 @@ export function IconTrophy(p: P) {
 	)
 }
 
+export function IconRosette(p: P) {
+	return (
+		<Ico {...p} strokeWidth={2}>
+			<path d="M8.6 17.3 7 23l5-2 5 2-1.6-5.7" />
+			<g transform="translate(12 9) scale(0.85) translate(-12 -11.7)">
+				<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+				<circle cx="12" cy="11.7" r="3.5" />
+			</g>
+		</Ico>
+	)
+}
+
 export function IconFlame(p: P) {
 	return (
 		<Ico {...p}>

@@ -24,6 +24,12 @@ export function Notices({ detail }: { detail: ReviewDetail }) {
 		notes.push(
 			`This project's ${detail.ship.kind} phase is ${detail.project.phaseStatus.replaceAll("_", " ")}, not in review, so it can't be decided here.`,
 		)
+	const missingEntries = detail.entries.filter(entry => (entry.missingImageCount ?? 0) > 0)
+	const missingImages = missingEntries.reduce((sum, entry) => sum + (entry.missingImageCount ?? 0), 0)
+	if (missingEntries.length > 0)
+		notes.push(
+			`This journal has ${missingImages} missing ${missingImages === 1 ? "image" : "images"} across ${missingEntries.length} ${missingEntries.length === 1 ? "entry" : "entries"}, caused by a site-wide upload incident. Do not return or reject this submission for missing journal images.`,
+		)
 	if (notes.length === 0) return null
 	return (
 		<Paper variant="flag">

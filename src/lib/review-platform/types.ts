@@ -82,6 +82,8 @@ export interface ReviewEntry {
 	date: string
 	id: string
 	imageUrls: string[]
+	/** Missing own-bucket journal images in this entry. Absent from offline packs saved before this field existed. */
+	missingImageCount?: number
 	reviewerNote: string | null
 	secondsSpent: number
 	timelapseSeconds: number
