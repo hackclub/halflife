@@ -57,7 +57,7 @@ type (
 		stats scanStats
 		matches map[string]*match
 		order []*match
-		cancelled atomic.Bool
+		cancelled, forceStop atomic.Bool
 		onMatch func(*match)
 		onProgress func(scanStats)
 		onScanning func(path string)
@@ -530,6 +530,10 @@ func webpLength(buf []byte, off int) int {
 func (s *scanner) scanBuffer(buf []byte, file string) {
 	scanSignature := func(sig []byte, ext string, lengthOf func([]byte, int) int) {
 		for start := bytes.Index(buf, sig); start != -1; {
+			if s.forceStop.Load() {
+				return
+			}
+
 			if l := lengthOf(buf, start); l > 0 {
 				s.addCandidate(buf, start, l, ext, file)
 			}
@@ -548,6 +552,10 @@ func (s *scanner) scanBuffer(buf []byte, file string) {
 	scanSignature(gif8Sig[:], "gif", gifLength)
 
 	for start := bytes.Index(buf, riffSig[:]); start != -1; {
+		if s.forceStop.Load() {
+			return
+		}
+
 		if l := webpLength(buf, start); l > 0 {
 			s.addCandidate(buf, start, l, "webp", file)
 		}
@@ -561,6 +569,10 @@ func (s *scanner) scanBuffer(buf []byte, file string) {
 	}
 
 	for start := bytes.Index(buf, jpegSig[:]); start != -1; {
+		if s.forceStop.Load() {
+			return
+		}
+
 		if l := jpegLength(buf, start); l > 0 {
 			s.addCandidate(buf, start, l, "jpg", file)
 		}
@@ -606,8 +618,25 @@ func (s *scanner) scanFile(file string, sem chan struct{}) {
 	if sem != nil {
 		tokens := int((st.Size() + 1<<20 - 1) >> 20)
 
-		for range tokens {
-			sem <- struct{}{}
+		var acquired int
+
+		ticker := time.NewTicker(2 * time.Millisecond)
+
+		defer ticker.Stop()
+
+		for acquired < tokens {
+			select {
+			case sem <- struct{}{}:
+				acquired++
+			case <-ticker.C:
+				if s.forceStop.Load() {
+					for range acquired {
+						<-sem
+					}
+
+					return
+				}
+			}
 		}
 
 		defer func() {

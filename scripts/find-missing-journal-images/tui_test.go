@@ -9,6 +9,29 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+func TestForceStopSkipsScan(t *testing.T) {
+	png := mustPNG(t)
+	hash := shaHex(png)
+	s := &scanner{
+		hashes: map[string]hashInfo{
+			hash: {
+				E: "png",
+				P: []string{"Bench"},
+			},
+		},
+		maxBytes: 100 * 1024 * 1024,
+		outDir: t.TempDir(),
+		matches: map[string]*match{},
+	}
+
+	s.forceStop.Store(true)
+	s.scanBuffer(png, "cachefile")
+
+	if len(s.order) != 0 {
+		t.Errorf("force-stopped scanbuffer found %d matches, want 0", len(s.order))
+	}
+}
+
 func TestParseExtrasValue(t *testing.T) {
 	got := parseExtrasValue("~/a; /tmp/b ; ;")
 	if len(got) != 2 {
@@ -362,6 +385,22 @@ func TestRescanMediaPrompt(t *testing.T) {
 
 	if !decliner.declinedExit {
 		t.Error("choosing No at the rescan prompt should mark a declined exit")
+	}
+}
+
+func TestSecondEscForceStops(t *testing.T) {
+	m := testModel()
+	m.state = stateScanning
+	m.cancelled = true
+
+	m.Update(keyOf(tea.KeyEscape))
+
+	if !m.forceStopped {
+		t.Error("second Esc should mark the model force-stopped")
+	}
+
+	if !m.scanner.forceStop.Load() {
+		t.Error("second Esc should signal the scanner to force-stop")
 	}
 }
 

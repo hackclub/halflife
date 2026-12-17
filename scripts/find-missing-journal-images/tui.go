@@ -59,7 +59,7 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
-		mediaIncluded, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit bool
+		mediaIncluded, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit, forceStopped bool
 		extraError string
 		scanDirs, scanFiles []string
 		optCursor int
@@ -376,7 +376,13 @@ func (m *tuiModel) doneView(w int) string {
 	b.WriteString("\n")
 
 	if m.cancelled {
-		fmt.Fprintf(&b, "%s\n\n", warnStyle.Render("Stopped early, as requested."))
+		note := "Stopped early, as requested."
+
+		if m.forceStopped {
+			note = "Stopped immediately, as requested."
+		}
+
+		fmt.Fprintf(&b, "%s\n\n", warnStyle.Render(note))
 	}
 
 	if len(m.found) == 0 {
@@ -513,6 +519,7 @@ func (m *tuiModel) tickCmd() tea.Msg {
 // startScanning begins the search after confirmation on the intro screen.
 func (m *tuiModel) startScanning() tea.Cmd {
 	m.state = stateScanning
+	m.forceStopped = false
 	m.started = time.Now()
 	m.elapsed = 0
 
@@ -747,6 +754,14 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		switch msg.String() {
 		case "ctrl+c", "esc", "q":
+			if m.state == stateScanning && m.cancelled && !m.forceStopped && msg.String() != "q" {
+				m.forceStopped = true
+
+				m.scanner.forceStop.Store(true)
+
+				return m, nil
+			}
+
 			if m.state == stateScanning && !m.cancelled {
 				m.cancelled = true
 
@@ -944,9 +959,12 @@ func (m *tuiModel) View() string {
 			}
 		}
 
-		if m.cancelled {
-			fmt.Fprintf(&b, "%s\n", warnStyle.Render("\nStopping after this file – pictures found so far will still be saved."))
-		} else {
+		switch {
+		case m.forceStopped:
+			fmt.Fprintf(&b, "%s\n", warnStyle.Render("\nStopping now – pictures found so far will still be saved."))
+		case m.cancelled:
+			fmt.Fprintf(&b, "%s\n", warnStyle.Render("\nStopping after this file – pictures found so far will still be saved. Press Esc again to stop immediately."))
+		default:
 			b.WriteString(dimStyle.Render("\nPress Esc to stop early "))
 			b.WriteString(parenStyle.Render("(pictures found so far are still saved)."))
 			b.WriteString("\n")
