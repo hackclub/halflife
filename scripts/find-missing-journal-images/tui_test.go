@@ -94,6 +94,67 @@ func testModel() *tuiModel {
 	return m
 }
 
+func TestCleanupOfferAfterSave(t *testing.T) {
+	out := t.TempDir()
+
+	if err := os.WriteFile(filepath.Join(out, "x.png"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := testModel()
+	m.state = stateDone
+	m.hashes = map[string]hashInfo{}
+	m.personalDone = true
+	m.extrasDone = true
+	m.opts.out = out
+	m.zipPath = out + ".zip"
+	m.found = []*match{
+		{
+			Hash: strings.Repeat("a", 64),
+			Ext: "png",
+			Projects: []string{"PixxCraft"},
+		},
+	}
+
+	if view := m.View(); !strings.Contains(view, "remove the unzipped folder now?") {
+		t.Errorf("after saving, the unzipped-folder cleanup should be offered:\n%s", view)
+	}
+
+	if !m.promptingCleanup() {
+		t.Fatal("promptingCleanup should be true after a save with finds")
+	}
+
+	// Default is No: Enter finishes without removing anything.
+	_, quitCmd := m.Update(keyOf(tea.KeyEnter))
+	if quitCmd == nil {
+		t.Fatal("confirming No at the cleanup prompt should quit")
+	}
+
+	if _, ok := quitCmd().(tea.QuitMsg); !ok {
+		t.Error("confirming No at the cleanup prompt should produce a quit message")
+	}
+
+	if _, err := os.Stat(out); err != nil {
+		t.Errorf("declining cleanup removed the folder anyway: %v", err)
+	}
+
+	// Choosing Yes removes the unzipped folder and says so.
+	m.Update(keyOf(tea.KeyLeft))
+	m.Update(keyOf(tea.KeyEnter))
+
+	if !m.cleanupDone || !m.removedFolder {
+		t.Errorf("cleanupDone = %v, removedFolder = %v, want both true", m.cleanupDone, m.removedFolder)
+	}
+
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("unzipped folder still exists after choosing Yes: %v", err)
+	}
+
+	if view := m.View(); !strings.Contains(view, "Removed the unzipped folder.") {
+		t.Errorf("after removal the screen should say so:\n%s", view)
+	}
+}
+
 func TestDoneViewCelebratesFoundImages(t *testing.T) {
 	m := testModel()
 	m.state = stateDone

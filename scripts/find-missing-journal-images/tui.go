@@ -59,8 +59,8 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
-		personalDone, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit, forceStopped bool
-		extraError string
+		personalDone, mediaDeclined, introDeclined, extrasDone, extrasDeclined, declinedExit, forceStopped, cleanupDone, cleanupYes, removedFolder bool
+		extraError, cleanupErr string
 		scanDirs, scanFiles []string
 		optCursor int
 		editing bool
@@ -398,6 +398,11 @@ func (m *tuiModel) promptBlock(b *strings.Builder, question string, declined boo
 	fmt.Fprintf(b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
 }
 
+// promptingCleanup reports whether the results screen is currently asking whether to remove the unzipped folder, offered only after a save that found pictures.
+func (m *tuiModel) promptingCleanup() bool {
+	return m.state == stateDone && len(m.found) > 0 && m.zipPath != "" && !m.cleanupDone
+}
+
 func (m *tuiModel) doneView(w int) string {
 	var b strings.Builder
 
@@ -508,6 +513,22 @@ func (m *tuiModel) doneView(w int) string {
 	b.WriteString(boldStyle.Render("Upload that zip at "))
 	b.WriteString(linkStyle.Render("halflife.hackclub.com/save-journal-images"))
 	b.WriteString(" to put the pictures back.\n")
+
+	if m.promptingCleanup() {
+		b.WriteString("The .zip file stays either way.\n\n")
+		m.promptBlock(&b, "Do you want to remove the unzipped folder now?", !m.cleanupYes)
+
+		return b.String()
+	}
+
+	if m.removedFolder {
+		fmt.Fprintf(&b, "%s\n\n", okStyle.Render("Removed the unzipped folder."))
+	}
+
+	if m.cleanupErr != "" {
+		fmt.Fprintf(&b, "%s\n\n", errorStyle.Render("Could not remove the folder: "+m.cleanupErr))
+	}
+
 	b.WriteString(dimStyle.Render("Press Enter to finish."))
 
 	return b.String()
@@ -849,6 +870,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 		case "left":
+			if m.promptingCleanup() {
+				m.cleanupYes = true
+			}
+
 			if m.promptingPersonal() {
 				m.mediaDeclined = false
 			}
@@ -857,6 +882,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.extrasDeclined = false
 			}
 		case "right":
+			if m.promptingCleanup() {
+				m.cleanupYes = false
+			}
+
 			if m.promptingPersonal() {
 				m.mediaDeclined = true
 			}
@@ -866,6 +895,22 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "enter":
 			if m.state == stateDone {
+				if m.promptingCleanup() {
+					if m.cleanupYes {
+						if err := os.RemoveAll(m.opts.out); err != nil {
+							m.cleanupErr = err.Error()
+						} else {
+							m.removedFolder = true
+						}
+
+						m.cleanupDone = true
+
+						return m, nil
+					}
+
+					return m, tea.Quit
+				}
+
 				if m.promptingPersonal() {
 					if m.mediaDeclined {
 						m.personalDone = true
