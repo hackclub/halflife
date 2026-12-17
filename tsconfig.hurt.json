@@ -1,6 +1,7 @@
 {
 	"//": "The review file viewer (src/components/review/hurt) is a copy of Fabricate's, checked under Fabricate's own compiler settings so it can stay a faithful copy. The main tsconfig excludes it and the app reaches it through `@review/hurt` (see src/components/review/hurt-module.d.ts and turbopack.resolveAlias in next.config.ts).",
 	"compilerOptions": {
+		"checkJs": false,
 		"incremental": false,
 		"moduleDetection": "force",
 		"noImplicitOverride": false,

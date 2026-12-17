@@ -1,6 +1,7 @@
 {
 	"compilerOptions": {
 		"allowJs": true,
+		"checkJs": true,
 		"esModuleInterop": true,
 		"incremental": true,
 		"isolatedModules": true,
@@ -26,5 +27,14 @@
 		"target": "ES2022"
 	},
 	"exclude": ["node_modules", "src/app/generated", "migrations/snapshots", "src/components/review/hurt"],
-	"include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", "**/*.mts"]
+	"include": [
+		"next-env.d.ts",
+		"**/*.ts",
+		"**/*.tsx",
+		".next/types/**/*.ts",
+		".next/dev/types/**/*.ts",
+		"**/*.mts",
+		"**/*.js",
+		"**/*.mjs"
+	]
 }
