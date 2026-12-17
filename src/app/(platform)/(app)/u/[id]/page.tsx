@@ -32,6 +32,17 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
 	if (!profile) notFound()
 
 	const hasWork = profile.projects.length > 0 || profile.reels.length > 0
+	const bannerClass =
+		"mt-5 flex items-center gap-3 rounded-xl border-2 border-coral-deep bg-gradient-to-r from-[#fff3f5] via-[#fdeaf0] to-[#fce6f3] px-5 py-3 text-left"
+	const bannerBody = (
+		<>
+			<IconRosette className="shrink-0 text-[1.9rem] text-coral-deep" />
+			<p className="min-w-0 text-[0.92rem] leading-snug font-extrabold tracking-[-0.01em] text-coral-dark [text-wrap:balance]">
+				{profile.profileBanner}
+			</p>
+		</>
+	)
+	const bannerIsExternal = profile.profileBannerLink ? /^https?:\/\//i.test(profile.profileBannerLink) : false
 
 	return (
 		<div className="mx-auto w-full max-w-240 px-4 pt-6 pb-10 sm:px-8">
@@ -42,17 +53,21 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
 				<IconChevronLeft className="text-base" /> {profile.isViewer ? "Your trail" : "Doomscroller"}
 			</Link>
 
-			{profile.profileBanner && (
-				<div
-					className="mt-5 flex items-center gap-3 rounded-xl border-2 border-coral-deep bg-gradient-to-r from-[#fff3f5] via-[#fdeaf0] to-[#fce6f3] px-5 py-3 text-left"
-					role="note"
-				>
-					<IconRosette className="shrink-0 text-[1.5rem] text-coral-deep" />
-					<p className="min-w-0 text-[0.92rem] leading-snug font-extrabold tracking-[-0.01em] text-coral-dark [text-wrap:balance]">
-						{profile.profileBanner}
-					</p>
-				</div>
-			)}
+			{profile.profileBanner
+				&& (profile.profileBannerLink ? (
+					<a
+						className={`${bannerClass} transition-[border-color,filter] hover:border-coral-dark hover:brightness-[0.98]`}
+						href={profile.profileBannerLink}
+						rel={bannerIsExternal ? "noopener noreferrer" : undefined}
+						target={bannerIsExternal ? "_blank" : undefined}
+					>
+						{bannerBody}
+					</a>
+				) : (
+					<div className={bannerClass} role="note">
+						{bannerBody}
+					</div>
+				))}
 
 			{/* ---------- who ---------- */}
 			<Panel

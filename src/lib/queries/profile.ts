@@ -49,6 +49,8 @@ export interface ProfileData {
 	name: string
 	/** Optional banner text set on the account, shown at the top of the profile. */
 	profileBanner: string | null
+	/** Optional link the profile banner points to; only http(s) URLs and site-relative paths are kept. */
+	profileBannerLink: string | null
 	projects: ProfileProject[]
 	/** How many published reels they have in total, for the header. */
 	reelCount: number
@@ -74,6 +76,7 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 				"lastStreakDate",
 				"name",
 				"profileBanner",
+				"profileBannerLink",
 				"slackId",
 			)
 			.first(),
@@ -171,6 +174,12 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 	})
 
 	const profileBanner = user.profileBanner?.trim()
+	const rawBannerLink = user.profileBannerLink?.trim()
+	const profileBannerLink =
+		rawBannerLink
+		&& ((rawBannerLink.startsWith("/") && !rawBannerLink.startsWith("//")) || /^https?:\/\//i.test(rawBannerLink))
+			? rawBannerLink
+			: null
 	return {
 		id: user.id,
 		image: avatarUrl(user),
@@ -178,6 +187,7 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 		joinedAt: parseDbTimestamp(user.joinedProgramAt ?? user.createdAt).getTime(),
 		name: displayName(user, "A maker"),
 		profileBanner: profileBanner ? profileBanner : null,
+		profileBannerLink,
 		projects: shaped,
 		reelCount: counts.count,
 		reels,

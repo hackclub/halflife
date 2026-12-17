@@ -31,6 +31,8 @@ namespace public {
     bio                         String?
     /// Optional banner shown at the top of the public profile, such as an award or special recognition. Null means no banner.
     profileBanner               String?
+    /// Optional link the profile banner points to. Null leaves the banner unlinked.
+    profileBannerLink           String?
     pronouns                    String?
     timezone                    String?
     encryptedAddressStreet      String?
