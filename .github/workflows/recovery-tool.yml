@@ -76,4 +76,11 @@ jobs:
             - name: Publish release
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-              run: gh release create "$GITHUB_REF_NAME" dist/* --title "Journal image recovery tool $GITHUB_REF_NAME" --generate-notes
+              run: |
+                  gh release create "$GITHUB_REF_NAME" dist/* \
+                    --title "Journal image recovery tool $GITHUB_REF_NAME" \
+                    --notes "Journal image recovery tool $GITHUB_REF_NAME - finds Half Life journal pictures lost in the December 2026 upload sweep inside your browser cache, and zips them up for upload at https://halflife.hackclub.com/save-journal-images.
+
+                  Pick the file for your system: Windows .exe, macOS arm64/Intel, or Linux amd64/arm64 (see assets below). Verify downloads with checksums.txt (sha256sum -c checksums.txt).
+
+                  Unsigned binaries: Windows SmartScreen -> More info -> Run anyway; macOS -> right-click -> Open. The tool makes no network requests."
