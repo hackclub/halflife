@@ -46,10 +46,9 @@ export default async function SaveJournalImagesPage() {
 						</li>
 						<li>Drop the zip it makes below.</li>
 						<li>
-							Each picture is checked against its filename, then saved back to the journal entry that lost it. No
-							editing – and every ten distinct pictures you save back earns{" "}
-							<strong className="rounded bg-gold-pale px-1 text-gold-ink">1 coin</strong>, with the Helped save Half
-							Life banner on your profile for saving any.
+							Every picture is checked and restored back to the site. No editing – and every ten distinct pictures you
+							save back earns <strong className="rounded bg-gold-pale px-1 text-gold-ink">1 coin</strong>, with the
+							Helped save Half Life banner on your profile for saving any.
 						</li>
 					</ol>
 				</Panel>
