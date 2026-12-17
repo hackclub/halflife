@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -75,6 +76,47 @@ func shaHex(b []byte) string {
 	sum := sha256.Sum256(b)
 
 	return hex.EncodeToString(sum[:])
+}
+
+func BenchmarkScanner(b *testing.B) {
+	png, err := os.ReadFile(filepath.Join("..", "..", "public", "art", "logo.png"))
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	hash := shaHex(png)
+	dir := b.TempDir()
+
+	blob := append([]byte(strings.Repeat("junk", 4096)), png...)
+	blob = append(blob, png...)
+
+	for i := range 50 {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("blob%02d", i)), blob, 0o644); err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	b.ResetTimer()
+
+	for range b.N {
+		s := &scanner{
+			hashes: map[string]hashInfo{
+				hash: {
+					E: "png",
+					P: []string{"Bench"},
+				},
+			},
+			maxBytes: 100 * 1024 * 1024,
+			outDir: b.TempDir(),
+			matches: map[string]*match{},
+		}
+
+		s.run(nil, []string{dir})
+
+		if len(s.order) != 1 {
+			b.Fatalf("found %d matches, want 1", len(s.order))
+		}
+	}
 }
 
 func TestScanAndSaveRoundtrip(t *testing.T) {

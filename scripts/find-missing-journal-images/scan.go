@@ -12,7 +12,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -57,6 +59,8 @@ type (
 		onMatch func(*match)
 		onProgress func(scanStats)
 		onScanning func(path string)
+		mu sync.Mutex
+		workers int
 	}
 )
 
@@ -355,10 +359,6 @@ func (s *scanner) addCandidate(buf []byte, off, length int, ext, source string) 
 		outExt = "png"
 	}
 
-	if _, exists := s.matches[hash]; exists {
-		return
-	}
-
 	projects := info.P
 	if projects == nil {
 		projects = []string{}
@@ -377,12 +377,68 @@ func (s *scanner) addCandidate(buf []byte, off, length int, ext, source string) 
 		Saved: filepath.Join(s.outDir, hash+"."+outExt),
 		Source: source,
 	}
+
+	s.mu.Lock()
+	if _, exists := s.matches[hash]; exists {
+		s.mu.Unlock()
+		return
+	}
+
 	s.matches[hash] = m
 	s.order = append(s.order, m)
+
+	s.mu.Unlock()
 
 	if s.onMatch != nil {
 		s.onMatch(m)
 	}
+}
+
+func (s *scanner) incDirsUnreadable() {
+	s.mu.Lock()
+
+	s.stats.DirsUnreadable++
+
+	s.mu.Unlock()
+}
+
+// walk visits every regular file under dir (skipping shader/code caches), stopping when visit reports false or the scan is cancelled.
+func (s *scanner) walk(dir string, visit func(string) bool) {
+	if s.cancelled.Load() {
+		return
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		s.incDirsUnreadable()
+		return
+	}
+
+	for _, e := range entries {
+		if s.cancelled.Load() {
+			return
+		}
+
+		full := filepath.Join(dir, e.Name())
+
+		if e.IsDir() {
+			if !skipDirNames[e.Name()] {
+				s.walk(full, visit)
+			}
+		} else if e.Type().IsRegular() {
+			if !visit(full) {
+				return
+			}
+		}
+	}
+}
+
+func (s *scanner) workerCount() int {
+	if s.workers > 0 {
+		return s.workers
+	}
+
+	return min(runtime.NumCPU(), 8)
 }
 
 func webpLength(buf []byte, off int) int {
@@ -458,10 +514,17 @@ func (s *scanner) scanBuffer(buf []byte, file string) {
 	}
 }
 
-func (s *scanner) scanFile(file string) {
+// scanFile reads one cache file and carves images out of it. In the parallel run sem bounds
+// how many megabytes of file bytes workers may hold at once, so a folder of maximum-size
+// files cannot multiply memory by the worker count; nil means unbounded (sequential).
+func (s *scanner) scanFile(file string, sem chan struct{}) {
 	st, err := os.Stat(file)
 	if err != nil {
+		s.mu.Lock()
+
 		s.stats.FilesSkipped++
+
+		s.mu.Unlock()
 
 		return
 	}
@@ -471,82 +534,148 @@ func (s *scanner) scanFile(file string) {
 	}
 
 	if st.Size() > s.maxBytes {
+		s.mu.Lock()
+
 		s.stats.FilesTooLarge++
 
+		s.mu.Unlock()
+
 		return
+	}
+
+	if sem != nil {
+		tokens := int((st.Size() + 1<<20 - 1) >> 20)
+
+		for range tokens {
+			sem <- struct{}{}
+		}
+
+		defer func() {
+			for range tokens {
+				<-sem
+			}
+		}()
 	}
 
 	buf, err := os.ReadFile(file)
 	if err != nil {
+		s.mu.Lock()
+
 		s.stats.FilesSkipped++
+
+		s.mu.Unlock()
 
 		return
 	}
+
+	s.mu.Lock()
 
 	s.stats.FilesScanned++
 	s.stats.BytesScanned += int64(len(buf))
+	scanned := s.stats.FilesScanned
+	snapshot := s.stats
 
+	s.mu.Unlock()
 	s.scanBuffer(buf, file)
 
-	if s.onProgress != nil && s.stats.FilesScanned%2000 == 0 {
-		s.onProgress(s.stats)
+	if s.onProgress != nil && scanned%2000 == 0 {
+		s.onProgress(snapshot)
 	}
 }
 
-func (s *scanner) walk(dir string) {
-	if s.cancelled.Load() {
-		return
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		s.stats.DirsUnreadable++
-
-		return
-	}
-
-	for _, e := range entries {
-		if s.cancelled.Load() {
-			return
-		}
-
-		if full := filepath.Join(dir, e.Name()); e.IsDir() {
-			if skipDirNames[e.Name()] {
-				continue
+// run scans the extra files first, then each cache folder. With more than one worker the
+// files are scanned concurrently (match order then follows completion, not discovery, which
+// neither the zip nor the manifest cares about); one worker keeps the original order.
+func (s *scanner) run(extraFiles, dirs []string) {
+	workers := s.workerCount()
+	if workers <= 1 {
+		for _, file := range extraFiles {
+			if s.cancelled.Load() {
+				return
 			}
 
-			s.walk(full)
-		} else if e.Type().IsRegular() {
-			s.scanFile(full)
-		}
-	}
-}
+			if s.onScanning != nil {
+				s.onScanning(file)
+			}
 
-// run scans the extra files first, then each cache folder, mirroring the order the original reported.
-func (s *scanner) run(extraFiles, dirs []string) {
+			s.scanFile(file, nil)
+		}
+
+		for _, dir := range dirs {
+			if s.cancelled.Load() {
+				return
+			}
+
+			if s.onScanning != nil {
+				s.onScanning(dir)
+			}
+
+			s.mu.Lock()
+
+			s.stats.DirsScanned++
+
+			s.mu.Unlock()
+			s.walk(dir, func(file string) bool {
+				s.scanFile(file, nil)
+				return !s.cancelled.Load()
+			})
+		}
+
+		return
+	}
+
+	jobs := make(chan string, workers*4)
+	sem := make(chan struct{}, 256)
+
+	var wg sync.WaitGroup
+
+	for range workers {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			for file := range jobs {
+				if !s.cancelled.Load() {
+					s.scanFile(file, sem)
+				}
+			}
+		}()
+	}
+
 	for _, file := range extraFiles {
 		if s.cancelled.Load() {
-			return
+			break
 		}
 
 		if s.onScanning != nil {
 			s.onScanning(file)
 		}
 
-		s.scanFile(file)
+		jobs <- file
 	}
 
 	for _, dir := range dirs {
 		if s.cancelled.Load() {
-			return
+			break
 		}
 
 		if s.onScanning != nil {
 			s.onScanning(dir)
 		}
 
+		s.mu.Lock()
+
 		s.stats.DirsScanned++
 
-		s.walk(dir)
+		s.mu.Unlock()
+		s.walk(dir, func(file string) bool {
+			jobs <- file
+
+			return !s.cancelled.Load()
+		})
 	}
+
+	close(jobs)
+	wg.Wait()
 }
