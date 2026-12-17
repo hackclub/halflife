@@ -398,7 +398,7 @@ func (m *tuiModel) doneView(w int) string {
 		b.WriteString("Nothing was written.\n\n")
 
 		if !m.mediaIncluded {
-			b.WriteString("Your pictures might still be sitting in your personal folders instead.\n\n")
+			b.WriteString("We could search your personal folders for pictures instead.\n\n")
 			b.WriteString(questionStyle.Render("Do you want to scan them too?"))
 			b.WriteString("  ")
 			b.WriteString(confirmChoice("Yes", !m.mediaDeclined))
