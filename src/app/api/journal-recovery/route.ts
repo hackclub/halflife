@@ -1,6 +1,6 @@
 import { fail, ok, parseUploadForm, rateLimitedInMemory } from "@/lib/api"
 import { requestInfo } from "@/lib/audit"
-import { messageOf } from "@/lib/errors"
+import { HttpError, messageOf } from "@/lib/errors"
 import { withWriteSession } from "@/lib/guards"
 import {
 	classifyRecoveredEntry,
@@ -123,7 +123,10 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 				if (destination.via === "journal") viaJournal = true
 			} catch (err) {
 				console.error("[journal-recovery] could not bucket", destination.key, err)
-				failed = messageOf(err) || "The file store had a problem saving that picture"
+				failed =
+					err instanceof HttpError && err.code === "NOT_CONFIGURED"
+						? "File saving is not available on this server right now. Nothing you did caused this"
+						: messageOf(err) || "The file store had a problem saving that picture"
 			}
 		const status = done.length === 0 ? "failed" : already ? "already" : viaJournal ? "restored" : "saved"
 		results.push({ destinations: done, hash: image.hash, name: image.name, projects, reason: failed, status })
