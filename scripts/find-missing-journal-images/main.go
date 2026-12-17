@@ -4,8 +4,6 @@
 package main
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,7 +22,6 @@ type (
 
 	options struct {
 		extras []string
-		hashFile string
 		maxSizeMB float64
 		media bool
 		out string
@@ -43,69 +40,14 @@ func defaultOptions() *options {
 	}
 }
 
-func fromSuffix(overridePath string) string {
-	if overridePath == "" {
-		return ""
-	}
-
-	return " from " + overridePath
-}
-
 func isTerminal(f *os.File) bool {
 	return term.IsTerminal(int(f.Fd()))
 }
 
-func loadHashes(overridePath string) (map[string]hashInfo, error) {
-	if overridePath == "" {
-		return embeddedHashes, nil
-	}
-
-	raw, err := os.ReadFile(overridePath)
-	if err != nil {
-		return nil, fmt.Errorf("could not read hash list from %s: %w", overridePath, err)
-	}
-
-	// A hash file may hold the JSON text itself, double-encoded the way the original script accepted.
-	var decoded any
-
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return nil, fmt.Errorf("could not read hash list%s: %w", fromSuffix(overridePath), err)
-	}
-
-	if text, ok := decoded.(string); ok {
-		if err := json.Unmarshal([]byte(text), &decoded); err != nil {
-			return nil, fmt.Errorf("could not read hash list%s: %w", fromSuffix(overridePath), err)
-		}
-	}
-
-	obj, ok := decoded.(map[string]any)
-	if !ok {
-		return nil, errors.New("the hash list is not in the expected format")
-	}
-
-	hashes := make(map[string]hashInfo, len(obj))
-
-	for hash, value := range obj {
-		info := hashInfo{}
-
-		if entry, ok := value.(map[string]any); ok {
-			if e, ok := entry["e"].(string); ok {
-				info.E = e
-			}
-
-			if p, ok := entry["p"].([]any); ok {
-				for _, item := range p {
-					if s, ok := item.(string); ok {
-						info.P = append(info.P, s)
-					}
-				}
-			}
-		}
-
-		hashes[hash] = info
-	}
-
-	return hashes, nil
+// loadHashes is the embedded missing-image list from hashes_data.go, plain and auditable;
+// there is no custom-list option any more.
+func loadHashes() map[string]hashInfo {
+	return embeddedHashes
 }
 
 func maxBytesFor(opts *options) int64 {
@@ -213,9 +155,6 @@ func main() {
 	// search. With no terminal (piped or redirected output) it runs plainly with defaults.
 	if isTerminal(os.Stdin) && isTerminal(os.Stdout) {
 		m := runTUI()
-		if m.plainRequested {
-			os.Exit(runPlain(m.resolvedOpts, m.resolvedHashes, m.resolvedDirs, m.resolvedExtras))
-		}
 
 		os.Exit(m.exitCode)
 	}
@@ -227,11 +166,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, warning)
 	}
 
-	hashes, err := loadHashes("")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
-	}
+	hashes := loadHashes()
 
 	if len(dirs) == 0 && len(extraFiles) == 0 {
 		fmt.Fprintln(os.Stderr, "No browser cache folders were found automatically.")

@@ -61,14 +61,10 @@ type (
 		exitCode int
 		mediaIncluded, mediaDeclined, introDeclined bool
 		optCursor int
-		optPlain, editing bool
-		optOut, optExtras, optHashes, optMax textinput.Model
+		editing bool
+		optOut, optExtras, optMax textinput.Model
 		optionError string
 		optWarnings []string
-		plainRequested bool
-		resolvedOpts *options
-		resolvedHashes map[string]hashInfo
-		resolvedDirs, resolvedExtras []string
 	}
 )
 
@@ -85,10 +81,8 @@ const (
 // output – is chosen here, interactively, before the search starts.
 
 const (
-	optRowPlain = iota
-	optRowOut
+	optRowOut = iota
 	optRowExtras
-	optRowHashes
 	optRowMaxSize
 	optRowStart
 	optRowCount
@@ -225,8 +219,6 @@ func (m *tuiModel) focusedInput() *textinput.Model {
 		return &m.optOut
 	case optRowExtras:
 		return &m.optExtras
-	case optRowHashes:
-		return &m.optHashes
 	case optRowMaxSize:
 		return &m.optMax
 	}
@@ -261,7 +253,6 @@ func (m *tuiModel) foundLine(mt *match) string {
 func (m *tuiModel) initOptionInputs() {
 	m.optOut = newOptInput(m.opts.out, "~/lost-journal-matches")
 	m.optExtras = newOptInput("", "~/some/folder or file; separate several with ;")
-	m.optHashes = newOptInput("", "path/to/hashes.json")
 	m.optMax = newOptInput("100", "100")
 }
 
@@ -491,12 +482,6 @@ func (m *tuiModel) scanCmd() tea.Msg {
 	return nil
 }
 
-func (m *tuiModel) setToggleOpt(on bool) {
-	if m.optCursor == optRowPlain {
-		m.optPlain = on
-	}
-}
-
 func (m *tuiModel) tickCmd() tea.Msg {
 	time.Sleep(120 * time.Millisecond)
 
@@ -572,18 +557,10 @@ func (m *tuiModel) startFromOptions() tea.Cmd {
 
 	opts := &options{
 		extras: parseExtrasValue(m.optExtras.Value()),
-		hashFile: absPathString(m.optHashes.Value()),
 		maxSizeMB: parsed,
 		out: absPathString(m.optOut.Value()),
 	}
-
-	hashes, err := loadHashes(opts.hashFile)
-	if err != nil {
-		m.optionError = err.Error()
-
-		return nil
-	}
-
+	hashes := loadHashes()
 	dirs, extras, warnings := discover(opts)
 	m.optWarnings = warnings
 
@@ -593,22 +570,12 @@ func (m *tuiModel) startFromOptions() tea.Cmd {
 		return nil
 	}
 
-	m.resolvedOpts = opts
-	m.resolvedHashes = hashes
-	m.resolvedDirs = dirs
-	m.resolvedExtras = extras
 	m.opts = opts
 	m.hashes = hashes
 	m.dirs = dirs
 	m.extraFiles = extras
 	m.mediaIncluded = opts.media
 	m.scanner = newScanner(opts, hashes)
-
-	if m.optPlain {
-		m.plainRequested = true
-
-		return tea.Quit
-	}
 
 	return m.startScanning()
 }
@@ -749,27 +716,16 @@ func (m *tuiModel) updateOptions(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.optCursor < optRowCount-1 {
 			m.optCursor++
 		}
-	case "left":
-		m.setToggleOpt(false)
-	case "right":
-		m.setToggleOpt(true)
-	case " ":
-		if m.optCursor == optRowPlain {
-			m.optPlain = !m.optPlain
-		}
 	case "enter":
-		switch m.optCursor {
-		case optRowPlain:
-			m.optPlain = !m.optPlain
-		case optRowStart:
+		if m.optCursor == optRowStart {
 			return m, m.startFromOptions()
-		default:
-			m.focusedInput().Focus()
-
-			m.editing = true
-
-			return m, textinput.Blink
 		}
+
+		m.focusedInput().Focus()
+
+		m.editing = true
+
+		return m, textinput.Blink
 	}
 
 	return m, nil
@@ -885,19 +841,6 @@ func (m *tuiModel) optionsView() string {
 			b.WriteString("  ")
 		}
 	}
-	toggleRow := func(idx int, label string, on bool) {
-		rowStart(idx)
-		writeLabel(&b, label)
-		b.WriteString("  ")
-
-		if on {
-			b.WriteString(okStyle.Bold(true).Render("on"))
-		} else {
-			b.WriteString(dimStyle.Render("off"))
-		}
-
-		b.WriteString("\n")
-	}
 	textRow := func(idx int, label string, input *textinput.Model) {
 		rowStart(idx)
 		writeLabel(&b, label)
@@ -915,10 +858,8 @@ func (m *tuiModel) optionsView() string {
 		b.WriteString("\n")
 	}
 
-	toggleRow(optRowPlain, "Plain text output instead of this display", m.optPlain)
 	textRow(optRowOut, "Save matches to", &m.optOut)
 	textRow(optRowExtras, "Also scan these folders or files (; separated)", &m.optExtras)
-	textRow(optRowHashes, "Custom hash list file (blank = built-in list)", &m.optHashes)
 	textRow(optRowMaxSize, "Skip files larger than (MB)", &m.optMax)
 	rowStart(optRowStart)
 	b.WriteString(accentStyle.Render("Start looking"))

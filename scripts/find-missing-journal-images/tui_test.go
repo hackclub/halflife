@@ -142,36 +142,18 @@ func TestIntroViewExplainsAndAsks(t *testing.T) {
 	}
 }
 
-func TestOptionsNavigationAndToggles(t *testing.T) {
+func TestOptionsNavigation(t *testing.T) {
 	m := testModel()
 	m.state = stateOptions
 
-	// The first row is the plain-output toggle: Space and arrows switch it.
-	m.Update(tea.KeyMsg{
-		Type: tea.KeyRunes,
-		Runes: []rune{' '},
-	})
-
-	if !m.optPlain {
-		t.Error("space on the plain row should toggle plain output on")
-	}
-
-	m.Update(keyOf(tea.KeyRight))
-
-	if !m.optPlain {
-		t.Error("right on the plain row should keep it on")
-	}
-
-	m.Update(keyOf(tea.KeyLeft))
-
-	if m.optPlain {
-		t.Error("left on the plain row should turn it off")
+	if m.optCursor != optRowOut {
+		t.Fatalf("cursor = %d, want output row first", m.optCursor)
 	}
 
 	m.Update(keyOf(tea.KeyDown))
 
-	if m.optCursor != optRowOut {
-		t.Fatalf("cursor = %d, want output row after one down", m.optCursor)
+	if m.optCursor != optRowExtras {
+		t.Fatalf("cursor = %d, want extras row after one down", m.optCursor)
 	}
 
 	for range 10 {
@@ -184,14 +166,16 @@ func TestOptionsNavigationAndToggles(t *testing.T) {
 
 	view := m.View()
 
-	for _, want := range []string{"Search options", "Plain text output", "Save matches to", "Start looking"} {
+	for _, want := range []string{"Search options", "Save matches to", "Start looking"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("options view missing %q:\n%s", want, view)
 		}
 	}
 
-	if strings.Contains(view, "Also scan Desktop") {
-		t.Errorf("personal folders should not be an options toggle any more:\n%s", view)
+	for _, gone := range []string{"Plain text output", "Custom hash list"} {
+		if strings.Contains(view, gone) {
+			t.Errorf("options view should no longer offer %q:\n%s", gone, view)
+		}
 	}
 }
 
@@ -307,7 +291,7 @@ func TestRescanMediaPrompt(t *testing.T) {
 	}
 }
 
-func TestStartFromOptionsResolvesAndPlain(t *testing.T) {
+func TestStartFromOptionsResolves(t *testing.T) {
 	home := t.TempDir()
 
 	t.Setenv("HOME", home)
@@ -333,37 +317,17 @@ func TestStartFromOptionsResolvesAndPlain(t *testing.T) {
 
 	var found bool
 
-	for _, d := range m.resolvedDirs {
+	for _, d := range m.dirs {
 		if d == filepath.Join(home, "Downloads") {
 			found = true
 		}
 	}
 
 	if !found {
-		t.Errorf("extra folder was not resolved: %v", m.resolvedDirs)
+		t.Errorf("extra folder was not resolved: %v", m.dirs)
 	}
 
-	if len(m.resolvedHashes) != len(embeddedHashes) {
-		t.Errorf("resolved hashes = %d, want the embedded %d", len(m.resolvedHashes), len(embeddedHashes))
-	}
-
-	plain := testModel()
-	plain.state = stateOptions
-
-	plain.optExtras.SetValue(filepath.Join(home, "Downloads"))
-
-	plain.optPlain = true
-	cmd = plain.startFromOptions()
-
-	if !plain.plainRequested {
-		t.Fatal("plain output choice should request a plain run")
-	}
-
-	if cmd == nil {
-		t.Fatal("plain start should return the quit command")
-	}
-
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Error("plain start should quit the display so main can run plainly")
+	if len(m.hashes) != len(embeddedHashes) {
+		t.Errorf("resolved hashes = %d, want the embedded %d", len(m.hashes), len(embeddedHashes))
 	}
 }
