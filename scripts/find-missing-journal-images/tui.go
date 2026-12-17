@@ -429,6 +429,7 @@ func (m *tuiModel) doneView(w int) string {
 		noun = "image"
 	}
 
+	fmt.Fprintf(&b, "%s\n\n", okStyle.Bold(true).Render("🎉 Thank you for helping to save Half Life!"))
 	b.WriteString(okStyle.Bold(true).Render("✓ Found "))
 	fmt.Fprintf(&b, "%d matching %s!\n\n", len(m.found), noun)
 

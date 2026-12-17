@@ -74,6 +74,28 @@ func testModel() *tuiModel {
 	return m
 }
 
+func TestDoneViewCelebratesFoundImages(t *testing.T) {
+	m := testModel()
+	m.state = stateDone
+	m.found = []*match{
+		{
+			Hash: strings.Repeat("a", 64),
+			Ext: "png",
+			Projects: []string{"PixxCraft"},
+		},
+	}
+
+	if view := m.View(); !strings.Contains(view, "Thank you for helping to save Half Life!") {
+		t.Errorf("finding images should show the thank-you celebration:\n%s", view)
+	}
+
+	m.found = nil
+
+	if view := m.View(); strings.Contains(view, "Thank you for helping to save Half Life!") {
+		t.Errorf("finding nothing should not show the celebration:\n%s", view)
+	}
+}
+
 func TestDoneViewExtrasOffer(t *testing.T) {
 	m := testModel()
 	m.state = stateDone
