@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -62,12 +63,14 @@ type (
 		onScanning func(path string)
 		mu sync.Mutex
 		workers int
+		pool sync.Pool
 	}
 )
 
 var (
 	gif87 = [6]byte{'G', 'I', 'F', '8', '7', 'a'}
 	gif89 = [6]byte{'G', 'I', 'F', '8', '9', 'a'}
+	gif8Sig = [4]byte{'G', 'I', 'F', '8'}
 	jpegSig = [3]byte{0xff, 0xd8, 0xff}
 	pngSig = [8]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 	riffSig = [4]byte{'R', 'I', 'F', 'F'}
@@ -404,6 +407,70 @@ func (s *scanner) incDirsUnreadable() {
 	s.mu.Unlock()
 }
 
+// readWholeFile reads a whole file into a pooled buffer sized from the earlier stat, so
+// large files are copied exactly once instead of being grown by appends. A file that grew
+// since the stat has its tail read too; one that shrank is read short. The release func
+// returns the buffer to the pool (unless it is very large) and must be called when done.
+func (s *scanner) readWholeFile(file string, size int64) ([]byte, func(), error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	defer func() {
+		_ = f.Close()
+	}()
+
+	var holder *[]byte
+
+	if pooled := s.pool.Get(); pooled != nil {
+		holder = pooled.(*[]byte)
+	}
+
+	switch {
+	case holder == nil:
+		initial := make([]byte, size)
+		holder = &initial
+	case cap(*holder) < int(size):
+		*holder = make([]byte, size)
+	default:
+		*holder = (*holder)[:size]
+	}
+
+	buf := *holder
+	n, readErr := io.ReadFull(f, buf)
+
+	if readErr != nil && !errors.Is(readErr, io.ErrUnexpectedEOF) && !errors.Is(readErr, io.EOF) {
+		return nil, nil, readErr
+	}
+
+	buf = buf[:n]
+
+	// The file grew between stat and read: pick up the tail rather than missing it.
+	var peek [1]byte
+
+	if extra, herr := f.Read(peek[:]); herr == nil && extra > 0 {
+		rest, rerr := io.ReadAll(f)
+		if rerr != nil {
+			return nil, nil, rerr
+		}
+
+		buf = append(buf, peek[0])
+		buf = append(buf, rest...)
+		*holder = buf
+	}
+
+	release := func() {
+		if cap(buf) <= 8<<20 {
+			trimmed := buf[:0]
+
+			s.pool.Put(&trimmed)
+		}
+	}
+
+	return buf, release, nil
+}
+
 // walk visits every regular file under dir (skipping shader/code caches), stopping when visit reports false or the scan is cancelled.
 func (s *scanner) walk(dir string, visit func(string) bool) {
 	if s.cancelled.Load() {
@@ -477,8 +544,8 @@ func (s *scanner) scanBuffer(buf []byte, file string) {
 	}
 
 	scanSignature(pngSig[:], "png", pngLength)
-	scanSignature(gif87[:], "gif", gifLength)
-	scanSignature(gif89[:], "gif", gifLength)
+	// One GIF8 search covers both GIF87a and GIF89a; gifLength verifies the full header.
+	scanSignature(gif8Sig[:], "gif", gifLength)
 
 	for start := bytes.Index(buf, riffSig[:]); start != -1; {
 		if l := webpLength(buf, start); l > 0 {
@@ -550,7 +617,7 @@ func (s *scanner) scanFile(file string, sem chan struct{}) {
 		}()
 	}
 
-	buf, err := os.ReadFile(file)
+	buf, release, err := s.readWholeFile(file, st.Size())
 	if err != nil {
 		s.mu.Lock()
 
@@ -560,6 +627,8 @@ func (s *scanner) scanFile(file string, sem chan struct{}) {
 
 		return
 	}
+
+	defer release()
 
 	s.mu.Lock()
 
