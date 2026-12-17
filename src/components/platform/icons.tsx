@@ -76,7 +76,7 @@ export function IconTrophy(p: P) {
 export function IconRosette(p: P) {
 	return (
 		<Ico {...p} strokeWidth={2}>
-			<path d="M8.4 15.4 6.9 22.3l5.1-2.3 5.1 2.3-1.5-6.9" />
+			<path d="M8.4 15.8 6.9 22.7l5.1-2.3 5.1 2.3-1.5-6.9" />
 			<g transform="translate(12 9.3) scale(0.86) translate(-12 -11.7)">
 				<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
 				<circle cx="12" cy="11.7" r="3.5" />
