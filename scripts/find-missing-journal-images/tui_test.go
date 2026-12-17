@@ -37,13 +37,13 @@ func TestDoneViewOffersMediaRescan(t *testing.T) {
 	m.state = stateDone
 	m.hashes = map[string]hashInfo{}
 
-	if view := m.View(); !strings.Contains(view, "Press m to rescan including") {
+	if view := m.View(); !strings.Contains(view, "Do you want to scan them too?") {
 		t.Errorf("empty result should offer the media rescan:\n%s", view)
 	}
 
 	m.mediaIncluded = true
 
-	if view := m.View(); strings.Contains(view, "Press m to rescan including") {
+	if view := m.View(); strings.Contains(view, "Do you want to scan them too?") {
 		t.Errorf("after a media rescan the offer should be gone:\n%s", view)
 	}
 }
@@ -125,7 +125,7 @@ func TestIntroViewExplainsAndAsks(t *testing.T) {
 	}
 }
 
-func TestRescanMediaKey(t *testing.T) {
+func TestRescanMediaPrompt(t *testing.T) {
 	home := t.TempDir()
 
 	t.Setenv("HOME", home)
@@ -134,18 +134,18 @@ func TestRescanMediaKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The default choice is Yes: Enter rescans including the personal folders.
 	m := testModel()
 	m.state = stateDone
 	m.hashes = map[string]hashInfo{}
 	m.dirs = []string{filepath.Join(home, "some-cache")}
 	m.extraFiles = nil
 	_, cmd := m.Update(tea.KeyMsg{
-		Type: tea.KeyRunes,
-		Runes: []rune{'m'},
+		Type: tea.KeyEnter,
 	})
 
 	if m.state != stateScanning {
-		t.Fatalf("state = %v, want scanning after m", m.state)
+		t.Fatalf("state = %v, want scanning after confirming Yes", m.state)
 	}
 
 	if !m.mediaIncluded {
@@ -166,5 +166,34 @@ func TestRescanMediaKey(t *testing.T) {
 
 	if cmd == nil {
 		t.Error("rescan should return the scan command")
+	}
+
+	// Choosing No finishes instead of rescanning.
+	decliner := testModel()
+	decliner.state = stateDone
+	decliner.hashes = map[string]hashInfo{}
+	decliner.dirs = []string{filepath.Join(home, "some-cache")}
+
+	decliner.Update(tea.KeyMsg{
+		Type: tea.KeyRight,
+	})
+
+	if !decliner.mediaDeclined {
+		t.Fatal("right arrow should move the rescan choice to No")
+	}
+
+	_, quitCmd := decliner.Update(tea.KeyMsg{
+		Type: tea.KeyEnter,
+	})
+	if quitCmd == nil {
+		t.Fatal("confirming No should quit")
+	}
+
+	if _, ok := quitCmd().(tea.QuitMsg); !ok {
+		t.Error("confirming No should produce a quit message")
+	}
+
+	if decliner.state != stateDone || decliner.mediaIncluded {
+		t.Errorf("declining should stay done without rescanning (state %v, mediaIncluded %v)", decliner.state, decliner.mediaIncluded)
 	}
 }

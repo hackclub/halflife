@@ -55,7 +55,7 @@ type (
 		zipPath string
 		saveErr error
 		exitCode int
-		mediaIncluded, introDeclined bool
+		mediaIncluded, mediaDeclined, introDeclined bool
 	}
 )
 
@@ -201,7 +201,7 @@ func (m *tuiModel) introView() string {
 	var b strings.Builder
 
 	b.WriteString("\n")
-	b.WriteString("Some of your journal pictures were lost when the website had an upload accident in December. Your browser may still hold a copy of each one in its cache – this tool goes looking for them and zips up anything it finds, ready to upload back at https://halflife.hackclub.com/save-journal-images.\n\n")
+	b.WriteString("Some Half Life journal pictures were lost when the website had an upload accident in December. Your browser may still hold a copy of each one in its cache – this tool goes looking for them and zips up anything it finds, ready to upload back at https://halflife.hackclub.com/save-journal-images.\n\n")
 	fmt.Fprintf(&b, "%s\n", accentStyle.Render("What this tool does"))
 	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave, Edge, Vivaldi, Opera, Firefox and Safari), plus any folders you name with --extra or --media.\n")
 	b.WriteString("• Reads those cache files and checks each picture-shaped chunk against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
@@ -274,18 +274,21 @@ func (m *tuiModel) doneView(w int) string {
 		b.WriteString("Nothing was written.\n\n")
 
 		if !m.mediaIncluded {
-			b.WriteString("Your pictures might still be sitting in your personal folders instead.\n")
-			b.WriteString(boldStyle.Render("Press m"))
-			b.WriteString(" to rescan including Desktop, Downloads, Documents, Pictures, Movies and Videos – it only takes a moment longer.\n\n")
+			b.WriteString("Your pictures might still be sitting in your personal folders instead.\n\n")
+			b.WriteString(boldStyle.Render("Do you want to scan them too?"))
+			b.WriteString("  ")
+			b.WriteString(confirmChoice("Yes", !m.mediaDeclined))
+			b.WriteString("   ")
+			b.WriteString(confirmChoice("No", m.mediaDeclined))
+			b.WriteString("\n")
+			fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("← → to choose, Enter to confirm"))
 		}
 
 		b.WriteString("If your browser keeps its cache somewhere unusual, run again with --extra <path>.\n")
-		b.WriteString("Or add --media to also look in Desktop, Downloads, Documents, Pictures and Movies.\n\n")
 
 		if m.mediaIncluded {
+			b.WriteString("\n")
 			b.WriteString(dimStyle.Render("Press Enter to finish."))
-		} else {
-			b.WriteString(dimStyle.Render("Press Enter to finish, or m to rescan those folders first."))
 		}
 
 		return b.String()
@@ -491,6 +494,7 @@ func (m *tuiModel) rescanMediaFolders() (tea.Cmd, bool) {
 	m.saveErr = nil
 	m.exitCode = 0
 	m.mediaIncluded = true
+	m.mediaDeclined = false
 
 	return m.startScanning(), true
 }
@@ -567,15 +571,23 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.state == stateDone {
 				return m, tea.Quit
 			}
+		case "left":
+			if m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded {
+				m.mediaDeclined = false
+			}
+		case "right":
+			if m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded {
+				m.mediaDeclined = true
+			}
 		case "enter":
 			if m.state == stateDone {
-				return m, tea.Quit
-			}
-		case "m":
-			if m.state == stateDone && len(m.found) == 0 && !m.mediaIncluded {
-				if cmd, ok := m.rescanMediaFolders(); ok {
-					return m, cmd
+				if len(m.found) == 0 && !m.mediaIncluded && !m.mediaDeclined {
+					if cmd, ok := m.rescanMediaFolders(); ok {
+						return m, cmd
+					}
 				}
+
+				return m, tea.Quit
 			}
 		}
 	}
