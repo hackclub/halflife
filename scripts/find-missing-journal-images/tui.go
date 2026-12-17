@@ -317,7 +317,7 @@ func (m *tuiModel) introView() string {
 	b.WriteString(parenStyle.Render("(SHA-256 hashes)"))
 	b.WriteString(" of the missing pictures.\n")
 	b.WriteString("• Writes any matches it finds to your output folder ")
-	b.WriteString(parenStyle.Render("(below)"))
+	b.WriteString(parenStyle.Render("(see below)"))
 	b.WriteString(" –\n")
 	b.WriteString("  the pictures plus a zip file for uploading to Half Life.\n")
 	b.WriteString("  That is all it writes.\n\n")
