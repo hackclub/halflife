@@ -32,12 +32,17 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
 	if (!profile) notFound()
 
 	const hasWork = profile.projects.length > 0 || profile.reels.length > 0
-	const bannerClass =
-		"mt-5 flex items-center gap-3 rounded-xl border-2 border-coral-deep bg-gradient-to-r from-[#fff3f5] via-[#fdeaf0] to-[#fce6f3] px-5 py-3 text-left"
+	// The recovery award is blue, the programme awards coral: one banner slot, told apart by which award it is.
+	const recovery = profile.bannerIsRecovery
+	const bannerClass = recovery
+		? "mt-5 flex items-center gap-3 rounded-xl border-2 border-sky-deep bg-gradient-to-r from-[#eef7fc] via-[#d9eef8] to-[#cfeaf4] px-5 py-3 text-left"
+		: "mt-5 flex items-center gap-3 rounded-xl border-2 border-coral-deep bg-gradient-to-r from-[#fff3f5] via-[#fdeaf0] to-[#fce6f3] px-5 py-3 text-left"
 	const bannerBody = (
 		<>
-			<IconRosette className="shrink-0 text-[1.9rem] text-coral-deep" />
-			<p className="min-w-0 text-[0.92rem] leading-snug font-extrabold tracking-[-0.01em] text-coral-dark [text-wrap:balance]">
+			<IconRosette className={`shrink-0 text-[1.9rem] ${recovery ? "text-sky-deep" : "text-coral-deep"}`} />
+			<p
+				className={`min-w-0 text-[0.92rem] leading-snug font-extrabold tracking-[-0.01em] [text-wrap:balance] ${recovery ? "text-sky-ink" : "text-coral-dark"}`}
+			>
 				{profile.profileBanner}
 			</p>
 		</>
@@ -56,7 +61,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ id: st
 			{profile.profileBanner
 				&& (profile.profileBannerLink ? (
 					<a
-						className={`${bannerClass} transition-[border-color,filter] hover:border-coral-dark hover:brightness-[0.98]`}
+						className={`${bannerClass} transition-[border-color,filter] ${recovery ? "hover:border-sky-ink" : "hover:border-coral-dark"} hover:brightness-[0.98]`}
 						href={profile.profileBannerLink}
 						rel={bannerIsExternal ? "noopener noreferrer" : undefined}
 						target={bannerIsExternal ? "_blank" : undefined}

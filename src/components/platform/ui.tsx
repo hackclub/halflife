@@ -89,7 +89,7 @@ const BUTTON_VARIANTS: { [variant in ButtonVariant]: string } = {
 	teal: "bg-teal-deep text-white border-teal-dark hover:bg-teal-dark active:translate-y-px disabled:bg-line disabled:border-line-strong",
 }
 
-function buttonClass({
+export function buttonClass({
 	variant = "solid",
 	size = "md",
 	full,

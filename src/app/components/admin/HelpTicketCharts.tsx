@@ -30,9 +30,9 @@ export const TICKET_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
  * Tickets closed per day, stacked by who closed them, with the day's openings as a tick across each column: a tick
  * above its stack is a day the backlog grew, one inside it a day the backlog shrank, as on the review chart.
  */
-export function TicketFlowChart({ days }: { days: TicketDay[] }) {
-	const closedOn = (d: TicketDay): number => d.helperClosed + d.selfClosed + d.closedAsSuperseded + d.closedAsStale
+const closedOn = (d: TicketDay): number => d.helperClosed + d.selfClosed + d.closedAsSuperseded + d.closedAsStale
 
+export function TicketFlowChart({ days }: { days: TicketDay[] }) {
 	if (days.every(d => closedOn(d) === 0 && d.opened === 0))
 		return <EmptyState>No tickets opened or closed in this window.</EmptyState>
 

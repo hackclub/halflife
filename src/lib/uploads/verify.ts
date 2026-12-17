@@ -9,7 +9,7 @@ import {
 	statObject,
 	validateUpload,
 } from "@/lib/uploads/r2"
-import { sniffImage } from "@/lib/uploads/remote"
+import { sniffImage } from "@/lib/uploads/sniff"
 
 export type StoredUploadKind = "image" | "video"
 

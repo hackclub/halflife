@@ -1,0 +1,86 @@
+name: Recovery tool
+
+# The Go recovery tool in scripts/find-missing-journal-images has its own lifecycle:
+# it only needs testing when that directory changes, and releasing when a recovery-v*
+# tag is pushed. Tagging builds the standalone binaries makers download and run.
+
+on:
+    push:
+        branches: [main]
+        paths:
+            - "scripts/find-missing-journal-images/**"
+            - ".github/workflows/recovery-tool.yml"
+        tags:
+            - "recovery-v*"
+    pull_request:
+        paths:
+            - "scripts/find-missing-journal-images/**"
+            - ".github/workflows/recovery-tool.yml"
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        defaults:
+            run:
+                working-directory: scripts/find-missing-journal-images
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: scripts/find-missing-journal-images/go.mod
+            - name: Vet
+              run: go vet ./...
+            - name: Test
+              run: go test ./...
+            - name: Build and smoke test
+              run: |
+                  go build -trimpath -ldflags="-s -w" -o /tmp/recovery-tool .
+                  mkdir -p /tmp/empty-home
+                  set +e
+                  HOME=/tmp/empty-home USERPROFILE=/tmp/empty-home /tmp/recovery-tool </dev/null > /tmp/smoke.out 2>&1
+                  code=$?
+                  set -e
+                  cat /tmp/smoke.out
+                  test "$code" -eq 1
+                  grep -q "No browser cache folders were found automatically" /tmp/smoke.out
+
+    release:
+        if: startsWith(github.ref, 'refs/tags/recovery-v')
+        needs: test
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: write
+        defaults:
+            run:
+                working-directory: scripts/find-missing-journal-images
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: scripts/find-missing-journal-images/go.mod
+            - name: Build release binaries
+              run: |
+                  mkdir -p dist
+                  build() {
+                    GOOS=$1 GOARCH=$2 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$GITHUB_REF_NAME -X main.buildDate=$(date -u +%Y-%m-%d)" -o "dist/$3" .
+                  }
+                  build windows amd64 find-missing-journal-images-windows-amd64.exe
+                  build darwin arm64 find-missing-journal-images-mac-arm64
+                  build darwin amd64 find-missing-journal-images-mac-intel
+                  build linux amd64 find-missing-journal-images-linux-amd64
+                  build linux arm64 find-missing-journal-images-linux-arm64
+                  (cd dist && sha256sum find-missing-journal-images-* > checksums.txt)
+                  ls -la dist
+            - name: Publish release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  gh release create "$GITHUB_REF_NAME" dist/* \
+                    --title "Journal image recovery tool $GITHUB_REF_NAME" \
+                    --notes "Journal image recovery tool $GITHUB_REF_NAME - finds Half Life journal pictures lost in the December 2026 upload sweep inside your browser cache, and zips them up for upload at https://halflife.hackclub.com/save-journal-images.
+
+                  Pick the file for your system: Windows .exe, macOS arm64/Intel, or Linux amd64/arm64 (see assets below). Verify downloads with checksums.txt (sha256sum -c checksums.txt).
+
+                  Unsigned binaries: Windows SmartScreen -> More info -> Run anyway; macOS -> right-click -> Open. The tool makes no network requests."

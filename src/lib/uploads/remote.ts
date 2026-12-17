@@ -4,6 +4,7 @@ import http, { type IncomingMessage } from "node:http"
 import https from "node:https"
 import { BlockList, isIP } from "node:net"
 import { HttpError } from "@/lib/errors"
+import { sniffImage } from "@/lib/uploads/sniff"
 
 /**
  * Fetch an image from somewhere else on the web, so it can be re-hosted in the bucket. This is what an image dragged in from another page arrives as: its address, not its bytes, and the browser cannot read another site's image for us.
@@ -133,26 +134,7 @@ async function readCapped(res: IncomingMessage, maxBytes: number): Promise<Buffe
 	return Buffer.concat(chunks)
 }
 
-/** What the bytes are, from their first few, or null if not an image we take. */
-export function sniffImage(bytes: Buffer): { ext: string; contentType: string } | null {
-	if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
-		return { contentType: "image/png", ext: "png" }
-
-	if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
-		return { contentType: "image/jpeg", ext: "jpg" }
-
-	if (bytes.length >= 6 && /^GIF8[79]a$/.test(bytes.subarray(0, 6).toString("latin1")))
-		return { contentType: "image/gif", ext: "gif" }
-
-	if (
-		bytes.length >= 12
-		&& bytes.subarray(0, 4).toString("latin1") === "RIFF"
-		&& bytes.subarray(8, 12).toString("latin1") === "WEBP"
-	)
-		return { contentType: "image/webp", ext: "webp" }
-
-	return null
-}
+export { sniffImage } from "@/lib/uploads/sniff"
 
 export async function fetchRemoteImage(
 	raw: string,

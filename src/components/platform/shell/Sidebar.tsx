@@ -25,12 +25,13 @@ export const NAV = [
 	{ href: "/explore", label: "Explore", tourId: "nav-explore" },
 	{ href: "/shop", label: "Shop", tourId: "nav-shop" },
 	{ href: "/docs", label: "Docs", tourId: "nav-docs" },
+	{ href: "/save-journal-images", label: "Save journal images", tourId: "nav-save-journal-images" },
 ] as const
 
 /**
- * The phone tab bar divides into equal cells, six at most: six 60px cells is what a 360px screen holds with the uppercase labels still readable. The Doomscroller gets in through the header link below lg instead of taking one.
+ * The phone tab bar divides into equal cells, six at most: six 60px cells is what a 360px screen holds with the uppercase labels still readable. The Doomscroller and the recovery page get in through the sidebar link below lg instead of taking one.
  */
-export const TAB_NAV = NAV.filter(item => item.href !== "/doomscroller")
+export const TAB_NAV = NAV.filter(item => item.href !== "/doomscroller" && item.href !== "/save-journal-images")
 
 const navLinkClass = (active: boolean): string =>
 	cx(
