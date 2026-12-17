@@ -102,7 +102,7 @@ var (
 	titleStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF"))
 	okStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#35D99A"))
 	dimStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#7FB3D5"))
-	parenStyle = lipgloss.NewStyle().Faint(true).Foreground(lipgloss.Color("#7FB3D5"))
+	parenStyle = lipgloss.NewStyle().Faint(true).Foreground(lipgloss.Color("#B0B5BC"))
 	boldStyle = lipgloss.NewStyle().Bold(true)
 	accentStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#C9A7EB"))
 	warnStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#F2B33D"))
