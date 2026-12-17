@@ -10,6 +10,25 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+func TestAbsPathStringExpandsTilde(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := absPathString("~"); got != home {
+		t.Errorf("absPathString(~) = %q, want %q", got, home)
+	}
+
+	if got := absPathString("~/some/folder"); got != filepath.Join(home, "some", "folder") {
+		t.Errorf("absPathString(~/some/folder) = %q, want under %q", got, home)
+	}
+
+	if got := absPathString("/tmp/plain"); got != "/tmp/plain" {
+		t.Errorf("absPathString(/tmp/plain) = %q, want unchanged", got)
+	}
+}
+
 func TestForceStopSkipsScan(t *testing.T) {
 	png := mustPNG(t)
 	hash := shaHex(png)

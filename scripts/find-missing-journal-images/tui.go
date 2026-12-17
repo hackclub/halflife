@@ -108,19 +108,6 @@ var (
 	questionStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFD60A"))
 )
 
-func absPathString(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return ""
-	}
-
-	if resolved, err := filepath.Abs(trimmed); err == nil {
-		return resolved
-	}
-
-	return filepath.Clean(trimmed)
-}
-
 // confirmChoice renders one side of the proceed yes/no question, in a violet block when it is the side the arrows are on.
 func confirmChoice(label string, selected bool) string {
 	var cb strings.Builder
@@ -132,6 +119,40 @@ func confirmChoice(label string, selected bool) string {
 	}
 
 	return dimStyle.Render(cb.String())
+}
+
+// expandTilde turns a leading ~ (or ~/, ~\) into the home folder, the way shells do, so
+// paths typed on the extras and output screens can use it.
+func expandTilde(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") && !strings.HasPrefix(path, "~\\") {
+		return path
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+
+	if path == "~" {
+		return home
+	}
+
+	return filepath.Join(home, path[2:])
+}
+
+func absPathString(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+
+	trimmed = expandTilde(trimmed)
+
+	if resolved, err := filepath.Abs(trimmed); err == nil {
+		return resolved
+	}
+
+	return filepath.Clean(trimmed)
 }
 
 func formatElapsed(d time.Duration) string {
