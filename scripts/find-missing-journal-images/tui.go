@@ -105,6 +105,7 @@ var (
 	errorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF6B6B"))
 	projectName = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#F6C63F"))
 	chosenStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#7B519B"))
+	questionStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFD60A"))
 )
 
 func absPathString(value string) string {
@@ -328,7 +329,7 @@ func (m *tuiModel) introView() string {
 	b.WriteString(" change or delete anything in your browser: reading only.\n")
 	b.WriteString("• If it finds nothing, it writes nothing.\n\n")
 	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(fmt.Sprintf("Matches will be saved to %s.", m.opts.out)))
-	b.WriteString(boldStyle.Render("Do you want to proceed?"))
+	b.WriteString(questionStyle.Render("Do you want to proceed?"))
 	b.WriteString("  ")
 	b.WriteString(confirmChoice("Yes", !m.introDeclined))
 	b.WriteString("   ")
@@ -384,7 +385,7 @@ func (m *tuiModel) doneView(w int) string {
 
 		if !m.mediaIncluded {
 			b.WriteString("Your pictures might still be sitting in your personal folders instead.\n\n")
-			b.WriteString(boldStyle.Render("Do you want to scan them too?"))
+			b.WriteString(questionStyle.Render("Do you want to scan them too?"))
 			b.WriteString("  ")
 			b.WriteString(confirmChoice("Yes", !m.mediaDeclined))
 			b.WriteString("   ")
@@ -395,7 +396,7 @@ func (m *tuiModel) doneView(w int) string {
 
 		if m.mediaIncluded && !m.extrasDone {
 			b.WriteString("Still nothing in your personal folders.\n\n")
-			b.WriteString(boldStyle.Render("Do you want to also scan a folder or file of your choice?"))
+			b.WriteString(questionStyle.Render("Do you want to also scan a folder or file of your choice?"))
 			b.WriteString("  ")
 			b.WriteString(confirmChoice("Yes", !m.extrasDeclined))
 			b.WriteString("   ")
