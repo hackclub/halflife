@@ -5,7 +5,7 @@ import { parseObjectKey } from "@/lib/uploads/referenced"
 import { sniffImage } from "@/lib/uploads/sniff"
 
 /**
- * Recovery of journal images lost in the December 2026 upload sweep, from the zip `scripts/find-missing-journal-images.mjs` leaves on a maker's machine.
+ * Recovery of journal images lost in the December 2026 upload sweep, from the zip `scripts/find-missing-journal-images` (the Go tool) leaves on a maker's machine.
  *
  * The script names each recovered picture after its bytes – `<sha256>.<ext>` – plus a `matches.json` manifest, because the bucket key a journal picture lives at is `sessions/<userId>/<sha256>.<ext>`: putting the bytes back at that key is the whole repair, and no journal entry has to be rewritten. This module is the part that can be decided from the zip alone (what is in it, whether each file is honestly the image its name claims, and where a verified image belongs); looking up which journal entries point at a hash, and writing to the bucket, live server-side beside the route that uses them.
  */

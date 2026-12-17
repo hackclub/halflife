@@ -20,7 +20,7 @@ export const maxDuration = 60
 /**
  * Take back the zip a maker recovered from their browser cache, and bucket each picture where its journal already looks for it.
  *
- * The recovery script (`scripts/find-missing-journal-images.mjs`) hands a maker a zip of `<sha256>.<ext>` pictures plus a manifest. Each file is re-verified here – re-hashed against its name and sniffed as the image it claims to be – then resolved against the journals that reference that hash and written to those exact `sessions/<userId>/<hash>.<ext>` keys, with the confirmed-upload record every other journal image carries. A picture no journal references any more is still bucketed, into the uploader's own sessions folder. One bad file is reported in place and never loses the rest of the zip.
+ * The recovery script (`scripts/find-missing-journal-images` (the Go tool)) hands a maker a zip of `<sha256>.<ext>` pictures plus a manifest. Each file is re-verified here – re-hashed against its name and sniffed as the image it claims to be – then resolved against the journals that reference that hash and written to those exact `sessions/<userId>/<hash>.<ext>` keys, with the confirmed-upload record every other journal image carries. A picture no journal references any more is still bucketed, into the uploader's own sessions folder. One bad file is reported in place and never loses the rest of the zip.
  */
 export const POST = withWriteSession(async (req: Request, { gate }) => {
 	if (rateLimitedInMemory(`journal-recovery:${gate.user.id}`, 5, 60_000))

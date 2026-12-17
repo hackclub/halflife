@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 /**
  * Where a maker brings the zip the recovery script made from their browser cache.
  *
- * The December upload sweep took journal pictures out of the bucket while the journal entries kept pointing at them. The script (`scripts/find-missing-journal-images.mjs`) finds cached copies by their hash – the name the bucket key itself is built from – and this page takes that zip back: each verified picture is written to the exact key its journal references, so the entry heals with no edit on anyone's part.
+ * The December upload sweep took journal pictures out of the bucket while the journal entries kept pointing at them. The script (`scripts/find-missing-journal-images/`) finds cached copies by their hash – the name the bucket key itself is built from – and this page takes that zip back: each verified picture is written to the exact key its journal references, so the entry heals with no edit on anyone's part.
  */
 export default async function SaveJournalImagesPage() {
 	const { user } = await requireSessionPage()
@@ -36,7 +36,7 @@ export default async function SaveJournalImagesPage() {
 							Download and run the{" "}
 							<a
 								className="font-bold text-violet-deep underline decoration-violet decoration-2 underline-offset-2 transition-colors hover:text-navy"
-								href="https://github.com/hackclub/halflife/blob/main/scripts/find-missing-journal-images.mjs"
+								href="https://github.com/hackclub/halflife/tree/main/scripts/find-missing-journal-images"
 								rel="noreferrer"
 								target="_blank"
 							>
