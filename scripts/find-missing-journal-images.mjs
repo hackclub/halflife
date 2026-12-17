@@ -2,7 +2,7 @@
 /**
  * Last-ditch recovery helper for missing Half Life journal images (Dec 2026 upload sweep incident).
  *
- * Scans local browser caches (Chrome/Chromium/Helium/Brave/Edge/Vivaldi/Opera/Firefox/Safari, on macOS/Linux/Windows) for cached image bytes whose SHA-256 matches one of the still-missing images. Matching images are saved and zipped for you to send back.
+ * Scans local browser caches (Chrome/Chromium/Helium/Brave/Edge/Vivaldi/Opera/Firefox/Safari, on macOS/Linux/Windows) for cached image bytes whose SHA-256 matches one of the still-missing images. Matching images are saved and zipped for you to upload at /save-journal-images on Half Life.
  *
  * Usage:
  *   node find-missing-journal-images.mjs
@@ -101,7 +101,7 @@ if (args.help) {
 			"  --max-size-mb <n>      skip files larger than n MB (default 100)",
 			"",
 			"Matches are saved as <hash>.<ext> with matches.json, then zipped automatically.",
-			"Send the printed .zip file back. Nothing is uploaded and the script makes no network requests.",
+			"Upload the printed .zip file at /save-journal-images on Half Life. The script itself makes no network requests.",
 			"Requires Node.js 18+ (or Bun).",
 		].join("\n"),
 	)
@@ -702,7 +702,7 @@ if (matches.size === 0) {
 		fs.writeFileSync(zipPath, makeZip(zipEntries))
 		console.log(`\nFound ${matches.size} matching image${matches.size === 1 ? "" : "s"}! Saved to ${outDir}`)
 		console.log(`Created ${zipPath}`)
-		console.log("Please send that zip file back.")
+		console.log("Upload that zip at /save-journal-images on Half Life to put the pictures back.")
 	} catch (err) {
 		const detail = err instanceof Error ? err.message : String(err)
 		console.error(`\nError: could not save recovered files to ${outDir}: ${detail}`)
