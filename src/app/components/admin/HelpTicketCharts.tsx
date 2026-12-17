@@ -16,9 +16,11 @@ import type { TicketDay } from "@/lib/help-ticket-overview"
 import { fmtInt } from "@/lib/numbers"
 
 /** One colour per way a ticket closes, shared by every help-ticket chart so a colour means the same thing everywhere on the tab. */
-const CLOSE_COLOR = {
+export const CLOSE_COLOR = {
 	helper: "var(--color-teal)",
 	self: "var(--color-coin)",
+	stale: "var(--color-ink-muted)",
+	superseded: "var(--color-magenta)",
 } as const
 
 /** Weekday rows of the heatmap, Monday first, as the builder lays them out. */
@@ -29,17 +31,19 @@ export const TICKET_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
  * above its stack is a day the backlog grew, one inside it a day the backlog shrank, as on the review chart.
  */
 export function TicketFlowChart({ days }: { days: TicketDay[] }) {
-	if (days.every(d => d.helperClosed + d.selfClosed === 0 && d.opened === 0))
+	const closedOn = (d: TicketDay): number => d.helperClosed + d.selfClosed + d.closedAsSuperseded + d.closedAsStale
+
+	if (days.every(d => closedOn(d) === 0 && d.opened === 0))
 		return <EmptyState>No tickets opened or closed in this window.</EmptyState>
 
-	const axis = niceTicks(Math.max(...days.map(d => Math.max(d.helperClosed + d.selfClosed, d.opened))), {
+	const axis = niceTicks(Math.max(...days.map(d => Math.max(closedOn(d), d.opened))), {
 		integer: true,
 	})
 	const plotH = CHART_H - PAD_T - PAD_B
 	const px = (v: number) => (v / axis.top) * plotH
 	const yFor = (v: number) => PAD_T + plotH - px(v)
 	const opened = days.reduce((n, d) => n + d.opened, 0)
-	const closed = days.reduce((n, d) => n + d.helperClosed + d.selfClosed, 0)
+	const closed = days.reduce((n, d) => n + closedOn(d), 0)
 
 	return (
 		<figure className="m-0 flex flex-col gap-2">
@@ -47,6 +51,8 @@ export function TicketFlowChart({ days }: { days: TicketDay[] }) {
 				items={[
 					{ color: CLOSE_COLOR.helper, label: "Closed by helpers" },
 					{ color: CLOSE_COLOR.self, label: "Self-resolved" },
+					{ color: CLOSE_COLOR.superseded, label: "Closed as superseded" },
+					{ color: CLOSE_COLOR.stale, label: "Closed as stale" },
 					{ color: "var(--color-ink-strong)", label: "Opened", line: true },
 				]}
 			/>
@@ -81,11 +87,13 @@ export function TicketFlowChart({ days }: { days: TicketDay[] }) {
 							<div
 								className="relative h-full min-w-0 rounded-[3px] hover:bg-(--color-surface-sunken)/50"
 								key={d.day}
-								title={`${d.day}: ${fmtInt(d.opened)} opened, ${fmtInt(d.helperClosed + d.selfClosed)} closed (${fmtInt(d.helperClosed)} by helpers, ${fmtInt(d.selfClosed)} self-resolved)`}
+								title={`${d.day}: ${fmtInt(d.opened)} opened, ${fmtInt(closedOn(d))} closed (${fmtInt(d.helperClosed)} by helpers, ${fmtInt(d.selfClosed)} self-resolved, ${fmtInt(d.closedAsSuperseded)} superseded, ${fmtInt(d.closedAsStale)} stale)`}
 							>
 								<div className="absolute inset-x-[15%] bottom-0 flex flex-col-reverse overflow-hidden rounded-t-[3px]">
 									<div style={{ background: CLOSE_COLOR.helper, height: px(d.helperClosed) }} />
 									<div style={{ background: CLOSE_COLOR.self, height: px(d.selfClosed) }} />
+									<div style={{ background: CLOSE_COLOR.superseded, height: px(d.closedAsSuperseded) }} />
+									<div style={{ background: CLOSE_COLOR.stale, height: px(d.closedAsStale) }} />
 								</div>
 								{d.opened > 0 ? (
 									<div
