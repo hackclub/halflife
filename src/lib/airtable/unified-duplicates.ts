@@ -28,7 +28,9 @@ export interface UnifiedMatch {
 }
 
 export type UnifiedCheck =
-	{ configured: false } | { configured: true; error: string } | { configured: true; matches: UnifiedMatch[] }
+	| { configured: false }
+	| { configured: true; error: string }
+	| { configured: true; matches: UnifiedMatch[] }
 
 /**
  * A URL reduced to what identifies the project: host without `www.`, and the path lowercased – only owner and name on a forge, without `.git`. Null for anything that is not an http(s) URL with a path.
