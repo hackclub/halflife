@@ -80,20 +80,29 @@ var (
 
 // confirmChoice renders one side of the proceed yes/no question, reversed-video when it is the side the arrows are on.
 func confirmChoice(label string, selected bool) string {
+	var cb strings.Builder
+
+	fmt.Fprintf(&cb, " %s ", label)
+
 	if selected {
-		return lipgloss.NewStyle().Bold(true).Reverse(true).Render(" " + label + " ")
+		return lipgloss.NewStyle().Bold(true).Reverse(true).Render(cb.String())
 	}
 
-	return dimStyle.Render(" " + label + " ")
+	return dimStyle.Render(cb.String())
 }
 
 func formatElapsed(d time.Duration) string {
 	secs := int(d.Seconds())
+
+	var sb strings.Builder
+
 	if secs < 60 {
-		return fmt.Sprintf("%ds", secs)
+		fmt.Fprintf(&sb, "%ds", secs)
+	} else {
+		fmt.Fprintf(&sb, "%dm %02ds", secs/60, secs%60)
 	}
 
-	return fmt.Sprintf("%dm %02ds", secs/60, secs%60)
+	return sb.String()
 }
 
 func runTUI(opts *options, hashes map[string]hashInfo, dirs, extraFiles []string) int {
@@ -174,7 +183,11 @@ func (m *tuiModel) foundLine(mt *match) string {
 
 	line.WriteString(okStyle.Render("✓ "))
 	line.WriteString(projectName.Render(projects))
-	line.WriteString(dimStyle.Render(fmt.Sprintf(" — %s.%s", short, mt.Ext)))
+
+	var suffix strings.Builder
+
+	fmt.Fprintf(&suffix, " — %s.%s", short, mt.Ext)
+	line.WriteString(dimStyle.Render(suffix.String()))
 
 	return line.String()
 }
@@ -185,11 +198,11 @@ func (m *tuiModel) introView() string {
 
 	b.WriteString("\n")
 	b.WriteString("Some of your journal pictures were lost when the website had an upload accident in December. Your browser may still hold a copy of each one in its cache – this tool goes looking for them and zips up anything it finds, ready to upload back at https://halflife.hackclub.com/save-journal-images.\n\n")
-	b.WriteString(boldStyle.Render("What this tool does") + "\n")
+	fmt.Fprintf(&b, "%s\n", boldStyle.Render("What this tool does"))
 	b.WriteString("• Opens your browsers' cache folders (Chrome, Chromium, Helium, Brave, Edge, Vivaldi, Opera, Firefox and Safari), plus any folders you name with --extra or --media.\n")
 	b.WriteString("• Reads those cache files and checks each picture-shaped chunk against the fingerprints (SHA-256 hashes) of the missing pictures.\n")
 	b.WriteString("• Writes any matches it finds to your output folder (below) – the pictures plus a zip file for uploading to Half Life. That is all it writes.\n\n")
-	b.WriteString(boldStyle.Render("What it does not do") + "\n")
+	fmt.Fprintf(&b, "%s\n", boldStyle.Render("What it does not do"))
 	b.WriteString("• No network access: nothing is uploaded or sent anywhere by this tool.\n")
 	b.WriteString("• It does not read your passwords, cookies, browsing history, messages or documents – only browser cache files, plus folders you explicitly pass with --extra or --media.\n")
 	b.WriteString("• It does not change or delete anything in your browser: reading only.\n")
@@ -208,9 +221,14 @@ func (m *tuiModel) introView() string {
 	}
 
 	fmt.Fprintf(&folders, " Matches will be saved to %s.", m.opts.out)
-	b.WriteString(dimStyle.Render(folders.String()) + "\n\n")
-	b.WriteString(boldStyle.Render("Do you want to proceed?") + "  " + confirmChoice("Yes", !m.introDeclined) + "   " + confirmChoice("No", m.introDeclined) + "\n")
-	b.WriteString(dimStyle.Render("← → to choose, Enter to confirm") + "\n")
+	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(folders.String()))
+	b.WriteString(boldStyle.Render("Do you want to proceed?"))
+	b.WriteString("  ")
+	b.WriteString(confirmChoice("Yes", !m.introDeclined))
+	b.WriteString("   ")
+	b.WriteString(confirmChoice("No", m.introDeclined))
+	b.WriteString("\n")
+	fmt.Fprintf(&b, "%s\n", dimStyle.Render("← → to choose, Enter to confirm"))
 
 	return b.String()
 }
@@ -229,30 +247,32 @@ func (m *tuiModel) doneView(w int) string {
 	var b strings.Builder
 
 	if m.saveErr != nil {
-		b.WriteString(errorStyle.Bold(true).Render("Could not save the recovered files") + "\n\n")
+		fmt.Fprintf(&b, "%s\n\n", errorStyle.Bold(true).Render("Could not save the recovered files"))
 		fmt.Fprintf(&b, "Saving to %s failed: %v\n", m.opts.out, m.saveErr)
-		b.WriteString(dimStyle.Render("Try a different output folder with --out <folder>.") + "\n\n")
+		fmt.Fprintf(&b, "%s\n\n", dimStyle.Render("Try a different output folder with --out <folder>."))
 		b.WriteString(dimStyle.Render("Press Enter to finish."))
 
 		return b.String()
 	}
 
 	for _, line := range summarise(m.stats, m.elapsed, m.opts.maxSizeMB) {
-		b.WriteString(dimStyle.Render(strings.TrimSpace(line)) + "\n")
+		fmt.Fprintf(&b, "%s\n", dimStyle.Render(strings.TrimSpace(line)))
 	}
 
 	b.WriteString("\n")
 
 	if m.cancelled {
-		b.WriteString(warnStyle.Render("Stopped early, as requested.") + "\n\n")
+		fmt.Fprintf(&b, "%s\n\n", warnStyle.Render("Stopped early, as requested."))
 	}
 
 	if len(m.found) == 0 {
-		b.WriteString(boldStyle.Render("No matching cached images were found. ") + "Nothing was written.\n\n")
+		b.WriteString(boldStyle.Render("No matching cached images were found. "))
+		b.WriteString("Nothing was written.\n\n")
 
 		if !m.mediaIncluded {
 			b.WriteString("Your pictures might still be sitting in your personal folders instead.\n")
-			b.WriteString(boldStyle.Render("Press m") + " to rescan including Desktop, Downloads, Documents, Pictures, Movies and Videos – it only takes a moment longer.\n\n")
+			b.WriteString(boldStyle.Render("Press m"))
+			b.WriteString(" to rescan including Desktop, Downloads, Documents, Pictures, Movies and Videos – it only takes a moment longer.\n\n")
 		}
 
 		b.WriteString("If your browser keeps its cache somewhere unusual, run again with --extra <path>.\n")
@@ -273,7 +293,8 @@ func (m *tuiModel) doneView(w int) string {
 		noun = "image"
 	}
 
-	b.WriteString(okStyle.Bold(true).Render(fmt.Sprintf("✓ Found %d matching %s!", len(m.found), noun)) + "\n\n")
+	b.WriteString(okStyle.Bold(true).Render("✓ Found "))
+	fmt.Fprintf(&b, "%d matching %s!\n\n", len(m.found), noun)
 
 	budget := m.listBudget()
 
@@ -286,18 +307,24 @@ func (m *tuiModel) doneView(w int) string {
 	}
 
 	for _, mt := range shown {
-		b.WriteString("  " + m.foundLine(mt) + "\n")
+		b.WriteString("  ")
+		b.WriteString(m.foundLine(mt))
+		b.WriteString("\n")
 	}
 
 	if extra > 0 {
-		b.WriteString(dimStyle.Render(fmt.Sprintf("  …and %d more in the zip", extra)) + "\n")
+		var more strings.Builder
+
+		fmt.Fprintf(&more, "  …and %d more in the zip", extra)
+		fmt.Fprintf(&b, "%s\n", dimStyle.Render(more.String()))
 	}
 
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "Saved to %s\n", m.opts.out)
 	fmt.Fprintf(&b, "Created %s\n\n", m.zipPath)
-	b.WriteString(boldStyle.Render("Upload that zip at halflife.hackclub.com/save-journal-images") + " to put the pictures back.\n")
-	b.WriteString(okStyle.Render("Thank you – every picture back helps someone's journal tell the truth.") + "\n\n")
+	b.WriteString(boldStyle.Render("Upload that zip at halflife.hackclub.com/save-journal-images"))
+	b.WriteString(" to put the pictures back.\n")
+	fmt.Fprintf(&b, "%s\n\n", okStyle.Render("Thank you – every picture back helps someone's journal tell the truth."))
 	b.WriteString(dimStyle.Render("Press Enter to finish."))
 
 	return b.String()
@@ -308,14 +335,17 @@ func (m *tuiModel) View() string {
 
 	w := m.contentWidth()
 
-	b.WriteString(titleStyle.Render("HALF LIFE JOURNAL IMAGE RECOVERY") + "\n")
+	fmt.Fprintf(&b, "%s\n", titleStyle.Render("HALF LIFE JOURNAL IMAGE RECOVERY"))
 
 	if m.state == stateIntro {
 		b.WriteString(m.introView())
 		return lipgloss.NewStyle().Padding(1, 2).Render(b.String())
 	}
 
-	b.WriteString(dimStyle.Render(fmt.Sprintf("Searching your browser caches for %d still-missing pictures…", len(m.hashes))) + "\n\n")
+	var searching strings.Builder
+
+	fmt.Fprintf(&searching, "Searching your browser caches for %d still-missing pictures…", len(m.hashes))
+	fmt.Fprintf(&b, "%s\n\n", dimStyle.Render(searching.String()))
 
 	switch m.state {
 	case stateScanning:
@@ -324,11 +354,16 @@ func (m *tuiModel) View() string {
 			where = "Starting…"
 		}
 
-		b.WriteString(m.spinner.View() + " Scanning " + tailPath(where, w-12) + "\n")
+		b.WriteString(m.spinner.View())
+		b.WriteString(" Scanning ")
+		b.WriteString(tailPath(where, w-12))
+		b.WriteString("\n")
 		fmt.Fprintf(&b, "Scanned %d files (%d MB) in %d folders • found %d • %s elapsed\n", m.stats.FilesScanned, m.stats.BytesScanned/1048576, m.stats.DirsScanned, len(m.found), formatElapsed(m.elapsed))
 
 		if len(m.found) > 0 {
-			b.WriteString("\n" + okStyle.Bold(true).Render("Found so far:") + "\n")
+			b.WriteString("\n")
+			b.WriteString(okStyle.Bold(true).Render("Found so far:"))
+			b.WriteString("\n")
 
 			budget := m.listBudget()
 
@@ -339,17 +374,19 @@ func (m *tuiModel) View() string {
 			}
 
 			for _, mt := range m.found[start:] {
-				b.WriteString(m.foundLine(mt) + "\n")
+				b.WriteString(m.foundLine(mt))
+				b.WriteString("\n")
 			}
 		}
 
 		if m.cancelled {
-			b.WriteString(warnStyle.Render("\nStopping after this file – pictures found so far will still be saved.") + "\n")
+			fmt.Fprintf(&b, "%s\n", warnStyle.Render("\nStopping after this file – pictures found so far will still be saved."))
 		} else {
-			b.WriteString(dimStyle.Render("\nPress q to stop early (pictures found so far are still saved).") + "\n")
+			fmt.Fprintf(&b, "%s\n", dimStyle.Render("\nPress q to stop early (pictures found so far are still saved)."))
 		}
 	case stateSaving:
-		b.WriteString(m.spinner.View() + " Saving your pictures and zipping them up…\n")
+		b.WriteString(m.spinner.View())
+		b.WriteString(" Saving your pictures and zipping them up…\n")
 	case stateDone:
 		b.WriteString(m.doneView(w))
 	}

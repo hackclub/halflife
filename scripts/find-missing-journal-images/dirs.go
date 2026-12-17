@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -36,9 +35,10 @@ func (c *cacheDirs) add(p string) {
 	}
 
 	for _, existing := range c.dirs {
-		prefix := existing
-		if !strings.HasSuffix(prefix, sep) {
-			prefix += sep
+		prefix := existing + sep
+
+		if strings.HasSuffix(existing, sep) {
+			prefix = existing
 		}
 
 		if resolved == existing || strings.HasPrefix(resolved, prefix) {
@@ -46,9 +46,10 @@ func (c *cacheDirs) add(p string) {
 		}
 	}
 
-	prefix := resolved
-	if !strings.HasSuffix(prefix, sep) {
-		prefix += sep
+	prefix := resolved + sep
+
+	if strings.HasSuffix(resolved, sep) {
+		prefix = resolved
 	}
 
 	kept := c.dirs[:0]
@@ -323,7 +324,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 	for _, p := range opts.extras {
 		st, err := os.Stat(p)
 		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("Warning: --extra path not found: %s", p))
+			warnings = append(warnings, "Warning: --extra path not found: "+p)
 			continue
 		}
 
@@ -333,7 +334,7 @@ func discover(opts *options) (dirs, extraFiles, warnings []string) {
 		case st.IsDir():
 			c.add(p)
 		default:
-			warnings = append(warnings, fmt.Sprintf("Warning: --extra path is not a regular file or folder: %s", p))
+			warnings = append(warnings, "Warning: --extra path is not a regular file or folder: "+p)
 		}
 	}
 

@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -86,7 +87,7 @@ func loadHashes(overridePath string) (map[string]hashInfo, error) {
 
 	obj, ok := decoded.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("the hash list is not in the expected format")
+		return nil, errors.New("the hash list is not in the expected format")
 	}
 
 	hashes := make(map[string]hashInfo, len(obj))
