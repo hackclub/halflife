@@ -214,7 +214,7 @@ export function NpsGate() {
 							) : (
 								<p className="hand mr-auto min-w-0 flex-1 text-[0.78rem] leading-snug text-navy-soft">
 									{doingWellShort || improveShort
-										? tooShortHint
+										? "Fix or clear the short answer to carry on."
 										: `Add at least one answer of ${NPS_TEXT_MIN_LENGTH} characters to carry on.`}
 								</p>
 							)}
