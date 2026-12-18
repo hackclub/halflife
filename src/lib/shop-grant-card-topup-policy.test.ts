@@ -3,7 +3,9 @@ import { HcbGrantCardStatus, ShopOrderStatus } from "@/lib/enums"
 import {
 	buyerOwnerVerdict,
 	isClosedGrantStatus,
+	type LockReleaseCandidate,
 	type LockUpdateCandidate,
+	lockReleaseBlockReason,
 	lockUpdateDue,
 	type ShopTopUpCandidate,
 	shopCardTargetCents,
@@ -19,6 +21,7 @@ const ready = (overrides: Partial<ShopTopUpCandidate> = {}): ShopTopUpCandidate 
 	grantStatus: "active",
 	hcbMerchantLock: ["m1", "m2"],
 	itemMerchantIds: ["m1", "m2"],
+	merchantLockReleased: false,
 	orderStatus: ShopOrderStatus.FULFILLED,
 	payoutBlock: null,
 	targetCents: 4000,
@@ -128,6 +131,12 @@ describe("shopTopUpSkipReason", () => {
 		expect(shopTopUpSkipReason(ready({ grantedCents: 4000 }))).toBe("Already at or above the coins spent")
 		expect(shopTopUpSkipReason(ready({ grantedCents: 5000 }))).toBe("Already at or above the coins spent")
 	})
+
+	test("a card whose lock an admin released is never topped up, even when its lock differs", () => {
+		expect(shopTopUpSkipReason(ready({ hcbMerchantLock: [], merchantLockReleased: true }))).toBe(
+			"An admin released this card's merchant lock, so it is not topped up",
+		)
+	})
 })
 
 const lock = (overrides: Partial<LockUpdateCandidate> = {}): LockUpdateCandidate => ({
@@ -137,12 +146,21 @@ const lock = (overrides: Partial<LockUpdateCandidate> = {}): LockUpdateCandidate
 	grantStatus: "active",
 	hcbMerchantLock: ["m1"],
 	itemMerchantIds: ["m1", "m2"],
+	merchantLockReleased: false,
 	...overrides,
 })
 
 describe("lockUpdateDue", () => {
 	test("an issued card whose lock differs from its item's list is due an update", () => {
 		expect(lockUpdateDue(lock())).toBe(true)
+	})
+
+	test("a card an admin released is never pushed back onto its item's list", () => {
+		expect(lockUpdateDue(lock({ hcbMerchantLock: [], merchantLockReleased: true }))).toBe(false)
+	})
+
+	test("releasing one card leaves the others on the same item due an update", () => {
+		expect(lockUpdateDue(lock({ merchantLockReleased: false }))).toBe(true)
 	})
 
 	test("a card whose lock already matches is not due", () => {
@@ -164,6 +182,42 @@ describe("lockUpdateDue", () => {
 
 	test("a card that is not issued is left alone", () => {
 		expect(lockUpdateDue(lock({ cardStatus: HcbGrantCardStatus.AMBIGUOUS }))).toBe(false)
+	})
+})
+
+const release = (overrides: Partial<LockReleaseCandidate> = {}): LockReleaseCandidate => ({
+	cardEmail: "maker@example.com",
+	cardStatus: HcbGrantCardStatus.ISSUED,
+	grantEmail: "maker@example.com",
+	grantStatus: "active",
+	hasGrant: true,
+	merchantLockReleased: false,
+	...overrides,
+})
+
+describe("lockReleaseBlockReason", () => {
+	test("an issued card on an open grant, owned by its buyer, can be released", () => {
+		expect(lockReleaseBlockReason(release())).toBeNull()
+	})
+
+	test("a card already released is refused, so a second press sends nothing to HCB", () => {
+		expect(lockReleaseBlockReason(release({ merchantLockReleased: true }))).toBe(
+			"This card's merchant lock was already released",
+		)
+	})
+
+	test("a card that is not issued is refused", () => {
+		expect(lockReleaseBlockReason(release({ cardStatus: HcbGrantCardStatus.AMBIGUOUS }))).toBe(
+			"Only an issued card's merchant lock can be released",
+		)
+	})
+
+	test("a card HCB has no grant for, or a grant that is closed or has another owner, is refused", () => {
+		expect(lockReleaseBlockReason(release({ hasGrant: false }))).toBe("HCB has no grant for this card")
+		expect(lockReleaseBlockReason(release({ grantStatus: "canceled" }))).toBe("HCB shows the grant as canceled")
+		expect(lockReleaseBlockReason(release({ grantEmail: "someone@example.com" }))).toBe(
+			"HCB reports a different owner for the grant",
+		)
 	})
 })
 
