@@ -13,6 +13,7 @@ import {
 	withRateLimitRetry,
 } from "@/lib/airtable/client"
 import { fieldKey, formulaRef, NPS_RESPONSES } from "@/lib/airtable/schema"
+import { Role } from "@/lib/enums"
 import {
 	CURRENT_NPS_ROUND,
 	type DatedNpsScore,
@@ -26,6 +27,7 @@ import {
 	summariseNps,
 	summariseRecentNps,
 } from "@/lib/nps"
+import { getUserRoles, hasRole } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import type { NpsTextsSubmit } from "@/lib/schemas/nps"
 import { parseDbTimestamp } from "@/lib/time"
@@ -117,6 +119,11 @@ async function hasUsedHalfLife(userId: string): Promise<boolean> {
 	})
 }
 
+/** Whether the account is an admin, who is staff walking the trail rather than a participant, so the prompt is held back for them. */
+async function isAdmin(userId: string): Promise<boolean> {
+	return hasRole(await getUserRoles(userId), Role.ADMIN)
+}
+
 /** The caller's row for the current round, found by its key. */
 async function findRoundRow(config: AirtableConfig, userId: string): Promise<AirtableRecord | null> {
 	const key = npsRoundKey(CURRENT_NPS_ROUND, userId)
@@ -135,9 +142,10 @@ export type NpsState = { score: number | null; textsDone: boolean } | { skipped:
 /**
  * Where the caller stands in the current round. The score gates the dashboard, and the texts keep the follow-up up until one of them is saved.
  *
- * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped rather than blocking when Airtable is unconfigured or unreachable, so a broken table never parks anyone behind a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is.
+ * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped rather than blocking when Airtable is unconfigured or unreachable, so a broken table never parks anyone behind a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is. Admins are never asked, so staff testing the trail do not answer for participants.
  */
 export async function readNpsState(userId: string): Promise<NpsState> {
+	if (await isAdmin(userId)) return { skipped: "admin" }
 	if (await joinedWithinDay(userId)) return { skipped: "new_account" }
 	const config = getAirtableConfig()
 	if (!config) return { skipped: "not_configured" }

@@ -17,7 +17,7 @@ export async function getGrantCardBatch(id: string): Promise<GrantCardBatchDetai
 	const cards = await db.orm.public.HcbGrantCard.where({ batchId: id })
 		// Every row in a batch is inserted in one transaction, so createdAt ties; id keeps the order stable.
 		.orderBy([card => card.createdAt.asc(), card => card.id.asc()])
-		.select("amountCents", "error", "hcbCardGrantId", "id", "status", "themeProjectId")
+		.select("amountCents", "error", "hcbCardGrantId", "id", "status", "themeProjectId", "userId")
 		.include("themeProject", project => project.select("title"))
 		.all()
 	return {

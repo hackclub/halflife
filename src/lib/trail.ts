@@ -250,7 +250,7 @@ interface TrailGate {
 /**
  * Whether a checkpoint is shut because its week ran out of time.
  *
- * Every node on a passed week is, done or not, with two exceptions: the Submit that still owes the week's hand-in, and a setup nobody has done yet – a late joiner still has to come in through the front door. A Submit with nothing logged behind it passes with the rest, because the server refuses an empty hand-in and there is nothing left to do about that.
+ * Every node on a passed week is, done or not, with three exceptions: the Submit that still owes the week's hand-in, a setup nobody has done yet – a late joiner still has to come in through the front door – and a design week's New project, while its deadline is open and a wiped rejection has left the week without a project. A Submit with nothing logged behind it passes with the rest, because the server refuses an empty hand-in and there is nothing left to do about that.
  */
 function passedIn(gate: TrailGate, id: string): boolean {
 	const week = [...gate.weeks, ...gate.warmupWeeks].find(w => w.checkpoints.some(c => c.id === id))
@@ -260,6 +260,9 @@ function passedIn(gate: TrailGate, id: string): boolean {
 	if (self.kind === "onboarding" && !done) return false
 	// A passed week's Submit stays open for a late hand-in – except a design week the deadline has closed, which nothing can be handed in to any more.
 	if (self.kind === "submit" && !done && gate.hoursOf(week) > 0 && !gate.designClosed(week.id)) return false
+	// A wiped rejection's week starts again on its New project, until the deadline, and only while no project holds it (lib/project-reopen).
+	const reopened = gate.save.reopenedWeeks.includes(week.id) && gate.save.projectIdByWeek[week.id] === undefined
+	if (self.kind === "project" && !done && reopened && !gate.designClosed(week.id)) return false
 	return true
 }
 

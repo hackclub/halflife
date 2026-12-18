@@ -60,6 +60,8 @@ export interface FulfillmentGrantCardRow {
 	grantCardMerchantIds: readonly string[]
 	hcbCardGrantId: string | null
 	id: string
+	/** Set when an admin released this card from its item's merchant list, so it spends anywhere. */
+	merchantLockReleased: boolean
 	status: Models.public_HcbShopGrantCard["status"]
 }
 
@@ -160,7 +162,15 @@ export async function listFulfillmentOrders(
 		)
 		.include("grantCards", cards =>
 			cards
-				.select("amountCents", "error", "grantCardMerchantIds", "hcbCardGrantId", "id", "status")
+				.select(
+					"amountCents",
+					"error",
+					"grantCardMerchantIds",
+					"hcbCardGrantId",
+					"id",
+					"merchantLockReleased",
+					"status",
+				)
 				// The sheet acts on the newest attempt; older failures and cancellations stay as its history.
 				.orderBy([card => card.createdAt.desc(), card => card.id.desc()]),
 		)

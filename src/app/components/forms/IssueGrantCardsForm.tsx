@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { z } from "zod"
 import { Badge, Button, Callout, Modal, Table } from "@/app/components/ui"
+import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { formatUsd } from "@/lib/money"
 import { type GrantCardBatchOutcome, processGrantCardBatch } from "@/lib/process-grant-card-batch"
 import { rpc, rpcResult } from "@/lib/rpc/client"
@@ -143,12 +144,24 @@ export function IssueGrantCardsForm({ initial }: Readonly<{ initial: PreviewData
 					<Table head={["Project", "Amount", "Status", "HCB grant", "Error"]}>
 						{outcomes.map(outcome => (
 							<tr key={outcome.id}>
-								<td>{outcome.title || outcome.projectId}</td>
+								<td>
+									<Link href={`/admin/users/${outcome.ownerId}?tab=projects#project-${outcome.projectId}`}>
+										{outcome.title || outcome.projectId}
+									</Link>
+								</td>
 								<td className="hl-mono">{formatUsd(outcome.amountCents / 100)}</td>
 								<td>
 									<Badge tone={STATUS_TONE[outcome.status] ?? "muted"}>{statusLabel(outcome.status)}</Badge>
 								</td>
-								<td className="hl-mono">{outcome.hcbCardGrantId ?? "-"}</td>
+								<td className="hl-mono">
+									{outcome.hcbCardGrantId ? (
+										<a href={hcbGrantUrl(outcome.hcbCardGrantId)} rel="noopener noreferrer" target="_blank">
+											{outcome.hcbCardGrantId}
+										</a>
+									) : (
+										"-"
+									)}
+								</td>
 								<td className="hl-hint">{outcome.error ?? "-"}</td>
 							</tr>
 						))}

@@ -33,6 +33,7 @@ import {
 	weekClosesAt,
 	weekOpensAt,
 } from "@/lib/program"
+import { wipedRejectionWeeks } from "@/lib/project-reopen"
 import { getOwedReelKeys } from "@/lib/reel-gate"
 import { submissionBudget } from "@/lib/resubmissions"
 import { withFields } from "@/lib/rows"
@@ -132,6 +133,10 @@ export interface StoreSnapshot {
 	 */
 	projectIdByWeek: { [_: number]: string }
 	projects: Project[]
+	/**
+	 * Passed design weeks the maker may start again: a project was wiped after a rejection and no live project holds the week yet (lib/project-reopen). The trail offers the week's New project on these until the design deadline.
+	 */
+	reopenedWeeks: number[]
 	streak: number
 	/**
 	 * Who is signed in. Display fields only, never an email or a Slack id. `isAdmin` decides whether admin-only tools (redo onboarding) are offered, `isReviewer` whether the sidebar links to the review platform, and `canAccessAdmin` whether it links to the staff console – which a plain reviewer needs, because the disputes queue lives there. The routes behind them check the permission themselves.
@@ -625,6 +630,8 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		week => weekExtensionByWeek.get(week) ?? null,
 	)
 
+	const reopenedWeeks = (await wipedRejectionWeeks(userId)).filter(week => projectIdByWeek[week] === undefined)
+
 	return {
 		bankedCoins: balances.banked,
 		coins: balances.spendable,
@@ -688,6 +695,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 				},
 			]
 		}),
+		reopenedWeeks,
 		streak: streakAsOf(user, effectiveDateFor(new Date(), settings.programTimezone)),
 		viewer: {
 			canAccessAdmin: canAccessAdmin(roles),

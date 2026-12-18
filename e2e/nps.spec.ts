@@ -24,11 +24,11 @@ test("the NPS follow-up keeps the saved score and cannot be closed until an answ
 	await expect(dialog).toBeVisible()
 
 	await dialog.getByRole("radio", { name: "9" }).click()
-	await dialog.getByLabel("What is going well?").fill("The trail")
+	await dialog.getByLabel("What is going well?").fill("The trail is great")
 	await expect(send).toBeEnabled()
 	await send.click()
 
 	await expect(dialog).toHaveCount(0)
 	const body: unknown = JSON.parse(submitted)
-	expect(body).toMatchObject({ json: { howDoingWell: "The trail", howLikelyRecommend: 9 } })
+	expect(body).toMatchObject({ json: { howDoingWell: "The trail is great", howLikelyRecommend: 9 } })
 })
