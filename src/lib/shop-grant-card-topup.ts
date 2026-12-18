@@ -148,7 +148,7 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 
 	const cards = await db.orm.public.HcbShopGrantCard.where({ status: HcbGrantCardStatus.ISSUED })
 		.where(card => card.hcbCardGrantId.isNotNull())
-		.select("email", "hcbCardGrantId", "id", "shopOrderId")
+		.select("email", "hcbCardGrantId", "id", "merchantLockReleased", "shopOrderId")
 		.all()
 	const orderIds = [...new Set(cards.map(card => card.shopOrderId))]
 	const orders =
@@ -215,6 +215,7 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 				grantStatus: grant.status,
 				hcbMerchantLock: grant.merchantLock,
 				itemMerchantIds: item.grantCardMerchantIds,
+				merchantLockReleased: card.merchantLockReleased,
 			})
 		)
 			lockUpdates.push({
@@ -237,6 +238,7 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 			grantStatus: grant.status,
 			hcbMerchantLock: grant.merchantLock,
 			itemMerchantIds: item.grantCardMerchantIds,
+			merchantLockReleased: card.merchantLockReleased,
 			orderStatus: order.status,
 			payoutBlock: payoutBlockReason(user),
 			targetCents,

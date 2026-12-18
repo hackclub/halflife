@@ -34,6 +34,7 @@ import {
 import { cuid, idInput } from "@/lib/schemas/common"
 import { fulfillOrder, getStaffOrder, rejectOrder } from "@/lib/shop"
 import { sendShopGrantCardBatch } from "@/lib/shop-grant-card-batch"
+import { releaseShopGrantCardLock } from "@/lib/shop-grant-card-lock"
 import { runShopGrantCardTopUps, settleStuckTopUp } from "@/lib/shop-grant-card-topup"
 import { cancelShopGrantCard, issueShopGrantCard, reconcileShopGrantCard } from "@/lib/shop-grant-cards"
 import { createShopPurchase, listPurchasesForOrder, updateShopPurchase } from "@/lib/shop-purchase-admin"
@@ -240,6 +241,11 @@ export const adminShopRouter = {
 	reconcileShopGrantCard: fulfillWrite.input(idInput).handler(async ({ context, input }) => ({
 		card: await reconcileShopGrantCard(input.id, context.gate.user),
 	})),
+
+	/** Release one prize card from its item's merchant list. Only that card changes; the item and its other cards keep their list. */
+	releaseShopGrantCardLock: fulfillWrite
+		.input(idInput)
+		.handler(({ context, input }) => releaseShopGrantCardLock(input.id, context.gate.user)),
 
 	/** Retire an item, never delete it: orders reference it forever. */
 	retireItem: manageShop.input(idInput).handler(async ({ context, input }) => {

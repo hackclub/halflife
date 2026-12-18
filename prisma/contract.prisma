@@ -729,6 +729,8 @@ namespace public {
     amountCents    Int
     /// The merchant allowlist this attempt asked HCB for. Empty means the card is unrestricted.
     grantCardMerchantIds String[]               @default([])
+    /// Set when an admin releases this one card from its item's merchant list. The card keeps no lock on HCB, and no later run replaces it. Every other card on the item still follows the item's list.
+    merchantLockReleased Boolean               @default(false)
     /// Whether HCB's card works for one purchase only. New shop cards are issued that way; a card issued before that stays reusable until the backfill flips it, and a reusable card can still be topped up.
     oneTimeUse     Boolean                     @default(false)
     status         pg.enum(HcbGrantCardStatus) @default("PENDING")

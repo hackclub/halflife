@@ -65,6 +65,8 @@ export interface ShopTopUpCandidate {
 	hcbMerchantLock: readonly string[] | null
 	/** The item's current merchant allowlist. The card's lock must match it. */
 	itemMerchantIds: readonly string[]
+	/** Set when an admin released this card from the item's list. Such a card is never topped up. */
+	merchantLockReleased: boolean
 	orderStatus: ShopOrderStatus
 	/** Why the buyer's account may not be paid, or null when it may. */
 	payoutBlock: string | null
@@ -90,10 +92,37 @@ export function shopTopUpSkipReason(candidate: ShopTopUpCandidate): string | nul
 	if (candidate.targetCents === null) return "The order has no coin amount"
 	if (candidate.itemMerchantIds.length === 0)
 		return "The item has no merchant list, so extra money would be unrestricted"
+	if (candidate.merchantLockReleased) return "An admin released this card's merchant lock, so it is not topped up"
 	if (candidate.hcbMerchantLock === null) return "HCB did not report the card's merchant lock"
 	if (!merchantIdsEqual(candidate.itemMerchantIds, candidate.hcbMerchantLock))
 		return "The card's merchant lock differs from the item's list"
 	if (candidate.targetCents <= candidate.grantedCents) return "Already at or above the coins spent"
+	return null
+}
+
+export interface LockReleaseCandidate {
+	cardEmail: string
+	cardStatus: HcbGrantCardStatus
+	grantEmail: string | null
+	grantStatus: string | null
+	/** Whether HCB returned a grant for this card at all. */
+	hasGrant: boolean
+	merchantLockReleased: boolean
+}
+
+/**
+ * Why one card's merchant lock cannot be released, or null when it can.
+ *
+ * Only an issued card on an open grant, owned by its buyer, is released. A card already released is refused, so a second press cannot send another change to HCB.
+ */
+export function lockReleaseBlockReason(candidate: LockReleaseCandidate): string | null {
+	if (candidate.merchantLockReleased) return "This card's merchant lock was already released"
+	if (candidate.cardStatus !== HcbGrantCardStatus.ISSUED) return "Only an issued card's merchant lock can be released"
+	if (!candidate.hasGrant) return "HCB has no grant for this card"
+	if (candidate.grantStatus === null) return "HCB did not report the grant's status"
+	if (isClosedGrantStatus(candidate.grantStatus)) return `HCB shows the grant as ${candidate.grantStatus}`
+	if (candidate.grantEmail === null) return "HCB did not report the grant's owner"
+	if (!sameEmail(candidate.grantEmail, candidate.cardEmail)) return "HCB reports a different owner for the grant"
 	return null
 }
 
@@ -106,14 +135,17 @@ export interface LockUpdateCandidate {
 	hcbMerchantLock: readonly string[] | null
 	/** The item's current merchant allowlist. */
 	itemMerchantIds: readonly string[]
+	/** Set when an admin released this one card. Its lock is left as it is, and the rest of the item still follows the list. */
+	merchantLockReleased: boolean
 }
 
 /**
  * Whether a card's HCB lock should be replaced with its item's current list.
  *
- * Only an issued card on an open grant, whose owner HCB confirms, is touched. An item with no list is never pushed out, because that would leave every card on it unrestricted. A lock HCB did not report is left alone rather than overwritten blind. Restricting a card is never a payout, so a blocked buyer's card is still updated.
+ * Only an issued card on an open grant, whose owner HCB confirms, is touched. An item with no list is never pushed out, because that would leave every card on it unrestricted. A lock HCB did not report is left alone rather than overwritten blind. Restricting a card is never a payout, so a blocked buyer's card is still updated. A card an admin released from the list is left alone, so only that one card is exempt.
  */
 export function lockUpdateDue(candidate: LockUpdateCandidate): boolean {
+	if (candidate.merchantLockReleased) return false
 	if (candidate.cardStatus !== HcbGrantCardStatus.ISSUED) return false
 	if (candidate.grantStatus === null || isClosedGrantStatus(candidate.grantStatus)) return false
 	if (candidate.grantEmail === null || !sameEmail(candidate.grantEmail, candidate.cardEmail)) return false
