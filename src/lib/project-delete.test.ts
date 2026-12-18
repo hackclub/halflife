@@ -39,6 +39,7 @@ const listed = (rows: unknown[]): unknown => ({
 
 function client(stand: Partial<Stand>): Client {
 	const s: Stand = { cards: 0, disputes: 0, ledger: [], submissions: [], topUps: 0, ...stand }
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the stand-in implements only the counts deleteBlockReason reads
 	return {
 		orm: {
 			public: {
