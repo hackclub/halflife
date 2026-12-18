@@ -25,6 +25,7 @@ import {
 	SUBMISSIONS_CLOSED_MESSAGE,
 } from "@/lib/program"
 import { deleteBlockReason } from "@/lib/project-delete"
+import { reopenedUntil, reopenProject } from "@/lib/project-reopen"
 import { createWarmupProject, ensureThemeProject } from "@/lib/provisioning"
 import { checkRepo, type RepoCheck } from "@/lib/repo-checks"
 import { getRepoSyncState, scheduleRepoSync } from "@/lib/repo-sync"
@@ -113,7 +114,20 @@ export const projectsRouter = {
 		if (!theme) throw new HttpError("VALIDATION_FAILED", "That week does not start a project")
 		await assertWeekStarted(input.weekId, context.gate.user.id)
 
+		// A week whose project was wiped after a rejection reopens for its new one until the design deadline. Nothing reopens it once the deadline has passed, which is what `assertDesignOpen` refuses.
+		const reopened = await reopenedUntil(context.gate.user.id, input.weekId)
+		if (reopened) await assertDesignOpen()
+
 		const project = await ensureThemeProject(context.gate.user.id, theme)
+		if (reopened) {
+			await reopenProject(project.id, reopened)
+			await logGateAudit(context.gate, {
+				action: AuditAction.USER_UPDATE_PROJECT,
+				metadata: { reopenedUntil: reopened.toISOString(), week: input.weekId },
+				targetId: project.id,
+				targetType: "ThemeProject",
+			})
+		}
 		return { id: project.id }
 	}),
 

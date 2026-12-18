@@ -41,6 +41,8 @@ export const projectsState = {
 	hackatimeWindowsOverlap: false,
 	notifyCalls: [] as string[],
 	propagateCalls: [] as string[],
+	reopenCalls: [] as { [_: string]: string }[],
+	reopenedUntil: null as Date | null,
 	repoBom: { lines: [], path: "bom.csv", skipped: [] } as { [_: string]: unknown },
 	repoBomError: null as string | null,
 	repoSyncCalls: [] as string[],
@@ -102,6 +104,15 @@ export function installProjectsMocks(): void {
 	}))
 	void mock.module("@/lib/project-delete", () => ({
 		deleteBlockReason: () => Promise.resolve(projectsState.blocked),
+	}))
+	void mock.module("@/lib/project-reopen", () => ({
+		reopenedUntil: () => Promise.resolve(projectsState.reopenedUntil),
+		reopenProject: (projectId: string, until: Date) => {
+			projectsState.reopenCalls.push({ projectId, until: until.toISOString() })
+			return Promise.resolve()
+		},
+		weeksOfThemes: () => [],
+		wipedRejectionWeeks: () => Promise.resolve([]),
 	}))
 	void mock.module("@/lib/streak", () => ({
 		recomputeStreak: () => Promise.resolve(),
