@@ -44,8 +44,8 @@ const noteFor = (takenBack: boolean): string =>
 		takenBack
 			? "Your earlier approval of this project has been taken back, and any coins from it have been removed."
 			: null,
-		"Your submission has been rejected. Your Hackatime account has been restricted, and a project on a restricted account can't be approved.",
-		"If you think this is a mistake, you can appeal at https://fraud.hackclub.com. Once your account is unbanned, open a ticket in #half-life-help on Slack so we can take another look at your project.",
+		"Your submission has been rejected.",
+		"Your account is banned from Hackatime, and we're unable to accept submissions from Hackatime-banned users at this time, regardless of whether your project tracked time with Hackatime. Once your account is unbanned, open a ticket in #half-life-help so we can take another look at your project. See https://fraud.hackclub.com for more information.",
 	]
 		.filter((line): line is string => line !== null)
 		.join(" ")
