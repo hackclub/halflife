@@ -201,8 +201,8 @@ export const projectsRouter = {
 			const count = await tx.orm.public.ThemeProject.where({ deletedAt: null, id: input.id })
 				.where(row =>
 					and(
-						row.buildStatus.notIn([PhaseStatus.in_review, PhaseStatus.approved, PhaseStatus.rejected]),
-						row.designStatus.notIn([PhaseStatus.in_review, PhaseStatus.approved, PhaseStatus.rejected]),
+						row.buildStatus.notIn([PhaseStatus.in_review, PhaseStatus.approved]),
+						row.designStatus.notIn([PhaseStatus.in_review, PhaseStatus.approved]),
 					),
 				)
 				.updateAndCount({ deletedAt: nowText, deletedById: context.gate.user.id })
@@ -218,7 +218,11 @@ export const projectsRouter = {
 
 		await logGateAudit(context.gate, {
 			action: AuditAction.USER_DELETE_PROJECT,
-			metadata: { theme: project.theme, title: project.title },
+			metadata: {
+				rejected: project.designStatus === PhaseStatus.rejected || project.buildStatus === PhaseStatus.rejected,
+				theme: project.theme,
+				title: project.title,
+			},
 			targetId: input.id,
 			targetType: "ThemeProject",
 		})
