@@ -10,6 +10,10 @@
  * Also the week 4 (Displays) projects returned in the automated check of 2026-11-30 (firmware, board and schematic files, wiring, parts list, prints and ID verification), on the same terms.
  *
  * Also the week 5 (Freestyle) projects returned in the automated check of 2026-12-08 (firmware, board and schematic files, wiring, CAD source, parts list, a BOM in the repo and ID verification), on the same terms.
+ *
+ * Also two of MIDI Pad's design hand-ins: the one of 2026-12-10, returned only for journal images lost in the site-wide upload incident, and the one of 2026-12-17 that replaced it. Earlier reviews missed the encoder wiring fault the last one caught, so its maker gets one more submission to fix it.
+ *
+ * Also the same maker's other two projects. Enclosure for the KeyBad's hand-in of 2026-11-21 was returned for not quoting Printing Legion, though printing locally was cheaper, and its maker's dispute of that return was found valid. KeyBored and KeyBad's hand-in of 2026-12-12 was its last, returned for asks its maker disputed, and is given back so it can be resubmitted once more.
  */
 export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"a1iw7xe7aywsmvd8dfvvbtjv",
@@ -245,6 +249,7 @@ export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"h00mcouyl80ggqsrswim9x32",
 	"h10wnxwd8kl8qrd4ux3rwhel",
 	"h3gamhcnevv330svky33cux5",
+	"h93o7965nlbvpgdhl245uhcj",
 	"hnju5s7mkzx3sl1fc5bie5ta",
 	"htyf7mu474x4mfqbk2hooj0i",
 	"hve7xodxgh79iwv1xb6bx7wl",
@@ -270,6 +275,7 @@ export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"labz5zmpb3ll5lths6ygwwd0",
 	"lauv2gie5kre9yu4vawdcxwr",
 	"leg3tpbxazqz0q45mfzg13d0",
+	"ljgnf0syx1bijfce5vvpw6ot",
 	"lnw866goctf6sr54eod3y1qy",
 	"lqami1ql8pum020a69mcabfx",
 	"ly7a207yq3qbm65qmufl29mb",
@@ -310,6 +316,7 @@ export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"r8luwj7pofwodkvtjbqju3xy",
 	"rd29yyyz9hmrc5d9e8fyfuxm",
 	"rg5xdltv1hpy2uz1r913po0y",
+	"rkzlcrelvuy1a2urldb9lvut",
 	"rrfct9pw1qungt8tbcthygxq",
 	"rskeir4uembvk8a2vny1hrqk",
 	"rt8jst0sorrfjw08wk7t9exb",
@@ -321,6 +328,7 @@ export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"sklj9k7ckm5vc9sl3fjwn3b5",
 	"sxwx4h8qpuzyi1y8qezpap6j",
 	"t0tfypk6rn4ss1l3yewqy59t",
+	"t483llkvwzeddyshjijdjghu",
 	"t4m48ycujxcj9z0qfay9lmo2",
 	"t7ppllsrinorq2u9btkimlvs",
 	"t9qxg1c3aoadeb6lakxep3e3",
