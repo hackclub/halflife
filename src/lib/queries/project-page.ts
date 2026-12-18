@@ -193,6 +193,8 @@ export interface ProjectPageData {
 	inReview: Phase | null
 	/** The phases that have left draft, for the review-state block. */
 	phases: PhaseReview[]
+	/** Whether a phase was rejected, which turns the delete into a wipe: the project goes, and the week can be started over. */
+	rejected: boolean
 	/** Whether devlogs and the parts list are mirrored into the repo, and where. */
 	repoSync: RepoSyncState
 	timeline: TimelineItem[]
@@ -605,6 +607,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		),
 		inReview,
 		phases,
+		rejected: project.designStatus === PhaseStatus.rejected || project.buildStatus === PhaseStatus.rejected,
 		repoSync: await getRepoSyncState(project.id, userId),
 		timeline: buildTimeline(project),
 	}

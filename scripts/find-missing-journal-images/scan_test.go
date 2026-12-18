@@ -15,8 +15,8 @@ import (
 
 func TestEmbeddedPayload(t *testing.T) {
 	hashes := loadHashes()
-	if len(hashes) != 1261 {
-		t.Errorf("embedded payload has %d hashes, want 1261", len(hashes))
+	if len(hashes) != 1143 {
+		t.Errorf("embedded payload has %d hashes, want 1143", len(hashes))
 	}
 
 	for hash, info := range hashes {

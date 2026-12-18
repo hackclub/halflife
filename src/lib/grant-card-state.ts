@@ -19,6 +19,8 @@ export interface GrantCardOutcome {
 	error: string | null
 	hcbCardGrantId: string | null
 	id: string
+	/** The maker the project belongs to, so the admin page can link straight to the project on their account. */
+	ownerId: string
 	projectId: string
 	status: HcbGrantCardStatus
 	title: string
@@ -183,7 +185,7 @@ export async function reconcileAttemptAgainstList(
 }
 
 export function toOutcome(
-	row: { amountCents: number; id: string; themeProjectId: string },
+	row: { amountCents: number; id: string; themeProjectId: string; userId: string },
 	status: HcbGrantCardStatus,
 	error: string | null,
 	hcbCardGrantId: string | null,
@@ -193,6 +195,7 @@ export function toOutcome(
 		error,
 		hcbCardGrantId,
 		id: row.id,
+		ownerId: row.userId,
 		projectId: row.themeProjectId,
 		status,
 		title: "",

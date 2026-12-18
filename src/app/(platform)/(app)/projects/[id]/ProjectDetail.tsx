@@ -367,8 +367,13 @@ export function ProjectDetail({
 			</ProjectSection>
 
 			{/* ---------- last, and out of the way ---------- */}
-			<ProjectSection id="delete-title" title="Delete project">
-				<DeleteProject blocked={data.deleteBlocked} name={project.name} projectId={project.id} />
+			<ProjectSection id="delete-title" title={data.rejected ? "Wipe project" : "Delete project"}>
+				<DeleteProject
+					blocked={data.deleteBlocked}
+					name={project.name}
+					projectId={project.id}
+					rejected={data.rejected}
+				/>
 			</ProjectSection>
 		</div>
 	)

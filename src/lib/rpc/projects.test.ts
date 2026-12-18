@@ -20,6 +20,8 @@ beforeEach(() => {
 	projectsState.confirmedUpload = { contentType: "image/png", folder: "sessions" }
 	projectsState.ensureCalls = []
 	projectsState.propagateCalls = []
+	projectsState.reopenCalls = []
+	projectsState.reopenedUntil = null
 	projectsState.repoSyncCalls = []
 	projectsState.repoSyncFull = { repo: "https://github.com/x/y", syncRepoDiffers: true }
 	projectsState.submitCalls = []
@@ -85,6 +87,20 @@ describe("project creation", () => {
 	test("create makes the week's project once and returns its id", async () => {
 		expect(await client.projects.create({ weekId: 1 })).toEqual({ id: "project-1" })
 		expect(projectsState.ensureCalls).toEqual([{ userId: "user-admin" }])
+	})
+
+	test("create on a reopened week extends the new project until the deadline, and audits it", async () => {
+		const until = new Date("2026-12-20T23:59:00.000Z")
+		projectsState.reopenedUntil = until
+		expect(await client.projects.create({ weekId: 1 })).toEqual({ id: "project-1" })
+		expect(projectsState.reopenCalls).toEqual([{ projectId: "project-1", until: until.toISOString() }])
+		expect(auditState.entries.map(e => e.action)).toEqual(["USER_UPDATE_PROJECT"])
+	})
+
+	test("create on an ordinary week leaves the project's extension alone", async () => {
+		expect(await client.projects.create({ weekId: 1 })).toEqual({ id: "project-1" })
+		expect(projectsState.reopenCalls).toEqual([])
+		expect(auditState.entries).toEqual([])
 	})
 
 	test("createWarmup starts a warm-up and refuses once the window closes", async () => {

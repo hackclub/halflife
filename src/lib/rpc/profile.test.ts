@@ -100,7 +100,7 @@ describe("nps", () => {
 	})
 
 	test("submitNpsTexts saves the follow-up", async () => {
-		expect(await client.me.submitNpsTexts({ howDoingWell: "trail" })).toEqual({ saved: true })
+		expect(await client.me.submitNpsTexts({ howDoingWell: "The trail is great" })).toEqual({ saved: true })
 	})
 })
 

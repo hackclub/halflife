@@ -6,6 +6,7 @@ import { setNpsNudgeActive } from "@/components/platform/modals/nps-nudge"
 import { Button, Field, TextArea } from "@/components/platform/ui"
 import { cx } from "@/lib/cx"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
+import { NPS_TEXT_MIN_LENGTH } from "@/lib/schemas/nps"
 
 const SCORE_HINT = ["Not at all likely", "", "", "", "", "", "", "", "", "", "Extremely likely"]
 
@@ -29,7 +30,7 @@ function ScorePicker({
 				{SCORE_QUESTION} <span aria-hidden="true">*</span>
 			</legend>
 			{hint && <p className="hand mt-1.5 text-[0.8rem] leading-snug text-navy-soft">{hint}</p>}
-			<div aria-label={SCORE_QUESTION} className="mt-2.5 flex flex-wrap justify-between gap-1.5" role="radiogroup">
+			<div aria-label={SCORE_QUESTION} className="mt-2.5 flex flex-wrap gap-1.5 sm:justify-between" role="radiogroup">
 				{Array.from({ length: 11 }, (_, n) => (
 					// biome-ignore lint/a11y/useSemanticElements: a score option drawn as a puck; a real input would replace the button.
 					<button
@@ -57,6 +58,11 @@ function ScorePicker({
 		</fieldset>
 	)
 }
+
+/** A text answer with something in it, but fewer characters than the minimum once trimmed. A blank one is not too short: it is simply not given. */
+const isTooShort = (text: string) => text.trim().length > 0 && text.trim().length < NPS_TEXT_MIN_LENGTH
+
+const isLongEnough = (text: string) => text.trim().length >= NPS_TEXT_MIN_LENGTH
 
 /**
  * The NPS flow in two steps, so the dashboard never opens with a wall of fields.
@@ -102,7 +108,12 @@ export function NpsGate() {
 	const needsScore = loaded && !skipped && score === null
 	const showFollowUp = loaded && !skipped && score !== null && !textsDone
 	const selectedTextsScore = textsScore ?? score
-	const hasTexts = Boolean(doingWell.trim() || improve.trim())
+	const doingWellShort = isTooShort(doingWell)
+	const improveShort = isTooShort(improve)
+	const hasTexts = isLongEnough(doingWell) || isLongEnough(improve)
+	// Any answer that is filled in has to reach the minimum before the follow-up can be sent, since the server refuses a short one.
+	const textsReady = hasTexts && !doingWellShort && !improveShort
+	const tooShortHint = `At least ${NPS_TEXT_MIN_LENGTH} characters, or clear it.`
 
 	// The prompt owns the screen from the moment it mounts until it has nothing left to ask, so nothing else opens on top of it or sits under it.
 	const promptActive = !loaded || needsScore || showFollowUp
@@ -131,7 +142,7 @@ export function NpsGate() {
 	}
 
 	async function submitTexts() {
-		if (savingTexts || !hasTexts) return
+		if (savingTexts || !textsReady) return
 		setSavingTexts(true)
 		setTextsError(null)
 		try {
@@ -196,16 +207,18 @@ export function NpsGate() {
 								<p className="hand mr-auto min-w-0 flex-1 text-[0.78rem] leading-snug text-coral-deep" role="alert">
 									{textsError}
 								</p>
-							) : hasTexts ? (
+							) : textsReady ? (
 								<p className="hand mr-auto hidden text-[0.78rem] text-navy-soft sm:block">
 									One answer is enough – then you&apos;re done.
 								</p>
 							) : (
 								<p className="hand mr-auto min-w-0 flex-1 text-[0.78rem] leading-snug text-navy-soft">
-									Add at least one answer to carry on.
+									{doingWellShort || improveShort
+										? "Fix or clear the short answer to carry on."
+										: `Add at least one answer of ${NPS_TEXT_MIN_LENGTH} characters to carry on.`}
 								</p>
 							)}
-							<Button disabled={savingTexts || !hasTexts} onClick={() => void submitTexts()} variant="solid">
+							<Button disabled={savingTexts || !textsReady} onClick={() => void submitTexts()} variant="solid">
 								{savingTexts ? "Sending…" : "Send feedback"}
 							</Button>
 						</>
@@ -213,7 +226,9 @@ export function NpsGate() {
 					onClose={() => {}}
 					open
 				>
-					<ModalTitle sub="The score is the one you already gave us – change it if you like. Add at least one answer to carry on. No pressure, you can grill us if you want.">
+					<ModalTitle
+						sub={`The score is the one you already gave us – change it if you like. Add at least one answer of ${NPS_TEXT_MIN_LENGTH} characters to carry on. No pressure, you can grill us if you want.`}
+					>
 						Tell us more
 					</ModalTitle>
 
@@ -225,7 +240,11 @@ export function NpsGate() {
 						/>
 
 						<div className="grid gap-5">
-							<Field hint="Anything that is working for you." id="nps-doing-well" label="What is going well?">
+							<Field
+								hint={doingWellShort ? tooShortHint : "Anything that is working for you."}
+								id="nps-doing-well"
+								label="What is going well?"
+							>
 								<TextArea
 									id="nps-doing-well"
 									maxLength={2000}
@@ -237,7 +256,7 @@ export function NpsGate() {
 							</Field>
 
 							<Field
-								hint="Anything we can do? (we know review is slow!)"
+								hint={improveShort ? tooShortHint : "Anything we can do? (we know review is slow!)"}
 								id="nps-improve"
 								label="What could be better?"
 							>
