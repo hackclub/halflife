@@ -30,7 +30,7 @@ function ScorePicker({
 				{SCORE_QUESTION} <span aria-hidden="true">*</span>
 			</legend>
 			{hint && <p className="hand mt-1.5 text-[0.8rem] leading-snug text-navy-soft">{hint}</p>}
-			<div aria-label={SCORE_QUESTION} className="mt-2.5 flex flex-wrap justify-between gap-1.5" role="radiogroup">
+			<div aria-label={SCORE_QUESTION} className="mt-2.5 flex flex-wrap gap-1.5 sm:justify-between" role="radiogroup">
 				{Array.from({ length: 11 }, (_, n) => (
 					// biome-ignore lint/a11y/useSemanticElements: a score option drawn as a puck; a real input would replace the button.
 					<button
