@@ -35,7 +35,7 @@ type Parsed<T> = { data: T; error?: never } | { data?: never; error: NextRespons
 /**
  * The most a JSON request body may be.
  *
- * Every handler reads a small object, and the proxy's own body limit does not cover the paths it excludes (`api/upload`, `api/handoff`, `api/integrations`). Without a cap of our own, an unauthenticated handoff POST is buffered and parsed in full, so one request can spend the process's memory. 256 KB leaves room for the largest thing any route legitimately carries – a journal entry at its 20,000-character limit, with multi-byte characters – and still refuses the multi-megabyte body the old code would have read.
+ * Every handler reads a small object, and the proxy's own body limit does not cover the paths it excludes (`api/upload`, `api/handoff`, `api/journal-recovery`, `api/integrations`). Without a cap of our own, an unauthenticated handoff POST is buffered and parsed in full, so one request can spend the process's memory. 256 KB leaves room for the largest thing any route legitimately carries – a journal entry at its 20,000-character limit, with multi-byte characters – and still refuses the multi-megabyte body the old code would have read.
  */
 export const MAX_JSON_BODY_BYTES = 256 * 1024
 
