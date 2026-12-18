@@ -208,7 +208,9 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 							) : (
 								<p className="hl-hint">{formatUsd(cardCents / 100)} to the buyer&rsquo;s HCB account.</p>
 							)}
-							{merchantIds.length > 0 ? (
+							{order.grantCard?.merchantLockReleased ? (
+								<p className="hl-hint">Merchant lock released for this card alone: it can be spent at any merchant.</p>
+							) : merchantIds.length > 0 ? (
 								<p className="hl-hint">
 									Usable only at merchant IDs: <span className="hl-mono">{merchantIds.join(", ")}</span>
 								</p>
@@ -257,6 +259,16 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 										action={() => rpc.admin.shop.reconcileShopGrantCard({ id: grantCard?.id ?? "" })}
 										label="Check HCB"
 										pendingLabel="Checking…"
+									/>
+								) : null}
+								{order.grantCard?.hcbCardGrantId
+								&& order.grantCard.status === HcbGrantCardStatus.ISSUED
+								&& !order.grantCard.merchantLockReleased ? (
+									<ActionButton
+										action={() => rpc.admin.shop.releaseShopGrantCardLock({ id: grantCard?.id ?? "" })}
+										confirm="Release only this card from its item's merchant list? It can then be spent at any merchant. The item and its other cards keep their list."
+										label="Release merchant lock"
+										pendingLabel="Releasing…"
 									/>
 								) : null}
 								{order.grantCard?.hcbCardGrantId

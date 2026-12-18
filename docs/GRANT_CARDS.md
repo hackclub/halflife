@@ -549,6 +549,8 @@ A card is topped up only when all of these hold: the card is `ISSUED`; its order
 
 **Merchant locks follow the item.** When an item's list changes, every live prize card on it is updated on HCB with `PATCH /api/v4/card_grants/{cdg_id}`, in the same run, before any top-up is planned. The lock HCB answers with is checked against the list asked for, and the card's record changes only once they match. A lock is set outright, so a refused or lost request is retried on the next run, and one retry is made straight away. An item with no list never pushes an empty lock out, and a card HCB reports no lock for is left alone.
 
+**Releasing one card.** An admin can take a single issued card off its item's list from the fulfilment sheet (**Release merchant lock**). The card's lock is cleared on HCB, the card is marked `merchantLockReleased`, and its stored list is emptied. A released card is skipped by the lock update and is never topped up, so nothing is pushed back onto it. Only that card is exempt: the item's list and every other card on it keep following the list. The flag is written before HCB is changed, so a run that starts in between leaves the card alone. If HCB does not clear the lock, the flag is taken off again.
+
 **Runs.** `POST /api/integrations/shop-grant-topup` (scheduled) and `POST /api/admin/shop/grant-cards/top-up` (admin, from the fulfilment batch tab) share one code path. `?dryRun=true` returns the plan and writes nothing; the admin panel shows that preview before its send button is enabled. A live run:
 
 1. settles any top-up whose request stopped before its outcome was recorded, by reading HCB back;
