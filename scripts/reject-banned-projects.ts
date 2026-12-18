@@ -22,9 +22,9 @@ import { formatDbTimestamp, parseDbTimestamp } from "../src/lib/time"
  * - **Approved, and in unified:** left alone.
  * - **Update requested:** the last hand-in is reopened, its return is superseded, and the phase is rejected. This overrides the earlier decision.
  *
- * A design is never touched while its build is still approved or in review, because an un-approved design cannot stand under a build. A rejection that commits is published like a console rejection unless `--silent` is passed. A published rejection needs `--contact`, which is shown to the maker in the note.
+ * A design is never touched while its build is still approved or in review, because an un-approved design cannot stand under a build. A rejection that commits is published like a console rejection unless `--silent` is passed. The maker's note links to fraud.hackclub.com and asks them to open a ticket in #half-life-help once unbanned.
  *
- * Dry run by default. `bun --conditions=react-server scripts/reject-banned-projects.ts --hackatime-key-file <file> [--commit --admin <email> --contact <address>] [--silent] [--red-list <json>]`. `--red-list` reads a saved `banned_users` response instead of calling Hackatime, for tests. Run `--commit` only where DATABASE_URL points at production.
+ * Dry run by default. `bun --conditions=react-server scripts/reject-banned-projects.ts --hackatime-key-file <file> [--commit --admin <email>] [--silent] [--red-list <json>]`. `--red-list` reads a saved `banned_users` response instead of calling Hackatime, for tests. Run `--commit` only where DATABASE_URL points at production.
  */
 
 const commit = process.argv.includes("--commit")
@@ -39,13 +39,13 @@ const PAGE = 1000
 const REASON = "Hackatime trust level is red"
 
 /** The note a maker reads on a rejection. */
-const noteFor = (contact: string, takenBack: boolean): string =>
+const noteFor = (takenBack: boolean): string =>
 	[
 		takenBack
 			? "Your earlier approval of this project has been taken back, and any coins from it have been removed."
 			: null,
 		"Your submission has been rejected. Your Hackatime account has been restricted, and a project on a restricted account can't be approved.",
-		`If you think this is a mistake, contact ${contact}.`,
+		"If you think this is a mistake, you can appeal at https://fraud.hackclub.com. Once your account is unbanned, open a ticket in #half-life-help on Slack so we can take another look at your project.",
 	]
 		.filter((line): line is string => line !== null)
 		.join(" ")
@@ -248,9 +248,7 @@ async function claimedByOther(submissionId: string, adminId: string): Promise<bo
 
 async function main(): Promise<void> {
 	const adminKey = argOf("--admin")
-	const contact = argOf("--contact")
 	if (commit && !adminKey) throw new Error("--admin <email|id> is required with --commit")
-	if (commit && !silent && !contact) throw new Error("--contact <address> is required with --commit unless --silent")
 	const admin = adminKey ? await findAdmin(adminKey) : null
 
 	const red = await redAccounts()
@@ -296,7 +294,7 @@ async function main(): Promise<void> {
 			continue
 		}
 
-		const feedback = noteFor(contact ?? "[support address]", takenBack)
+		const feedback = noteFor(takenBack)
 		try {
 			const outcome = await finalizeReview({
 				feedback,
