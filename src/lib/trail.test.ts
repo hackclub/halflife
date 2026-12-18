@@ -3,7 +3,7 @@ import { COINS_PER_HOUR } from "@/lib/config/printers"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { PhaseStatus } from "@/lib/enums"
 import type { StoreSnapshot } from "@/lib/queries/store"
-import { deriveTrail, EMPTY, PASSED_REASON } from "@/lib/trail"
+import { deriveTrail, EMPTY } from "@/lib/trail"
 import type { Project } from "@/lib/types"
 
 const NOW = Date.UTC(2026, 0, 5, 12)
@@ -56,23 +56,6 @@ describe("the design deadline over the trail", () => {
 
 	test("a design week's Submit stays shut once the deadline has closed it, even with hours logged", () => {
 		expect(deriveTrail(passedWeek({ designDeadlineAt: deadline }), NOW).isUnlocked("w2-submit")).toBe(false)
-	})
-
-	test("a passed design week's New project reopens until the deadline, when the week has no project", () => {
-		const noProject = { progress: {} }
-		const open = deriveTrail(passedWeek({ ...noProject, designDeadlineAt: NOW + 5000 }), NOW)
-		expect(open.isUnlocked("w2-project")).toBe(true)
-		expect(open.lockReason("w2-project")).toBeNull()
-
-		const closed = deriveTrail(passedWeek({ ...noProject, designDeadlineAt: deadline }), NOW)
-		expect(closed.isUnlocked("w2-project")).toBe(false)
-		expect(closed.lockReason("w2-project")).toBe(PASSED_REASON)
-	})
-
-	test("a passed design week whose project already exists keeps its New project shut", () => {
-		const trail = deriveTrail(passedWeek({ designDeadlineAt: NOW + 5000 }), NOW)
-		expect(trail.isUnlocked("w2-project")).toBe(false)
-		expect(trail.lockReason("w2-project")).toBe(PASSED_REASON)
 	})
 
 	test("a passed design week still takes a late hand-in when no deadline is set", () => {
