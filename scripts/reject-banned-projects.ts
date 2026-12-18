@@ -143,9 +143,15 @@ async function matchHolders(red: RedAccount[]): Promise<Holder[]> {
 	const ids = new Set(red.map(account => String(account.id)))
 	const emails = new Set(red.flatMap(account => (account.email ? [account.email.toLowerCase()] : [])))
 	const users = await db.orm.public.User.select("email", "hackatimeUserId", "id", "name").all()
-	return users.filter(
+	const matched = users.filter(
 		user => (user.hackatimeUserId !== null && ids.has(user.hackatimeUserId)) || emails.has(user.email.toLowerCase()),
 	)
+	// Printed so an email-only match, the broader of the two, can be checked by eye before a commit.
+	for (const user of matched) {
+		const byId = user.hackatimeUserId !== null && ids.has(user.hackatimeUserId)
+		console.log(`  match     ${user.email}  ${byId ? "by Hackatime id" : "by email only"}`)
+	}
+	return matched
 }
 
 const NEEDS_DECISION = new Set<PhaseStatus>([PhaseStatus.in_review, PhaseStatus.approved, PhaseStatus.update_requested])
