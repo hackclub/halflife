@@ -172,7 +172,8 @@ async function survey(holders: Holder[]): Promise<Item[]> {
 }
 
 type Decision =
-	{ kind: "reject"; requeue: boolean; submissionId: string; takeBack: boolean } | { kind: "leave"; why: string }
+	| { kind: "reject"; requeue: boolean; submissionId: string; takeBack: boolean }
+	| { kind: "leave"; why: string }
 
 /** What happens to one phase, read from the database as it stands. */
 async function decide(item: Item, settled: Set<string>): Promise<Decision> {
