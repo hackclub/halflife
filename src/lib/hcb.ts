@@ -593,6 +593,15 @@ export function updateCardGrantOneTimeUse(grantId: string, oneTimeUse: boolean):
 	return patchCardGrant(grantId, { one_time_use: oneTimeUse }, "one-time use")
 }
 
+/**
+ * Change a card grant's purpose, the line HCB shows for it. Nothing else on the grant changes.
+ *
+ * The caller has to store the same purpose on its row afterwards: reconciliation matches on it.
+ */
+export function updateCardGrantPurpose(grantId: string, purpose: string): Promise<HcbCardGrantSummary> {
+	return patchCardGrant(grantId, { purpose }, "purpose")
+}
+
 /** Send a PATCH to one card grant and read back the grant HCB answers with. A refusal or an unreadable answer throws. */
 async function patchCardGrant(
 	grantId: string,
