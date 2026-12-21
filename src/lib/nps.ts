@@ -124,17 +124,17 @@ export const hasUsedSite = (activity: NpsActivity): boolean =>
 	activity.posts || activity.sessions || activity.submissions
 
 /** An NPS round. Round 1 was answered on the Signups table and is only summarised now; the prompt asks the current round. */
-export type NpsRound = 1 | 2
+export type NpsRound = 1 | 2 | 3
 
 /**
  * Every NPS round there has been, oldest first.
  *
  * Adding a round is adding it to {@link NpsRound} and to this list (and pointing {@link CURRENT_NPS_ROUND} at it): the exhaustive walk table in `lib/airtable/nps` then refuses to compile until the new round has a walk, and every surface that lists rounds – the admin panel today – picks it up from here rather than naming rounds itself.
  */
-export const NPS_ROUNDS: readonly NpsRound[] = [1, 2]
+export const NPS_ROUNDS: readonly NpsRound[] = [1, 2, 3]
 
 /** The round the dashboard prompt asks now. */
-export const CURRENT_NPS_ROUND: NpsRound = 2
+export const CURRENT_NPS_ROUND: NpsRound = 3
 
 /** The round as the NPS table's `Round` select names it. */
 export const npsRoundLabel = (round: NpsRound): string => `Round ${round}`

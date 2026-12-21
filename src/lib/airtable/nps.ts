@@ -50,6 +50,7 @@ export interface ProgrammeNpsSummary extends NpsSummary {
 const roundWalks: { [_ in NpsRound]: () => Promise<ProgrammeNpsSummary | null> } = {
 	1: cachedAirtableWalk(config => walkRoundScores(config, 1)),
 	2: cachedAirtableWalk(config => walkRoundScores(config, 2)),
+	3: cachedAirtableWalk(config => walkRoundScores(config, 3)),
 }
 
 export const getProgrammeNps = (round: NpsRound): Promise<ProgrammeNpsSummary | null> => roundWalks[round]()
