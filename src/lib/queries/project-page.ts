@@ -10,6 +10,7 @@ import { makerRecordings, rollUpHours } from "@/lib/hours"
 import { countsTowardJournalHours, finiteHours, journalHoursOf } from "@/lib/hours-rollup"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import db from "@/lib/prisma8"
 import { projectDescriptionLockReason, projectEditLockReason } from "@/lib/program"
 import { deleteBlockReason } from "@/lib/project-delete"
@@ -345,6 +346,7 @@ function phaseReviewFor(
 		submissions: readonly {
 			createdAt: Date
 			id: string
+			uncounted: boolean
 			dispute: {
 				createdAt: Date
 				id: string
@@ -492,7 +494,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 			"id",
 			"tier",
 		)
-		.include("hackatimeLinks", links => links.select("cachedSeconds", "hoursApproved", "phase"))
+		.include("hackatimeLinks", links => links.select("cachedSeconds", "hoursApproved", "phase", "reviewedAt"))
 		.include("posts", posts =>
 			posts
 				.select("caption", "createdAt", "id", "objectKey", "publishedAt", "status", "thumbnailKey")
@@ -502,7 +504,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		)
 		.include("submissions", submissions =>
 			submissions
-				.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult")
+				.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult", "uncounted")
 				.include("reviews", reviews =>
 					reviews.select("createdAt", "invalidated", "pass", "result", "reviewerId", "unifiedApprovedAt"),
 				)
@@ -516,7 +518,17 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		)
 		.include("workSessions", sessions =>
 			sessions
-				.select("content", "createdAt", "hoursApproved", "hoursClaimed", "hoursSource", "id", "phase", "title")
+				.select(
+					"content",
+					"createdAt",
+					"hoursApproved",
+					"hoursClaimed",
+					"hoursSource",
+					"id",
+					"phase",
+					"reviewedAt",
+					"title",
+				)
 				.where({ deletedAt: null })
 				.include("timelapses", timelapse =>
 					timelapse
@@ -539,6 +551,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 		buildReviewedAt: parseNullableTimestamp(fetched.buildReviewedAt),
 		designReviewedAt: parseNullableTimestamp(fetched.designReviewedAt),
 		grantEmittedAt: parseNullableTimestamp(fetched.grantEmittedAt),
+		hackatimeLinks: hidePendingCuts(fetched.hackatimeLinks, () => fetched),
 		now: Date.now(),
 		posts: fetched.posts.map(
 			(post): ProjectPostRow =>
@@ -569,7 +582,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 				unifiedApprovedAt: parseNullableTimestamp(review.unifiedApprovedAt),
 			})),
 		})),
-		workSessions: fetched.workSessions.map(
+		workSessions: hidePendingCuts(fetched.workSessions, () => fetched).map(
 			(session): ProjectSessionRow => withFields(session, { createdAt: parseDbTimestamp(session.createdAt) }),
 		),
 	}
@@ -681,12 +694,31 @@ export async function getPublicProjectPage(id: string): Promise<PublicProjectDat
 				.where({ deletedAt: null, status: PostStatus.PUBLISHED }),
 		)
 		.include("hackatimeLinks", links =>
-			links.select("cachedOverlap", "cachedPairOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "phase"),
+			links.select(
+				"cachedOverlap",
+				"cachedPairOverlap",
+				"cachedSeconds",
+				"hackatimeProject",
+				"hoursApproved",
+				"phase",
+				"reviewedAt",
+			),
 		)
+		.include("submissions", submissions => submissions.select("createdAt", "phase"))
 		.include("user", owner => owner.select("bannedAt", "displayName", "id", "name"))
 		.include("workSessions", sessions =>
 			sessions
-				.select("content", "createdAt", "hoursApproved", "hoursClaimed", "hoursSource", "id", "phase", "title")
+				.select(
+					"content",
+					"createdAt",
+					"hoursApproved",
+					"hoursClaimed",
+					"hoursSource",
+					"id",
+					"phase",
+					"reviewedAt",
+					"title",
+				)
 				.where({ deletedAt: null })
 				.include("timelapses", timelapse =>
 					timelapse
@@ -714,6 +746,8 @@ export async function getPublicProjectPage(id: string): Promise<PublicProjectDat
 		|| fetched.designStatus !== PhaseStatus.draft
 		|| fetched.buildStatus !== PhaseStatus.draft
 	if (!started) return null
+	const workSessions = hidePendingCuts(fetched.workSessions, () => fetched)
+	const hackatimeLinks = hidePendingCuts(fetched.hackatimeLinks, () => fetched)
 	const { user, ...rest } = fetched
 	const project = {
 		...rest,
@@ -725,7 +759,7 @@ export async function getPublicProjectPage(id: string): Promise<PublicProjectDat
 				}),
 		),
 		user,
-		workSessions: fetched.workSessions.map(
+		workSessions: workSessions.map(
 			(session): ProjectSessionRow => withFields(session, { createdAt: parseDbTimestamp(session.createdAt) }),
 		),
 	}
@@ -737,14 +771,14 @@ export async function getPublicProjectPage(id: string): Promise<PublicProjectDat
 	// different number from the one beside the same project on the maker's profile, which is the discrepancy this answers.
 	const phaseHours = (phase: Phase) =>
 		rollUpHours(
-			fetched.workSessions
+			workSessions
 				.filter(session => session.phase === phase)
 				.map(session => ({
 					hoursApproved: session.hoursApproved,
 					hoursClaimed: session.hoursClaimed,
 					hoursSource: session.hoursSource,
 				})),
-			fetched.hackatimeLinks.filter(link => link.phase === phase),
+			hackatimeLinks.filter(link => link.phase === phase),
 			phase === Phase.DESIGN ? fetched.designApprovedHours : fetched.approvedHours,
 			recordings,
 		).effectiveHours

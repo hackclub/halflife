@@ -18,6 +18,7 @@ import { designFundingStates } from "@/lib/funding-state-queries"
 import { type LinkRow, makerRecordings, rollUpHours } from "@/lib/hours"
 import { countsTowardJournalHours, finiteHours } from "@/lib/hours-rollup"
 import { round2 } from "@/lib/money"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import { canAccessAdmin, getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import {
@@ -252,6 +253,7 @@ async function loadStoreRows(userId: string) {
 				"hoursSource",
 				"id",
 				"phase",
+				"reviewedAt",
 				"themeProjectId",
 				"title",
 			)
@@ -272,6 +274,7 @@ async function loadStoreRows(userId: string) {
 				"hoursApproved",
 				"lastFetchError",
 				"phase",
+				"reviewedAt",
 				"themeProjectId",
 			)
 			.all(),
@@ -491,17 +494,27 @@ function recordPhase(input: {
 export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 	const {
 		balances,
-		linkRows,
+		linkRows: storedLinkRows,
 		owedReels,
 		postRows,
 		projectRows,
 		roles,
-		sessionRows,
+		sessionRows: storedSessionRows,
 		settings,
 		submissionRows,
 		userRow,
 		weekExtensionRows,
 	} = await loadStoreRows(userId)
+
+	// The trail is the maker's: a reviewer's cut stays off it until it applies (see `hidePendingCuts`).
+	const gates = new Map(
+		projectRows.map(project => [
+			project.id,
+			{ ...project, submissions: submissionRows.filter(s => s.themeProjectId === project.id) },
+		]),
+	)
+	const sessionRows = hidePendingCuts(storedSessionRows, row => gates.get(row.themeProjectId))
+	const linkRows = hidePendingCuts(storedLinkRows, row => gates.get(row.themeProjectId))
 
 	// Prisma 8 reads timestamps as PostgreSQL text; everything below works in Dates.
 	const user = withFields(userRow, {

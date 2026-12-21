@@ -3,6 +3,7 @@ import { and, not } from "@prisma/orm-postgres/orm-client"
 import { avatarUrl } from "@/lib/avatar"
 import { themeLabel } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
 import { DEFAULT_SESSION_TITLE } from "@/lib/schemas/session"
@@ -53,10 +54,22 @@ export async function getJournalFeed(): Promise<JournalRow[]> {
 			// The id breaks ties, so two entries saved in the same millisecond keep one order between loads.
 			.orderBy([session => session.createdAt.desc(), session => session.id.desc()])
 			.limit(FEED_LIMIT)
-			.select("content", "createdAt", "effectiveDate", "hoursApproved", "hoursClaimed", "hoursSource", "id", "title")
+			.select(
+				"content",
+				"createdAt",
+				"effectiveDate",
+				"hoursApproved",
+				"hoursClaimed",
+				"hoursSource",
+				"id",
+				"phase",
+				"reviewedAt",
+				"title",
+			)
 			.include("themeProject", project =>
 				project
-					.select("id", "theme", "title")
+					.select("buildStatus", "designStatus", "id", "theme", "title")
+					.include("submissions", submissions => submissions.select("createdAt", "phase"))
 					.include("user", user =>
 						user.select("currentStreak", "displayName", "id", "image", "lastStreakDate", "name", "slackId"),
 					),
@@ -67,7 +80,8 @@ export async function getJournalFeed(): Promise<JournalRow[]> {
 
 	const today = effectiveDateFor(new Date(), settings.programTimezone)
 
-	return sessions.map(session => {
+	// Public: a reviewer's cut stays off an entry until it applies (see `hidePendingCuts`).
+	return hidePendingCuts(sessions, session => session.themeProject).map(session => {
 		const project = session.themeProject
 		if (!project) throw new Error(`session ${session.id} has no project`)
 		if (!project.user) throw new Error(`session ${session.id} has no author`)

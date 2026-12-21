@@ -3,6 +3,7 @@ import { getThemeDef } from "@/lib/config/program"
 import { Phase } from "@/lib/enums"
 import { type AuthedContext, withSession } from "@/lib/guards"
 import { getHoursBreakdown } from "@/lib/hours"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import db from "@/lib/prisma8"
 import { withFields } from "@/lib/rows"
 import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -41,8 +42,8 @@ export const GET = withSession(async (_req: Request, { params, gate }: Params & 
 	if (!row) return fail("NOT_FOUND", "Project not found")
 
 	const [design, build] = await Promise.all([
-		getHoursBreakdown(row.id, Phase.DESIGN),
-		getHoursBreakdown(row.id, Phase.BUILD),
+		getHoursBreakdown(row.id, Phase.DESIGN, { hidePendingCuts: true }),
+		getHoursBreakdown(row.id, Phase.BUILD, { hidePendingCuts: true }),
 	])
 
 	// Prisma 8 reads timestamps as PostgreSQL text; the page works in Dates, so parse them at the boundary.
@@ -85,8 +86,13 @@ export const GET = withSession(async (_req: Request, { params, gate }: Params & 
 
 	// Reviewer anonymity: the IDs below name the (often teen) reviewer who decided a phase or entry. Nothing on the maker's side reads them – the page shows decisions, never deciders – so they are stripped before responding.
 	const safeProject = withoutReviewerIds(project)
-	const safeSessions = safeProject.workSessions.map(({ reviewedById: _sessionReviewer, ...session }) => session)
-	const safeLinks = safeProject.hackatimeLinks.map(({ reviewedById: _linkReviewer, ...link }) => link)
+	// A reviewer's cut, and the note on it, stay off the maker's side until the cut applies (see `hidePendingCuts`).
+	const safeSessions = hidePendingCuts(safeProject.workSessions, () => project).map(
+		({ reviewedById: _sessionReviewer, ...session }) => session,
+	)
+	const safeLinks = hidePendingCuts(safeProject.hackatimeLinks, () => project).map(
+		({ reviewedById: _linkReviewer, ...link }) => link,
+	)
 
 	return ok({
 		hours: { build, design },

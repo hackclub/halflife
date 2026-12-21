@@ -17,6 +17,7 @@ import {
 import { warmLinkOverlap } from "@/lib/hours"
 import { lockKey } from "@/lib/locks"
 import { notifyStaffDispute } from "@/lib/notifications"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import { EDITABLE_PHASE_STATUSES, statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
 import { assertWeekStarted, getSubmissionAccess, SUBMISSIONS_CLOSED_MESSAGE } from "@/lib/program"
@@ -256,18 +257,22 @@ export const projectCollabsRouter = {
 	listHackatimeLinks: sessionProcedure.input(idInput).handler(async ({ context, input }) => {
 		const project = await ownProjectQuery(db, context.gate.user.id, input.id)
 			.include("hackatimeLinks")
+			.include("submissions", submissions => submissions.select("createdAt", "phase"))
 			.include("user", user => user.select("hackatimeUserId"))
 			.first()
 		if (!project?.user) throw new HttpError("NOT_FOUND", "Project not found")
 
+		// A reviewer's hours stay off the panel until they apply (see `hidePendingCuts`); the link still cannot be removed once a reviewer has set them, which is what `locked` carries.
+		const locked = new Set(project.hackatimeLinks.filter(l => l.hoursApproved !== null).map(l => l.id))
 		return {
-			links: project.hackatimeLinks.map(l => ({
+			links: hidePendingCuts(project.hackatimeLinks, () => project).map(l => ({
 				cachedAt: l.cachedAt ? parseDbTimestamp(l.cachedAt).toISOString() : null,
 				hackatimeProject: l.hackatimeProject,
 				hours: l.hoursApproved ?? (l.cachedSeconds ?? 0) / 3600,
 				hoursApproved: l.hoursApproved,
 				id: l.id,
 				lastFetchError: l.lastFetchError,
+				locked: locked.has(l.id),
 				phase: l.phase,
 				// Null is "never synced", which the panel must say rather than price as the 0h above: a failed first sync and a genuinely empty project read identically otherwise.
 				trackedSeconds: l.cachedSeconds,

@@ -5,7 +5,6 @@ const entry = (over: Partial<JournalEntry> = {}) => ({
 	content: "Wired **everything** up.",
 	createdAt: new Date("2026-10-06T12:00:00Z"),
 	effectiveDate: "2026-10-06",
-	hoursApproved: null,
 	hoursClaimed: 2,
 	id: "s1",
 	phase: "DESIGN" as const,
@@ -55,11 +54,11 @@ export async function checkRepoFiles(): Promise<void> {
 		// Absolute, and never a bare `/projects/...`: a repo is read outside the app, where a relative link resolves to the forge. Unset, the origin falls back to the real site rather than dropping the link.
 		check("repo-files · the project link is absolute", /^https?:\/\/[^/]+\/projects\/p1$/.test(projectUrl(project.id)))
 
-		// A reviewer's adjustment is the number written, not the claim. The claim is still mentioned, but only as the parenthetical annotation beside it.
-		const adjusted = renderJournal(project, [entry({ hoursApproved: 2, hoursClaimed: 4 })])
+		// The logged hours are the number written: a reviewer's cut never reaches the maker's repository.
+		const logged = renderJournal(project, [entry({ hoursClaimed: 4 })])
 		check(
-			"repo-files · an approved adjustment wins",
-			adjusted.content.includes("**2h** _(4h logged, adjusted by a reviewer)_") && !adjusted.content.includes("**4h**"),
+			"repo-files · the logged hours are written",
+			logged.content.includes("**4h**") && !logged.content.includes("adjusted by a reviewer"),
 		)
 
 		// An empty project still renders a coherent file rather than a bare title.

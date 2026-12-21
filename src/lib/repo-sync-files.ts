@@ -44,7 +44,6 @@ export interface JournalEntry {
 	createdAt: Date
 	/** YYYY-MM-DD in the program timezone, as the journal stamped it. */
 	effectiveDate: string | null
-	hoursApproved: number | null
 	hoursClaimed: number
 	id: string
 	phase: Phase
@@ -134,7 +133,7 @@ export function renderJournal(project: ProjectMeta, entries: JournalEntry[]): Re
 		row(
 			project.isWarmup ? "Warm-up" : `Week ${project.weekId}`,
 			`Tier ${project.tier}`,
-			fmtHours(entries.reduce((n, e) => n + (e.hoursApproved ?? e.hoursClaimed), 0)),
+			fmtHours(entries.reduce((n, e) => n + e.hoursClaimed, 0)),
 			entries.length,
 		),
 		"",
@@ -162,12 +161,8 @@ export function renderJournal(project: ProjectMeta, entries: JournalEntry[]): Re
 			lastPhase = entry.phase
 		}
 		lines.push(`### ${dateOf(entry)}: ${entry.title}`, "")
-		const claimed = entry.hoursApproved ?? entry.hoursClaimed
-		const adjusted = entry.hoursApproved !== null && entry.hoursApproved !== entry.hoursClaimed
-		lines.push(
-			`**${fmtHours(claimed)}**${adjusted ? ` _(${fmtHours(entry.hoursClaimed)} logged, adjusted by a reviewer)_` : ""}`,
-			"",
-		)
+		// The hours the maker logged, never a reviewer's cut: this file is public, in the maker's own repository, and a deflation is between them and their reviewer.
+		lines.push(`**${fmtHours(entry.hoursClaimed)}**`, "")
 		// The entry is Markdown already, so it goes in as written. GitHub sanitises what it renders, and this is the maker's own repository.
 		if (entry.content?.trim()) lines.push(entry.content.trim(), "")
 		for (const clip of entry.timelapses) if (clip.url) lines.push(`[Timelapse](${clip.url})`, "")

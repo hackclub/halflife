@@ -26,6 +26,7 @@ import {
 import { countsTowardJournalHours, finiteHours, journalHoursOf } from "@/lib/hours-rollup"
 import { type LapseTimelapse, listMyTimelapses, listPublicTimelapses } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
@@ -128,22 +129,33 @@ export interface HoursBreakdown {
 export async function getHoursBreakdown(
 	themeProjectId: string,
 	phase: Phase,
-	opts: { client?: DbOrTx; live?: boolean } = {},
+	/** `hidePendingCuts` reads the breakdown as the maker sees it: a reviewer's cut that does not apply yet is left out (see lib/pending-cuts). Display only – never for a total that is frozen or paid. */
+	opts: { client?: DbOrTx; hidePendingCuts?: boolean; live?: boolean } = {},
 ): Promise<HoursBreakdown> {
 	const live = opts.live ?? false
 	const client: DbOrTx = opts.client ?? db
 
-	const [project, sessions, links, siblingLinks] = await Promise.all([
+	const [project, storedSessions, storedLinks, siblingLinks] = await Promise.all([
 		client.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
-			.select("approvedHours", "designApprovedHours", "theme", "userId")
+			.select("approvedHours", "buildStatus", "designApprovedHours", "designStatus", "theme", "userId")
+			.include("submissions", submissions => submissions.select("createdAt", "phase"))
 			.include("user", user => user.select("hackatimeUserId"))
 			.first(),
 		client.orm.public.WorkSession.where({ deletedAt: null, phase, themeProjectId })
-			.select("hoursApproved", "hoursClaimed", "hoursSource")
+			.select("hoursApproved", "hoursClaimed", "hoursSource", "phase", "reviewedAt")
 			.include("timelapses", timelapse => timelapse.select("coveredSeconds"))
 			.all(),
 		client.orm.public.HackatimeLink.where({ phase, themeProjectId })
-			.select("cachedOverlap", "cachedPairOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "id")
+			.select(
+				"cachedOverlap",
+				"cachedPairOverlap",
+				"cachedSeconds",
+				"hackatimeProject",
+				"hoursApproved",
+				"id",
+				"phase",
+				"reviewedAt",
+			)
 			.all(),
 		// The other phase's links, read only on BUILD: DESIGN keeps the shared seconds, so only a BUILD
 		// breakdown has a pair to take off, and only for names DESIGN also carries.
@@ -153,6 +165,9 @@ export async function getHoursBreakdown(
 					.all()
 			: Promise.resolve([] as { hackatimeProject: string; id: string }[]),
 	])
+
+	const sessions = opts.hidePendingCuts ? hidePendingCuts(storedSessions, () => project) : storedSessions
+	const links = opts.hidePendingCuts ? hidePendingCuts(storedLinks, () => project) : storedLinks
 
 	let journalHours = 0
 	let journalHoursClaimed = 0
