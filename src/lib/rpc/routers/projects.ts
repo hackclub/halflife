@@ -445,7 +445,7 @@ export const projectsRouter = {
 			!coverOnly
 			&& (project.designStatus === PhaseStatus.draft || project.designStatus === PhaseStatus.update_requested)
 		)
-			await assertDesignOpen()
+			await assertDesignOpen(id)
 
 		if (!coverOnly && (project.designStatus === PhaseStatus.in_review || project.buildStatus === PhaseStatus.in_review))
 			throw new HttpError("PHASE_LOCKED", "A phase is in review, so unsubmit before editing")
