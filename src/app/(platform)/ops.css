@@ -418,6 +418,7 @@
 	/* ── Badges and callouts ───────────────────────────────────────────────── */
 	.hl-badge {
 		display: inline-block;
+		align-self: flex-start;
 		padding: 0.15rem 0.6rem;
 		font-size: 0.75rem;
 		font-weight: 700;
@@ -1959,6 +1960,40 @@
 		grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
 		gap: 1.5rem;
 		padding: 1rem 1.1rem;
+	}
+	/* An order's sections keep their own heights, so the long vendor form does not stretch the grant card's column into a tall empty box. */
+	.hl-manage-panel.hl-order-panel {
+		align-items: start;
+	}
+	/* Each section of an order's panel is its own card, so the eye can find Details, Grant card or Vendor orders without reading the whole panel. Its controls sit a step apart from one another rather than running together. */
+	.hl-manage-panel.hl-order-panel > section {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		min-width: 0;
+		padding: 0.9rem 1rem 1rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: 0.6rem;
+	}
+	.hl-manage-panel.hl-order-panel > section > h3 {
+		margin: 0;
+	}
+	/* A group of controls inside a card (the top-up, then the card's actions), each separated from the last. */
+	.hl-order-group {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding-top: 0.9rem;
+		border-top: 1px solid var(--color-border);
+	}
+	.hl-order-group:empty {
+		display: none;
+	}
+	.hl-order-actions {
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 	.hl-manage-panel h3 {
 		margin: 0 0 0.45rem;

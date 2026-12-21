@@ -276,7 +276,7 @@ export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	const settings = await getProgramSettings()
 	const deadline = designSubmissionsCloseAt(settings)
 	if (!deadline || new Date() < deadline) return
-	const closesAt = themeProjectId && designCloseAfterReturn(settings, await designReturnedAt(themeProjectId))
+	const closesAt = themeProjectId ? designCloseAfterReturn(settings, await designReturnedAt(themeProjectId)) : null
 	if (closesAt && new Date() < closesAt) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
