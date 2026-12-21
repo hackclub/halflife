@@ -42,7 +42,7 @@ export interface GrantCardBatchSummary {
 async function auditIssue(
 	tx: DbOrTx,
 	input: {
-		admin: { email: string | null; id: string }
+		admin: { email: string | null; id: string | null }
 		amountCents: number
 		batchId: string
 		cardId: string | null
@@ -74,8 +74,11 @@ async function auditIssue(
 export async function markIssued(
 	row: { amountCents: number; batchId: string; id: string; projectId: string; purpose: string | null },
 	grant: { cardId: string | null; id: string; status: string | null },
-	admin: { email: string | null; id: string },
+	/** Null for a card the sync issued itself. */
+	admin: { email: string | null; id: string | null },
 	request: { ip: string | null; userAgent: string | null },
+	/** False for a reissue: the maker's total funding is unchanged, so Airtable's `Funding given` is left alone. */
+	countsAsNewFunding = true,
 ): Promise<void> {
 	await db.transaction(async tx => {
 		await tx.orm.public.HcbGrantCard.where({ id: row.id }).update({
@@ -98,7 +101,7 @@ export async function markIssued(
 			userAgent: request.userAgent,
 		})
 	})
-	await recordStarterFunding(row.projectId, row.amountCents, request)
+	if (countsAsNewFunding) await recordStarterFunding(row.projectId, row.amountCents, request)
 }
 
 /**

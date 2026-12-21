@@ -32,6 +32,7 @@ export interface ProgramSettings {
 	buildSubmissionsLastDay: string | null
 	designSubmissionsLastDay: string | null
 	eventStartDate: Date
+	grantReissueEnabled: boolean
 	id: string
 	programTimezone: string
 	repoSyncEnabled: boolean
@@ -51,6 +52,7 @@ function toProgramSettings(row: Models.public_ProgramSettings): ProgramSettings 
 		buildSubmissionsLastDay: row.buildSubmissionsLastDay ?? null,
 		designSubmissionsLastDay: row.designSubmissionsLastDay ?? null,
 		eventStartDate: parseDbTimestamp(row.eventStartDate),
+		grantReissueEnabled: row.grantReissueEnabled,
 		id: row.id,
 		programTimezone: row.programTimezone,
 		repoSyncEnabled: row.repoSyncEnabled,

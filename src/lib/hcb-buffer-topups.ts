@@ -135,6 +135,30 @@ export function moneyBackCents(disbursements: readonly GrantDisbursement[], team
 }
 
 /**
+ * Money that reached a grant after its maker returned it, such as a merchant's refund, and has since gone back to the organisation. HCB sweeps what is left on a cancelled grant under its own system account, so only a sweep later than the maker's return counts. Money still on the grant is not counted until it is swept.
+ */
+export function refundSweptCents(disbursements: readonly GrantDisbursement[]): number {
+	const returnedAt = grantReturnedAt(disbursements)
+	if (returnedAt === null) return 0
+	const after = Date.parse(returnedAt)
+	const prefixes = [GRANT_RETURN_MEMO_PREFIX, GRANT_FUNDS_RETURN_MEMO_PREFIX, GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX]
+	let total = 0
+	for (const d of disbursements) {
+		if (d.senderId !== HCB_SYSTEM_USER_ID || d.createdAt === null || Date.parse(d.createdAt) <= after) continue
+		if (prefixes.some(prefix => d.memo?.startsWith(prefix))) total += Math.abs(d.amountCents)
+	}
+	return total
+}
+
+/** A returned project card with a refund HCB has swept back, which is owed to the maker as a new card. */
+export interface SweptRefund {
+	cardRowId: string
+	refundCents: number
+	/** What the returned card spent once the refund is taken off, or null when the sync could not work it out. */
+	spentCents: number | null
+}
+
+/**
  * The disbursement that returned a grant's balance, preferring a hand-back to an expiry. HCB reports the amount
  * unsigned, with the direction only in the memo, so the memo is what tells a return apart.
  */
@@ -469,6 +493,8 @@ export interface BufferTopUpSyncResult {
 	/** The project cards a dry run would mark RETURNED, so the coin pass can preview what a live run pays. Empty on a live run, which writes them first. */
 	pendingReturns: PendingReturn[]
 	recorded: number
+	/** Returned project cards whose refund has been swept back to the organisation. */
+	refunds: SweptRefund[]
 	/** Live project or shop card rows the sync marked RETURNED. */
 	returnedMarked: number
 	/** Every return HCB shows, with who asked for it. Only a dry run reports them, so a live run keeps its response small. */
@@ -504,6 +530,7 @@ async function classifyGrant(
 	canceledWithoutReturn: CanceledWithoutReturn | null
 	freshTopUps: FreshBufferTopUp[]
 	legacyCopy: LegacyCopy | null
+	refund: SweptRefund | null
 	returnSeen: ReturnSeen | null
 	returned: {
 		hcbStatus: string | null
@@ -613,6 +640,12 @@ async function classifyGrant(
 			spentCents = fromDisbursements === null ? (liveCardId.spentCents ?? computedCents) : computedCents
 		returnedEntry = { hcbStatus, id: liveCardId.id, returnedAt, spentCents, table: liveCardId.table }
 	}
+	const refundCents =
+		returnedEntry?.table === "project" && hcbStatus === MAKER_RETURN_STATUS ? refundSweptCents(read.rows) : 0
+	const refund: SweptRefund | null =
+		returnedEntry !== null && refundCents > 0
+			? { cardRowId: returnedEntry.id, refundCents, spentCents: returnedEntry.spentCents }
+			: null
 	const freshTopUps: FreshBufferTopUp[] = []
 	let alreadyRecorded = 0
 	for (const [index, disbursement] of buffered.entries()) {
@@ -635,6 +668,7 @@ async function classifyGrant(
 		canceledWithoutReturn,
 		freshTopUps,
 		legacyCopy,
+		refund,
 		returned: returnedEntry,
 		returnSeen,
 		topUpsFound: buffered.length,
@@ -681,6 +715,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	}[] = []
 	const grantStatuses: { [_: string]: number } = {}
 	const returnsSeen: ReturnSeen[] = []
+	const refunds: SweptRefund[] = []
 	const canceledWithoutReturn: CanceledWithoutReturn[] = []
 	for (const grant of list.rows) {
 		const statusKey = grant.status ?? "unreported"
@@ -700,6 +735,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		if (classified.canceledWithoutReturn) canceledWithoutReturn.push(classified.canceledWithoutReturn)
 		if (classified.legacyCopy) legacyCopies.push(classified.legacyCopy)
 		if (classified.returned) returned.push(classified.returned)
+		if (classified.refund) refunds.push(classified.refund)
 	}
 
 	if (!input.dryRun && returned.length > 0)
@@ -730,6 +766,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 					.map(r => ({ hcbStatus: r.hcbStatus, id: r.id, spentCents: r.spentCents }))
 			: [],
 		recorded: input.dryRun ? 0 : fresh.length,
+		refunds,
 		returnedMarked: input.dryRun ? 0 : returned.length,
 		returnsSeen: input.dryRun ? returnsSeen : [],
 		topUpsFound,

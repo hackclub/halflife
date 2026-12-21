@@ -1,0 +1,188 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { once } from "node:events"
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import type { AddressInfo } from "node:net"
+import { HcbGrantCardBatchStatus, HcbGrantCardStatus, LedgerKind, PhaseStatus, Theme } from "@/lib/enums"
+import { reissueRefundedCards } from "@/lib/grant-card-reissue"
+import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
+import { HCB_SYSTEM_USER_ID, syncBufferTopUps } from "@/lib/hcb-buffer-topups"
+import db from "@/lib/prisma8"
+
+/**
+ * Runs only against a throwaway `*_e2e` database, against a fake HCB served here.
+ *
+ * Run with `DATABASE_URL=postgresql://…/halflife_reissue_e2e bun --conditions=react-server test src/lib/grant-card-reissue.db.test.ts`.
+ */
+const scratch = /\/[A-Za-z0-9_]*_e2e(\?|$)/.test(process.env.DATABASE_URL ?? "")
+const suffix = Math.random().toString(36).slice(2, 8)
+const email = `reissue-${suffix}@example.com`
+const userId = `reissue-user-${suffix}`
+const projectId = `reissue-project-${suffix}`
+
+interface FakeGrant {
+	amountCents: number
+	disbursements: { amount_cents: number; created_at: string; memo: string; sender: { id: string } }[]
+	id: string
+	status: string
+}
+
+const grants: FakeGrant[] = []
+const created: { amount_cents: number; email: string; purpose: string }[] = []
+
+const body = (grant: FakeGrant): object => ({
+	amount_cents: grant.amountCents,
+	card_id: null,
+	disbursements: grant.disbursements,
+	email,
+	id: grant.id,
+	purpose: "Half Life parts",
+	status: grant.status,
+	user: { email, id: "usr_maker" },
+})
+
+/** The fake HCB: creates a grant, lists them, or reads one. */
+async function answer(req: IncomingMessage): Promise<[number, object]> {
+	const pathname = (req.url ?? "").split("?")[0] ?? ""
+	if (pathname.endsWith("/card_grants") && req.method === "POST") {
+		let text = ""
+		for await (const chunk of req) text += chunk
+		const sent = JSON.parse(text) as (typeof created)[number]
+		created.push(sent)
+		const grant: FakeGrant = {
+			amountCents: sent.amount_cents,
+			disbursements: [move(sent.amount_cents, new Date().toISOString(), "Grant to Maker", "usr_team")],
+			id: `cdg_new${created.length}${suffix}`,
+			status: "active",
+		}
+		grants.push(grant)
+		return [201, body(grant)]
+	}
+	if (pathname.endsWith("/card_grants")) return [200, grants.map(body)]
+	const one = grants.find(g => pathname.includes(g.id.replace("cdg_", "")))
+	return [200, one ? body(one) : { users: [] }]
+}
+
+async function respond(req: IncomingMessage, res: ServerResponse): Promise<void> {
+	const [status, json] = await answer(req)
+	res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(json))
+}
+
+const move = (amount: number, at: string, memo: string, sender: string) => ({
+	amount_cents: amount,
+	created_at: at,
+	memo,
+	sender: { id: sender },
+})
+
+const run = async (dryRun = false) => {
+	const buffer = await syncBufferTopUps({ dryRun })
+	const reissues = await reissueRefundedCards({ dryRun, refunds: buffer.refunds })
+	const coins = await syncGrantReturnCoins({ dryRun, held: reissues.held, pending: buffer.pendingReturns })
+	return { coins, reissues }
+}
+
+const coinTotal = async (): Promise<number> =>
+	(await db.orm.public.LedgerEntry.where({ userId }).select("amount").all()).reduce((sum, r) => sum + r.amount, 0)
+
+describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
+	let server: Server
+	const env = { ...process.env }
+
+	beforeAll(async () => {
+		server = createServer((req, res) => void respond(req, res))
+		server.listen(0)
+		await once(server, "listening")
+		Object.assign(process.env, {
+			HCB_ACCESS_TOKEN: "fake",
+			HCB_BASE_URL: `http://localhost:${(server.address() as AddressInfo).port}`,
+			HCB_ORG_SLUG: "fake-org",
+			SKIP_YSWS_VERIFICATION_CHECK: "true",
+		})
+
+		await db.orm.public.User.create({ email, id: userId })
+		await db.orm.public.ThemeProject.create({
+			designStatus: PhaseStatus.approved,
+			grantUsd: 30,
+			id: projectId,
+			theme: Theme.PCB,
+			tier: 3,
+			title: "Refund test",
+			userId,
+		})
+		const batch = await db.orm.public.HcbGrantCardBatch.create({
+			fingerprint: suffix,
+			status: HcbGrantCardBatchStatus.COMPLETED,
+			totalCents: 3000,
+		})
+		await db.orm.public.HcbGrantCard.create({
+			amountCents: 3000,
+			batchId: batch.id,
+			email,
+			hcbCardGrantId: `cdg_old${suffix}`,
+			purpose: "Half Life parts",
+			status: HcbGrantCardStatus.ISSUED,
+			themeProjectId: projectId,
+			userId,
+		})
+		grants.push({
+			amountCents: 3000,
+			disbursements: [
+				move(3000, "2026-12-15T00:00:00Z", "Grant to Maker", "usr_team"),
+				move(276, "2026-12-16T00:00:00Z", "Returning canceled grant to Maker", "usr_maker"),
+			],
+			id: `cdg_old${suffix}`,
+			status: "canceled",
+		})
+	})
+
+	afterAll(async () => {
+		process.env = env
+		server.close()
+		await db.orm.public.LedgerEntry.where({ userId }).deleteAll()
+		await db.orm.public.ThemeProject.where({ id: projectId }).delete()
+		await db.orm.public.User.where({ id: userId }).delete()
+	})
+
+	test("a return with nothing refunded pays only the unspent coins", async () => {
+		const { reissues } = await run()
+		expect(reissues.outcomes).toEqual([])
+		expect(await coinTotal()).toBe(2)
+	})
+
+	test("a dry run reports a swept refund and sends nothing", async () => {
+		grants[0]?.disbursements.push(
+			move(2724, "2026-12-21T00:00:00Z", "Return of funds from canceled grant to Maker", HCB_SYSTEM_USER_ID),
+		)
+		const { coins, reissues } = await run(true)
+		expect(reissues.outcomes.map(o => [o.amountCents, o.reason])).toEqual([[2724, null]])
+		expect(coins.coinsWritten).toBe(0)
+		expect(created).toEqual([])
+	})
+
+	test("a swept refund is sent once as a new card, and not paid as coins", async () => {
+		await run()
+		await run()
+		expect(created.map(c => [c.amount_cents, c.email, c.purpose])).toEqual([[2724, email, "Half Life parts"]])
+		expect(await coinTotal()).toBe(2)
+		const cards = await db.orm.public.HcbGrantCard.where({ themeProjectId: projectId }).all()
+		expect(cards.map(c => c.status).toSorted()).toEqual([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.RETURNED])
+	})
+
+	test("a refund already paid as coins is not also sent as a card", async () => {
+		const old = await db.orm.public.HcbGrantCard.where({ hcbCardGrantId: `cdg_old${suffix}` }).first()
+		await db.orm.public.HcbGrantCard.where({ reissueOfId: old?.id ?? "", themeProjectId: projectId }).delete()
+		grants.splice(1)
+		await db.orm.public.LedgerEntry.create({
+			amount: 28,
+			balanceAfter: 30,
+			balanceBefore: 2,
+			kind: LedgerKind.GRANT_RETURN_COINS,
+			themeProjectId: projectId,
+			userId,
+		})
+		const { reissues } = await run()
+		expect(reissues.outcomes.map(o => o.reason)).toEqual(["The refund was already paid as coins"])
+		expect(created).toHaveLength(1)
+		expect(await coinTotal()).toBe(30)
+	})
+})

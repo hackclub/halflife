@@ -113,6 +113,8 @@ interface ReturnedDesignCard {
  */
 export async function syncGrantReturnCoins(input: {
 	dryRun: boolean
+	/** Projects owed a refund as a new card, which must not be paid it as coins. */
+	held?: ReadonlySet<string>
 	/** Returned grants issued before cards were tracked, each matched to its project. Paid the same way as a tracked card. */
 	legacy?: readonly LegacyCopy[]
 	/** A dry run's preview: the cards the buffer sync would mark RETURNED, with the HCB status it would store. Empty on a live run. */
@@ -195,6 +197,10 @@ export async function syncGrantReturnCoins(input: {
 		}
 		if (declined.has(project.id)) {
 			skip("Parts funding was declined, so nothing was taken out of the cap")
+			continue
+		}
+		if (input.held?.has(project.id)) {
+			skip("A refund on this design is owed as a new card, so it is not paid as coins")
 			continue
 		}
 		if (issuedSiblingProjects.has(project.id)) {
