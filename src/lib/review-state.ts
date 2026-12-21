@@ -148,6 +148,20 @@ export interface DisputeHandIn {
 	phase: Phase
 }
 
+/**
+ * The decision a maker disputed: the newest final review of the hand-in that was not an approval, from before they opened the dispute. A send-back can invalidate it, but it is still the review they disputed.
+ */
+export const findDisputedReview = <T extends { createdAt: Date; pass: string; result: string }>(
+	reviews: readonly T[],
+	openedAt: Date,
+): T | undefined =>
+	reviews
+		.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+		.find(
+			review =>
+				review.pass === "FINAL" && review.result !== "APPROVED" && review.createdAt.getTime() <= openedAt.getTime(),
+		)
+
 /** One hand-in folded into a dispute timeline at its own time: a later hand-in reads as a resubmission, an earlier one as the original hand-in. */
 export interface DisputeResubmission {
 	at: number

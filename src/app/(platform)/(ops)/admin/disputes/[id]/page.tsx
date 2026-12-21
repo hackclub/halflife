@@ -17,6 +17,7 @@ import {
 	disputePhaseStatusBadgeTone,
 	disputePhaseStatusText,
 	disputeResubmissions,
+	findDisputedReview,
 	isProvisionalApproval,
 	latestFinalResult,
 } from "@/lib/review-state"
@@ -61,13 +62,7 @@ export default async function AdminDisputePage({ params }: Props) {
 	const phaseStatus = submission.phase === "DESIGN" ? project.designStatus : project.buildStatus
 	// Upholding a dispute sends the hand-in back to review, which only means anything while the phase still carries the decision being disputed – the same two statuses `sendDisputedPhaseBack` accepts.
 	const canStillBeSentBack = phaseStatus === "update_requested" || phaseStatus === "rejected"
-	// A send-back can invalidate the decision, but it is still the review the maker disputed.
-	const disputedReview = submission.reviews.find(
-		review =>
-			review.pass === "FINAL"
-			&& review.result !== "APPROVED"
-			&& review.createdAt.getTime() <= dispute.createdAt.getTime(),
-	)
+	const disputedReview = findDisputedReview(submission.reviews, dispute.createdAt)
 	// Every review of this phase in one chronological list: this hand-in's own reviews, plus later hand-ins' (from the project's prior reviews) that are not already among them, so settling the dispute reads against what reviewers have said since, not only the note being disputed.
 	const ownReviewIds = new Set(submission.reviews.map(review => review.id))
 	const reviewList = [

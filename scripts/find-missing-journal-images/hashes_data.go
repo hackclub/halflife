@@ -46,10 +46,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RGB Tiles"},
 	},
-	"02064525147d919bdf2f5e5a25365e30aeae34e6cc110986ff8859da79c72309": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
 	"023420d982ff10831eb8d2ab3fd61f0e914e30147f8a4cc524d5aa62a938fc2b": {
 		E: "png",
 		P: []string{"Seizo Mini"},
@@ -70,14 +66,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RGB Tiles"},
 	},
-	"036b88a05168f5078be613690a4303d9e48670c22a3b2578f65b4b1264cdfd50": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
-	"03addd0ff71459aca2de323809f4dd74d63d3b4ca99b34b916b2ca65a856cfb0": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"03ee85f1ed34cc872cf669dc808787592b91d830e8233339260304698b473c5f": {
 		E: "png",
 		P: []string{"Nugget Desk Buddy"},
@@ -89,10 +77,6 @@ var embeddedHashes = map[string]hashInfo{
 	"043c484a0865b67b23426bb016f8424085fd1d2082c95624489f8a06726ba95d": {
 		E: "png",
 		P: []string{"The OG Keyboard"},
-	},
-	"0471f83605a7db6ce85bfb83148f89a7d041ce4802770b8b05cb353014224933": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"05339dcdb3652a6a16b6f1d90bc96bd4dec5e8dc8a7f601b0a864e7d9ce76645": {
 		E: "png",
@@ -114,17 +98,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"LoChord"},
 	},
-	"081a5d280f39954309a18d9b5d6ec89a8e8106168fe9d01050028a5bb05fe932": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
 	"086e2e6f1aa9edba47921146301a7b3b81e87da07930d328f7e135b4075c6533": {
 		E: "png",
 		P: []string{"Midi Boardie"},
-	},
-	"088e610db0bc311fd85a092d1c63ecc61e1f559871f3b47f1bd89f023afdf254": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
 	},
 	"090ada5b6e24feffca9ae54d090e16d39e647c87b2a30c171899bfc0d07a0f6e": {
 		E: "png",
@@ -146,25 +122,13 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"SMART CHESS"},
 	},
-	"09f751cba9fedeb158b33ee86254dce468dc14580fb2066c6d683e24c7076fd4": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"0a0acac590cdac8bb15a65c13eb6a5a0c495193705d938d3c96e673d60176c75": {
 		E: "png",
 		P: []string{"Orca"},
 	},
-	"0a1184753b0bbbab6da99a0de0c9835ffafbddac33978fd7519478619bebd9a8": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"0a68b4f068d968a57aaecbab4bb2da801cfe1edea0b9148bb995a97d9b229c27": {
 		E: "png",
 		P: []string{"Pulse Halo"},
-	},
-	"0abdc09aafe896ac9f3f3326fe079cdc5a1239d437559a2a0238e4a4c736fe72": {
-		E: "png",
-		P: []string{"MindfieldMania"},
 	},
 	"0ac41977af37f2432565b72db0175a293561157892525cd261d528ac5eb21dd3": {
 		E: "png",
@@ -190,10 +154,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Starbie"},
 	},
-	"0cb0cf4b0c2208079259076cfc07b8425a4fdbf816222b1d7df0c74faa6f3729": {
-		E: "png",
-		P: []string{"MindfieldMania"},
-	},
 	"0cde036ab84ef51b28d16629a7ca019b30cb33df0ee25ae0e6b1a7816535170f": {
 		E: "png",
 		P: []string{"manual printer"},
@@ -210,10 +170,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Meidi"},
 	},
-	"0e1aa24b3b8a705a6c9081c5c6f41562f8a57da92d245b8ee01cc6ce5001cc48": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"0e244d23f22db152d9f314030eaac2ff546f21e0dd907a820802519ebecbd909": {
 		E: "png",
 		P: []string{"Stylus Synthesizer"},
@@ -221,10 +177,6 @@ var embeddedHashes = map[string]hashInfo{
 	"0e32fbebdf2bfd193f7bd940aba96e7442e74178eb322ff9a72cfb99fa350d7c": {
 		E: "png",
 		P: []string{"Meidi"},
-	},
-	"0e53fc596d179e8a8e9b452e007d322a3946b67c6d99883e75eef01c79c15f67": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"0e80e7e146060a413ba591bc762e2a54464021d50253fdfe325b8cfc649c088d": {
 		E: "png",
@@ -262,10 +214,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"split_keybboard"},
 	},
-	"0fc566a1c5fbdff47d731e657bf106d6ce8374a08e247488ed1cada0134da7c0": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
 	"0fe34346c3df6f8fae1aa596b616802ab3b53634c77eac443ef427d5b7bbab95": {
 		E: "png",
 		P: []string{"kiwo"},
@@ -286,17 +234,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Programmable Guitar Pedal"},
 	},
-	"11255761de83b5c9380c5efb5ee39482af9fb74c14bf74a548f8ac1d100a7c86": {
-		E: "png",
-		P: []string{"mini arcade machine"},
-	},
 	"11798b5d76e2e0a135af7350b328473ccb8cccf1c75d29dede8d362640e0fd61": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
-	},
-	"11a38b75bacc76dbf315e9d0499dc26b6a3fa476b7c4b923052cbc665b85195a": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
 	},
 	"11a83e3ef468ac93410c75928c5a4f5cafb51c4022b28f535118def7a9b767df": {
 		E: "png",
@@ -313,10 +253,6 @@ var embeddedHashes = map[string]hashInfo{
 	"11fd98639a6632cd6b496e066048beed7ee39748306f2cde59cecf6342a140ee": {
 		E: "png",
 		P: []string{"xssbold"},
-	},
-	"1216f2ca5a815344ffe67044b54e4d2c1174a3f1e2ac8992c694915f97ba72be": {
-		E: "png",
-		P: []string{"MIDI Pad"},
 	},
 	"1234591bb2ac6c1993535f97f6d0de233948281644a92dffc7623a7271b24cd0": {
 		E: "jpg",
@@ -341,10 +277,6 @@ var embeddedHashes = map[string]hashInfo{
 	"137010f946921583012d6674d3d8363ef9aef1d255793624202d6387ba0e6132": {
 		E: "png",
 		P: []string{"Lora's Puck"},
-	},
-	"13c6ec5cd3ba2901ed6a96b241fc2a4a3e0d86718e6d713542d695898087dbdf": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"1400ee6aa76562a14e2c73b037fffb1423202784426eb3c9d26ad8ec7c6a094f": {
 		E: "png",
@@ -450,14 +382,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RPSBOT"},
 	},
-	"1a43ae7348f6d558cc52614842a6af4c595e378ad8238c538ef96f3fe3f3cb4b": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"1a5db3796f8caf114ffbaf349875bddcf1d04d471a8b71af1a0822de3259012d": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"1ab0c36bf9d0d4b8fbb57057dc80e636cfc52f098911b863b0486e04b8eda23b": {
 		E: "png",
 		P: []string{"Lab Power Supply"},
@@ -498,10 +422,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"simons_bread"},
 	},
-	"1df2a4e099947c001226ff1c197bb60a28b8522114236325d7b1d66f7a8e8306": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"1f1b0b5d576512c2f772672eb3c00691dd3c265eccec36b339eacf79f3cedbd3": {
 		E: "png",
 		P: []string{"Dawcket"},
@@ -518,17 +438,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"1fcc5e9c02efc9da9c2d23d1945571be9b25d15aefbefa7e56d154d00c2525ff": {
-		E: "png",
-		P: []string{"FlippeFloppe"},
-	},
 	"1fe1644860403039aee5c4522d5ac61b5c0ca70d8fd1ee8f4e344303a0c8e92c": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"1fffdd3a22848e653bca159cedfd6581f67f905887bdcf194829816366d48464": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"2018980bca82e9fbddae6dea3a039aa6c9300dbd39587091e8a0ad94dbcc9816": {
 		E: "png",
@@ -538,25 +450,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"midiboard"},
 	},
-	"20422e3e9c18e8cd439adcd9f0704a51a0c897017915367e350fb3b2c1600be2": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"2048891e0001cfcd9eeb899d8355d5bb596066f122a800a8ad93ae15248157cf": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"2058f929a7ccbeb8cd4efdde0dc9cc1dcb00831720e86e0a08deb27a682f7d1b": {
 		E: "png",
 		P: []string{"Matrix audio visualizer"},
-	},
-	"205a2622af6ff44e9f7e17db6d680c9a4b368ad5a29e2fad27605e3078e576d2": {
-		E: "jpg",
-		P: []string{"Reflectle"},
-	},
-	"207806d842d92253ce4ee2a756e0725b649c19dc8880675f1e0eb37ad30f3035": {
-		E: "png",
-		P: []string{"DicePopper"},
 	},
 	"20cf7f244d9eb62a8c5cf4571efa11739e43a4926289c515fa9aa50bf025341f": {
 		E: "png",
@@ -582,17 +478,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Triple Drift Desktop Synth"},
 	},
-	"2197a3b13096df3e71bf7c69b7a89e32f1f2f1ab238bfda8ba857e38990fcebf": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"21ab780e5e741ca7fb7294c603219ae928526d5b09aa735768af42126df3e797": {
 		E: "png",
 		P: []string{"mini arcade machine"},
-	},
-	"21b230a891eb6ef58fc018d1f4f08ef09573b935d18edf0164260617a7869dd4": {
-		E: "png",
-		P: []string{"Keyboard"},
 	},
 	"21e0c35df80773b7ab5c8283565d35904273f00f6b25cdd0b5429601f73fa735": {
 		E: "png",
@@ -650,10 +538,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"2507faf7796d22fc67f60198dd1165d1c7a08e19bb27f8db6f2509feac5a3f61": {
-		E: "png",
-		P: []string{"Starbie"},
-	},
 	"251ea9bb764a5679af1c02803003b44f45d3b86cbccf69bbb4d2caf6f0b22434": {
 		E: "png",
 		P: []string{"Seizo Screen"},
@@ -665,14 +549,6 @@ var embeddedHashes = map[string]hashInfo{
 	"25525d9e932fae17bb330626f7e4909397624ca158c7ee0809723bd900723e07": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"25558b01161b64d3f655891d0a8e70e8b6269eef433e8f4386daad4638d87771": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
-	"2561f1bd37f57895a2413c7be132dfd2a69187e920b01052771192893978a6a3": {
-		E: "png",
-		P: []string{"Keyboard"},
 	},
 	"258262b8855a299cdd1d52a696e41c9ba16be23f6e22a25480f68b51b8fab3ab": {
 		E: "png",
@@ -686,29 +562,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Canard"},
 	},
-	"25da06aed61e53ce6539c591e995799f44cda44a09f0953a89c1a69c265b032f": {
-		E: "jpg",
-		P: []string{"Reflectle"},
-	},
 	"2626b13e75b8b49351782fa89fad7e8c6668b6a77ffb77e130b132f043371e92": {
 		E: "png",
 		P: []string{"The OG Keyboard"},
-	},
-	"2649a2c278724a00f1371329d8ab82a7df239f95dd750edaaa06e4e546c9e2a5": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"2649b6f96674840e0140f2f640967411ede2d9edfd301e55088d233c8f540a59": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
-	"26b7ede69fe71047bee66403d9cc3c50a3ad224e7d1a1933cc503cc5b1a08ebe": {
-		E: "png",
-		P: []string{"Keyboard"},
-	},
-	"27151fb81d29d8d1929c73c9a11bd9bd286e45d8020fc645f77e26b839184225": {
-		E: "png",
-		P: []string{"Stopwatch"},
 	},
 	"272a0e191bd56a56d5fae537da43b6993c769947e5c7fba969c56229fb2960b8": {
 		E: "jpg",
@@ -717,10 +573,6 @@ var embeddedHashes = map[string]hashInfo{
 	"27377a56721f2cc721bf2815d6bf2434a3f88e3fb5daef00836b45c093927285": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"2752e03f3309c62d73cda0411450f9d1d0b179207014bfd6d8001708e32a034c": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"27542d6332df68014c633930e3a49e24f2f7d7e5f003757bb7a6b17f7f5040a2": {
 		E: "png",
@@ -766,17 +618,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "jpg",
 		P: []string{"Calculator"},
 	},
-	"2afec7e1cd107b566a309bab9043156cd9bf83d3388117eb0b2f73bae7060c2f": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"2b3248dc0cee7cf3c739b6de4ffa43cf8feba3a5a389c8c5efacf89f30b54979": {
 		E: "jpg",
 		P: []string{"Calculator"},
-	},
-	"2bba4738f9b4b97985098936489255e0c43acf7c62c0217e62d5e2995100c095": {
-		E: "png",
-		P: []string{"DicePopper"},
 	},
 	"2bf50f8cee98062fbb5c2866da52d75fbc9dcaaf5426c05b483655abc8b2420b": {
 		E: "png",
@@ -794,21 +638,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Boardie"},
 	},
-	"2c71446067d7d4bdf3ca296e73d5cc44f0b55f558d9c7fc8b5645e1ee80b3b1a": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
-	"2ced419fe49a5d5de09419c3a873e6230cbfffc29aed509bba59cf6e3244fac7": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
 	"2cf05129aa00f3c840e33336a77dbebcfd733a4f9a89b4d6590266d8554902a1": {
 		E: "png",
 		P: []string{"split_keybboard"},
-	},
-	"2cfcb44b3ac2f22d72fba34d3f278e0ad8b3cd5605bf35d127b6f391e067aefb": {
-		E: "png",
-		P: []string{"DicePopper"},
 	},
 	"2d105dc54d7869a923b74e1f6e79fc99c13ceafe998a27e8308936218741f4f1": {
 		E: "png",
@@ -846,21 +678,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Pulse Halo"},
 	},
-	"30af0240f819d8f5dc3aad505a8f83d18393f3c287323ff7bfda8c3ca6b6a2f0": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"30b3968027a83a40077c5394191cd5c5d808cc0e0cc828696a33a83ac29c35e8": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"31088bf33c7a798ca6910f78385577352932e2be86ab85c640963e30595da053": {
-		E: "png",
-		P: []string{"mini arcade machine"},
-	},
-	"310e6987d1b574a5bbbbfb4deb6c989391d961e909fa7fb14ec8282410ba3521": {
-		E: "png",
-		P: []string{"DicePopper"},
 	},
 	"315391bfd3630f919862fbd9e9a3cfa962df9e2f8d544dfffb441455734f5dc1": {
 		E: "png",
@@ -873,10 +693,6 @@ var embeddedHashes = map[string]hashInfo{
 	"3199eb8ebfd84021428ee69b96ef5837a7fad2b106a99b903a2732f016971ebf": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
-	},
-	"31b8f43495d49b6346b6775aae651d604f27e69918a6db8cfa26686db18dd947": {
-		E: "png",
-		P: []string{"Jackpad"},
 	},
 	"321f58195588e085a88419e3e39cbf91dcf6793ffb729b8c16850c5526d951c8": {
 		E: "png",
@@ -954,10 +770,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Merbl run"},
 	},
-	"36661791d1bdf1c872624e1622d1ba3c26a31557202d3fdd16d98db5b3d61a3f": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"36b603e0678347c5d7c142dd1791cb1e17f005802a87d84c882495cf7fc41c17": {
 		E: "png",
 		P: []string{"Midi Boardie"},
@@ -973,10 +785,6 @@ var embeddedHashes = map[string]hashInfo{
 	"372ddd8d289589bb439162fb763f13379b7631533f5a9157571b1dba76d4b9f1": {
 		E: "png",
 		P: []string{"Lab Power Supply"},
-	},
-	"3867fd3ff9737c6be53b53499ef664741e3eb797f5a27f2ab36fc954c59b10fb": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"38755ca3b7335c6150ec3f44320eb8e26913d8861e1480ee6f8c42bf6fbfc2ef": {
 		E: "png",
@@ -1014,21 +822,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Lab Power Supply"},
 	},
-	"398bdef88cfe522963286914686541be476d9b2a32e75ab629f7cc9d3beba53d": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
-	"3a3622a6e9f4532c3b86a4bca732e91630fe130ae3634a2e0494c2a1b46f10fb": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
 	"3a55673614a6da57b3ad3da57ba497fa35078b716cc869e210aa5a213d9a1513": {
 		E: "png",
 		P: []string{"MindfieldMania"},
-	},
-	"3a70cb1afcab74d747f64ad71af2c4dea82cd9ddc283c5f2be8db3f8732227d1": {
-		E: "png",
-		P: []string{"Not-a-block"},
 	},
 	"3a814a9679af552f85649cab0edc292a68d8def733439f72062fc8ddb02cb0a7": {
 		E: "png",
@@ -1050,14 +846,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Lora's Puck"},
 	},
-	"3b5ace3ab668bb7c23e5a62f639637225596bc04ec16e739bf6498769c9117c8": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"3b6575da33fd58d4f4da879af67c64a5edc681381b90efefa9541d640af3b127": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"3b7661e77d72fb1686030a9b434f5b404ac636baeb6a7c67900e232a29115adc": {
 		E: "png",
 		P: []string{"Seizo Screen"},
@@ -1065,10 +853,6 @@ var embeddedHashes = map[string]hashInfo{
 	"3bd4b6847df88c5cefd1421f17c8939b74f8adca0861d16d9e40df33aa528ba2": {
 		E: "jpg",
 		P: []string{"Calculator"},
-	},
-	"3bfb11de0a2ce9b7ec085ba437d17a989341228dbdf6b1a22dad1cf8e98b4fe4": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"3c0565aa83295e6c9328fe54d192ab687f3e8f7c955b8d6aef72a2c4747c34d8": {
 		E: "jpg",
@@ -1078,10 +862,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Seizo Noise"},
 	},
-	"3c7323b4493164a2c485ba42c36bc3318ce048417cf2661f324d38e3f402f389": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
 	"3cafb07e12e564cfdc21d786c0ea777d7f53f1b971e7856144165c8d851f76d5": {
 		E: "png",
 		P: []string{"Sri's Display"},
@@ -1089,10 +869,6 @@ var embeddedHashes = map[string]hashInfo{
 	"3cb21eac2e1b47c38b4b466d1e16ac54a431b0881aa181b537367a107a3d2c0d": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"3ccae18c1f74af20d32c466661ae089915bbcc9ea5a3cac93f327bc77b119ae1": {
-		E: "png",
-		P: []string{"Stopwatch"},
 	},
 	"3d246851676b35db5783eaf1ad32210986df127237e2ccd902ca798fe434cf3d": {
 		E: "png",
@@ -1117,14 +893,6 @@ var embeddedHashes = map[string]hashInfo{
 	"3eb291c965b319aeed0b248cd423a5212e22db836e9c5876a145cbd6f8547fc9": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
-	},
-	"3eb8bed658471d4f4f1e70c538df32e0b88d1c1478383850fb89c159cc1c6dbe": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
-	"3ebcd1fb3a0363420dc4ce122294f45eb39d1a6a28e3a0d745ab82e07dadab8c": {
-		E: "png",
-		P: []string{"DicePopper"},
 	},
 	"3f1436d13e386214aa4567804494ec8346c68dab853a487f96da89bd0f835cdb": {
 		E: "png",
@@ -1153,10 +921,6 @@ var embeddedHashes = map[string]hashInfo{
 	"422232ce4ac766d3cbc9c5b66119807301257a6f6f92333781ac67c233270476": {
 		E: "png",
 		P: []string{"Midi Boardie"},
-	},
-	"42330ae26008e76c7962021affec24f4cb6780f816251329a113ea0334371040": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"42b5d291e20955690af1e7573b3e9f29ed75f0c40250e450a37d98ad4d6f0419": {
 		E: "png",
@@ -1190,17 +954,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"DAYFRAME"},
 	},
-	"455b8ee169aefd54c6ab7b305d1f253d2010cc55139d83b9d8ddb707f6f1fe56": {
-		E: "png",
-		P: []string{"Midi Keyboard"},
-	},
 	"4581893c0d309612f2461a1802639e756da8b9bdf116d95e1131d4c4ebba42a2": {
 		E: "png",
 		P: []string{"Desk Annunciator Panel"},
-	},
-	"45976a9d2fb053db24c9298101cff3ebde316241e63bfa5518fad9014a56100d": {
-		E: "png",
-		P: []string{"E-reader"},
 	},
 	"467597bafb51a4f4ddeaa2e3bf838abd7cd629733077a500a3332ac0b7e34eac": {
 		E: "png",
@@ -1254,10 +1010,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "jpg",
 		P: []string{"Calculator"},
 	},
-	"4915a787d1f18ebfe8810c77511557b12ee51799de6e753db5da8629b59c408b": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"496055b4a3c6d63a2a7b72fecd3418ab0d4308a47fe6d83033c8e2b1d9424b03": {
 		E: "png",
 		P: []string{"DAYFRAME"},
@@ -1298,10 +1050,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"E-reader"},
 	},
-	"4bef005d059e505851e9059a8bcbd2f318831118731023ad4b388a2f7c9e40c8": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
 	"4bf7f7f6a93598a9b79f3114513051e011ab8711cd4182e90df03a324960f0da": {
 		E: "jpg",
 		P: []string{"Calculator"},
@@ -1318,14 +1066,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"4c8d34e05c75e66e6c2f2739da076fcbe03f3b80c2d29123ad3dab30e0c7d441": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
-	"4cf693f3c22fb773caa94b61fc26ba4e443713a48e60564a9f36f2fd292d6ccc": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
 	"4d079d22fdf52dce339148aacf5e61a52c611e623b40e87a45c4e6d99dcee6c8": {
 		E: "jpg",
 		P: []string{"Calculator"},
@@ -1334,37 +1074,17 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RFID Safe"},
 	},
-	"4e0b8705f8eae49cad7ba99800f48d6a5901041e5ddc1d287fdf6e6cca6fb921": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
 	"4e0d651eb86a67472f89ac596642c8935ea94fe4b57468c7549c48aa61dbc23c": {
 		E: "png",
 		P: []string{"Triple Drift Desktop Synth"},
-	},
-	"4f36786cc9b7407e6b0ac688e884266ea8e9639a60e6e148d4dc2e7fdd5b9816": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"4f83d448150bbabcdceabb33ade1d766335246fbde1708a966e646144fd2c52b": {
 		E: "png",
 		P: []string{"Canard"},
 	},
-	"4fa0509b070c15a8822108727d0203c6af0ab1a37b0954faeacb23d01509ff1b": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
-	"4fb70f8c9bd0110e493e8a43a5d5b7de06e060625c91b359ade2d1ce1b7e31a3": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"4fbdb2e6f7d11fe42132f7988494f1626f5bb9f3cc585de845d7b6b7069b271e": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"4fda3ff29422b5dcf4b93f3c4357c496e79fa219962363edfd79f90000fb0b15": {
-		E: "png",
-		P: []string{"MindfieldMania"},
 	},
 	"503f14f9579e18572da33cbeb9784b3c0cc856384af01a8de596ada18b8e534b": {
 		E: "png",
@@ -1390,10 +1110,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Calculator"},
 	},
-	"50fced76a47141cd515cf4a0d4d6bee02f79f72c6c23120176d593582628f481": {
-		E: "png",
-		P: []string{"Stylus Synthesizer"},
-	},
 	"513a5780f083e3e23f726cd26a46234104565c3193dfb07b418a9371eb4c14bd": {
 		E: "png",
 		P: []string{"Desk Annunciator Panel"},
@@ -1405,10 +1121,6 @@ var embeddedHashes = map[string]hashInfo{
 	"5187cfdb8bd96861892a0fc36cb76b5b257e856f7d15c44902d7be39783a6e98": {
 		E: "jpg",
 		P: []string{"Midi Keyboard"},
-	},
-	"51b93b82b353b561e0868897e8f24991b211d93a9570f2782097c56246c9cd64": {
-		E: "jpg",
-		P: []string{"Reflectle"},
 	},
 	"51d47e9520aaf5da58c74b1b830fe34d3309e1d6b07522cbe64d9181487edb4f": {
 		E: "png",
@@ -1446,10 +1158,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Seizo Mini"},
 	},
-	"54452d0aad2da2462fb4f12c354aa9e9c4cd4e2385df4f7ca1902e2e8398d780": {
-		E: "png",
-		P: []string{"Desk Annunciator Panel"},
-	},
 	"5482661c35072e639583d6ef93481165286d5d2edee1f804bb80d4e261d87b55": {
 		E: "jpg",
 		P: []string{"Tetrapack"},
@@ -1469,10 +1177,6 @@ var embeddedHashes = map[string]hashInfo{
 	"550dc4776985c18c1fda8284beee66c1a9b401b5c9558af7d3cf9724520395f6": {
 		E: "png",
 		P: []string{"TFT Mini console"},
-	},
-	"555d0799e33f01fd212b0764475855736dbdf7d33153a1bd55642786eaebb2b8": {
-		E: "png",
-		P: []string{"Orca"},
 	},
 	"5567e091b6b3c12ce4e7be1fb6fe659f8498c5ed483d2f2a3fb1c470a584aae1": {
 		E: "png",
@@ -1526,10 +1230,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Starbie"},
 	},
-	"57dbd554b38508d0e5b6e0b3d3b06eaf4d8c3bf7f324e5c9813cf913b5abaac5": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"58cbd11a4dffe4736be9dbc579204b51b7df8881990aabb267cba7133ac3bd1b": {
 		E: "png",
 		P: []string{"NFC-HackerCard"},
@@ -1542,14 +1242,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Laser harp"},
 	},
-	"59a58dd58f87d8d8aced26970d9935cfbeed12a484fd1fe1967c151183ef4c75": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
-	},
-	"5a4044795b9d2a5966de555cbe67f3e1ad1171d854163ab6df966343edd28e0d": {
-		E: "png",
-		P: []string{"Kryodo"},
-	},
 	"5a44a25814232d3fed435a164add6c8d006b117a5513695361f4f765d67f767d": {
 		E: "jpg",
 		P: []string{"Calculator"},
@@ -1561,10 +1253,6 @@ var embeddedHashes = map[string]hashInfo{
 	"5adb2ec56f19c9e880a5cccc51af33f3f6351634b06596260931e7d5062c37b2": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"5b7554a662312ba4ee2d3e5f0f1a509b5243be20b1c895726c037b2dcdbb802b": {
-		E: "jpg",
-		P: []string{"Reflectle"},
 	},
 	"5b9ed0bfa6cd7dba211dd96a7a87947943d001ceb0b33330982457f999840da6": {
 		E: "png",
@@ -1594,17 +1282,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"DJ Mixer"},
 	},
-	"5ce19be32abc9811f2cb2976135b0addf0c6a9bdc50bf58e3dc783c990c155ef": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"5ceafe4b726f337ac1cb43e61f5192a7e710f8ee90b8ffb603cc8333f82757ad": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"5d31879f60cbabe9feb0f7f6beec0066635e996393d26cad884858b77a875b99": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"5d7098733db69552f1c5ffddb019358d7e67a9e343f2b3ee36a2951a1e65da8b": {
 		E: "png",
@@ -1662,10 +1342,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RFID Safe"},
 	},
-	"5f78e7f32828ca3ef1ae4a8e9b33de15254c301bb07474dc8f55c5fa5ffbdc91": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"5fbb87b374370383b83d84451c63a28afb9a06be655aa03fdc7ed2ee140edbce": {
 		E: "png",
 		P: []string{"The OG Keyboard"},
@@ -1677,10 +1353,6 @@ var embeddedHashes = map[string]hashInfo{
 	"60ab3b71262e46d07d406031b68c5513ca2eabc0f80cb83c0dbb795296906847": {
 		E: "jpg",
 		P: []string{"Calculator"},
-	},
-	"610ae61ec5888425b29bfa53b2568989940bef2dd1a9585bdeda5d0b41e1e82d": {
-		E: "png",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"6152b4d2d3b469fd31b4daef13ba0de909c6af598080e0e5e22eb3b05bdd7d75": {
 		E: "png",
@@ -1697,10 +1369,6 @@ var embeddedHashes = map[string]hashInfo{
 	"61a4ab6d812a4b8bc6337f8c6084ecae265b8d349b6e6cbdc546df28216f9c45": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"61f5d4c8d99b2f07f06988b01334c2d7aae21c37ef2107bf299cd6a58a759ef0": {
-		E: "png",
-		P: []string{"Keyboard"},
 	},
 	"62b8e554e6b9b964f3565c49869976683b827c6ba228365fb0895ff10ff85cbd": {
 		E: "png",
@@ -1786,10 +1454,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RGB Tiles"},
 	},
-	"662c64544d28b87d8344741fd8874e18a243723833788961b84efb078b0ec91c": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"6646dfde686c7eaa10e809ec9c5a5516530c34fe66cf2a8d06248c97d7c61b11": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
@@ -1797,14 +1461,6 @@ var embeddedHashes = map[string]hashInfo{
 	"6659688fddc5e163abf1a0b77c87b0653d1da195a0bf52a3e49ef1db2e4b96a8": {
 		E: "png",
 		P: []string{"Folder 📁 designed  pen box"},
-	},
-	"66779a6889046c52a0aaeaed7d57bdecf0e7771b914ddba01226c506845d605c": {
-		E: "png",
-		P: []string{"MindfieldMania"},
-	},
-	"66a3e9319184e25bd9568cecbca47b56dd59b5ec74711cd7e170d77d678561af": {
-		E: "png",
-		P: []string{"manual printer"},
 	},
 	"672003f6c2fcfa74f87d44fa4ebc19756dcbc690e31dbf8ecc9a35febb7ae957": {
 		E: "png",
@@ -1822,10 +1478,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Seizo Mini"},
 	},
-	"686a280bebc7f01bcbbc06deae5d92da42bc1ae2bc394ce299c72b0314791d7d": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"6870d76235a4c2e20029e164184f3794a1156eb0cbcd73263d68b5a1ae4ea926": {
 		E: "png",
 		P: []string{"Seizo Mini"},
@@ -1838,17 +1490,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Pulse Halo"},
 	},
-	"68c356ebe8d7a159f7c8fe5de5837496d46f669485f8ce5ef32b1c5159ce77e8": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"694e665e5598c9edc3e52ec214dc46b593ce034623e9531b051f90bed9c73571": {
 		E: "png",
 		P: []string{"mini arcade machine"},
-	},
-	"6968d32977dcdd2f330fd85f9ec074a59ed45024c636456a63041c54a73da499": {
-		E: "png",
-		P: []string{"Matrix audio visualizer"},
 	},
 	"6981e9343ef9cd2ce4956afab84c32cb9fe68b03d9e5bb2c131550f4eb28b6a1": {
 		E: "png",
@@ -1885,10 +1529,6 @@ var embeddedHashes = map[string]hashInfo{
 	"6ac5be58dc41709a7d97bcd2cb834b5115158bb282003051dbc67d3f86d98e11": {
 		E: "png",
 		P: []string{"Modular PI HAT"},
-	},
-	"6b7a4939c5ba1dba84bebd5063814679758035ee42edf8c938a01363c4811441": {
-		E: "png",
-		P: []string{"MIDI Pad"},
 	},
 	"6b7e3f8d4f9b828fa882fd0359234aa7fcd10d623814bc7d3f5ea3e4a6a2e844": {
 		E: "png",
@@ -1938,33 +1578,17 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Oscilloscope"},
 	},
-	"6de4ca581f33ee4a16eca4e83d8e77739630f9de33523613657b543040daad46": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
 	"6de6ca2c661ee9a07565b701212b7d6ced016b22a2409f90ade92c4c00e69219": {
 		E: "png",
 		P: []string{"E-reader"},
-	},
-	"6ed445bc517611fff1b37e2e9ecea0a7e924451f6c4c9068852435e9e1072b17": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"6edf55ae288037e23621ae9a4e223ef866c520c7e187ebeae5017628c5cbf09c": {
 		E: "png",
 		P: []string{"C-Night"},
 	},
-	"6f0d7ac874af24061425d58717619aaaa92d021285eaa55099b36fe07cd0984c": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"6f52ababb7a85e20a0b0eaa0f4b132525c9fc52be9ac267e3ddca3f65b757db8": {
 		E: "png",
 		P: []string{"Seizo Noise"},
-	},
-	"6f5567096e41acb224b1da7a0f434314587cab870fb81b7ba34e8a19cac73f55": {
-		E: "png",
-		P: []string{"manual printer"},
 	},
 	"6fa67d785ca867297fff8e1631abd936dafadb799c8a5e306393afcc86ee56f0": {
 		E: "png",
@@ -1982,10 +1606,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Canard"},
 	},
-	"709f50794de614a2929b9fbe647dec3a3ac598e39f8bd892ad1f3ed90278775d": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"70bc07021afb2905cd59719f9704b6973ef89ba462c3868b860f8f51cead61cb": {
 		E: "png",
 		P: []string{"PixxCraft"},
@@ -1997,10 +1617,6 @@ var embeddedHashes = map[string]hashInfo{
 	"70e3d622ccefbb12495f9aa04d9361ff26ad0293687726ad21a2c6be869cc7e2": {
 		E: "png",
 		P: []string{"manual printer"},
-	},
-	"711975a71d275242636e623e559e3fdfcf85250d60a135f5a2ff97c1155c0e23": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"720eb85c462cc7b1952511563ced6fbec938cae90a6f98c76d529be066b9e202": {
 		E: "png",
@@ -2022,10 +1638,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Seizo Mini"},
 	},
-	"72dc35f9f9bdb2d91bde31b483dc7205174904fe29a7f1b1ce23d5e662c502fe": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
 	"730d11f706d9018113fc56749993c1e6980770db02c9aaa9505855f7192b5a5e": {
 		E: "jpg",
 		P: []string{"Midi Keyboard"},
@@ -2033,10 +1645,6 @@ var embeddedHashes = map[string]hashInfo{
 	"7384e9713a5050485c7ab532cf3479447d65f2a06b7a3abb592159684535ab9d": {
 		E: "png",
 		P: []string{"PixxCraft"},
-	},
-	"73e0e622e63a5bb392384607085174f5dd89a57771a43c6cd7848fe7fd13c9da": {
-		E: "png",
-		P: []string{"Not-a-block"},
 	},
 	"747b1e20670ed62616a347306557969fdb0cbbd0481a39cf7e5eebc563830498": {
 		E: "png",
@@ -2050,14 +1658,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Cyberdeckie"},
 	},
-	"74c3e8e85b12cdd933a92ad98ebcbe89b47869843021cdfde1248e4cfc285c54": {
-		E: "png",
-		P: []string{"Keyboard"},
-	},
-	"7529b1a2158bc3775acce7c00768d43ff9cfb8258efa586c7766845dee971781": {
-		E: "png",
-		P: []string{"MindfieldMania"},
-	},
 	"75ccd6034afeb4bad7bae7f89e180bbbc1a9ca74338ca54d7b111a803e6a3b65": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
@@ -2066,14 +1666,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"76721205b4e468fe0a82ff987de26d9564b30a78174988b96aec2f6267e6f2ca": {
-		E: "png",
-		P: []string{"midi keyboard"},
-	},
-	"76b525f85dd906a65533e082a65140e5198e69f8055d5b98428a24a1b907bcde": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"76b7d03d5e9e92c00622969b537d8bf0ef21805664bbb637de50277ecc5ea611": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
@@ -2081,10 +1673,6 @@ var embeddedHashes = map[string]hashInfo{
 	"76b8bb953727882c590fef82232d90ebec1c42de17c4a35dee9d92a82fd209f9": {
 		E: "jpg",
 		P: []string{"Calculator"},
-	},
-	"7736a6e8dbb5cf5b477a8de7bd9bc68753f1ec128859b93f7d34c6d946c19fd8": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"773884f56d6e192cd6426a233023f8b9cb40c0a477918d26e324c4c1c580dd78": {
 		E: "png",
@@ -2098,21 +1686,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"C-Night"},
 	},
-	"77ce48f7a82f5bb93f81b3018d570363ef12ac1e31e9d6a780cc8939b8855730": {
-		E: "png",
-		P: []string{"E-reader"},
-	},
-	"77fc6a190d52f92e453c526fedfb56760970b35133c38313d27530db2ed8d625": {
-		E: "jpg",
-		P: []string{"DicePopper"},
-	},
 	"78a4e0c1d2933f432e634f00d881c6b7851e3da9e31a0edd694f8623f74a2850": {
 		E: "png",
 		P: []string{"Pulse Halo"},
-	},
-	"78c0581afd54a64b52a8cc7100f3d3066b83a18800979ed85b5da6949f7f76e3": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"78d1750347cb4689d999d1786b2ee3321328e193ee7c725ff441081513968b74": {
 		E: "png",
@@ -2162,10 +1738,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Calculator"},
 	},
-	"7b3e235387621f202de4fccd47b6d81bef7e984620ff4a2d48114c27a5c4b6cd": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
-	},
 	"7b815f74bd580e6a4d1417711db7280454bc28d055d6d8476162858256e9ac05": {
 		E: "png",
 		P: []string{"Midi Boardie"},
@@ -2186,10 +1758,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Sri's Display"},
 	},
-	"7ca4707ba55b5204d1b3bef5f10f38d38604c02c65ae156b863db38f8837a6cf": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
 	"7cf2655d7e9ed9262ecb009645c02bb32e7d18ab42372a952303bddd16c9162b": {
 		E: "png",
 		P: []string{"E-reader"},
@@ -2205,18 +1773,6 @@ var embeddedHashes = map[string]hashInfo{
 	"7d48f6db039d802fdc47cb924f370b60e5b002fb8d40fa5b8998c90286043bb3": {
 		E: "jpg",
 		P: []string{"Midi Keyboard"},
-	},
-	"7d8442dba69248a92c94e761da1d8f518526353a793d593157601be40194e90d": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
-	"7daf64007b7f1f17dc9551e3aa84f77d30e6af8779cca045159dfb537c6ac932": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
-	"7db8640ea0f41a8f3a7c82285c128bc30f2b38e7d5848f0dc8568da15edf537f": {
-		E: "png",
-		P: []string{"MindfieldMania"},
 	},
 	"7dd4518360c0850fd884d72e0805b3363b78dda1d6b5e0f81103c03f109b19e3": {
 		E: "png",
@@ -2242,10 +1798,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Cyberdeckie"},
 	},
-	"7e7cba3ecf53e3551e3c747dc3d54981b164e9d2213eebc5f8b83d75693f497c": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
 	"7f46a00dd59701100e5f4e679dc786a8637b48280d32f95107bd42d68a1f2cd2": {
 		E: "png",
 		P: []string{"SMART CHESS"},
@@ -2270,29 +1822,13 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RPSBOT"},
 	},
-	"806efa4b066476e9be93b66f8183e15841135c97d9746058a05eaa85efcbc4b0": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
-	"8072487ed85ae701838df28bc2c0edaff157d8a09262836d657df4285b7df650": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"8128d235008e302a6952761feb138110aabb7290d1d6449340f37f70ab390997": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"814139d148a4dbf0d5bc502655dad2fcb1ebec78721384939fc314818a9d5a55": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"81636b0d34d84db2c7da8a78a8948805a368df57500cc1c7256f8ff596b7124f": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
-	},
-	"818c4c63aa857568752a97dabddb3d097c5bf061282b45f995e9a56aa578e280": {
-		E: "jpg",
-		P: []string{"DicePopper"},
 	},
 	"819f7fc0f1e5ee50bd6bd0413ad9fad17e28f4d35a140cc9404310980b78dbd1": {
 		E: "png",
@@ -2302,17 +1838,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RFID Safe"},
 	},
-	"823703745dd38bf8e9a5ebfa19d6c657ea6b4a1c507b3dced71dfd75da9be5bf": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"82730511661656b3dc37e09fe9bb6f844a88add3aa228d9302600aa1e05e3397": {
 		E: "png",
 		P: []string{"Lora's Puck"},
-	},
-	"8285a941f522ec059b4c8f4939a9cc6298835693ccc06a930638caa6f47d3cf3": {
-		E: "png",
-		P: []string{"MindfieldMania"},
 	},
 	"82a648e91fb45f3afe5a9bc0f0b3b819e7973a5084185fc1405edfe3da2e34cf": {
 		E: "png",
@@ -2330,10 +1858,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"C-Night"},
 	},
-	"84aad84a0e8f2c7d57be4b9ab0965fe1d09ddf5d4868459a894475160ff0e016": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"84b5c2a9b224ce31fe62632b3f52df5e59aac00276f64e2e3ef865d4a0925559": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
@@ -2346,10 +1870,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"SMART CHESS"},
 	},
-	"851db1511884b9281d8832713fca793ed219803c8d78cc6ccb2d3e70dfbbf2d1": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"8615cb47e88bdc6bdb3e7ae703a57d9890cafa6916276d8311dc45da660b74ac": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
@@ -2361,10 +1881,6 @@ var embeddedHashes = map[string]hashInfo{
 	"86bae0aa2bdf2f766287b484d509178f2c64be657235f8ad587a2bd0eac9c91c": {
 		E: "png",
 		P: []string{"Kyuuby Deimos V1"},
-	},
-	"86e1e6c1796557a729c0d89e09ae98c88e7fc519c20347decdfd501dae1408ff": {
-		E: "png",
-		P: []string{"Jackpad"},
 	},
 	"870b3780b60d8ae316b8e5513cfa25225300a6129bccb2601a7a784b8faf9aa0": {
 		E: "png",
@@ -2386,10 +1902,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Sri's Display"},
 	},
-	"88c7ca94f30f8478c32f9ef6a9730830cfb64225c2f64653c49dbc9f6ae6be97": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"88f916807607731643c825a136ef1a65d13d2d3d17a465317b561cb162190975": {
 		E: "png",
 		P: []string{"C-Night"},
@@ -2397,10 +1909,6 @@ var embeddedHashes = map[string]hashInfo{
 	"890f119e9a70fd661f009787ccc2d7f70d11bd4213ea9573b8c7dd22b07559d0": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"8991a589e847d787607cf602837fb4a71c220fcc65ee503f038cdd345f8270d0": {
-		E: "png",
-		P: []string{"Focus Device"},
 	},
 	"89e45ff3104dbac26b2bcbc79fe4548e49cadbf386429ffed8f4a38bcaaf1722": {
 		E: "png",
@@ -2418,37 +1926,13 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"8b3b19baf8b7603b7f6d76e070ab8c24c377591e58e819dfafbebc0674035694": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"8b806b2bfa8774e0c31d3ae11f77d40cb9813502790c9047cae14ee5602b5a6c": {
-		E: "jpg",
-		P: []string{"MindfieldMania"},
-	},
 	"8b821a6524dc7dcb6a2963652f16c3a030668620f6997abb7e8b149b1d808baf": {
 		E: "png",
 		P: []string{"FlippeFloppe"},
 	},
-	"8ba6cd6f7d7a1a69f0a9c6e16a0b32d8c1e1a71e8882e5f1489020666cd0165e": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
-	"8bfd284750fcba27272b44d14a9622bab46dd34fa5ae4d0b7785240098089631": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
-	"8c641bafbe8c83fd33e4ad50a4ec997ac021f002a4479501bc95ece06fe51c54": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"8ce2565772b291148e2f710589b431e9a3c5f995d61a637a94f1209aaddb381d": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"8cfa7425bc05073581bf40ffdeefc19bee0571b9fe2ae858d316e29a17d7ece4": {
-		E: "png",
-		P: []string{"Keyboard"},
 	},
 	"8d15160dcd6876eb6abb226a32e684ee0c6cd30c7babb4db13305691c6e5c22e": {
 		E: "png",
@@ -2522,17 +2006,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"90ff873a48c5caf734c5f6d3fc843fe6213ef727ae01fcd913f17bad3672b95c": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"91768bf3df0a8472e71bfd1f86da65b8e89f637e14e1547c10d9b0096cd29943": {
 		E: "png",
 		P: []string{"Orca"},
-	},
-	"91a3bec898602b4803eabb18cc5637ae3e7f7a729f52b68aee57fbdbf934f142": {
-		E: "png",
-		P: []string{"Keyboard"},
 	},
 	"920831e7d8783c4a17cc58ffec8f464797dd395d14f69f8156a08dde9f06f892": {
 		E: "png",
@@ -2546,21 +2022,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"92401713fcb1a46b2a31e4beebf5c5df3dc8b44719163bce18a063219a1f2049": {
-		E: "gif",
-		P: []string{"FlippeFloppe"},
-	},
 	"92b9f6cc2a97097b892b7bd4604ec5ebf3ee2e2aaa1158e9bc49870eae2474df": {
 		E: "png",
 		P: []string{"Seizo Mini"},
-	},
-	"92d633538fa0f2638f3ec7b8f1ca3eba17e138ee869658cae9d1dbbe8beaf6fb": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
-	"92e1e97e758e35f51be543a94a41d213fbf8657317144fb717260c2f3bc62d72": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"92eac0b836f988488424bbd5d14c9bf98e44797b9142b5bca3d8e198c40f2b4f": {
 		E: "png",
@@ -2578,17 +2042,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Desk Annunciator Panel"},
 	},
-	"939a9e985cc5e57402ba9a1b9c10ff5149693cecc932c64490830691abd2e73e": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"93a65562ad6616ad37f5af382f16fbad82e231274f440fd65cee2c79d144e2fc": {
 		E: "png",
 		P: []string{"E-Paperify"},
-	},
-	"93d46f55de908344eebfbe18abcf051f58180e2fe56b543fa114eefb940d3312": {
-		E: "png",
-		P: []string{"midi keyboard"},
 	},
 	"946e76427a510d4348001abe8a293712e7ad60577f546dd20b03e928e93c534f": {
 		E: "png",
@@ -2601,10 +2057,6 @@ var embeddedHashes = map[string]hashInfo{
 	"94c17cc1326599e7b964b34503373d14902d4cf465d7c2dce8734f95f8e8c4ef": {
 		E: "png",
 		P: []string{"SMART CHESS"},
-	},
-	"94d206421187be5ca9225eab6cf2c55a04663b3acef65d72fb8298587183331c": {
-		E: "png",
-		P: []string{"PixxCraft"},
 	},
 	"94f6a0178bfd4564afd7d201f53cf85a45ea0d7dd2ae79b925491b93cd797a82": {
 		E: "png",
@@ -2642,17 +2094,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Pulse Halo"},
 	},
-	"95fd8224780784d4141f475d02b7ca90f105f036ea5e348737dbf9218cc72838": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"95fe840251090db2146b6de646d36dbf1ac6f952f549fa388ef42a6ce8ec05ad": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"96056a7fe18674c0fe8ee8ab47a2d44022af3d90678307bdd55d1dcb27b950e8": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"963c8ede5bb589dbc7f1a0c1e530226e09ad3c18d9c39432589416365a2b03d1": {
 		E: "png",
@@ -2674,10 +2118,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"C-Night"},
 	},
-	"9781694900af8cb7efb5c6f7159998ed2ebcb69045605cb3c0be983ee572ee16": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
 	"9796b621fdb813a415b7b3ce8eee83955629d92a4c21e71d60df27856697060b": {
 		E: "png",
 		P: []string{"Orca"},
@@ -2686,21 +2126,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Pulse Halo"},
 	},
-	"98231f8c798848ab5afd15fb9e4921c3686c1bf15339eb60fb14c7b4db9f927d": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"9a4c42c1cdb448a4cf9e44daaf6c6a8cd71b90d5f0a4d443fb44e5b144331e53": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"9a8edfbb64c3e5fc736f96f0a1d91e2e7b59924e3ac4458fbc47b6731e360388": {
 		E: "png",
 		P: []string{"DAYFRAME"},
-	},
-	"9abd8ea7e830ad0f26bfb0f1f63bc23c4114b54575b430bffe5a77ad8c628d1b": {
-		E: "gif",
-		P: []string{"FlippeFloppe"},
 	},
 	"9ad69ef5f909f2f50f3919d9c0eb4e5960d6304247a292fc11947ae35b645577": {
 		E: "png",
@@ -2710,21 +2138,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"9af19c4e76b041d706d92b972b6f0acec580135010a19962c51838011098a710": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
 	"9b3853ed3c599014f804921665cd57b72cdfa3d77fcd39c112c4f3d77a0211fe": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"9b523a76b8cb27986f813bcfa37c570ca9641deec9acad0c6393c592053ef39c": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
-	"9b7eb227b5a512f618f46ea93c09e2cd8c10185650d539b24022003204b397f6": {
-		E: "png",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"9ba5c5f2bc3f0f280cc8148fedc74152694ce318d2b603858721da5263b5e846": {
 		E: "png",
@@ -2746,17 +2162,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Boardie"},
 	},
-	"9cd0c2a00495a90c139f9b33020237be581aba600bce6054d82c5e984de43b96": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"9cefbb98c98a077ace553496feebcbdba360afbfb0056990e0b159d4ab88cce3": {
 		E: "png",
 		P: []string{"Pulse Halo"},
-	},
-	"9d9d927f4a6211a0476c35dd7a9ad4d0403696aaeb5b7335fc9ccfe1f4e9914b": {
-		E: "gif",
-		P: []string{"FlippeFloppe"},
 	},
 	"9dd3b1e101ac9ff60c2761957c3f54f5c4ed0e4aff1fe6f4d9c69c3bc26353c8": {
 		E: "png",
@@ -2822,10 +2230,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"midiboard"},
 	},
-	"a05a6bdf86a388fdca2ad79a17fbe1bcba7a09faff1524d76948c3a25ba8658b": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"a063892b11f03983fab868911860398be4b38684736070925c6a85e5675e7dd7": {
 		E: "png",
 		P: []string{"mimimomo midi keyboard"},
@@ -2840,14 +2244,6 @@ var embeddedHashes = map[string]hashInfo{
 	},
 	"a1420540c2d0a3da43bace3e019352fa0ebefb43836d7b5a36908d8dc676b451": {
 		E: "jpg",
-		P: []string{"MindfieldMania"},
-	},
-	"a166e67facf4751f6fcb1ed299194e215e5ba3c67a76b49d8d56c80c121d8248": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
-	},
-	"a1806033b4a1646fd90fd1f1f3d7ed7a23955e73d086e23bbe86c3338b3dfd72": {
-		E: "png",
 		P: []string{"MindfieldMania"},
 	},
 	"a1ac0f704b39f98a9d1f75f4acfd2512752794a083a839141ccef57fe7342db1": {
@@ -2882,10 +2278,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Seizo Screen"},
 	},
-	"a4374aa20585007982079da36393fad2bc0872c4656dd1ce49830bbe5a2262c7": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
 	"a44766c1d743a603f169da5aa6c4c0cea37c39998e8cc5428ec6d8e901988563": {
 		E: "png",
 		P: []string{"TFT Mini console"},
@@ -2893,10 +2285,6 @@ var embeddedHashes = map[string]hashInfo{
 	"a482a6601b61ffbebbcd4901ab3d6e5a81b4b034e9e638e53199872a6d98edc6": {
 		E: "png",
 		P: []string{"Holographic Clock Display"},
-	},
-	"a49986ece46f677bfcca6cdf6a6781701fae95495775796f96c2b3be34270bc5": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"a529ccebeb5ae65e9c7e6ad64532cac5583d3b3b22b9f910704235203406feb1": {
 		E: "png",
@@ -2934,25 +2322,13 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"DAYFRAME"},
 	},
-	"a7b52179723d9ca8e47d9b24072f5a3fd373d42419ce035d465ccafafcd84f46": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
 	"a85a1b663633e4a987c2327905586c1d07428e7bedd6fae7ff824e5258b9fcaa": {
 		E: "png",
 		P: []string{"mimimomo midi keyboard"},
 	},
-	"a8f02b84c44b3ebe38f241d02fc2fdf21af28cc84fa05a28e669f37e129cc75e": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"a90d5f70b822b500ade5e56a811f6cf0a397f8e61e8a259fc1380522f4048acd": {
 		E: "png",
 		P: []string{"Folder 📁 designed  pen box"},
-	},
-	"a937ab56e5bbae221bea3a830e1a6a2586d5cde2957411eb50290ef43f2eac64": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"a9d6d0fce54962473616b4e51ed1d3245f1099fb1b4c838c83442d220efdc9be": {
 		E: "png",
@@ -2973,10 +2349,6 @@ var embeddedHashes = map[string]hashInfo{
 	"aa5e576d04b24e994ba18d4d2d8beb87cd61ba6c5fc29a0d9ede85bbba6cdfab": {
 		E: "png",
 		P: []string{"mini arcade machine"},
-	},
-	"aada6cdb1b0f93788984636882d68b4db4899307e459c39b598df6c156d68e8c": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"ac4bedb59d794b5dc1329b933450d516129b34bdcb77a5d20103d5f0e3a9938f": {
 		E: "png",
@@ -3006,10 +2378,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"MindfieldMania"},
 	},
-	"adf27022532de68d9a969d06787ff33ba081efcd56fa936d72b519c3a24e3ecb": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
 	"ae2a455c1d54b1160f136e409365cdf910680de8d4139f0daa67415f889f4431": {
 		E: "jpg",
 		P: []string{"Canard"},
@@ -3025,10 +2393,6 @@ var embeddedHashes = map[string]hashInfo{
 	"ae9a3278d423a05b4e1e49e294ca0a71277a2be59536fce488e6c162ca8fba25": {
 		E: "png",
 		P: []string{"RFID Safe"},
-	},
-	"aeea98577ca0e89574b4a778b1cb85d39747c700b87ad0957ac3a92f87388244": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"af1915f9f29f72803fb4246182e3834c913a487e5529595564ed1c1d6bcb2383": {
 		E: "png",
@@ -3054,10 +2418,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Sri's Display"},
 	},
-	"b04c4514e5a78b153aabd5c1a6a43aeddcad9a9f7d3034f977878e74ef36d1be": {
-		E: "png",
-		P: []string{"Stylus Synthesizer"},
-	},
 	"b0621f9fef17fc6282aaeb049c79fd1b949aa78a95b215b930dfafc7d512f292": {
 		E: "png",
 		P: []string{"Orca"},
@@ -3078,10 +2438,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Cyberdeckie"},
 	},
-	"b13f2c78ebf99b1a51b3998b3de9a6e3751e9b84c4a24d6e438c86194fbd0666": {
-		E: "png",
-		P: []string{"Stopwatch"},
-	},
 	"b1c63717706ed9d1f133ee8948a0dd8be9bcca1cf41bfa7202ce7ed70aa855ff": {
 		E: "png",
 		P: []string{"Pulse Halo"},
@@ -3097,10 +2453,6 @@ var embeddedHashes = map[string]hashInfo{
 	"b1f385533887fd77c3230bf2acd10dc68e28e5f07365f585fe5991c92f7d82a0": {
 		E: "png",
 		P: []string{"Lora's Puck"},
-	},
-	"b1f85aa6396ab7725eb81d9271308748b7af38a0fbf38a7a27ee5e561b3526bf": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
 	},
 	"b1fe4e05c0697e754a5c64529da8a70c0ef498fde7d42ccf977d63bf72a61e2a": {
 		E: "png",
@@ -3118,10 +2470,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Sri's Display"},
 	},
-	"b29e1882adcc621a57492dfdd49d6581d1a639ba480d7bb73f9aac044ca88f40": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"b2c7b6e6d93d30907b61cad3e1d78b9937457c8a8d4981b95f2d8071dc7b8712": {
 		E: "png",
 		P: []string{"Orca"},
@@ -3130,10 +2478,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Starbie"},
 	},
-	"b3343d96e5c977b18e46768e71ba921ea5a5b3e825a1954e07bed27ab6b86137": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
 	"b3560ebacb227006caf448851dc52fe7326d6d2d6e6fbd2ccb1a98349750567e": {
 		E: "png",
 		P: []string{"Seizo Mini"},
@@ -3141,10 +2485,6 @@ var embeddedHashes = map[string]hashInfo{
 	"b4094be7da18185f2b27e641d80a7c065d224e58a3a02bbcb9bacd7a109c31d3": {
 		E: "png",
 		P: []string{"Meidi"},
-	},
-	"b428126bfd9253192a63e16cf504e1dff07a4081e8ca703d3dcc51ea4b882389": {
-		E: "png",
-		P: []string{"DicePopper"},
 	},
 	"b4291b7b3b0893d94692184284c3c3088359ffaaf6497b0bee8827497516e2c3": {
 		E: "png",
@@ -3170,21 +2510,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"TFT Mini console"},
 	},
-	"b54685e82a2a72667be092e85fbf176529db99fbc554b99d3cfc91159c491c7e": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
-	},
-	"b571e48a045f60760d733075d93092d958210747f24632e02925e15ab1ce7fc0": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
 	"b63535db0581c10d96b573f7700ba5df39539bf234f320aa7e1378937f9d4a25": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
-	},
-	"b650fe9d834e5e84636b12ad95091d827c699467a7fad5534baffc50ae1cba32": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"b71cf7bec0d9f113fbb8369ff2c33f7d19bcd51f0ca1ea5f545d1f2e8d011697": {
 		E: "png",
@@ -3209,10 +2537,6 @@ var embeddedHashes = map[string]hashInfo{
 	"b7f853c1d12ec5ef1bd0944e78953776db034d1ee4a8c21a58ec1258db5e7ebd": {
 		E: "png",
 		P: []string{"Aegis Core RP2350A"},
-	},
-	"b8d31e760f09631c0a191039312e009a9143537be5df809af89765a1d35bb43c": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"b8fe65518f033d7f113797b6275df14196bf3246b05e6c3829fcdbb233fd4864": {
 		E: "png",
@@ -3274,10 +2598,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Tetrapack"},
 	},
-	"bc73ef7ef753c9dcaba1c7141308b0c6fce8dc233791ed1efe47064dc29c8d57": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
-	},
 	"bc83a515fda5d1f98ce3af4cca006879b6b9063250ebc8d9339dbc049245be30": {
 		E: "png",
 		P: []string{"RGB Tiles"},
@@ -3334,10 +2654,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"c0c6b46961d5cfaf470ac9793c09e200a9195d3becf60de4e5aac406514a8111": {
-		E: "gif",
-		P: []string{"FlippeFloppe"},
-	},
 	"c0f7e54afa7de7f0e3826902e3b9433bc6af045d20b1bfe8385ee0e1c0c080ba": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
@@ -3349,10 +2665,6 @@ var embeddedHashes = map[string]hashInfo{
 	"c180d4f8caa1b1cb96f433bac5f550461c3591bd9cff93239317113e625add73": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"c18180015a00feb1d3e3be72dd0589e8a41ddaec386f76fd3e0f0a35830adb0e": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"c18653a89644866f17a0e4f6c2eab2b0e1fc771238eb72000aebf325137700dd": {
 		E: "png",
@@ -3442,10 +2754,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Boardie"},
 	},
-	"c887b06e231b9cf42aa68a1705bd68ef71edefae7eae196c734c9e7bcb59ae3b": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
 	"c9466072d13578af1ca84464ae1874dc0b96cf30942366cbe00e44dcc8eeb341": {
 		E: "png",
 		P: []string{"Lora's Puck"},
@@ -3466,17 +2774,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"C-Night"},
 	},
-	"cac3f1bffcfca93593b871856c101ad485e819ac8a79c6ab27657d6b3b5fbacb": {
-		E: "png",
-		P: []string{"Kryodo"},
-	},
 	"cb39e6420b467e6d868b9372f877532763ddbb51d322933a31de741c4732e31e": {
 		E: "png",
 		P: []string{"Pulse Halo"},
-	},
-	"cb9b353255495ceed8f0e41b17486de284db3aa028009b8d29cc76703c5d8fc1": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"cbef8b66cc22f70b4ffb064b9e0f8737169c0bdd0e321fc26b16e49b3302809c": {
 		E: "png",
@@ -3497,18 +2797,6 @@ var embeddedHashes = map[string]hashInfo{
 	"cc5ef8145d5a28d73f89c0f2a598d5cc48645ddd6dfdc5e589972eef19fdc84f": {
 		E: "jpg",
 		P: []string{"Calculator"},
-	},
-	"cc66d79120c4f4a75670d56c96722d7ebdff031f3b85c976f2da73d9fc5b8ec5": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
-	"ccd3543ae081a2f84d0d4cc872bba4a31173cf9cde780b837c2e1a664560d69c": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
-	"cced9dbb9fef3cb896bf4ed906ccc5349112c7764824e5c0c63702b5baaee6e1": {
-		E: "png",
-		P: []string{"DicePopper"},
 	},
 	"cd1790e7a138175d69ddbec83900cee75e789349d417cf3d52629534266121b3": {
 		E: "png",
@@ -3534,10 +2822,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"manual printer"},
 	},
-	"cee08b48b1c6556394f34a691e492c77e20248d8e569aead58dc48227061c46d": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
 	"ceef89a36e3a6a06829f162ee83591b3228217279154be8eea09effe0fbc7167": {
 		E: "png",
 		P: []string{"LoChord"},
@@ -3550,10 +2834,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Oscilloscope"},
 	},
-	"cf1bd681d2ad27d0601759071ce8fb562f2ef409305a4f851f7c4731e19838f8": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
 	"cf48a307d36be089c89968a80afc632f1fd2b1c2493b5274ce746604b83ba96f": {
 		E: "jpg",
 		P: []string{"Triple Drift Desktop Synth"},
@@ -3565,10 +2845,6 @@ var embeddedHashes = map[string]hashInfo{
 	"cf689e66b7175e6b170632f1141fc938f491a99d9707602a7fc984dba1ddda16": {
 		E: "png",
 		P: []string{"split_keybboard"},
-	},
-	"cf953ab0a7408d4d4434b413bf135a68cbbb819b2f5b9af79073be0c32725ff5": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
 	},
 	"cfb5088860be07024039e03425ce9f09a860559594985bb9fe8ff926607a44a8": {
 		E: "png",
@@ -3622,10 +2898,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Turtle PCB"},
 	},
-	"d2b221685a28873cdcd05f7b260de5e28ab42593bef3a18cba4c35c9939bba76": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"d2c14018653ca2366e2210c2347e683b9c65e88258d330fefad5a977067454f8": {
 		E: "png",
 		P: []string{"messenger"},
@@ -3645,10 +2917,6 @@ var embeddedHashes = map[string]hashInfo{
 	"d37ecb20e2e259b8c09c9b5fe28d331e6417cac061b1f32130ed4558d90f2678": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"d3aa4db29713b74b513c2bd8dfb874b5c51c5c352b405363c069ccdf302e6ee6": {
-		E: "png",
-		P: []string{"midiboard"},
 	},
 	"d3bf35111cc13215fded2ac45d61679d3c36abbc5be40599502a13159a1d9cd0": {
 		E: "png",
@@ -3686,10 +2954,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Mechanical Wall Clock"},
 	},
-	"d586532412ae72b47f9a53f6aef6c3fc72b42f69966fdf96cf2f670e8e416821": {
-		E: "png",
-		P: []string{"Starbie"},
-	},
 	"d5fd631c4b28653daa328a847c41618f3087f52997bad7bdc647cfaa242ed5ae": {
 		E: "png",
 		P: []string{"Orca"},
@@ -3701,10 +2965,6 @@ var embeddedHashes = map[string]hashInfo{
 	"d668ead23b3c362468d14214e1cebc927f02ce8086d6be9b481b693d1d4918a2": {
 		E: "png",
 		P: []string{"PixxCraft"},
-	},
-	"d6908bfe8c8d9638e152ab11c061896b21459352d95f3b86f0ba3c30fc9a4c76": {
-		E: "png",
-		P: []string{"Stopwatch"},
 	},
 	"d693c3ee84985624be4d536fb414656b63039f2af676993f8127d33b50d5f965": {
 		E: "png",
@@ -3725,14 +2985,6 @@ var embeddedHashes = map[string]hashInfo{
 	"d7cd5e848cce5fa2881986c7c00004357ad3f30cd246cffb5ceeeab59126664f": {
 		E: "png",
 		P: []string{"Seizo Mini"},
-	},
-	"d7d1db90e2d63ea826ccb8b697bfed993d99e196450687f68bbd6ad6f9f387a5": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"d8179cfd48ea1dd5bfcc24bb8ddc1db5a41508a72ffa862025191e6076e16273": {
-		E: "png",
-		P: []string{"Keyboard"},
 	},
 	"d8adb978bf4a17900e4f9b42630b1a5ef9cb220d5bee8de8d37001fb4fabaeb0": {
 		E: "jpg",
@@ -3790,29 +3042,13 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Mechanical Wall Clock"},
 	},
-	"dc4bc2b7ee1c7330cf77ae711d736456975ec12f640a20f0a0466d6cf2f7f28b": {
-		E: "png",
-		P: []string{"Focus Device"},
-	},
-	"dc843af3da59351089943a46cf43a0b3bae4813e3f7e0c31c3ec920f54b481db": {
-		E: "jpg",
-		P: []string{"Reflectle"},
-	},
 	"dc95c691639d6e6da864b5f7bcd1c5c86907638202fa266978523f32ed34f9c2": {
 		E: "png",
 		P: []string{"Merbl run"},
 	},
-	"dc9d010588965ff47693045b0301ecf39018ba47c9cd86a6731eccac37ca0fd5": {
-		E: "png",
-		P: []string{"Jackpad"},
-	},
 	"dcab575d4a97ba8fa3b93d3d58d70c3682b904645c3308935d29c8214cebc15c": {
 		E: "png",
 		P: []string{"Desk Annunciator Panel"},
-	},
-	"dcb7ac97a390abce108f351432d50068d7606f1ebe7771c1dc5102ae30552bf8": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"dd0e4c20a149db521e879c6689865e6e7ccab9500d767b99bfe2ac742a2bbf6d": {
 		E: "png",
@@ -3822,10 +3058,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"E-Paperify"},
 	},
-	"dd9d153f0074770501dcd45cc666d3669bbf494b66b1f901308ee3b406330eef": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"de0941a1e6efa28cadf7fd332a40a7c486601df440275f4b1654ac3e93c6ecf3": {
 		E: "png",
 		P: []string{"Sri's Display"},
@@ -3834,10 +3066,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Canard"},
 	},
-	"de9894c033b864543fc09e19f5baaf8d6b5ca80b562f2f5f2bcf4c117db36e56": {
-		E: "png",
-		P: []string{"Starbie"},
-	},
 	"deb6e464ec731448fe2c1aa4e4c5c27899ca31b41fb9a05b3e87ef887bc657b4": {
 		E: "png",
 		P: []string{"Pulse Halo"},
@@ -3845,10 +3073,6 @@ var embeddedHashes = map[string]hashInfo{
 	"deec02c0cb1d716ed77fed829c30f697eeddafaba87bf07667a6c9179dea86f4": {
 		E: "png",
 		P: []string{"My display project"},
-	},
-	"df150384e7a025a1915100aeda25be8ad296d81ae9893f1f1bf31a76f9e6b355": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"df559cc557d0cd8952800a5118625b9a0cf94bd07e04a0771de7ec7d35f66a68": {
 		E: "png",
@@ -3877,10 +3101,6 @@ var embeddedHashes = map[string]hashInfo{
 	"e12aff75694765dd1eef8ec00d66eee4395e0fde783dc05bfe1e4935c71c72be": {
 		E: "png",
 		P: []string{"SMART CHESS"},
-	},
-	"e1835c44de63225bc8f7373a0cfd5e1e43539c4dc86e2c6191f207c63935883b": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"e1b37b3e5bea50c6b9f6ebdabc856c3f137efb13e1119434ede155015a300b4b": {
 		E: "jpg",
@@ -3914,10 +3134,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Stylus Synthesizer"},
 	},
-	"e3468e5f5535ba82354e23f502d45a3c3e9246f158bf4c4ff77819b1cdf50a97": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
 	"e353277221ddde3479323792e8bac2719a4b19f0f29899f49ad0ec4d8e54f57b": {
 		E: "png",
 		P: []string{"SMART CHESS"},
@@ -3945,10 +3161,6 @@ var embeddedHashes = map[string]hashInfo{
 	"e4a19142e80964f7dbfd9557c1eb771ef66d6de50ad11bb03c7a09b8eeb6ad3b": {
 		E: "png",
 		P: []string{"RFID Safe"},
-	},
-	"e4a27fbe7be37b7b598cf4ff0b9ec01e6e69343807dbdfa00b042d95a4d5a77f": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"e4f2e84a2f1b20d36d3f61d7efbfd14f7517257aca8c5f199ba94e332398e7cb": {
 		E: "jpg",
@@ -3994,14 +3206,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Seizo Mini"},
 	},
-	"e67558da2d03a6ed767d7540ec2951fa0feecc8eedb6847937c5c7a0da5cc9ed": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
-	"e67e68e050a68046314512650ee9e087840be9e1c40dfe4c8e6f83348c827996": {
-		E: "png",
-		P: []string{"DicePopper"},
-	},
 	"e6b06e0cc91835c0dff520e77041f4ab2faa36125501f113c2d2690c7787e413": {
 		E: "png",
 		P: []string{"Turtle PCB"},
@@ -4009,18 +3213,6 @@ var embeddedHashes = map[string]hashInfo{
 	"e6bb98bbfab2e03ae40e1c8fecfe162a8fa68bbea0d5253750359eaf36b1cb4d": {
 		E: "png",
 		P: []string{"Oscilloscope"},
-	},
-	"e718e0654ffad7a88becb48ea19f4067fcdd4f71b3b23de00847d893957458c6": {
-		E: "png",
-		P: []string{"Keyboard"},
-	},
-	"e726ef685ccf337ecacee04545423b6d903a740d1f62898965f1c094eec96522": {
-		E: "png",
-		P: []string{"PixxCraft"},
-	},
-	"e734cf5e303a74b6aaaa6aa47054fe56015c35f624de198d9d7658562d511349": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"e78ebaa5e9492b8ffbadea42e370011208fae61ca3d65e795088853305272995": {
 		E: "png",
@@ -4030,10 +3222,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"TFT Mini console"},
 	},
-	"e7b840eb7fa526b3ccaaa959d792d7492607745830c059d94f0eac583a806dd8": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"e7dbed065b7226784b482a5950b2a58976ba99103d260e9253925336d17d348a": {
 		E: "png",
 		P: []string{"Dawcket"},
@@ -4041,10 +3229,6 @@ var embeddedHashes = map[string]hashInfo{
 	"e7e67e7e6177676941e45ab3c92dc8e8cba70cf4e65c8bb44c1a964c72af1951": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"e804b916f3ea88643e945ec1a03ad151e8710c83e8b5ee9222455234d84974b7": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"e83bc25c1f7d3f7f08ab3be959f78971e7f9e3f952a79429dd1a30ce6c693dbf": {
 		E: "png",
@@ -4057,14 +3241,6 @@ var embeddedHashes = map[string]hashInfo{
 	"e88383dbf215da367cedeb286c94f20e936dada6d07f6bf98d864093d5b00045": {
 		E: "png",
 		P: []string{"Cyberdeckie"},
-	},
-	"e8f21ca9adb233466c5b6f2efba9ee0270f25a99d2c7423165090428eeb489cc": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"e918ab33b27ab2a6809acefd20672ba0fcecceddbf7c1081908104dd26e36253": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"e963f22ad235b19fd6da5fcd73a8709f94b75666e8e6a8e918817f2dd15d8f0b": {
 		E: "png",
@@ -4082,10 +3258,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Cyberdeckie"},
 	},
-	"e9bf7bb5f32221cb6126d5216fc1d05778c2ff7d303523498ea5a0568d21220b": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"e9e8a71bdd411cfa26849779ac8d69f766c596269ad5c6435a7dcb063ce3a113": {
 		E: "png",
 		P: []string{"LoChord"},
@@ -4093,10 +3265,6 @@ var embeddedHashes = map[string]hashInfo{
 	"ea331a2d69fc355be8401bccfe7f1c3628be79e7fb3ed32ccc183e49a3f5c28c": {
 		E: "png",
 		P: []string{"simons_bread"},
-	},
-	"ea8d18c9ffe5c15d4058c20c279025d90fd00a4e6358775edc06cb79535d68f3": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
 	},
 	"eaa81366db66813880defc6ddac61f0c00be1f3928389fb914bcb37bbc23c650": {
 		E: "jpg",
@@ -4109,14 +3277,6 @@ var embeddedHashes = map[string]hashInfo{
 	"eb31fa8b37d03d2652dd85ed7b2f67538a3c797b201e82bab54b61dbaa2966ba": {
 		E: "png",
 		P: []string{"Artemis II + Launchpad 39B"},
-	},
-	"eb38227a3b67ff322435bfc4ec90a8998b8cbf0458a1d46c9b48f75a1272c38b": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
-	},
-	"eb5d868c48092ee39906211aef218e5903409ea8888386e9f4468552e57dd581": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
 	},
 	"eb6864a3e98588c9acfd227ff3012224366bab2b2d628528b09a6f501a29e37c": {
 		E: "png",
@@ -4138,10 +3298,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Midi Keyboard"},
 	},
-	"ebe4d3a4f0ae47493152219d4280b105fabc48d8855e726c6c5861fdb258d099": {
-		E: "png",
-		P: []string{"Starbie"},
-	},
 	"ebe8652cf8313110e70c87217cf0577e8aff211d8f89da32bfb0142597fb3a7c": {
 		E: "png",
 		P: []string{"ESP32 Muse Gadget"},
@@ -4157,14 +3313,6 @@ var embeddedHashes = map[string]hashInfo{
 	"ed5c04f1d51724bf7386fdf4cc21a200a8c0f43e5559e5f39da38a4f1200e82a": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
-	},
-	"ed94c1105786484725346a8f46ff0a73ef54db667655b918983275da37f8a472": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
-	"eddcc25a99c2bf5a8f44cb017551ba91bba2b60c7402c788e081c10ed60a656d": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"ee162cbda13ce40a20d1b60da3ca32a95525265fa4d3cd01920626ab71952776": {
 		E: "png",
@@ -4186,10 +3334,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RGB Tiles"},
 	},
-	"eed477bda6e502b9989da4f0084a0864d2cfb05c0b2ed57b013c7b9beac74eab": {
-		E: "png",
-		P: []string{"Light O' Sound"},
-	},
 	"ef98c9005a0bfc215a72fdbcbf306742dccc92b03c6e94c6a6e5399661253430": {
 		E: "png",
 		P: []string{"Canard"},
@@ -4209,14 +3353,6 @@ var embeddedHashes = map[string]hashInfo{
 	"f058f971127987bf6c68470e47f59fce71d8b23e606b7f8965826bc97f1b0e5e": {
 		E: "png",
 		P: []string{"Meidi"},
-	},
-	"f066a60dd6ddda799d008d152c61f06fa64ae99323dbfe0d66993af25a241fb9": {
-		E: "png",
-		P: []string{"Midi Keyboard"},
-	},
-	"f0a142189b5e5ec1de70081a38a78f3e0c7346f8516a8e32003be40d7f724f3b": {
-		E: "png",
-		P: []string{"Reflectle"},
 	},
 	"f0a30875f3fdc587732c0a7756c9411aa776f46d58963e4b64e6e5369636a1c5": {
 		E: "png",
@@ -4238,14 +3374,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Canard"},
 	},
-	"f1c583685b1bf2808cc2b66dd5862607f9fadbd0fd2e1c8f93d71788948b926f": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
-	"f1d2a9e3bf4058c584a7de976cd8cbe73bd23d9826ee9e466f48acdae23a1040": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"f1f72d44cd631f33211de80d3549edd7f84e78c040c83c58aeec8ce173095f06": {
 		E: "png",
 		P: []string{"DAYFRAME"},
@@ -4258,10 +3386,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Mechanical Wall Clock"},
 	},
-	"f22b83c5b15f3a9bc5a39b1fd7115cd118f3d9d31e98bd1a93150a1b5041d0b2": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"f2817b4da930b04c37954c86ae21f1f19e75ba93c2029997e681d43aabc1d4ae": {
 		E: "png",
 		P: []string{"Midi Keyboard"},
@@ -4269,10 +3393,6 @@ var embeddedHashes = map[string]hashInfo{
 	"f285ed0a3989b660db933f853cac908c530fa003ac5c7184e5f15edd2b68b7a9": {
 		E: "png",
 		P: []string{"Seizo Screen"},
-	},
-	"f28c9294796443d9bfc788dc49e2018b1df50c2fbf0a31de60eb2a89dae269d2": {
-		E: "png",
-		P: []string{"Desk Annunciator Panel"},
 	},
 	"f2fb98c7d3beae23f7c234a5c9fa0fa6b5bf46370d6870cb2e45814c7705e527": {
 		E: "png",
@@ -4293,10 +3413,6 @@ var embeddedHashes = map[string]hashInfo{
 	"f3d673f4c50e5beb8b611966c775e8e36954582c1084ea36fb860d7eb8b482a0": {
 		E: "png",
 		P: []string{"RFID Safe"},
-	},
-	"f41b0a9d8ea70abde6924b6132d809734a0d7ed3f0dcf348819cc462921557b8": {
-		E: "png",
-		P: []string{"MIDI Pad"},
 	},
 	"f42c146692e5105644dcf2c281c9aa5175e912f8c6389f67335b92e7bbcfea3f": {
 		E: "png",
@@ -4322,17 +3438,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Pulse Halo"},
 	},
-	"f5759db5b374e574755afabd0a8f9f88d00ba2d991a659d01e4dbdaa5b688b0d": {
-		E: "png",
-		P: []string{"MIDI Pad"},
-	},
 	"f5b61ada845402ac2b3e5d6fb07c493586194d23c62b9b1af1f2bb6a9650804b": {
 		E: "png",
 		P: []string{"Sri's Display"},
-	},
-	"f5f1f71582d5fdc9c168ed9e2986cbb35d40c6608e3b290e7bdfa4c2fb7877b7": {
-		E: "png",
-		P: []string{"Lab Power Supply"},
 	},
 	"f5ffcfe1b0adc540f60a27ce4737ff7585453c1a70482513f5501fc18cb40b41": {
 		E: "png",
@@ -4366,21 +3474,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Cyberdeckie"},
 	},
-	"f8b5180eaeb07cf13951c4e190bfd595530c9cb6efcdbf4e4b076fe34d64cbec": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
-	},
 	"f931c8951b3836c6a7871f6674ced8c09903379269911d496e206d1d23207b7e": {
 		E: "png",
 		P: []string{"C-Night"},
-	},
-	"f956b16fde60634f60f69b5894e24d4851db3b61c7e57df963ad6d048e75c16f": {
-		E: "jpg",
-		P: []string{"Reflectle"},
-	},
-	"f9870eadf1c88d5be02e08b70a5965fb420878a5a41ab539a396189e17626926": {
-		E: "jpg",
-		P: []string{"Reflectle"},
 	},
 	"f9fb962bdbe0ff7ba911da89965910263de70107ae3ae11de0c7c3dd88a07901": {
 		E: "png",
@@ -4394,14 +3490,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "jpg",
 		P: []string{"Calculator"},
 	},
-	"fa7e46c6b5450ed7152ee03c926006a09cec0f3bf117f791a0feff1bf4ca898b": {
-		E: "png",
-		P: []string{"Midi Keyboard"},
-	},
-	"fa9386ab98cea1c2367462bc910915cd08e3761b16674ef97fc2bd2e7315d270": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
-	},
 	"faa61971b219732782e69d3ea90c8f89aeb4756c6cedc572d7371e4c29788ea5": {
 		E: "png",
 		P: []string{"Lab Power Supply"},
@@ -4410,33 +3498,17 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"RGB Tiles"},
 	},
-	"fad8991a19ecb686bd02ab988bc313c5a8a15f1c9df368e0ca6e51682d006dbe": {
-		E: "png",
-		P: []string{"8 Bit Calculator"},
-	},
 	"fb1f61d0af35748453d40f4d08f3cd56df934cb58872b353d176d7a4eeb13df9": {
 		E: "png",
 		P: []string{"Orca"},
-	},
-	"fb2fcc922a37c3533aa7c87305d6a158420cb1e490dbcf68984eaceb0c000dc9": {
-		E: "png",
-		P: []string{"Kryodo"},
 	},
 	"fb5203dc331b56a3ebff91f38cbdb880bf72f4b06c520165a3f06cfbdf645482": {
 		E: "png",
 		P: []string{"mimimomo midi keyboard"},
 	},
-	"fb5db15d013b330bf992a5aa931296ad973516b08432a6310e55a489c9a0610d": {
-		E: "png",
-		P: []string{"Keyboard"},
-	},
 	"fb6913b3095cd5395c959f225ce10afb7d369039abdff0786ea4bac0be79da3f": {
 		E: "png",
 		P: []string{"Modular PI HAT"},
-	},
-	"fc06b323640d0a4f9d42125a9b5cb7f0f6193be8b3ac2d38e5443300befb9f0f": {
-		E: "png",
-		P: []string{"MindfieldMania"},
 	},
 	"fc32809daf74b93a3f05ab0af09a2863394ceaf922ba31d6a696e6568b7fcdb2": {
 		E: "png",
@@ -4494,17 +3566,9 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"kiwo"},
 	},
-	"fde120627b02a351cbe36a5bd6046eb69852eba0dcc1e3b4a764b44c9d51ea80": {
-		E: "jpg",
-		P: []string{"FlippeFloppe"},
-	},
 	"fdf7162f081f67dcd882f39d9ceaba836aa4ac7ac3b2ab5bff8abdf5f3314592": {
 		E: "png",
 		P: []string{"TFT Mini console"},
-	},
-	"fe295e670a7980536e08f1ad121b14f825d303542551190d625d0959dbc13e18": {
-		E: "png",
-		P: []string{"Light O' Sound"},
 	},
 	"fe665f5cb466bc713b2d254a701435931492ea7a70b6a406d61541c82df1627e": {
 		E: "png",
@@ -4513,10 +3577,6 @@ var embeddedHashes = map[string]hashInfo{
 	"fe692b06d6769fa6f725ed458a2da5e82d7eefdc50d03a7a175a7a3bcbdb3c00": {
 		E: "png",
 		P: []string{"C-Night"},
-	},
-	"fea4867bdeba87e6de18b9912dc0a79339be1a687f8c3fb6edd978e6dd6ed9a8": {
-		E: "jpg",
-		P: []string{"Hexbie: Starbie but HEXAGON"},
 	},
 	"fec2908c859cf31604cf70f4d18c4d2acbdb29531b8a2b6a75c35e4c1f2fd416": {
 		E: "png",
@@ -4546,10 +3606,6 @@ var embeddedHashes = map[string]hashInfo{
 		E: "png",
 		P: []string{"Desk Annunciator Panel"},
 	},
-	"ff577e33f5d8df5046480a401963f4cd74f9490c9c292fb710ce2cb2be12695f": {
-		E: "png",
-		P: []string{"Reflectle"},
-	},
 	"ff8a92420f1e2fa0a6e8531daf04fe848a201019822665ef42e469baf93c82b3": {
 		E: "png",
 		P: []string{"Sri's Display"},
@@ -4561,10 +3617,6 @@ var embeddedHashes = map[string]hashInfo{
 	"ff96a91fd5ada7f4c09315b0ae0af6ad3dca7d4a644907aa00ca9b46e1fd5021": {
 		E: "png",
 		P: []string{"Starbie"},
-	},
-	"ffb9921cdd0c44af9db41bfafedaef7f7efa4192569704988e1ebb493559a90c": {
-		E: "png",
-		P: []string{"Enclosure for the KeyBad"},
 	},
 	"ffc0360a8e9fb8c5f6f44296a04c8f2a4477f17893ea6bcffdc9d506a7d11b2b": {
 		E: "jpg",
