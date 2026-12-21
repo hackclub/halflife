@@ -9,7 +9,7 @@ import {
 	scheduledWeekFor,
 	TOTAL_WEEKS,
 } from "@/lib/config/program"
-import { Phase, PhaseStatus, Role, type Theme } from "@/lib/enums"
+import { Phase, PhaseStatus, ReviewResult, Role, type Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { getUserRoles, hasRole } from "@/lib/permissions"
 import db, { type DbOrTx } from "@/lib/prisma8"
@@ -239,15 +239,48 @@ export async function hasApprovedDesign(userId: string): Promise<boolean> {
 }
 
 /**
- * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
+ * The resubmission grace announced in #half-life-bulletin on 2026-12-17: a design returned from the start of `from` up to the design deadline can be fixed and handed in again until the end of `until`, in the programme's timezone. A return after the deadline is final.
  */
-export async function assertDesignOpen(): Promise<void> {
+export const DESIGN_RETURN_GRACE = { from: "2026-12-17", until: "2026-12-25" } as const
+
+/**
+ * When a design closes, given when it was last returned: the grace close for a return inside the grace window, otherwise the design deadline. Null when no deadline is set.
+ */
+export function designCloseAfterReturn(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	returnedAt: Date | null,
+): Date | null {
+	const deadline = designSubmissionsCloseAt(settings)
+	if (!deadline || !returnedAt) return deadline
+	const [year, month, day] = DESIGN_RETURN_GRACE.from.split("-")
+	const from = zonedWallTime(Date.UTC(Number(year), Number(month) - 1, Number(day)), settings.programTimezone)
+	if (returnedAt < from || returnedAt >= deadline) return deadline
+	return closeOnDay(DESIGN_RETURN_GRACE.until, settings.programTimezone)
+}
+
+/** When the project's design was returned, if its latest design decision is a return; null otherwise. */
+async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
+	const last = await db.orm.public.PhaseSubmission.where({ phase: Phase.DESIGN, themeProjectId })
+		.orderBy(submission => submission.createdAt.desc())
+		.select("resolvedAt", "resolvedResult")
+		.first()
+	return last?.resolvedResult === ReviewResult.RETURNED && last.resolvedAt ? parseDbTimestamp(last.resolvedAt) : null
+}
+
+/**
+ * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
+ *
+ * The only thing that moves it is `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window.
+ */
+export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	const settings = await getProgramSettings()
-	const closesAt = designSubmissionsCloseAt(settings)
-	if (!closesAt || new Date() < closesAt) return
+	const deadline = designSubmissionsCloseAt(settings)
+	if (!deadline || new Date() < deadline) return
+	const closesAt = themeProjectId && designCloseAfterReturn(settings, await designReturnedAt(themeProjectId))
+	if (closesAt && new Date() < closesAt) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
-		`The design deadline was the end of ${formatProgramDate(closesAt, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
+		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
 	)
 }
 
@@ -391,13 +424,7 @@ export function formatProgramDate(date: Date, timeZone: string): string {
 // ─── Access gates ────────────────────────────────────────────────────────────
 
 export type SubmissionAccessReason =
-	| "OPEN"
-	| "USER_EXTENSION"
-	| "PROJECT_EXTENSION"
-	| "WEEK_EXTENSION"
-	| "ADMIN"
-	| "CLOSED"
-	| "NOT_STARTED"
+	"OPEN" | "USER_EXTENSION" | "PROJECT_EXTENSION" | "WEEK_EXTENSION" | "ADMIN" | "CLOSED" | "NOT_STARTED"
 
 export interface SubmissionAccess {
 	closesAt: Date | null

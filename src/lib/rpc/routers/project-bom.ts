@@ -43,7 +43,7 @@ async function assertBomOpen(
 ): Promise<void> {
 	const access = await getSubmissionAccess(userId, id)
 	if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
-	await assertDesignOpen()
+	await assertDesignOpen(id)
 	const locked = bomLockReason(project)
 	if (locked) throw new HttpError("PHASE_LOCKED", locked)
 }
