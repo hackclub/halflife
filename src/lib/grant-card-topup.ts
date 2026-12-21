@@ -4,7 +4,7 @@ import { getTierOrThrow, isTierId } from "@/lib/config/tiers"
 import { appendLedgerEntry, type Balances, CoinBucket, getBalances, lockUserCredit } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
-import { grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
+import { chooseProjectCard, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
 import { readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { formatUsd } from "@/lib/money"
@@ -104,6 +104,29 @@ async function loadTopUpPlan(id: string, amountCents: number): Promise<TopUpPlan
 		...grantCardTopUpCharge({ amountCents, grantedCents, tierGrantUsd: tier.grantUsd }),
 		grantedCents,
 	}
+}
+
+/**
+ * The issued card a top-up on a project applies to, for a caller that names the project rather than the card.
+ *
+ * The card is read from the project's own grants, so a caller never needs a card id that an admin would have to look up. A project with several issued cards needs `named` set to one of them.
+ */
+export async function issuedCardForProject(projectId: string, named: string | undefined): Promise<string> {
+	const cards = await db.orm.public.HcbGrantCard.where({ status: HcbGrantCardStatus.ISSUED, themeProjectId: projectId })
+		.select("id")
+		.all()
+	const choice = chooseProjectCard(
+		cards.map(card => card.id),
+		named,
+	)
+	if ("id" in choice) return choice.id
+	if (choice.reason === "none") throw new HttpError("NOT_FOUND", "This project has no issued grant card to top up")
+	if (choice.reason === "unknown")
+		throw new HttpError("NOT_FOUND", "That card is not an issued grant card of this project")
+	throw new HttpError(
+		"CONFLICT",
+		`This project has ${choice.ids.length} issued grant cards (${choice.ids.join(", ")}), so name one with cardId`,
+	)
 }
 
 /** The parts of a plan a caller outside this module may see: the money and the charge, never the card's owner or the maker's id. */

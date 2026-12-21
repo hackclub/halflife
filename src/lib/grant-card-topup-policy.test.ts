@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
+import { chooseProjectCard, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
 
 describe("grantCardTopUpCharge", () => {
 	test("a card under its tier limit tops up free", () => {
@@ -54,5 +54,27 @@ describe("grantCardTopUpCharge", () => {
 		expect(charge.freeLimitCents).toBe(10_300)
 		expect(charge.excessCents).toBe(200)
 		expect(charge.chargedCoins).toBe(2)
+	})
+})
+
+describe("chooseProjectCard", () => {
+	test("a project with one issued card tops up that card without a name", () => {
+		expect(chooseProjectCard(["card-a"], undefined)).toEqual({ id: "card-a" })
+	})
+
+	test("a project with several issued cards needs one named", () => {
+		expect(chooseProjectCard(["card-a", "card-b"], undefined)).toEqual({
+			ids: ["card-a", "card-b"],
+			reason: "unnamed",
+		})
+		expect(chooseProjectCard(["card-a", "card-b"], "card-b")).toEqual({ id: "card-b" })
+	})
+
+	test("a named card that is not one of the project's issued cards is refused", () => {
+		expect(chooseProjectCard(["card-a"], "card-z")).toEqual({ ids: ["card-a"], reason: "unknown" })
+	})
+
+	test("a project with no issued card has nothing to top up", () => {
+		expect(chooseProjectCard([], undefined)).toEqual({ ids: [], reason: "none" })
 	})
 })
