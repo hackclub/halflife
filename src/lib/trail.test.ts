@@ -13,6 +13,7 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 		bankedCoins: 0,
 		coins: 0,
 		designDeadlineAt: null,
+		designHandInUntil: {},
 		experience: null,
 		goalId: "ender-3-v3-se",
 		hackatimeStaleWeeks: [],
@@ -57,6 +58,21 @@ describe("the design deadline over the trail", () => {
 
 	test("a design week's Submit stays shut once the deadline has closed it, even with hours logged", () => {
 		expect(deriveTrail(passedWeek({ designDeadlineAt: deadline }), NOW).isUnlocked("w2-submit")).toBe(false)
+	})
+
+	test("a returned design keeps its Submit open past the deadline while it can still be handed in", () => {
+		const returned = {
+			designDeadlineAt: deadline,
+			phaseStatusByWeek: { 2: PhaseStatus.update_requested },
+			progress: { "w2-submit": doneEntry(0) },
+		}
+		const open = deriveTrail(passedWeek({ ...returned, designHandInUntil: { 2: NOW + 5000 } }), NOW)
+		expect(open.isUnlocked("w2-submit")).toBe(true)
+		expect(open.currentCheckpointId).toBe("w2-submit")
+		expect(open.deadlineOf(open.weekOf(2))).not.toBe(open.weekDeadline(2))
+
+		const over = deriveTrail(passedWeek({ ...returned, designHandInUntil: { 2: NOW } }), NOW)
+		expect(over.isUnlocked("w2-submit")).toBe(false)
 	})
 
 	test("a wiped rejection's passed week reopens its New project until the deadline, when no project holds it", () => {

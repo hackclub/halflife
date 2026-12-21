@@ -278,6 +278,23 @@ async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
 }
 
 /**
+ * The latest moment one design can still be handed in: the design deadline, moved by `DESIGN_RETURN_GRACE` or a hand reopening. Null when no deadline is set. The server's refusal and the trail's locks both read this, so they cannot disagree.
+ */
+export function designHandInClose(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	project: { designReopenedUntil: string | null; id: string },
+	returnedAt: Date | null,
+): Date | null {
+	const close = designCloseAfterReturn(settings, returnedAt)
+	if (!close) return null
+	return effectiveWeekClose(
+		close,
+		closeOnDay(DESIGN_REOPENED_UNTIL[project.id] ?? null, settings.programTimezone),
+		project.designReopenedUntil ? parseDbTimestamp(project.designReopenedUntil) : null,
+	)
+}
+
+/**
  * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
  *
  * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and a hand reopening: `DESIGN_REOPENED_UNTIL`, or the project's `designReopenedUntil` that `admin.giveExtraSubmission` sets.
@@ -286,16 +303,13 @@ export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	const settings = await getProgramSettings()
 	const deadline = designSubmissionsCloseAt(settings)
 	if (!deadline || new Date() < deadline) return
-	const closesAt = themeProjectId ? designCloseAfterReturn(settings, await designReturnedAt(themeProjectId)) : null
-	if (closesAt && new Date() < closesAt) return
-	const reopenedUntil = themeProjectId
-		? closeOnDay(DESIGN_REOPENED_UNTIL[themeProjectId] ?? null, settings.programTimezone)
-		: null
-	if (reopenedUntil && new Date() < reopenedUntil) return
-	const reopened = themeProjectId
-		? await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("designReopenedUntil").first()
-		: null
-	if (reopened?.designReopenedUntil && new Date() < parseDbTimestamp(reopened.designReopenedUntil)) return
+	if (themeProjectId) {
+		const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+			.select("designReopenedUntil", "id")
+			.first()
+		const closesAt = project && designHandInClose(settings, project, await designReturnedAt(themeProjectId))
+		if (closesAt && new Date() < closesAt) return
+	}
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
 		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
