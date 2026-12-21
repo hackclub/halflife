@@ -476,6 +476,7 @@ export const programSettingsSchema = z
 		/** The last day a design can be handed in. No extension moves it. */
 		designSubmissionsLastDay: lastDay,
 		eventStartDate: z.coerce.date().optional(),
+		grantReissueEnabled: z.boolean().optional(),
 		/**
 		 * The program's own IANA zone, e.g. "America/New_York".
 		 *

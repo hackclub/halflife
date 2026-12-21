@@ -4,9 +4,10 @@ import { reissueRefundedCards } from "@/lib/grant-card-reissue"
 import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
 import { syncBufferTopUps } from "@/lib/hcb-buffer-topups"
 import { wantsDryRun, withIntegrationRoute } from "@/lib/integration-route"
+import { getProgramSettings } from "@/lib/program"
 
 /**
- * Records the buffer top-ups made on HCB into card grants, marks the grants handed back, reissues refunds as new cards, and pays the coins those returns earn.
+ * Records the buffer top-ups made on HCB into card grants, marks the grants handed back, reissues refunds as new cards when that is switched on in the program settings, and pays the coins those returns earn.
  *
  * Writes only what is new. `?dryRun=true` reports what it would record without writing. Run hourly by the `hcb-buffer-sync` job: it reads every card grant's disbursements in turn, and a return is paid on the first run after it lands on HCB.
  */
@@ -14,7 +15,11 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 	const dryRun = wantsDryRun(req)
 	const buffer = await syncBufferTopUps({ dryRun })
 	// Before the coins: a swept refund would otherwise be paid as coins as well as a card.
-	const reissues = await reissueRefundedCards({ dryRun, refunds: buffer.refunds })
+	// While reissuing is switched off the refunds are only listed, and still held back from the coins so they can be sent later.
+	const { grantReissueEnabled } = await getProgramSettings()
+	const reissues = await reissueRefundedCards({ dryRun: dryRun || !grantReissueEnabled, refunds: buffer.refunds })
+	if (!grantReissueEnabled && reissues.outcomes.length > 0)
+		console.info(`[hcb-buffer-sync] reissue is off, would send ${JSON.stringify(reissues.outcomes)}`)
 	const coins = await syncGrantReturnCoins({
 		dryRun,
 		held: reissues.held,

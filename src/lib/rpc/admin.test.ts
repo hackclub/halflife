@@ -78,6 +78,7 @@ beforeEach(() => {
 		buildSubmissionsLastDay: null,
 		designSubmissionsLastDay: null,
 		eventStartDate: "2026-01-01 00:00:00",
+		grantReissueEnabled: false,
 		programTimezone: "UTC",
 		repoSyncEnabled: true,
 		reviewClaimTtlMinutes: 60,

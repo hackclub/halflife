@@ -60,6 +60,76 @@
     ]
   },
   {
+    "id": "column.public.program_settings.grantReissueEnabled",
+    "label": "Add column \"grantReissueEnabled\" to \"program_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "grantReissueEnabled",
+        "table": "program_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"grantReissueEnabled\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"grantReissueEnabled\" on \"program_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"grantReissueEnabled\"",
+        "sql": "ALTER TABLE \"public\".\"program_settings\" ADD COLUMN \"grantReissueEnabled\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"grantReissueEnabled\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"grantReissueEnabled\" on \"program_settings\""
+        }
+      },
+      {
+        "description": "verify column \"grantReissueEnabled\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"grantReissueEnabled\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
     "id": "index.hcb_grant_card.hcb_grant_card_reissueOfId_key",
     "label": "Create index \"hcb_grant_card_reissueOfId_key\" on \"hcb_grant_card\"",
     "operationClass": "additive",

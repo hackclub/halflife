@@ -1204,6 +1204,8 @@ namespace public {
     autoTakedownReportThreshold Int              @default(3)
     airtableSyncEnabled   Boolean               @default(true)
     repoSyncEnabled       Boolean               @default(true)
+    /// Whether the HCB sync sends swept refunds on returned grant cards as new cards. Off only lists what it would send.
+    grantReissueEnabled   Boolean               @default(false)
     updatedAt             TimestampString(3)    @onCreate(now()) @onUpdate(now())
     updatedById           String?
 
