@@ -165,7 +165,7 @@ export function designSubmissionsCloseAt(
 /**
  * 11:59 PM on a `YYYY-MM-DD` day in the program's timezone, or null for no day. The same minute a week closes.
  */
-function closeOnDay(day: string | null, timeZone: string): Date | null {
+export function closeOnDay(day: string | null, timeZone: string): Date | null {
 	if (!day) return null
 	const [year, month, date] = day.split("-")
 	const nextMidnight = zonedWallTime(Date.UTC(Number(year), Number(month) - 1, Number(date) + 1), timeZone)
@@ -280,7 +280,7 @@ async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
 /**
  * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
  *
- * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and `DESIGN_REOPENED_UNTIL`.
+ * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and a hand reopening: `DESIGN_REOPENED_UNTIL`, or the project's `designReopenedUntil` that `admin.giveExtraSubmission` sets.
  */
 export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	const settings = await getProgramSettings()
@@ -292,6 +292,10 @@ export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 		? closeOnDay(DESIGN_REOPENED_UNTIL[themeProjectId] ?? null, settings.programTimezone)
 		: null
 	if (reopenedUntil && new Date() < reopenedUntil) return
+	const reopened = themeProjectId
+		? await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("designReopenedUntil").first()
+		: null
+	if (reopened?.designReopenedUntil && new Date() < parseDbTimestamp(reopened.designReopenedUntil)) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
 		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,

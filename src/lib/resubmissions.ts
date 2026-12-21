@@ -28,6 +28,8 @@ export interface ResubmissionStamp {
 	/** Read so a hand-in in `UNCOUNTED_SUBMISSION_IDS` can be left out of the count. */
 	id: string
 	phase: Phase
+	/** Set when staff gave the hand-in back (`admin.giveExtraSubmission`): left out of the count like an id in `UNCOUNTED_SUBMISSION_IDS`. */
+	uncounted?: boolean
 }
 
 export interface SubmissionBudget {
@@ -55,7 +57,7 @@ export function submissionBudget(submissions: readonly ResubmissionStamp[], phas
 	for (const submission of submissions) {
 		if (submission.phase !== phase) continue
 		// Still a hand-in for `submitted`, but spends nothing: the next one takes its place in the count.
-		if (UNCOUNTED_SUBMISSION_IDS.has(submission.id)) uncounted += 1
+		if (submission.uncounted || UNCOUNTED_SUBMISSION_IDS.has(submission.id)) uncounted += 1
 		else if (submission.createdAt.getTime() < RESUBMISSIONS_COUNTED_FROM) before += 1
 		else after += 1
 	}

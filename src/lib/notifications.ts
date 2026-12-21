@@ -333,10 +333,10 @@ async function deliverReviewOutcome(notice: ReviewOutcomeNotice): Promise<void> 
 			phase: notice.phase,
 			themeProjectId: notice.themeProjectId,
 		})
-			.select("createdAt", "id", "phase")
+			.select("createdAt", "id", "phase", "uncounted")
 			.all()
 		submissionsLeft = submissionBudget(
-			rows.map(row => ({ createdAt: parseDbTimestamp(row.createdAt), id: row.id, phase: row.phase })),
+			rows.map(row => ({ ...row, createdAt: parseDbTimestamp(row.createdAt) })),
 			notice.phase,
 		).remaining
 	}

@@ -39,9 +39,9 @@ export async function deleteBlockReason(
 	// The three submissions a phase is given are counted per project row, so a soft delete and a new project would hand back a fresh three and put the old rejections out of a reviewer's sight. A project whose phase has spent its budget stays. For a rejection, that refusal is the one that points at the ticket, since a rejected phase cannot be handed in again.
 	const rejected = project.designStatus === PhaseStatus.rejected || project.buildStatus === PhaseStatus.rejected
 	const submissions = await (client ?? db).orm.public.PhaseSubmission.where({ themeProjectId: project.id })
-		.select("createdAt", "id", "phase")
+		.select("createdAt", "id", "phase", "uncounted")
 		.all()
-	const stamps = submissions.map(row => ({ createdAt: parseDbTimestamp(row.createdAt), id: row.id, phase: row.phase }))
+	const stamps = submissions.map(row => ({ ...row, createdAt: parseDbTimestamp(row.createdAt) }))
 	if ([Phase.DESIGN, Phase.BUILD].some(phase => submissionBudget(stamps, phase).used >= SUBMISSION_LIMIT))
 		return rejected
 			? SUBMISSION_LIMIT_MESSAGE

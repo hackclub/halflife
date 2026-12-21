@@ -1,3 +1,4 @@
+import { mcp } from "@orpc/mcp"
 import { or } from "@prisma/orm-postgres/orm-client"
 import { after } from "next/server"
 import type { Models } from "@/app/generated/prisma8/contract.d"
@@ -23,6 +24,7 @@ import { Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import { updatePrinterAwardStatus } from "@/lib/printer"
 import db, { isUniqueViolation } from "@/lib/prisma8"
+import { closeOnDay, getProgramSettings } from "@/lib/program"
 import { starterProblem } from "@/lib/project-starter"
 import { repoRefFromLink } from "@/lib/repo-ref"
 import { scheduleRepoSync } from "@/lib/repo-sync"
@@ -31,6 +33,7 @@ import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import {
 	bomRepoSyncSchema,
 	bomUndoSchema,
+	extraSubmissionSchema,
 	fundingDeclinedSchema,
 	legacyShopDmSendSchema,
 	legacyShopDmTestSchema,
@@ -42,7 +45,7 @@ import { cuid, idInput, phaseBodySchema } from "@/lib/schemas/common"
 import { trackSideEffect } from "@/lib/side-effects"
 import { submitPhase, withdrawFromReview } from "@/lib/submissions"
 import { propagateSubmission } from "@/lib/submit-effects"
-import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
+import { calendarDay, formatDbTimestamp, parseCalendarDay, parseDbTimestamp } from "@/lib/time"
 import { isTruthy } from "@/lib/truthy"
 import { propagateWithdrawal } from "@/lib/withdraw-effects"
 
@@ -194,6 +197,83 @@ export const adminOpsRouter = {
 			propagateWithdrawal(context.gate.user, userId, input.id, input.phase)
 
 			return { ok: true }
+		}),
+
+	/**
+	 * Give a returned phase one more submission: its newest hand-in stops counting towards the limit, as an id in `UNCOUNTED_SUBMISSION_IDS` does. A design is also reopened past the design deadline until the end of `until` (a week from today by default) in the programme's timezone. The maker is not notified.
+	 */
+	giveExtraSubmission: overrideDecisions
+		.meta(
+			mcp.tool({
+				annotations: { destructiveHint: false },
+				description:
+					"Give a project's returned phase (DESIGN or BUILD) one more submission, by project id. Its newest hand-in stops counting towards the submission limit. For a design, `until` (YYYY-MM-DD, programme timezone, default a week from today) is the last day it can be handed in again past the design deadline; a build takes no `until`. The maker is not notified.",
+			}),
+		)
+		.input(extraSubmissionSchema.extend({ id: cuid }))
+		.handler(async ({ context, input }) => {
+			const project = mustFound(
+				await db.orm.public.ThemeProject.where({ deletedAt: null, id: input.id })
+					.select("buildStatus", "designStatus", "designReopenedUntil", "userId")
+					.first(),
+				"Project not found",
+			)
+			if (project.userId === context.gate.user.id)
+				throw new HttpError("FORBIDDEN", "You cannot give your own project an extra submission")
+			if (statusFor(project, input.phase) !== PhaseStatus.update_requested)
+				throw new HttpError(
+					"VALIDATION_FAILED",
+					`This project's ${input.phase.toLowerCase()} is not returned, so there is no submission to give back. A rejected phase has to be reopened first`,
+				)
+			if (input.phase === Phase.BUILD && input.until)
+				throw new HttpError("VALIDATION_FAILED", "A build has no deadline to reopen, so leave out `until`")
+
+			const settings = await getProgramSettings()
+			let reopenedUntil: Date | null = null
+			if (input.phase === Phase.DESIGN) {
+				const today = calendarDay(new Date(), settings.programTimezone)
+				const day = input.until ?? calendarDay(new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86_400_000), "UTC")
+				if (!parseCalendarDay(day)) throw new HttpError("VALIDATION_FAILED", "`until` is not a real day")
+				if (day < today) throw new HttpError("VALIDATION_FAILED", "`until` is in the past")
+				reopenedUntil = closeOnDay(day, settings.programTimezone)
+			}
+
+			const submission = await db.orm.public.PhaseSubmission.where({ phase: input.phase, themeProjectId: input.id })
+				.orderBy([row => row.createdAt.desc(), row => row.id.desc()])
+				.select("id", "uncounted")
+				.first()
+			if (!submission) throw new HttpError("VALIDATION_FAILED", "This phase has no hand-in to give back")
+			if (submission.uncounted)
+				throw new HttpError("CONFLICT", "This phase already has an extra submission the maker has not used yet")
+
+			// Conditional on the flag just read, so two admins giving the same submission back cannot both log it.
+			const changed = await db.orm.public.PhaseSubmission.where({ id: submission.id, uncounted: false }).updateAndCount(
+				{
+					uncounted: true,
+				},
+			)
+			if (changed !== 1)
+				throw new HttpError("CONFLICT", "This hand-in changed while it was being given back. Try again")
+			if (reopenedUntil)
+				await db.orm.public.ThemeProject.where({ id: input.id }).updateAndCount({
+					designReopenedUntil: formatDbTimestamp(reopenedUntil),
+				})
+
+			await logGateAudit(context.gate, {
+				action: AuditAction.ADMIN_GIVE_EXTRA_SUBMISSION,
+				metadata: {
+					ownerId: project.userId,
+					phase: input.phase,
+					reason: input.reason,
+					reopenedUntil: reopenedUntil?.toISOString() ?? null,
+					reopenedUntilBefore: project.designReopenedUntil,
+					submissionId: submission.id,
+				},
+				targetId: input.id,
+				targetType: "ThemeProject",
+			})
+
+			return { reopenedUntil, submissionId: submission.id }
 		}),
 
 	/**
