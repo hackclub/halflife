@@ -140,7 +140,7 @@ async function findRoundRow(config: AirtableConfig, userId: string): Promise<Air
 export type NpsState = { score: number | null; textsDone: boolean } | { skipped: string }
 
 /**
- * Where the caller stands in the current round. The score gates the dashboard, and the texts keep the follow-up up until one of them is saved.
+ * Where the caller stands in the current round. The score gates the dashboard, and the corner card offers the texts until one of them is saved.
  *
  * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped rather than blocking when Airtable is unconfigured or unreachable, so a broken table never parks anyone behind a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is. Admins are never asked, so staff testing the trail do not answer for participants.
  */

@@ -13,7 +13,7 @@ const npsText = boundedText(2000)
 	.nullable()
 
 /**
- * The dashboard NPS score, asked first and blocking. The three text answers ride along optionally and are also asked again later, blocking, from the follow-up.
+ * The dashboard NPS score, asked first and blocking. The three text answers ride along optionally and are also asked again later, optionally, from the follow-up.
  */
 export const npsSubmitSchema = z
 	.object({
@@ -25,7 +25,7 @@ export const npsSubmitSchema = z
 	.strict()
 
 /**
- * The follow-up texts, asked after the score. At least one text is required by the form, though this schema still accepts an empty body; the score may be revised alongside them.
+ * The optional follow-up texts, asked after the score. The form sends at least one text, though this schema still accepts an empty body; the score may be revised alongside them.
  */
 export const npsTextsSubmitSchema = z
 	.object({
