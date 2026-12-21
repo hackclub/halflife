@@ -122,7 +122,7 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 					/>
 				</td>
 			</tr>
-			<ManageRow columns={8} id={panelId} open={open}>
+			<ManageRow className="hl-order-panel" columns={8} id={panelId} open={open}>
 				<ManageSection title="Details">
 					<dl className="hl-detail-list">
 						<div>
@@ -201,95 +201,111 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 						orderId={order.id}
 						stage={order.fulfillmentStage}
 					/>
-					{order.deliveryPreference === "GRANT_CARD" || order.grantCard ? (
-						<div className="hl-stack hl-stack--tight mt-[0.6rem]">
-							<p className="font-bold">Grant card</p>
-							{cardCents === null ? (
-								<p className="hl-hint">No amount was recorded on this order, so no card can be issued.</p>
-							) : (
-								<p className="hl-hint">{formatUsd(cardCents / 100)} to the buyer&rsquo;s HCB account.</p>
-							)}
-							{order.grantCard?.merchantLockReleased ? (
-								<p className="hl-hint">Merchant lock released for this card alone: it can be spent at any merchant.</p>
-							) : merchantIds.length > 0 ? (
-								<p className="hl-hint">
-									Usable only at merchant IDs: <span className="hl-mono">{merchantIds.join(", ")}</span>
-								</p>
-							) : null}
-							{order.grantCard ? (
-								<>
-									<Badge tone={CARD_STATUS[order.grantCard.status].tone}>
-										{CARD_STATUS[order.grantCard.status].label}
-									</Badge>
-									{order.grantCard.error ? <p className="hl-hint">{order.grantCard.error}</p> : null}
-									{order.grantCard.hcbCardGrantId ? (
-										<a
-											className="hl-mono text-navy underline decoration-dashed underline-offset-4 hover:text-coral-deep"
-											href={hcbGrantUrl(order.grantCard.hcbCardGrantId)}
-											rel="noopener noreferrer"
-											target="_blank"
-										>
-											{order.grantCard.hcbCardGrantId}
-										</a>
-									) : null}
-								</>
-							) : null}
-							{order.grantCard?.hcbCardGrantId && order.grantCard.status === HcbGrantCardStatus.ISSUED ? (
-								<PrizeTopUpForm cardId={order.grantCard.id} />
-							) : null}
-							<div className="hl-row">
-								{active && !order.grantCard && cardCents !== null ? (
-									<ActionButton
-										action={() => rpc.admin.shop.issueOrderGrantCard({ id: order.id })}
-										confirm={issueConfirm}
-										label="Issue grant card"
-										pendingLabel="Issuing…"
-									/>
-								) : null}
-								{order.grantCard?.status === HcbGrantCardStatus.FAILED
-								|| order.grantCard?.status === HcbGrantCardStatus.SKIPPED ? (
-									<ActionButton
-										action={() => rpc.admin.shop.issueOrderGrantCard({ id: order.id })}
-										confirm={issueConfirm}
-										label="Retry"
-										pendingLabel="Issuing…"
-									/>
-								) : null}
-								{order.grantCard
-								&& (order.grantCard.status === HcbGrantCardStatus.AMBIGUOUS
-									|| order.grantCard.status === HcbGrantCardStatus.FAILED
-									|| order.grantCard.status === HcbGrantCardStatus.PENDING) ? (
-									<ActionButton
-										action={() => rpc.admin.shop.reconcileShopGrantCard({ id: grantCard?.id ?? "" })}
-										label="Check HCB"
-										pendingLabel="Checking…"
-									/>
-								) : null}
-								{order.grantCard?.hcbCardGrantId
-								&& order.grantCard.status === HcbGrantCardStatus.ISSUED
-								&& !order.grantCard.merchantLockReleased ? (
-									<ActionButton
-										action={() => rpc.admin.shop.releaseShopGrantCardLock({ id: grantCard?.id ?? "" })}
-										confirm="Release only this card from its item's merchant list? It can then be spent at any merchant. The item and its other cards keep their list."
-										label="Release merchant lock"
-										pendingLabel="Releasing…"
-									/>
-								) : null}
-								{order.grantCard?.hcbCardGrantId
-								&& order.grantCard.status !== HcbGrantCardStatus.CANCELED
-								&& order.grantCard.status !== HcbGrantCardStatus.RETURNED ? (
-									<ActionButton
-										action={() => rpc.admin.shop.cancelShopGrantCard({ id: grantCard?.id ?? "" })}
-										confirm="Cancel this HCB card grant? Its remaining balance goes back to the organisation, and the order will not be paid again automatically."
-										label="Cancel card"
-										pendingLabel="Cancelling…"
-										variant="danger"
-									/>
-								) : null}
-							</div>
-						</div>
-					) : null}
 				</ManageSection>
+
+				{order.deliveryPreference === "GRANT_CARD" || order.grantCard ? (
+					<ManageSection title="Grant card">
+						<dl className="hl-detail-list">
+							<div>
+								<dt>Amount</dt>
+								<dd>{cardCents === null ? "not set" : `${formatUsd(cardCents / 100)} to the buyer’s HCB account`}</dd>
+							</div>
+							{order.grantCard ? (
+								<div>
+									<dt>Status</dt>
+									<dd>
+										<Badge tone={CARD_STATUS[order.grantCard.status].tone}>
+											{CARD_STATUS[order.grantCard.status].label}
+										</Badge>
+									</dd>
+								</div>
+							) : null}
+							{order.grantCard?.hcbCardGrantId ? (
+								<div>
+									<dt>HCB grant</dt>
+									<dd>
+										<div className="hl-entity-links">
+											<a
+												className="hl-mono"
+												href={hcbGrantUrl(order.grantCard.hcbCardGrantId)}
+												rel="noopener noreferrer"
+												target="_blank"
+											>
+												{order.grantCard.hcbCardGrantId}
+											</a>
+										</div>
+									</dd>
+								</div>
+							) : null}
+							<div>
+								<dt>Merchants</dt>
+								<dd>
+									{order.grantCard?.merchantLockReleased ? (
+										"Any merchant: lock released for this card alone"
+									) : merchantIds.length > 0 ? (
+										<span className="hl-mono">{merchantIds.join(", ")}</span>
+									) : (
+										"Any merchant"
+									)}
+								</dd>
+							</div>
+						</dl>
+						{order.grantCard?.error ? <p className="hl-hint">{order.grantCard.error}</p> : null}
+						{order.grantCard?.hcbCardGrantId && order.grantCard.status === HcbGrantCardStatus.ISSUED ? (
+							<PrizeTopUpForm cardId={order.grantCard.id} />
+						) : null}
+						<div className="hl-manage-actions">
+							{active && !order.grantCard && cardCents !== null ? (
+								<ActionButton
+									action={() => rpc.admin.shop.issueOrderGrantCard({ id: order.id })}
+									confirm={issueConfirm}
+									label="Issue grant card"
+									pendingLabel="Issuing…"
+								/>
+							) : null}
+							{order.grantCard?.status === HcbGrantCardStatus.FAILED
+							|| order.grantCard?.status === HcbGrantCardStatus.SKIPPED ? (
+								<ActionButton
+									action={() => rpc.admin.shop.issueOrderGrantCard({ id: order.id })}
+									confirm={issueConfirm}
+									label="Retry"
+									pendingLabel="Issuing…"
+								/>
+							) : null}
+							{order.grantCard
+							&& (order.grantCard.status === HcbGrantCardStatus.AMBIGUOUS
+								|| order.grantCard.status === HcbGrantCardStatus.FAILED
+								|| order.grantCard.status === HcbGrantCardStatus.PENDING) ? (
+								<ActionButton
+									action={() => rpc.admin.shop.reconcileShopGrantCard({ id: grantCard?.id ?? "" })}
+									label="Check HCB"
+									pendingLabel="Checking…"
+								/>
+							) : null}
+							{order.grantCard?.hcbCardGrantId
+							&& order.grantCard.status === HcbGrantCardStatus.ISSUED
+							&& !order.grantCard.merchantLockReleased ? (
+								<ActionButton
+									action={() => rpc.admin.shop.releaseShopGrantCardLock({ id: grantCard?.id ?? "" })}
+									confirm="Release only this card from its item's merchant list? It can then be spent at any merchant. The item and its other cards keep their list."
+									label="Release merchant lock"
+									pendingLabel="Releasing…"
+								/>
+							) : null}
+							{order.grantCard?.hcbCardGrantId
+							&& order.grantCard.status !== HcbGrantCardStatus.CANCELED
+							&& order.grantCard.status !== HcbGrantCardStatus.RETURNED ? (
+								<ActionButton
+									action={() => rpc.admin.shop.cancelShopGrantCard({ id: grantCard?.id ?? "" })}
+									confirm="Cancel this HCB card grant? Its remaining balance goes back to the organisation, and the order will not be paid again automatically."
+									label="Cancel card"
+									pendingLabel="Cancelling…"
+									variant="danger"
+								/>
+							) : null}
+						</div>
+					</ManageSection>
+				) : null}
 
 				<ManageSection title="Vendor orders">
 					<OrderPurchases orderId={order.id} />

@@ -1961,6 +1961,10 @@
 		gap: 1.5rem;
 		padding: 1rem 1.1rem;
 	}
+	/* An order's sections keep their own heights, so the long vendor form does not stretch the grant card's column into a tall empty box. */
+	.hl-manage-panel.hl-order-panel {
+		align-items: start;
+	}
 	.hl-manage-panel h3 {
 		margin: 0 0 0.45rem;
 		font-size: 0.82rem;
