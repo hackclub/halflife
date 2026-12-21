@@ -94,7 +94,7 @@ export async function getDisputeView(id: string, viewer: DisputeViewer) {
 			})),
 			note: dispute.note,
 			openedAt: dispute.createdAt.toISOString(),
-			outcome: dispute.outcome as ReviewDisputeOutcome | null,
+			outcome: dispute.outcome,
 			resolvedAt: dispute.resolvedAt?.toISOString() ?? null,
 			resolvedByName: dispute.resolvedByName,
 		},

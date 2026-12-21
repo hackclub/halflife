@@ -122,7 +122,7 @@ export const reviewDisputesRouter = {
 			return {
 				items: rows
 					.slice(offset, offset + limit)
-					.map(({ participantEmail, participantName, participantSlackId, ...row }) => ({
+					.map(({ participantEmail: _email, participantName: _name, participantSlackId: _slackId, ...row }) => ({
 						...row,
 						createdAt: row.createdAt.toISOString(),
 						lastActivityAt: row.lastActivityAt.toISOString(),

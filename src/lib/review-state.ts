@@ -156,11 +156,11 @@ export const findDisputedReview = <T extends { createdAt: Date; pass: string; re
 	openedAt: Date,
 ): T | undefined =>
 	reviews
-		.filter(
+		.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+		.find(
 			review =>
 				review.pass === "FINAL" && review.result !== "APPROVED" && review.createdAt.getTime() <= openedAt.getTime(),
 		)
-		.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
 
 /** One hand-in folded into a dispute timeline at its own time: a later hand-in reads as a resubmission, an earlier one as the original hand-in. */
 export interface DisputeResubmission {
