@@ -1,6 +1,6 @@
 import "server-only"
 import { Kysely, PostgresDialect } from "kysely"
-import { Pool, types } from "pg"
+import { defaults, Pool, types } from "pg"
 import { describeDatabaseError } from "@/lib/db-error"
 import { parseDbTimestamp } from "@/lib/time"
 
@@ -25,6 +25,8 @@ const BUILD_TIME_DATABASE_URL = "postgresql://placeholder:placeholder@localhost:
 
 // pg reads `timestamp without time zone` as local time by default; the schema stores every instant as UTC, so the parser is replaced for this process. `builtins.TIMESTAMP` is PostgreSQL's OID for that type (1114).
 types.setTypeParser(types.builtins.TIMESTAMP, parseDbTimestamp)
+// The write half of the same contract. Without it pg writes a `Date` as local wall time, which Postgres then stores in a `timestamp without time zone` column with the offset dropped: on a laptop east of UTC, a row written at 16:08 UTC reads back as 11:08 and is already expired. A ten-minute OAuth code or a session would not survive its first minute there. On a UTC host the two halves already agree, so this changes nothing in production.
+defaults.parseInputDatesAsUTC = true
 
 const createPool = () => {
 	const connectionString = process.env.DATABASE_URL

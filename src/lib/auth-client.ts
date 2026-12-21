@@ -1,4 +1,5 @@
 "use client"
+import { oauthProviderClient } from "@better-auth/oauth-provider/client"
 import { createAuthClient } from "better-auth/react"
 
 /**
@@ -6,6 +7,8 @@ import { createAuthClient } from "better-auth/react"
  */
 export const authClient = createAuthClient({
 	baseURL: process.env.NEXT_PUBLIC_APP_URL,
+	// Carries an MCP client's signed authorize request through sign-in and consent (see app/oauth). It adds nothing to a request whose page has no signed query.
+	plugins: [oauthProviderClient()],
 })
 
 export const { signOut, useSession } = authClient
