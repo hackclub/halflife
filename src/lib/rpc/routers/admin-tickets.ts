@@ -1,10 +1,13 @@
+import { mcp } from "@orpc/mcp"
 import { z } from "zod"
 import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { STALE_AFTER_DAYS } from "@/lib/help-ticket-close"
+import { paginationQuery } from "@/lib/pagination"
 import { Permission } from "@/lib/permissions"
+import { type HelpTicketRow, listHelpTickets as listTicketRows } from "@/lib/queries/admin-tickets"
 import { logGateAudit } from "@/lib/rpc/router-helpers"
-import { writePermissionProcedure } from "@/lib/rpc/server"
+import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { closeHelpTicketAsStaff, closeStaleHelpTickets } from "@/lib/site/ticket-close"
 import { DAY_MS } from "@/lib/time"
 
@@ -13,6 +16,27 @@ import { DAY_MS } from "@/lib/time"
  */
 
 const manageTickets = writePermissionProcedure(Permission.MANAGE_USERS)
+const viewTickets = permissionProcedure(Permission.VIEW_USERS)
+
+const helpTicketsListQuery = paginationQuery.extend({
+	status: z.enum(["all", "closed", "open"]).default("open"),
+})
+
+/** A ticket as the tools return it: dates as ISO text, and each person named where an account holds their Slack ID. */
+function toTicketJson(ticket: HelpTicketRow) {
+	return {
+		author: ticket.author,
+		authorSlackId: ticket.authorSlackId,
+		closedBy: ticket.closedBy,
+		closedBySlackId: ticket.closedBySlackId,
+		closeReason: ticket.closeReason,
+		createdAt: ticket.createdAt.toISOString(),
+		helpChannel: ticket.helpChannel,
+		helpTs: ticket.helpTs,
+		id: ticket.id,
+		resolvedAt: ticket.resolvedAt?.toISOString() ?? null,
+	}
+}
 
 const closeTicketInput = z.object({
 	helpChannel: z.string().min(1),
@@ -56,4 +80,21 @@ export const adminTicketsRouter = {
 			})
 		return { closed: closed.length }
 	}),
+	/**
+	 * One page of help tickets, as the admin tickets page lists them. Open tickets come oldest first, so the longest-waiting question leads; closed ones most recently closed first.
+	 */
+	listHelpTickets: viewTickets
+		.meta(
+			mcp.tool({
+				annotations: { readOnlyHint: true },
+				description:
+					"List help tickets (participant questions asked in Slack). status: open (default, oldest first), closed (most recently closed first), or all. Each item has the asker and, where set, who closed it and why. Pass nextCursor back as cursor for the next page.",
+			}),
+		)
+		.input(helpTicketsListQuery)
+		.handler(async ({ input }) => {
+			const { cursor, limit, status } = input
+			const page = await listTicketRows(status, { cursor, limit })
+			return { items: page.items.map(toTicketJson), nextCursor: page.nextCursor }
+		}),
 }
