@@ -5,9 +5,9 @@ import { IconX } from "@/components/platform/icons"
 import { Modal, ModalTitle } from "@/components/platform/modals/Modal"
 import { setNpsNudgeActive } from "@/components/platform/modals/nps-nudge"
 import { Button, Field, Panel, TextArea } from "@/components/platform/ui"
-import { useStoredValue, writeStored } from "@/lib/browser-state"
+import { useNow, useStoredValue, writeStored } from "@/lib/browser-state"
 import { cx } from "@/lib/cx"
-import { CURRENT_NPS_ROUND } from "@/lib/nps"
+import { CURRENT_NPS_ROUND, canDismissNpsCard } from "@/lib/nps"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
 import { NPS_TEXT_MIN_LENGTH } from "@/lib/schemas/nps"
 
@@ -73,13 +73,14 @@ const isLongEnough = (text: string) => text.trim().length >= NPS_TEXT_MIN_LENGTH
 /**
  * The NPS flow in two steps, so the dashboard never opens with a wall of fields.
  *
- * The score is the gate: a blocking modal with only the 0-10 picker, and nothing behind it reachable until a score is saved. The text answers are optional: once the score is in, a small card floats in the bottom-right corner, and clicking it opens them in a popup that can be closed. The score can be changed there, defaulted to the one already saved. Dismissing the card hides it on this device for the round.
+ * The score is the gate: a blocking modal with only the 0-10 picker, and nothing behind it reachable until a score is saved. The text answers are optional: once the score is in, a small card floats in the bottom-right corner, and clicking it opens them in a popup that can be closed. The score can be changed there, defaulted to the one already saved. Twelve hours after the score, the card can be dismissed, which hides it on this device for the round.
  */
 export function NpsGate() {
 	const [loaded, setLoaded] = useState(false)
 	const [skipped, setSkipped] = useState(false)
 	const [score, setScore] = useState<number | null>(null)
 	const [textsDone, setTextsDone] = useState(false)
+	const [scoredAt, setScoredAt] = useState<number | null>(null)
 	const [draft, setDraft] = useState<number | null>(null)
 	const [savingScore, setSavingScore] = useState(false)
 	const [scoreError, setScoreError] = useState<string | null>(null)
@@ -90,6 +91,7 @@ export function NpsGate() {
 	const [textsError, setTextsError] = useState<string | null>(null)
 	const [textsOpen, setTextsOpen] = useState(false)
 	const dismissed = useStoredValue(NUDGE_DISMISSED_KEY) === "1"
+	const now = useNow(60_000)
 
 	useEffect(() => {
 		let cancelled = false
@@ -101,6 +103,7 @@ export function NpsGate() {
 				if ("skipped" in payload) setSkipped(true)
 				if (typeof payload.score === "number") setScore(payload.score)
 				if (payload.textsDone) setTextsDone(true)
+				if ("scoredAt" in payload && typeof payload.scoredAt === "number") setScoredAt(payload.scoredAt)
 			} catch {
 				// Unreachable status never blocks, for the reason above.
 				if (!cancelled) setSkipped(true)
@@ -115,6 +118,7 @@ export function NpsGate() {
 
 	const needsScore = loaded && !skipped && score === null
 	const showNudge = loaded && !skipped && score !== null && !textsDone && !dismissed
+	const dismissible = now !== null && canDismissNpsCard(scoredAt, now.getTime())
 	const selectedTextsScore = textsScore ?? score
 	const doingWellShort = isTooShort(doingWell)
 	const improveShort = isTooShort(improve)
@@ -137,6 +141,7 @@ export function NpsGate() {
 		try {
 			await rpc.me.submitNpsScore({ howLikelyRecommend: draft })
 			setScore(draft)
+			setScoredAt(Date.now())
 		} catch (err) {
 			// A refusal carries the server's reason; anything without a code never arrived.
 			setScoreError(
@@ -211,7 +216,7 @@ export function NpsGate() {
 					radius={16}
 				>
 					<button
-						className="block w-full rounded-2xl p-4 pr-11 text-left"
+						className={cx("block w-full rounded-2xl p-4 text-left", dismissible && "pr-11")}
 						onClick={() => setTextsOpen(true)}
 						type="button"
 					>
@@ -223,15 +228,17 @@ export function NpsGate() {
 							What&apos;s going well, what could be better – only if you want to.
 						</span>
 					</button>
-					<button
-						aria-label="Dismiss the feedback card"
-						className="absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-lg text-navy-soft transition-colors hover:bg-black/5 hover:text-navy"
-						onClick={() => writeStored(NUDGE_DISMISSED_KEY, "1")}
-						title="Dismiss"
-						type="button"
-					>
-						<IconX className="text-sm" />
-					</button>
+					{dismissible && (
+						<button
+							aria-label="Dismiss the feedback card"
+							className="absolute top-2.5 right-2.5 grid size-7 place-items-center rounded-lg text-navy-soft transition-colors hover:bg-black/5 hover:text-navy"
+							onClick={() => writeStored(NUDGE_DISMISSED_KEY, "1")}
+							title="Dismiss"
+							type="button"
+						>
+							<IconX className="text-sm" />
+						</button>
+					)}
 				</Panel>
 			)}
 

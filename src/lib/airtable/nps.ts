@@ -137,7 +137,7 @@ async function findRoundRow(config: AirtableConfig, userId: string): Promise<Air
 	return page.records[0] ?? null
 }
 
-export type NpsState = { score: number | null; textsDone: boolean } | { skipped: string }
+export type NpsState = ReturnType<typeof npsStateOf> | { skipped: string }
 
 /**
  * Where the caller stands in the current round. The score gates the dashboard, and the corner card offers the texts until one of them is saved.
@@ -154,6 +154,7 @@ export async function readNpsState(userId: string): Promise<NpsState> {
 		const row = await findRoundRow(config, userId)
 		if (!row) return npsStateOf(null)
 		return npsStateOf({
+			answeredAt: row.fields[fieldKey(NPS.answeredAt)],
 			howDoingWell: row.fields[fieldKey(NPS.howDoingWell)],
 			howImprove: row.fields[fieldKey(NPS.howImprove)],
 			score: row.fields[fieldKey(NPS.score)],

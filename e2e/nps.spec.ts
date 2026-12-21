@@ -41,7 +41,9 @@ test("the NPS follow-up opens from the corner card, can be closed, and keeps the
 
 test("dismissing the NPS corner card keeps it hidden", async ({ openAs }) => {
 	const { page } = await openAs({ onboarding: "complete" })
-	await page.route("**/api/rpc/me/npsState", route => route.fulfill({ json: { json: { score: 7, textsDone: false } } }))
+	await page.route("**/api/rpc/me/npsState", route =>
+		route.fulfill({ json: { json: { score: 7, scoredAt: Date.now() - 13 * 60 * 60 * 1000, textsDone: false } } }),
+	)
 
 	await page.goto("/dashboard")
 
@@ -53,4 +55,16 @@ test("dismissing the NPS corner card keeps it hidden", async ({ openAs }) => {
 	await page.reload()
 	await state
 	await expect(card).toHaveCount(0)
+})
+
+test("the NPS corner card cannot be dismissed just after scoring", async ({ openAs }) => {
+	const { page } = await openAs({ onboarding: "complete" })
+	await page.route("**/api/rpc/me/npsState", route =>
+		route.fulfill({ json: { json: { score: 7, scoredAt: Date.now(), textsDone: false } } }),
+	)
+
+	await page.goto("/dashboard")
+
+	await expect(page.getByRole("button", { name: /Got 30 seconds to say more/ })).toBeVisible()
+	await expect(page.getByRole("button", { name: "Dismiss the feedback card" })).toHaveCount(0)
 })
