@@ -438,13 +438,7 @@ export function formatProgramDate(date: Date, timeZone: string): string {
 // ─── Access gates ────────────────────────────────────────────────────────────
 
 export type SubmissionAccessReason =
-	| "OPEN"
-	| "USER_EXTENSION"
-	| "PROJECT_EXTENSION"
-	| "WEEK_EXTENSION"
-	| "ADMIN"
-	| "CLOSED"
-	| "NOT_STARTED"
+	"OPEN" | "USER_EXTENSION" | "PROJECT_EXTENSION" | "WEEK_EXTENSION" | "ADMIN" | "CLOSED" | "NOT_STARTED"
 
 export interface SubmissionAccess {
 	closesAt: Date | null
