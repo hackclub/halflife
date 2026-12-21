@@ -133,6 +133,7 @@ async function SeasonTab() {
 						autoTakedownReportThreshold: settings.autoTakedownReportThreshold,
 						buildSubmissionsLastDay: settings.buildSubmissionsLastDay,
 						designSubmissionsLastDay: settings.designSubmissionsLastDay,
+						grantReissueEnabled: settings.grantReissueEnabled,
 						programTimezone: settings.programTimezone,
 						repoSyncEnabled: settings.repoSyncEnabled,
 						reviewClaimTtlMinutes: settings.reviewClaimTtlMinutes,

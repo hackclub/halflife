@@ -14,6 +14,7 @@ import {
 	matchLegacyProject,
 	memoKind,
 	moneyBackCents,
+	refundSweptCents,
 	returnedBy,
 	returnedById,
 	returnedByMaker,
@@ -379,5 +380,31 @@ describe("spentFromReturn", () => {
 
 	test("a return larger than what was granted is not a spend figure", () => {
 		expect(spentFromReturn(1000, 1200)).toBeNull()
+	})
+})
+
+describe("refundSweptCents", () => {
+	const returned = disbursement({
+		amountCents: 276,
+		createdAt: "2026-12-16T00:00:00.000Z",
+		memo: "Returning canceled grant to Ellie",
+		senderId: "usr_maker",
+	})
+	const swept = disbursement({
+		amountCents: 2724,
+		createdAt: "2026-12-21T00:00:00.000Z",
+		memo: "Return of funds from canceled grant to Ellie",
+		senderId: HCB_SYSTEM_USER_ID,
+	})
+
+	test("counts what HCB swept back after the maker's return", () => {
+		expect(refundSweptCents([swept, returned])).toBe(2724)
+	})
+
+	test("ignores a return with no later sweep, an earlier sweep and a person's takeback", () => {
+		expect(refundSweptCents([returned])).toBe(0)
+		expect(refundSweptCents([returned, { ...swept, createdAt: "2026-12-01T00:00:00.000Z" }])).toBe(0)
+		expect(refundSweptCents([returned, { ...swept, senderId: "usr_team" }])).toBe(0)
+		expect(refundSweptCents([swept])).toBe(0)
 	})
 })

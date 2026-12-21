@@ -1,0 +1,180 @@
+[
+  {
+    "id": "column.public.hcb_grant_card.reissueOfId",
+    "label": "Add column \"reissueOfId\" to \"hcb_grant_card\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "reissueOfId",
+        "table": "hcb_grant_card"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"reissueOfId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hcb_grant_card",
+          "reissueOfId"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"reissueOfId\" on \"hcb_grant_card\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"reissueOfId\"",
+        "sql": "ALTER TABLE \"public\".\"hcb_grant_card\" ADD COLUMN \"reissueOfId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"reissueOfId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hcb_grant_card",
+          "reissueOfId"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"reissueOfId\" on \"hcb_grant_card\""
+        }
+      },
+      {
+        "description": "verify column \"reissueOfId\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "hcb_grant_card",
+          "reissueOfId",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.program_settings.grantReissueEnabled",
+    "label": "Add column \"grantReissueEnabled\" to \"program_settings\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "grantReissueEnabled",
+        "table": "program_settings"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"grantReissueEnabled\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"grantReissueEnabled\" on \"program_settings\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"grantReissueEnabled\"",
+        "sql": "ALTER TABLE \"public\".\"program_settings\" ADD COLUMN \"grantReissueEnabled\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"grantReissueEnabled\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"grantReissueEnabled\" on \"program_settings\""
+        }
+      },
+      {
+        "description": "verify column \"grantReissueEnabled\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"grantReissueEnabled\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "program_settings",
+          "grantReissueEnabled",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.hcb_grant_card.hcb_grant_card_reissueOfId_key",
+    "label": "Create index \"hcb_grant_card_reissueOfId_key\" on \"hcb_grant_card\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "hcb_grant_card_reissueOfId_key",
+        "table": "hcb_grant_card"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"hcb_grant_card_reissueOfId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"hcb_grant_card_reissueOfId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"hcb_grant_card_reissueOfId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"hcb_grant_card_reissueOfId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"hcb_grant_card_reissueOfId_key\" ON \"public\".\"hcb_grant_card\" (\"reissueOfId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"hcb_grant_card_reissueOfId_key\" exists on \"hcb_grant_card\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"hcb_grant_card_reissueOfId_key\"",
+          "i",
+          "I",
+          "\"public\".\"hcb_grant_card\"",
+          "btree",
+          "[\"reissueOfId\"]"
+        ]
+      }
+    ]
+  }
+]

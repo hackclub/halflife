@@ -19,6 +19,7 @@ export function ProgramSettingsForm({
 		shopGraceDays: number
 		reviewClaimTtlMinutes: number
 		airtableSyncEnabled: boolean
+		grantReissueEnabled: boolean
 		repoSyncEnabled: boolean
 	}
 }>) {
@@ -39,6 +40,7 @@ export function ProgramSettingsForm({
 						autoTakedownReportThreshold: form.autoTakedownReportThreshold,
 						buildSubmissionsLastDay: form.buildSubmissionsLastDay,
 						designSubmissionsLastDay: form.designSubmissionsLastDay,
+						grantReissueEnabled: form.grantReissueEnabled,
 						programTimezone: form.programTimezone,
 						repoSyncEnabled: form.repoSyncEnabled,
 						reviewClaimTtlMinutes: form.reviewClaimTtlMinutes,
@@ -139,6 +141,15 @@ export function ProgramSettingsForm({
 					type="checkbox"
 				/>
 				<span>Sync devlogs and BOMs to repos</span>
+			</label>
+
+			<label className="hl-row" style={{ gap: "0.5rem" }}>
+				<input
+					checked={form.grantReissueEnabled}
+					onChange={e => setForm({ ...form, grantReissueEnabled: e.target.checked })}
+					type="checkbox"
+				/>
+				<span>Reissue refunds on returned grant cards (sends real money)</span>
 			</label>
 
 			<div className="hl-field-pair">
