@@ -6,6 +6,8 @@ import type { PrizeCardTopUpPreview } from "@/lib/prize-card-topup"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { useAction } from "@/lib/use-action"
 
+const coinsText = (count: number) => (count === 1 ? "1 coin" : `${count} coins`)
+
 /**
  * Top one issued prize card up by a typed amount, from the fulfilment sheet.
  *
@@ -42,7 +44,9 @@ export function PrizeTopUpForm({ cardId }: Readonly<{ cardId: string }>) {
 			data => {
 				setPreview(null)
 				setAmount("")
-				setDone(`Topped up by ${formatUsd(data.amountCents / 100)}; ${data.chargedCoins} coins taken from the maker`)
+				setDone(
+					`Topped up by ${formatUsd(data.amountCents / 100)}; ${coinsText(data.chargedCoins)} taken from the maker`,
+				)
 			},
 		)
 	}
@@ -76,11 +80,11 @@ export function PrizeTopUpForm({ cardId }: Readonly<{ cardId: string }>) {
 						{formatUsd(preview.grantedAfterCents / 100)} after this.
 					</p>
 					<p>
-						Topping up {formatUsd(preview.amountCents / 100)} takes {preview.chargedCoins} coins from the maker&rsquo;s
-						balance (they have {preview.spendableCoins}).
+						Topping up {formatUsd(preview.amountCents / 100)} takes {coinsText(preview.chargedCoins)} from the
+						maker&rsquo;s balance (they have {preview.spendableCoins}).
 					</p>
 					<Button disabled={busy !== null} onClick={confirmTopUp} type="button" variant="primary">
-						{busy === "topup" ? "Topping up…" : `Top up and take ${preview.chargedCoins} coins`}
+						{busy === "topup" ? "Topping up…" : `Top up and take ${coinsText(preview.chargedCoins)}`}
 					</Button>
 				</div>
 			) : null}
