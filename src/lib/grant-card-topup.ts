@@ -18,6 +18,8 @@ import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
  * What is new is the price: a top-up within the tier grant plus its $3 margin is the org's money, and past that the excess is charged to the maker in coins at a dollar a coin (see `grant-card-topup-policy`).
  * Coins are taken before anything is sent, so a maker who cannot cover the excess is refused while refusing is still free.
  * A top-up HCB definitely did not land is refunded to the pots it came from; one whose outcome cannot be read back stays charged and is audited as unknown, because un-charging a maker for money that did land would pay them twice.
+ *
+ * The coin taking, the send and its read back are shared with the prize-card top-up (`prize-card-topup`), so both price and send the same way.
  */
 
 export interface GrantCardTopUpPreview {
@@ -49,6 +51,20 @@ interface TopUpPlan extends GrantCardTopUpPreview {
 interface Admin {
 	email: string | null
 	id: string
+}
+
+/** The coins one top-up takes from its maker, and what its ledger rows and refund say they were for. */
+export interface CoinCharge {
+	coins: number
+	makerId: string
+	/** The ledger note for the coins taken. */
+	note: string
+	/** The project a design card's top-up is for. Null for a prize card: its ledger rows stay unlinked, because the ledger allows one such row per order and kind. */
+	projectId: string | null
+	/** The ledger note for the coins given back when HCB definitely did not land the top-up. */
+	refundNote: string
+	/** The message a maker who cannot cover the coins is refused with, given their balance. */
+	shortfall(balance: number): string
 }
 
 /** Load the card and its project, then read HCB fresh: what the grant holds now, and whether HCB still names the maker as its owner. */
@@ -149,19 +165,17 @@ export async function previewGrantCardTopUp(id: string, amountCents: number): Pr
 	return toPreview(await loadTopUpPlan(id, amountCents))
 }
 
-/** Take the excess from the maker's coins, spendable pot first then banked, exactly as a shop purchase does. Returns what each pot paid, which is what a refund gives back. */
-function debitCoins(plan: TopUpPlan, admin: Admin): Promise<{ bucket: CoinBucket; amount: number }[]> {
-	if (plan.chargedCoins === 0) return Promise.resolve([])
+/**
+ * Take the charge's coins from the maker, spendable pot first then banked, exactly as a shop purchase does. Returns what each pot paid, which is what a refund gives back.
+ */
+export function debitCoins(charge: CoinCharge, admin: Admin): Promise<{ bucket: CoinBucket; amount: number }[]> {
+	if (charge.coins === 0) return Promise.resolve([])
 	return db.transaction(async tx => {
-		await lockUserCredit(tx, plan.makerId)
-		const balances: Balances = await getBalances(tx, plan.makerId)
-		if (balances.total < plan.chargedCoins)
-			throw new HttpError(
-				"INSUFFICIENT_CREDIT",
-				`This top-up puts ${formatUsd(plan.excessCents / 100)} past the tier limit, which is ${plan.chargedCoins} coins, and the maker has ${balances.total}. Top up less, or not at all`,
-			)
+		await lockUserCredit(tx, charge.makerId)
+		const balances: Balances = await getBalances(tx, charge.makerId)
+		if (balances.total < charge.coins) throw new HttpError("INSUFFICIENT_CREDIT", charge.shortfall(balances.total))
 		const debited: { bucket: CoinBucket; amount: number }[] = []
-		let remaining = plan.chargedCoins
+		let remaining = charge.coins
 		for (const bucket of [CoinBucket.SPENDABLE, CoinBucket.BANKED]) {
 			if (remaining <= 0) break
 			const available = bucket === CoinBucket.SPENDABLE ? balances.spendable : balances.banked
@@ -172,39 +186,98 @@ function debitCoins(plan: TopUpPlan, admin: Admin): Promise<{ bucket: CoinBucket
 				bucket,
 				createdById: admin.id,
 				kind: LedgerKind.PARTS_TOP_UP,
-				note: `Grant card top-up of ${formatUsd(plan.amountCents / 100)} past the Tier ${plan.tier} limit`,
-				themeProjectId: plan.projectId,
-				userId: plan.makerId,
+				note: charge.note,
+				themeProjectId: charge.projectId,
+				userId: charge.makerId,
 			})
 			debited.push({ amount, bucket })
 			remaining -= amount
 		}
 		if (remaining > 0)
-			throw new HttpError("INSUFFICIENT_CREDIT", `The maker is ${remaining} coins short of this top-up's excess`)
+			throw new HttpError("INSUFFICIENT_CREDIT", `The maker is ${remaining} coins short of this top-up's cost`)
 		return debited
 	})
 }
 
 /** Give a failed top-up's coins back to the pots they came from, so each pot is made whole rather than the total merely agreeing. */
-async function refundCoins(
-	plan: TopUpPlan,
+export async function refundCoins(
+	charge: CoinCharge,
 	admin: Admin,
 	debited: { bucket: CoinBucket; amount: number }[],
 ): Promise<void> {
 	if (debited.length === 0) return
 	await db.transaction(async tx => {
-		await lockUserCredit(tx, plan.makerId)
+		await lockUserCredit(tx, charge.makerId)
 		for (const { amount, bucket } of debited)
 			await appendLedgerEntry(tx, {
 				amount,
 				bucket,
 				createdById: admin.id,
 				kind: LedgerKind.PARTS_TOP_UP,
-				note: `Refund: the grant card top-up of ${formatUsd(plan.amountCents / 100)} did not land on HCB`,
-				themeProjectId: plan.projectId,
-				userId: plan.makerId,
+				note: charge.refundNote,
+				themeProjectId: charge.projectId,
+				userId: charge.makerId,
 			})
 	})
+}
+
+/** How one top-up sent to HCB ended. `landed` is null when HCB could not say, and the coins then stay taken until someone checks the grant on HCB. */
+export type GrantCardTopUpSend =
+	| { error: null; landed: true; note: string | null; transactionId: string | null }
+	| { error: string; landed: false }
+	| { error: string; landed: null; note: string }
+
+/**
+ * Send one top-up to HCB and say what landed. Shared by the design and prize top-ups.
+ *
+ * A refusal or a lost response is read back: a grant at or past `grantedAfterCents` landed, one still at `grantedCents` did not, and any other amount is unknown.
+ */
+export async function sendGrantCardTopUp(input: {
+	amountCents: number
+	cardEmail: string
+	grantHashid: string
+	grantedAfterCents: number
+	grantedCents: number
+}): Promise<GrantCardTopUpSend> {
+	try {
+		const answered = await topUpCardGrant(fullGrantId(input.grantHashid), input.amountCents)
+		const ownerChanged = answered.ownerEmail !== null && !sameEmail(answered.ownerEmail, input.cardEmail)
+		return {
+			error: null,
+			landed: true,
+			note: ownerChanged ? "HCB now reports a different owner for this grant. Check it on HCB" : null,
+			transactionId: answered.transactionId,
+		}
+	} catch (err) {
+		const after = await readCardGrantSpend(fullGrantId(input.grantHashid)).catch(() => null)
+		const afterAmount = after?.amountCents ?? null
+		if (afterAmount !== null && afterAmount >= input.grantedAfterCents)
+			return { error: null, landed: true, note: "Landed although HCB's response was lost", transactionId: null }
+		if (afterAmount === input.grantedCents)
+			return {
+				error: `${messageOf(err)}. No top-up landed and the maker's coins were refunded, so it is safe to retry`,
+				landed: false,
+			}
+		return {
+			error: `${messageOf(err)}. HCB could not confirm whether the top-up landed, and the maker's coins stay subtracted until someone checks the grant on HCB`,
+			landed: null,
+			note: "HCB could not confirm whether this top-up landed. Check the grant on HCB before retrying",
+		}
+	}
+}
+
+/** The charge a design card's top-up takes: the excess past its tier limit. */
+function designCharge(plan: TopUpPlan): CoinCharge {
+	const usd = formatUsd(plan.amountCents / 100)
+	return {
+		coins: plan.chargedCoins,
+		makerId: plan.makerId,
+		note: `Grant card top-up of ${usd} past the Tier ${plan.tier} limit`,
+		projectId: plan.projectId,
+		refundNote: `Refund: the grant card top-up of ${usd} did not land on HCB`,
+		shortfall: balance =>
+			`This top-up puts ${formatUsd(plan.excessCents / 100)} past the tier limit, which is ${plan.chargedCoins} coins, and the maker has ${balance}. Top up less, or not at all`,
+	}
 }
 
 /** The audit row for a top-up that landed, or for one whose landing could not be read back. Written with its own transaction, after HCB has answered. */
@@ -249,40 +322,24 @@ async function recordTopUp(
  */
 export async function topUpGrantCard(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
 	const plan = await loadTopUpPlan(id, amountCents)
-	const debited = await debitCoins(plan, admin)
+	const debited = await debitCoins(designCharge(plan), admin)
 
-	const sent: { transactionId: string | null } = { transactionId: null }
-	let note: string | null = null
-	try {
-		const answered = await topUpCardGrant(fullGrantId(plan.grantHashid), amountCents)
-		sent.transactionId = answered.transactionId
-		if (answered.ownerEmail !== null && !sameEmail(answered.ownerEmail, plan.cardEmail))
-			note = "HCB now reports a different owner for this grant. Check it on HCB"
-	} catch (err) {
-		// A refusal or a lost response: either way HCB is read back before any coin moves back or is reported as spent.
-		const after = await readCardGrantSpend(fullGrantId(plan.grantHashid)).catch(() => null)
-		const afterAmount = after?.amountCents ?? null
-		if (afterAmount !== null && afterAmount >= plan.grantedAfterCents) note = "Landed although HCB's response was lost"
-		else if (afterAmount === plan.grantedCents) {
-			await refundCoins(plan, admin, debited)
-			throw new HttpError(
-				"INTERNAL",
-				`${messageOf(err)}. No top-up landed and the maker's coins were refunded, so it is safe to retry`,
-			)
-		} else {
-			await recordTopUp(
-				plan,
-				admin,
-				null,
-				"HCB could not confirm whether this top-up landed. Check the grant on HCB before retrying",
-			)
-			throw new HttpError(
-				"CONFLICT",
-				`${messageOf(err)}. HCB could not confirm whether the top-up landed, and the maker's coins stay subtracted until someone checks the grant on HCB`,
-			)
+	const sent = await sendGrantCardTopUp({
+		amountCents,
+		cardEmail: plan.cardEmail,
+		grantedAfterCents: plan.grantedAfterCents,
+		grantedCents: plan.grantedCents,
+		grantHashid: plan.grantHashid,
+	})
+	if (!sent.landed) {
+		if (sent.landed === false) {
+			await refundCoins(designCharge(plan), admin, debited)
+			throw new HttpError("INTERNAL", sent.error)
 		}
+		await recordTopUp(plan, admin, null, sent.note)
+		throw new HttpError("CONFLICT", sent.error)
 	}
 
-	await recordTopUp(plan, admin, sent.transactionId, note)
+	await recordTopUp(plan, admin, sent.transactionId, sent.note)
 	return { ...toPreview(plan), transactionId: sent.transactionId }
 }
