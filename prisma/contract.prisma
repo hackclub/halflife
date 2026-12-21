@@ -134,6 +134,171 @@ namespace public {
     @@map("account")
   }
 
+  /// better-auth's signing keys for the OAuth provider (the MCP plugin's JWT plugin).
+  model Jwks {
+    id         String             @id
+    publicKey  String
+    privateKey String
+    createdAt  TimestampString(3) @default(now())
+    expiresAt  TimestampString(3)?
+    alg        String?
+    crv        String?
+
+    @@map("jwks")
+  }
+
+  /// A client registered with the MCP server's OAuth provider (CIMD or dynamic registration).
+  model OauthClient {
+    id                               String              @id
+    clientId                         String              @unique
+    clientSecret                     String?
+    clientDiscoveryId                String?
+    disabled                         Boolean?
+    skipConsent                      Boolean?
+    enableEndSession                 Boolean?
+    subjectType                      String?
+    scopes                           String?
+    clientCredentialsScopes          String?
+    userId                           String?
+    createdAt                        TimestampString(3)?
+    updatedAt                        TimestampString(3)?
+    name                             String?
+    uri                              String?
+    icon                             String?
+    contacts                         String?
+    tos                              String?
+    policy                           String?
+    softwareId                       String?
+    softwareVersion                  String?
+    softwareStatement                String?
+    redirectUris                     String
+    postLogoutRedirectUris           String?
+    backchannelLogoutUri             String?
+    backchannelLogoutSessionRequired Boolean?
+    tokenEndpointAuthMethod          String?
+    applicationType                  String?
+    jwks                             String?
+    jwksUri                          String?
+    grantTypes                       String?
+    responseTypes                    String?
+    requirePKCE                      Boolean?
+    dpopBoundAccessTokens            Boolean?
+    referenceId                      String?
+    metadata                         Jsonb?
+
+    @@index([userId], map: "oauthClient_userId_idx")
+    @@map("oauthClient")
+  }
+
+  /// An RFC 8707 resource (the MCP endpoint) that tokens can be issued for.
+  model OauthResource {
+    id                            String              @id
+    identifier                    String              @unique
+    name                          String
+    accessTokenTtl                Int?
+    refreshTokenTtl               Int?
+    signingAlgorithm              String?
+    signingKeyId                  String?
+    allowedScopes                 String?
+    customClaims                  Jsonb?
+    dpopBoundAccessTokensRequired Boolean?
+    disabled                      Boolean?
+    createdAt                     TimestampString(3)?
+    updatedAt                     TimestampString(3)?
+    policyVersion                 Int?
+    metadata                      Jsonb?
+
+    @@map("oauthResource")
+  }
+
+  model OauthClientResource {
+    id         String             @id
+    clientId   String
+    resourceId String
+    metadata   Jsonb?
+    createdAt  TimestampString(3)?
+
+    @@index([clientId], map: "oauthClientResource_clientId_idx")
+    @@index([resourceId], map: "oauthClientResource_resourceId_idx")
+    @@map("oauthClientResource")
+  }
+
+  model OauthRefreshToken {
+    id                       String              @id
+    token                    String              @unique
+    clientId                 String
+    sessionId                String?
+    userId                   String
+    referenceId              String?
+    authorizationCodeId      String?
+    resources                String?
+    requestedUserInfoClaims  String?
+    expiresAt                TimestampString(3)
+    createdAt                TimestampString(3)
+    revoked                  TimestampString(3)?
+    rotatedAt                TimestampString(3)?
+    rotationReplayResponse   String?
+    rotationReplayExpiresAt  TimestampString(3)?
+    authTime                 TimestampString(3)?
+    confirmation             Jsonb?
+    scopes                   String
+
+    @@index([clientId], map: "oauthRefreshToken_clientId_idx")
+    @@index([sessionId], map: "oauthRefreshToken_sessionId_idx")
+    @@index([userId], map: "oauthRefreshToken_userId_idx")
+    @@index([authorizationCodeId], map: "oauthRefreshToken_authorizationCodeId_idx")
+    @@map("oauthRefreshToken")
+  }
+
+  model OauthAccessToken {
+    id                      String              @id
+    token                   String              @unique
+    clientId                String
+    sessionId               String?
+    userId                  String?
+    referenceId             String?
+    authorizationCodeId     String?
+    resources               String?
+    requestedUserInfoClaims String?
+    refreshId               String?
+    expiresAt               TimestampString(3)
+    createdAt               TimestampString(3)
+    revoked                 TimestampString(3)?
+    confirmation            Jsonb?
+    scopes                  String
+
+    @@index([clientId], map: "oauthAccessToken_clientId_idx")
+    @@index([sessionId], map: "oauthAccessToken_sessionId_idx")
+    @@index([userId], map: "oauthAccessToken_userId_idx")
+    @@index([authorizationCodeId], map: "oauthAccessToken_authorizationCodeId_idx")
+    @@index([refreshId], map: "oauthAccessToken_refreshId_idx")
+    @@map("oauthAccessToken")
+  }
+
+  model OauthConsent {
+    id                      String             @id
+    clientId                String
+    userId                  String?
+    referenceId             String?
+    resources               String?
+    requestedUserInfoClaims String?
+    scopes                  String
+    createdAt               TimestampString(3)
+    updatedAt               TimestampString(3)
+
+    @@index([clientId], map: "oauthConsent_clientId_idx")
+    @@index([userId], map: "oauthConsent_userId_idx")
+    @@map("oauthConsent")
+  }
+
+  /// Short-lived replay record for client assertions (RFC 7523 private_key_jwt).
+  model OauthClientAssertion {
+    id        String             @id
+    expiresAt TimestampString(3)
+
+    @@map("oauthClientAssertion")
+  }
+
   model AriWebhookDelivery {
     id              String              @id @onCreate(cuid(2))
     deliveryId      String

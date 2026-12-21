@@ -1,0 +1,1258 @@
+[
+  {
+    "id": "table.jwks",
+    "label": "Create table \"jwks\"",
+    "summary": "Creates table \"jwks\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "jwks"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"jwks\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"jwks\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"jwks\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"jwks\"",
+        "sql": "CREATE TABLE \"public\".\"jwks\" (\n  \"alg\" text,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"crv\" text,\n  \"expiresAt\" timestamp(3),\n  \"id\" text NOT NULL,\n  \"privateKey\" text NOT NULL,\n  \"publicKey\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"jwks\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"jwks\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"jwks\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oauthAccessToken",
+    "label": "Create table \"oauthAccessToken\"",
+    "summary": "Creates table \"oauthAccessToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oauthAccessToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oauthAccessToken\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oauthAccessToken\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oauthAccessToken\"",
+        "sql": "CREATE TABLE \"public\".\"oauthAccessToken\" (\n  \"authorizationCodeId\" text,\n  \"clientId\" text NOT NULL,\n  \"confirmation\" jsonb,\n  \"createdAt\" timestamp(3) NOT NULL,\n  \"expiresAt\" timestamp(3) NOT NULL,\n  \"id\" text NOT NULL,\n  \"referenceId\" text,\n  \"refreshId\" text,\n  \"requestedUserInfoClaims\" text,\n  \"resources\" text,\n  \"revoked\" timestamp(3),\n  \"scopes\" text NOT NULL,\n  \"sessionId\" text,\n  \"token\" text NOT NULL,\n  \"userId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oauthAccessToken\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oauthAccessToken\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oauthClient",
+    "label": "Create table \"oauthClient\"",
+    "summary": "Creates table \"oauthClient\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oauthClient"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oauthClient\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClient\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oauthClient\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oauthClient\"",
+        "sql": "CREATE TABLE \"public\".\"oauthClient\" (\n  \"applicationType\" text,\n  \"backchannelLogoutSessionRequired\" bool,\n  \"backchannelLogoutUri\" text,\n  \"clientCredentialsScopes\" text,\n  \"clientDiscoveryId\" text,\n  \"clientId\" text NOT NULL,\n  \"clientSecret\" text,\n  \"contacts\" text,\n  \"createdAt\" timestamp(3),\n  \"disabled\" bool,\n  \"dpopBoundAccessTokens\" bool,\n  \"enableEndSession\" bool,\n  \"grantTypes\" text,\n  \"icon\" text,\n  \"id\" text NOT NULL,\n  \"jwks\" text,\n  \"jwksUri\" text,\n  \"metadata\" jsonb,\n  \"name\" text,\n  \"policy\" text,\n  \"postLogoutRedirectUris\" text,\n  \"redirectUris\" text NOT NULL,\n  \"referenceId\" text,\n  \"requirePKCE\" bool,\n  \"responseTypes\" text,\n  \"scopes\" text,\n  \"skipConsent\" bool,\n  \"softwareId\" text,\n  \"softwareStatement\" text,\n  \"softwareVersion\" text,\n  \"subjectType\" text,\n  \"tokenEndpointAuthMethod\" text,\n  \"tos\" text,\n  \"updatedAt\" timestamp(3),\n  \"uri\" text,\n  \"userId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oauthClient\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClient\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oauthClient\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oauthClientAssertion",
+    "label": "Create table \"oauthClientAssertion\"",
+    "summary": "Creates table \"oauthClientAssertion\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oauthClientAssertion"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oauthClientAssertion\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientAssertion\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oauthClientAssertion\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oauthClientAssertion\"",
+        "sql": "CREATE TABLE \"public\".\"oauthClientAssertion\" (\n  \"expiresAt\" timestamp(3) NOT NULL,\n  \"id\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oauthClientAssertion\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientAssertion\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oauthClientAssertion\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oauthClientResource",
+    "label": "Create table \"oauthClientResource\"",
+    "summary": "Creates table \"oauthClientResource\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oauthClientResource"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oauthClientResource\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientResource\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oauthClientResource\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oauthClientResource\"",
+        "sql": "CREATE TABLE \"public\".\"oauthClientResource\" (\n  \"clientId\" text NOT NULL,\n  \"createdAt\" timestamp(3),\n  \"id\" text NOT NULL,\n  \"metadata\" jsonb,\n  \"resourceId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oauthClientResource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientResource\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oauthClientResource\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oauthConsent",
+    "label": "Create table \"oauthConsent\"",
+    "summary": "Creates table \"oauthConsent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oauthConsent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oauthConsent\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthConsent\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oauthConsent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oauthConsent\"",
+        "sql": "CREATE TABLE \"public\".\"oauthConsent\" (\n  \"clientId\" text NOT NULL,\n  \"createdAt\" timestamp(3) NOT NULL,\n  \"id\" text NOT NULL,\n  \"referenceId\" text,\n  \"requestedUserInfoClaims\" text,\n  \"resources\" text,\n  \"scopes\" text NOT NULL,\n  \"updatedAt\" timestamp(3) NOT NULL,\n  \"userId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oauthConsent\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthConsent\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oauthConsent\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oauthRefreshToken",
+    "label": "Create table \"oauthRefreshToken\"",
+    "summary": "Creates table \"oauthRefreshToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oauthRefreshToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oauthRefreshToken\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oauthRefreshToken\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oauthRefreshToken\"",
+        "sql": "CREATE TABLE \"public\".\"oauthRefreshToken\" (\n  \"authTime\" timestamp(3),\n  \"authorizationCodeId\" text,\n  \"clientId\" text NOT NULL,\n  \"confirmation\" jsonb,\n  \"createdAt\" timestamp(3) NOT NULL,\n  \"expiresAt\" timestamp(3) NOT NULL,\n  \"id\" text NOT NULL,\n  \"referenceId\" text,\n  \"requestedUserInfoClaims\" text,\n  \"resources\" text,\n  \"revoked\" timestamp(3),\n  \"rotatedAt\" timestamp(3),\n  \"rotationReplayExpiresAt\" timestamp(3),\n  \"rotationReplayResponse\" text,\n  \"scopes\" text NOT NULL,\n  \"sessionId\" text,\n  \"token\" text NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oauthRefreshToken\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oauthRefreshToken\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oauthResource",
+    "label": "Create table \"oauthResource\"",
+    "summary": "Creates table \"oauthResource\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oauthResource"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oauthResource\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthResource\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oauthResource\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oauthResource\"",
+        "sql": "CREATE TABLE \"public\".\"oauthResource\" (\n  \"accessTokenTtl\" int4,\n  \"allowedScopes\" text,\n  \"createdAt\" timestamp(3),\n  \"customClaims\" jsonb,\n  \"disabled\" bool,\n  \"dpopBoundAccessTokensRequired\" bool,\n  \"id\" text NOT NULL,\n  \"identifier\" text NOT NULL,\n  \"metadata\" jsonb,\n  \"name\" text NOT NULL,\n  \"policyVersion\" int4,\n  \"refreshTokenTtl\" int4,\n  \"signingAlgorithm\" text,\n  \"signingKeyId\" text,\n  \"updatedAt\" timestamp(3),\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oauthResource\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthResource\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oauthResource\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "unique.oauthAccessToken.oauthAccessToken_token_key",
+    "label": "Add unique constraint on \"oauthAccessToken\" (token)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "oauthAccessToken_token_key",
+        "table": "oauthAccessToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"oauthAccessToken_token_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "oauthAccessToken_token_key",
+          "public",
+          "\"public\".\"oauthAccessToken\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"oauthAccessToken_token_key\" on \"oauthAccessToken\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"oauthAccessToken_token_key\"",
+        "sql": "ALTER TABLE \"public\".\"oauthAccessToken\" ADD CONSTRAINT \"oauthAccessToken_token_key\" UNIQUE (\"token\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"oauthAccessToken_token_key\" exists on (token)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "oauthAccessToken_token_key",
+          "public",
+          "\"public\".\"oauthAccessToken\"",
+          "u",
+          "[\"token\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.oauthClient.oauthClient_clientId_key",
+    "label": "Add unique constraint on \"oauthClient\" (clientId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "oauthClient_clientId_key",
+        "table": "oauthClient"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"oauthClient_clientId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "oauthClient_clientId_key",
+          "public",
+          "\"public\".\"oauthClient\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"oauthClient_clientId_key\" on \"oauthClient\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"oauthClient_clientId_key\"",
+        "sql": "ALTER TABLE \"public\".\"oauthClient\" ADD CONSTRAINT \"oauthClient_clientId_key\" UNIQUE (\"clientId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"oauthClient_clientId_key\" exists on (clientId)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "oauthClient_clientId_key",
+          "public",
+          "\"public\".\"oauthClient\"",
+          "u",
+          "[\"clientId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.oauthRefreshToken.oauthRefreshToken_token_key",
+    "label": "Add unique constraint on \"oauthRefreshToken\" (token)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "oauthRefreshToken_token_key",
+        "table": "oauthRefreshToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"oauthRefreshToken_token_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "oauthRefreshToken_token_key",
+          "public",
+          "\"public\".\"oauthRefreshToken\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"oauthRefreshToken_token_key\" on \"oauthRefreshToken\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"oauthRefreshToken_token_key\"",
+        "sql": "ALTER TABLE \"public\".\"oauthRefreshToken\" ADD CONSTRAINT \"oauthRefreshToken_token_key\" UNIQUE (\"token\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"oauthRefreshToken_token_key\" exists on (token)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "oauthRefreshToken_token_key",
+          "public",
+          "\"public\".\"oauthRefreshToken\"",
+          "u",
+          "[\"token\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.oauthResource.oauthResource_identifier_key",
+    "label": "Add unique constraint on \"oauthResource\" (identifier)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "oauthResource_identifier_key",
+        "table": "oauthResource"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"oauthResource_identifier_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "oauthResource_identifier_key",
+          "public",
+          "\"public\".\"oauthResource\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"oauthResource_identifier_key\" on \"oauthResource\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"oauthResource_identifier_key\"",
+        "sql": "ALTER TABLE \"public\".\"oauthResource\" ADD CONSTRAINT \"oauthResource_identifier_key\" UNIQUE (\"identifier\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"oauthResource_identifier_key\" exists on (identifier)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "oauthResource_identifier_key",
+          "public",
+          "\"public\".\"oauthResource\"",
+          "u",
+          "[\"identifier\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthAccessToken.oauthAccessToken_authorizationCodeId_idx",
+    "label": "Create index \"oauthAccessToken_authorizationCodeId_idx\" on \"oauthAccessToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthAccessToken_authorizationCodeId_idx",
+        "table": "oauthAccessToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthAccessToken_authorizationCodeId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_authorizationCodeId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthAccessToken_authorizationCodeId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthAccessToken_authorizationCodeId_idx\"",
+        "sql": "CREATE INDEX \"oauthAccessToken_authorizationCodeId_idx\" ON \"public\".\"oauthAccessToken\" (\"authorizationCodeId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthAccessToken_authorizationCodeId_idx\" exists on \"oauthAccessToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_authorizationCodeId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthAccessToken\"",
+          "btree",
+          "[\"authorizationCodeId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthAccessToken.oauthAccessToken_clientId_idx",
+    "label": "Create index \"oauthAccessToken_clientId_idx\" on \"oauthAccessToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthAccessToken_clientId_idx",
+        "table": "oauthAccessToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthAccessToken_clientId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_clientId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthAccessToken_clientId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthAccessToken_clientId_idx\"",
+        "sql": "CREATE INDEX \"oauthAccessToken_clientId_idx\" ON \"public\".\"oauthAccessToken\" (\"clientId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthAccessToken_clientId_idx\" exists on \"oauthAccessToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_clientId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthAccessToken\"",
+          "btree",
+          "[\"clientId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthAccessToken.oauthAccessToken_refreshId_idx",
+    "label": "Create index \"oauthAccessToken_refreshId_idx\" on \"oauthAccessToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthAccessToken_refreshId_idx",
+        "table": "oauthAccessToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthAccessToken_refreshId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_refreshId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthAccessToken_refreshId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthAccessToken_refreshId_idx\"",
+        "sql": "CREATE INDEX \"oauthAccessToken_refreshId_idx\" ON \"public\".\"oauthAccessToken\" (\"refreshId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthAccessToken_refreshId_idx\" exists on \"oauthAccessToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_refreshId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthAccessToken\"",
+          "btree",
+          "[\"refreshId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthAccessToken.oauthAccessToken_sessionId_idx",
+    "label": "Create index \"oauthAccessToken_sessionId_idx\" on \"oauthAccessToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthAccessToken_sessionId_idx",
+        "table": "oauthAccessToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthAccessToken_sessionId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_sessionId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthAccessToken_sessionId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthAccessToken_sessionId_idx\"",
+        "sql": "CREATE INDEX \"oauthAccessToken_sessionId_idx\" ON \"public\".\"oauthAccessToken\" (\"sessionId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthAccessToken_sessionId_idx\" exists on \"oauthAccessToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_sessionId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthAccessToken\"",
+          "btree",
+          "[\"sessionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthAccessToken.oauthAccessToken_userId_idx",
+    "label": "Create index \"oauthAccessToken_userId_idx\" on \"oauthAccessToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthAccessToken_userId_idx",
+        "table": "oauthAccessToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthAccessToken_userId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_userId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthAccessToken_userId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthAccessToken_userId_idx\"",
+        "sql": "CREATE INDEX \"oauthAccessToken_userId_idx\" ON \"public\".\"oauthAccessToken\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthAccessToken_userId_idx\" exists on \"oauthAccessToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthAccessToken_userId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthAccessToken\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthClient.oauthClient_userId_idx",
+    "label": "Create index \"oauthClient_userId_idx\" on \"oauthClient\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthClient_userId_idx",
+        "table": "oauthClient"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthClient_userId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClient_userId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthClient_userId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthClient_userId_idx\"",
+        "sql": "CREATE INDEX \"oauthClient_userId_idx\" ON \"public\".\"oauthClient\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthClient_userId_idx\" exists on \"oauthClient\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClient_userId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthClient\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthClientResource.oauthClientResource_clientId_idx",
+    "label": "Create index \"oauthClientResource_clientId_idx\" on \"oauthClientResource\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthClientResource_clientId_idx",
+        "table": "oauthClientResource"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthClientResource_clientId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientResource_clientId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthClientResource_clientId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthClientResource_clientId_idx\"",
+        "sql": "CREATE INDEX \"oauthClientResource_clientId_idx\" ON \"public\".\"oauthClientResource\" (\"clientId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthClientResource_clientId_idx\" exists on \"oauthClientResource\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientResource_clientId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthClientResource\"",
+          "btree",
+          "[\"clientId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthClientResource.oauthClientResource_resourceId_idx",
+    "label": "Create index \"oauthClientResource_resourceId_idx\" on \"oauthClientResource\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthClientResource_resourceId_idx",
+        "table": "oauthClientResource"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthClientResource_resourceId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientResource_resourceId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthClientResource_resourceId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthClientResource_resourceId_idx\"",
+        "sql": "CREATE INDEX \"oauthClientResource_resourceId_idx\" ON \"public\".\"oauthClientResource\" (\"resourceId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthClientResource_resourceId_idx\" exists on \"oauthClientResource\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthClientResource_resourceId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthClientResource\"",
+          "btree",
+          "[\"resourceId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthConsent.oauthConsent_clientId_idx",
+    "label": "Create index \"oauthConsent_clientId_idx\" on \"oauthConsent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthConsent_clientId_idx",
+        "table": "oauthConsent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthConsent_clientId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthConsent_clientId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthConsent_clientId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthConsent_clientId_idx\"",
+        "sql": "CREATE INDEX \"oauthConsent_clientId_idx\" ON \"public\".\"oauthConsent\" (\"clientId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthConsent_clientId_idx\" exists on \"oauthConsent\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthConsent_clientId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthConsent\"",
+          "btree",
+          "[\"clientId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthConsent.oauthConsent_userId_idx",
+    "label": "Create index \"oauthConsent_userId_idx\" on \"oauthConsent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthConsent_userId_idx",
+        "table": "oauthConsent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthConsent_userId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthConsent_userId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthConsent_userId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthConsent_userId_idx\"",
+        "sql": "CREATE INDEX \"oauthConsent_userId_idx\" ON \"public\".\"oauthConsent\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthConsent_userId_idx\" exists on \"oauthConsent\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthConsent_userId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthConsent\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthRefreshToken.oauthRefreshToken_authorizationCodeId_idx",
+    "label": "Create index \"oauthRefreshToken_authorizationCodeId_idx\" on \"oauthRefreshToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthRefreshToken_authorizationCodeId_idx",
+        "table": "oauthRefreshToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthRefreshToken_authorizationCodeId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_authorizationCodeId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthRefreshToken_authorizationCodeId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthRefreshToken_authorizationCodeId_idx\"",
+        "sql": "CREATE INDEX \"oauthRefreshToken_authorizationCodeId_idx\" ON \"public\".\"oauthRefreshToken\" (\"authorizationCodeId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthRefreshToken_authorizationCodeId_idx\" exists on \"oauthRefreshToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_authorizationCodeId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthRefreshToken\"",
+          "btree",
+          "[\"authorizationCodeId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthRefreshToken.oauthRefreshToken_clientId_idx",
+    "label": "Create index \"oauthRefreshToken_clientId_idx\" on \"oauthRefreshToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthRefreshToken_clientId_idx",
+        "table": "oauthRefreshToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthRefreshToken_clientId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_clientId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthRefreshToken_clientId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthRefreshToken_clientId_idx\"",
+        "sql": "CREATE INDEX \"oauthRefreshToken_clientId_idx\" ON \"public\".\"oauthRefreshToken\" (\"clientId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthRefreshToken_clientId_idx\" exists on \"oauthRefreshToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_clientId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthRefreshToken\"",
+          "btree",
+          "[\"clientId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthRefreshToken.oauthRefreshToken_sessionId_idx",
+    "label": "Create index \"oauthRefreshToken_sessionId_idx\" on \"oauthRefreshToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthRefreshToken_sessionId_idx",
+        "table": "oauthRefreshToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthRefreshToken_sessionId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_sessionId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthRefreshToken_sessionId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthRefreshToken_sessionId_idx\"",
+        "sql": "CREATE INDEX \"oauthRefreshToken_sessionId_idx\" ON \"public\".\"oauthRefreshToken\" (\"sessionId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthRefreshToken_sessionId_idx\" exists on \"oauthRefreshToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_sessionId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthRefreshToken\"",
+          "btree",
+          "[\"sessionId\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oauthRefreshToken.oauthRefreshToken_userId_idx",
+    "label": "Create index \"oauthRefreshToken_userId_idx\" on \"oauthRefreshToken\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oauthRefreshToken_userId_idx",
+        "table": "oauthRefreshToken"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oauthRefreshToken_userId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_userId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oauthRefreshToken_userId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oauthRefreshToken_userId_idx\"",
+        "sql": "CREATE INDEX \"oauthRefreshToken_userId_idx\" ON \"public\".\"oauthRefreshToken\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oauthRefreshToken_userId_idx\" exists on \"oauthRefreshToken\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND (\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oauthRefreshToken_userId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"oauthRefreshToken\"",
+          "btree",
+          "[\"userId\"]"
+        ]
+      }
+    ]
+  }
+]
