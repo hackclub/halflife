@@ -31,7 +31,7 @@ jobs:
             # Biome ships as a single binary, so there is no Bun toolchain or `bun install` (~1min) just to run the formatter. The version is pinned here to match the devDependency in bun.lock: setup-biome only reads npm, pnpm and yarn lockfiles, so left to detect it, it fell back to a release that rejects rules in biome.json.
             - uses: biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7 # v2
               with:
-                  version: 2.6.3
+                  version: 2.6.11
 
             # `check` covers format, lint and organise-imports in one pass, so one run and one fixup commit instead of two of each.
             - name: Apply Biome fixes

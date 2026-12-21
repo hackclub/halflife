@@ -28,8 +28,7 @@ const STORE_FILE = path.join(STORE_DIR, "signups.jsonl")
 const EMAIL = /^[^\s@,;:<>()[\]\\"]+@[^\s@.,;:<>()[\]\\"]+(\.[^\s@.,;:<>()[\]\\"]+)+$/
 
 export type SignupResult =
-	| { ok: true; duplicate: boolean; referralCode: string }
-	| { ok: false; error: string; status: number }
+	{ ok: true; duplicate: boolean; referralCode: string } | { ok: false; error: string; status: number }
 
 export interface SignupMeta {
 	ref?: string | null
