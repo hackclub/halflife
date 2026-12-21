@@ -4,7 +4,7 @@ import { cancelGrantCard, reconcileGrantCard } from "@/lib/grant-card-actions"
 import { createGrantCardBatch } from "@/lib/grant-card-batch"
 import { createGrantCardExportBatch } from "@/lib/grant-card-export"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
-import { previewGrantCardTopUp, topUpGrantCard } from "@/lib/grant-card-topup"
+import { issuedCardForProject, previewGrantCardTopUp, topUpGrantCard } from "@/lib/grant-card-topup"
 import { Permission } from "@/lib/permissions"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { grantCardBatchSchema, grantCardExportSchema, grantCardProcessSchema } from "@/lib/schemas/admin"
@@ -23,6 +23,9 @@ const manageCreditRead = permissionProcedure(Permission.MANAGE_CREDIT)
 
 /** A top-up amount in cents. The ceiling is no sort of policy, only a guard against a stray zero moving a thousand dollars. */
 const topUpAmount = z.object({ amountCents: z.number().int().min(1).max(100_000) })
+
+/** A top-up that names the project rather than the card. `cardId` is only needed when the project has several issued cards. */
+const projectTopUpTarget = z.object({ cardId: cuid.optional(), projectId: cuid }).strict()
 
 export const grantCardsRouter = {
 	/** Cancel a live card grant and return its remaining balance to the organisation. */
@@ -58,6 +61,14 @@ export const grantCardsRouter = {
 	previewCardTopUp: manageCreditRead
 		.input(idInput.and(topUpAmount))
 		.handler(({ input }) => previewGrantCardTopUp(input.id, input.amountCents)),
+
+	/**
+	 * What a top-up on a project would cost, read from the project's own issued card: the same preview as `previewCardTopUp`, without the card id. The response names the card it priced.
+	 */
+	previewProjectCardTopUp: manageCreditRead.input(projectTopUpTarget.and(topUpAmount)).handler(async ({ input }) => {
+		const cardId = await issuedCardForProject(input.projectId, input.cardId)
+		return { cardId, ...(await previewGrantCardTopUp(cardId, input.amountCents)) }
+	}),
 
 	/**
 	 * Process the next chunk of a batch.
@@ -96,4 +107,27 @@ export const grantCardsRouter = {
 		.handler(({ context, input }) =>
 			topUpGrantCard(input.id, input.amountCents, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
+
+	/**
+	 * Top up a project's issued card by amountCents, naming the project rather than the card. The same charge and send as `topUpCard`; the response names the card that was topped up.
+	 */
+	topUpProjectCard: manageCredit
+		.meta(
+			mcp.tool({
+				annotations: { destructiveHint: true },
+				description:
+					"Top up a project's issued HCB grant card by amountCents, given the project id (cardId only if the project has several issued cards). Free while the card's total granted stays within its tier grant plus $3; past that, the excess is subtracted from the maker's coin balance at $1 per coin (rounded up). Preview with previewProjectCardTopUp first.",
+			}),
+		)
+		.input(projectTopUpTarget.and(topUpAmount))
+		.handler(async ({ context, input }) => {
+			const cardId = await issuedCardForProject(input.projectId, input.cardId)
+			return {
+				cardId,
+				...(await topUpGrantCard(cardId, input.amountCents, {
+					email: context.gate.user.email,
+					id: context.gate.user.id,
+				})),
+			}
+		}),
 }

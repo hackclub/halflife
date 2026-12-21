@@ -45,3 +45,30 @@ export function grantCardTopUpCharge({
 		limitCents,
 	}
 }
+
+/** A card a project-level top-up can apply to. */
+export interface ProjectCardChosen {
+	id: string
+}
+
+/** Why no card was chosen, with the project's issued cards so the caller can name one. */
+export interface ProjectCardRefused {
+	ids: readonly string[]
+	reason: "none" | "unknown" | "unnamed"
+}
+
+/**
+ * Which issued card a top-up on a project applies to.
+ *
+ * A named card has to be one of the project's issued cards. Without a name the project must have exactly one, so a top-up never lands on a card the caller did not pick.
+ */
+export function chooseProjectCard(
+	issuedIds: readonly string[],
+	named: string | undefined,
+): ProjectCardChosen | ProjectCardRefused {
+	if (named !== undefined) return issuedIds.includes(named) ? { id: named } : { ids: issuedIds, reason: "unknown" }
+	const [only] = issuedIds
+	if (issuedIds.length === 0) return { ids: issuedIds, reason: "none" }
+	if (issuedIds.length === 1 && only !== undefined) return { id: only }
+	return { ids: issuedIds, reason: "unnamed" }
+}
