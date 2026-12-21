@@ -252,9 +252,11 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 						</dl>
 						{order.grantCard?.error ? <p className="hl-hint">{order.grantCard.error}</p> : null}
 						{order.grantCard?.hcbCardGrantId && order.grantCard.status === HcbGrantCardStatus.ISSUED ? (
-							<PrizeTopUpForm cardId={order.grantCard.id} />
+							<div className="hl-order-group">
+								<PrizeTopUpForm cardId={order.grantCard.id} />
+							</div>
 						) : null}
-						<div className="hl-manage-actions">
+						<div className="hl-order-group hl-order-actions">
 							{active && !order.grantCard && cardCents !== null ? (
 								<ActionButton
 									action={() => rpc.admin.shop.issueOrderGrantCard({ id: order.id })}
