@@ -258,6 +258,16 @@ export function designCloseAfterReturn(
 	return closeOnDay(DESIGN_RETURN_GRACE.until, settings.programTimezone)
 }
 
+/**
+ * Designs reopened by hand along with an extra submission (see `UNCOUNTED_SUBMISSION_IDS`), keyed by project id: each can be changed and handed in again until the end of its day in the programme's timezone, past the deadline and the return grace. An extra submission stays open for one week from when it is given.
+ */
+export const DESIGN_REOPENED_UNTIL: { readonly [projectId: string]: string } = {
+	// keyboard (Andy Jiang), given 2026-12-21.
+	cmveql0mr09ux01rcfw99urbb: "2026-12-28",
+	// DIY RC Airplane (James Funkhouser), given 2026-12-21.
+	ri2x3fjtwdte50k5k8bvdgm9: "2026-12-28",
+}
+
 /** When the project's design was returned, if its latest design decision is a return; null otherwise. */
 async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
 	const last = await db.orm.public.PhaseSubmission.where({ phase: Phase.DESIGN, themeProjectId })
@@ -270,7 +280,7 @@ async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
 /**
  * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
  *
- * The only thing that moves it is `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window.
+ * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and `DESIGN_REOPENED_UNTIL`.
  */
 export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	const settings = await getProgramSettings()
@@ -278,6 +288,10 @@ export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	if (!deadline || new Date() < deadline) return
 	const closesAt = themeProjectId ? designCloseAfterReturn(settings, await designReturnedAt(themeProjectId)) : null
 	if (closesAt && new Date() < closesAt) return
+	const reopenedUntil = themeProjectId
+		? closeOnDay(DESIGN_REOPENED_UNTIL[themeProjectId] ?? null, settings.programTimezone)
+		: null
+	if (reopenedUntil && new Date() < reopenedUntil) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
 		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
