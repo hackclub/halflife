@@ -6,6 +6,7 @@ import {
 	type HcbCardGrantSummary,
 	listCardGrantDisbursements,
 	listOrganizationCardGrants,
+	listOrganizationUserIds,
 } from "@/lib/hcb"
 import { type CardTable, type LegacyProjectKey, type LiveCardRef, loadCardIndexes } from "@/lib/hcb-buffer-indexes"
 import { bareGrantId } from "@/lib/hcb-grant-url"
@@ -56,8 +57,25 @@ export const GRANT_FUNDS_RETURN_MEMO_PREFIX = "Return of funds from grant to "
 /** HCB's memo for a balance returned from a grant that was already cancelled, as an admin withdrawal on a cancelled grant sees it. */
 export const GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX = "Return of funds from canceled grant to "
 
-/** HCB's memo for an admin taking part of a grant back into the organisation, before any cancel. */
+/** HCB's memo for someone moving part of a grant out, before any cancel. Whether it was money back or paid out depends on who requested it. */
 export const GRANT_WITHDRAWAL_MEMO_PREFIX = "Withdrawal from grant to "
+
+/**
+ * HCB accounts that grants pay for parts, by id: a withdrawal they requested is spend, not money back.
+ *
+ * Printing Legion's account is a manager of YSWS - Half Life, so the team check alone would take the money paid to it back out of the maker's coins. Matched by id: a name is not something an account can be trusted to keep.
+ */
+export const FULFILMENT_PAYEE_USER_IDS: ReadonlySet<string> = new Set(["usr_RKt626g"])
+
+/**
+ * Whether a withdrawal took money back to the organisation, rather than paying it out. A member of the organisation's HCB team requests an admin takeback; a withdrawal by anyone else, such as a fulfilment payee, paid for parts.
+ *
+ * One HCB gives no requester for is not taken as money back, so it is never paid as coins.
+ */
+export function isAdminTakeback(disbursement: GrantDisbursement, teamUserIds: ReadonlySet<string>): boolean {
+	const { senderId } = disbursement
+	return senderId !== null && teamUserIds.has(senderId) && !FULFILMENT_PAYEE_USER_IDS.has(senderId)
+}
 
 /** The status a grant's row takes when the maker themselves handed the balance back. Only a maker's own return is paid. */
 export const MAKER_RETURN_STATUS = "canceled by maker"
@@ -96,9 +114,9 @@ export function fundsReturn(disbursements: readonly GrantDisbursement[]): GrantD
  * Everything HCB sent back to the organisation from a grant, in cents: hand-backs, expiries, funds returns and admin withdrawals, each counted once by magnitude.
  *
  * A withdrawal lowers the grant's amount on HCB without a cancel, and a balance can come back in more than one disbursement, so spend measured from what was granted has to take every one of them off.
- * Counting only the hand-back that marked a card returned would count a withdrawal the maker never spent as spend, and take it out of their coins.
+ * A withdrawal that paid for parts rather than going back to the organisation is spend, not money back (see `isAdminTakeback`).
  */
-export function moneyBackCents(disbursements: readonly GrantDisbursement[]): number {
+export function moneyBackCents(disbursements: readonly GrantDisbursement[], teamUserIds: ReadonlySet<string>): number {
 	const prefixes = [
 		GRANT_RETURN_MEMO_PREFIX,
 		GRANT_EXPIRY_MEMO_PREFIX,
@@ -109,6 +127,8 @@ export function moneyBackCents(disbursements: readonly GrantDisbursement[]): num
 	let total = 0
 	for (const disbursement of disbursements) {
 		if (!prefixes.some(prefix => disbursement.memo?.startsWith(prefix))) continue
+		if (disbursement.memo?.startsWith(GRANT_WITHDRAWAL_MEMO_PREFIX) && !isAdminTakeback(disbursement, teamUserIds))
+			continue
 		total += Math.abs(disbursement.amountCents)
 	}
 	return total
@@ -477,6 +497,7 @@ async function classifyGrant(
 		legacyProjects: LegacyProjectKey[]
 		liveCards: Map<string, LiveCardRef>
 		sitePayments: readonly SitePayment[]
+		teamUserIds: ReadonlySet<string>
 	},
 ): Promise<{
 	alreadyRecorded: number
@@ -493,7 +514,7 @@ async function classifyGrant(
 	} | null
 	topUpsFound: number
 }> {
-	const { known, knownGrantIds, legacyProjects, liveCards, sitePayments } = ctx
+	const { known, knownGrantIds, legacyProjects, liveCards, sitePayments, teamUserIds } = ctx
 	const read = await listCardGrantDisbursements(grant.id)
 	if (read.kind === "unreadable")
 		throw new HttpError(
@@ -586,7 +607,7 @@ async function classifyGrant(
 			?? (liveCardId.amountCents ?? 0)
 				+ buffered.reduce((sum, d) => sum + d.amountCents, 0)
 				+ siteTopUps.reduce((sum, p) => sum + p.amountCents, 0)
-		const computedCents = spentFromReturn(grantedCents, moneyBackCents(read.rows))
+		const computedCents = spentFromReturn(grantedCents, moneyBackCents(read.rows, teamUserIds))
 		let spentCents: number | null = null
 		if (liveCardId.table === "project" && liveCardId.amountCents !== null)
 			spentCents = fromDisbursements === null ? (liveCardId.spentCents ?? computedCents) : computedCents
@@ -645,6 +666,8 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 
 	const fresh: FreshBufferTopUp[] = []
 	const { knownGrantIds, legacyProjects, liveCards } = await loadCardIndexes()
+	// Who is on the organisation's team decides whether a withdrawal is an admin takeback or a payment for parts.
+	const teamUserIds = await listOrganizationUserIds()
 	const legacyCopies: LegacyCopy[] = []
 
 	let topUpsFound = 0
@@ -662,7 +685,14 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	for (const grant of list.rows) {
 		const statusKey = grant.status ?? "unreported"
 		grantStatuses[statusKey] = (grantStatuses[statusKey] ?? 0) + 1
-		const classified = await classifyGrant(grant, { known, knownGrantIds, legacyProjects, liveCards, sitePayments })
+		const classified = await classifyGrant(grant, {
+			known,
+			knownGrantIds,
+			legacyProjects,
+			liveCards,
+			sitePayments,
+			teamUserIds,
+		})
 		topUpsFound += classified.topUpsFound
 		alreadyRecorded += classified.alreadyRecorded
 		fresh.push(...classified.freshTopUps)
