@@ -26,7 +26,7 @@ jobs:
                 working-directory: scripts/find-missing-journal-images
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-            - uses: actions/setup-go@v5
+            - uses: actions/setup-go@v7
               with:
                   go-version-file: scripts/find-missing-journal-images/go.mod
             - name: Vet
@@ -57,7 +57,7 @@ jobs:
                 working-directory: scripts/find-missing-journal-images
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-            - uses: actions/setup-go@v5
+            - uses: actions/setup-go@v7
               with:
                   go-version-file: scripts/find-missing-journal-images/go.mod
             - name: Build release binaries
