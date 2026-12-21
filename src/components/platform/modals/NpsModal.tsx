@@ -186,7 +186,7 @@ export function NpsGate() {
 								</p>
 							) : (
 								<p className="hand mr-auto hidden text-[0.78rem] text-navy-soft sm:block">
-									One tap and you&apos;re in – then a quick follow-up.
+									One tap and you&apos;re in.
 								</p>
 							)}
 							<Button disabled={draft === null || savingScore} onClick={() => void submitScore()} variant="solid">
@@ -197,7 +197,7 @@ export function NpsGate() {
 					onClose={() => {}}
 					open
 				>
-					<ModalTitle sub="Quick check-in before you carry on – the score first, then a short follow-up.">
+					<ModalTitle sub="Quick check-in before you carry on – just the one question.">
 						How is Half Life going?
 					</ModalTitle>
 
