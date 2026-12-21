@@ -14,6 +14,8 @@
  * Also two of MIDI Pad's design hand-ins: the one of 2026-12-10, returned only for journal images lost in the site-wide upload incident, and the one of 2026-12-17 that replaced it. Earlier reviews missed the encoder wiring fault the last one caught, so its maker gets one more submission to fix it.
  *
  * Also the same maker's other two projects. Enclosure for the KeyBad's hand-in of 2026-11-21 was returned for not quoting Printing Legion, though printing locally was cheaper, and its maker's dispute of that return was found valid. KeyBored and KeyBad's hand-in of 2026-12-12 was its last, returned for asks its maker disputed, and is given back so it can be resubmitted once more.
+ *
+ * Also the last design hand-ins of DIY RC Airplane (2026-12-15) and keyboard (2026-12-15), both returned on 2026-12-19 for issues earlier reviews of the same files had not raised. Each maker gets one more submission, open until the date `DESIGN_REOPENED_UNTIL` gives its project.
  */
 export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"a1iw7xe7aywsmvd8dfvvbtjv",
@@ -38,6 +40,7 @@ export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"bvb5zuo3vnxzcekj7r0kb3po",
 	"byc15hsxhxp52pz2b5agwz1v",
 	"byxxdvsjwejbqi1pe4u6n5kh",
+	"c0jsgtida3bjmpobkzpokzfy",
 	"c2ekpc0netico6opx0mkduzl",
 	"c2y1hdx470493owycergxu8h",
 	"c4udfunfobespdixln9rrerg",
@@ -278,6 +281,7 @@ export const UNCOUNTED_SUBMISSION_IDS: ReadonlySet<string> = new Set([
 	"ljgnf0syx1bijfce5vvpw6ot",
 	"lnw866goctf6sr54eod3y1qy",
 	"lqami1ql8pum020a69mcabfx",
+	"lrq4b0mtm457ls4cw9mc0zuz",
 	"ly7a207yq3qbm65qmufl29mb",
 	"m1or4elu9eorblxoexygryft",
 	"m2j2i25a7kkzjfgam6ew2kfb",
