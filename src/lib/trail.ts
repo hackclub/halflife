@@ -103,6 +103,8 @@ export interface Trail {
 	/**
 	 * When designs stop taking work, as people read it, or null when the program sets no design deadline. Every design week stops at this moment, so the trail ends each one naming it.
 	 */
+	/** Whether the design deadline has closed a design week, the return grace and staff reopenings allowed for. */
+	designClosed(weekId: number): boolean
 	designDeadline: string | null
 	/** The same moment as epoch ms, for a countdown; null when no deadline is set. */
 	designDeadlineAt: number | null
@@ -564,6 +566,7 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 		allCheckpoints,
 		currentCheckpointId,
 		deadlineOf,
+		designClosed,
 		designDeadline,
 		designDeadlineAt: save.designDeadlineAt,
 		designDeadlinePassed,
