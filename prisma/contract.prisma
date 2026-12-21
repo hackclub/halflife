@@ -667,6 +667,8 @@ namespace public {
     /// When the daily HCB sync saw the maker return this grant. Null on a card that has not been returned.
     returnedAt     TimestampString(3)?
     supersededAt   TimestampString(3)?
+    /// The returned card whose refund this card pays back. Unique, so one returned card is reissued at most once.
+    reissueOfId    String?
     createdAt      TimestampString(3)          @default(now())
     batch          HcbGrantCardBatch           @relation(fields: [batchId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "hcb_grant_card_batchId_status_idx")
     user           User                        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
@@ -674,6 +676,7 @@ namespace public {
 
     @@index([themeProjectId, phase], name: "hcb_grant_card_project_phase_live_key", unique: true, where: sql`("supersededAt" IS NULL AND "status" IN ('PENDING'::"HcbGrantCardStatus", 'ISSUED'::"HcbGrantCardStatus", 'AMBIGUOUS'::"HcbGrantCardStatus"))`)
     @@index([hcbCardGrantId], map: "hcb_grant_card_hcbCardGrantId_key", unique: true)
+    @@index([reissueOfId], map: "hcb_grant_card_reissueOfId_key", unique: true)
     @@index([batchId, status], map: "hcb_grant_card_batchId_status_idx")
     @@index([userId, status], map: "hcb_grant_card_userId_status_idx")
     @@map("hcb_grant_card")

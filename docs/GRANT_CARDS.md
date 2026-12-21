@@ -575,3 +575,10 @@ A top-up that HCB refused, or that did not land, is marked failed and retried on
 
 Every top-up writes `HcbShopGrantTopUp` (one row per attempt) and an `ADMIN_TOP_UP_SHOP_GRANT_CARD` audit row. Every lock change writes `ADMIN_UPDATE_GRANT_CARD_LOCK`. The buffer sync counts these top-ups as Half Life payments, so they are not recorded as hand-made buffer top-ups.
 
+## Refunds on returned cards
+
+A merchant refund can reach a grant after its maker has returned it. HCB sweeps what is left on a cancelled grant back to the organisation under its own system account, and the `hcb-buffer-sync` job then sends that amount to the maker as a new card with the returned card's email, purpose and instructions (`lib/grant-card-reissue`). Money still on the grant is not reissued until HCB has swept it. The step runs before the coin pass, which pays nothing on a project while its refund is owed. The new row's `reissueOfId` names the returned one and is unique, so each returned card is reissued once; a reissued card that is returned and refunded is reissued in turn.
+
+Nothing is sent when the refund is under $1, was already paid as coins, the design is no longer approved, funding was declined, the maker is blocked from payouts or unverified, the project has another card, or HCB holds an active grant for the maker that the site did not issue. A create HCB refused is retried on the next run after reading HCB's grant list; an ambiguous one waits for a person. Shop cards and grants with no card row (issued by CSV before 29 Oct) are not reissued. `?dryRun=true` lists what would be sent under `reissues`.
+
+Because the sync does this, do not also pay such a refund by hand with a grant or a coin adjustment: a coin adjustment is not visible to the check.
