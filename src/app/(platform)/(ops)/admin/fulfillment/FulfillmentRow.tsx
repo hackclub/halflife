@@ -17,6 +17,7 @@ import type { FulfillmentOrderJson } from "@/lib/fulfillment-sheet"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { formatUsd } from "@/lib/money"
 import { rpc } from "@/lib/rpc/client"
+import { PrizeTopUpForm } from "./PrizeTopUpForm"
 
 const STATUS: { [_ in ShopOrderStatus]: { label: string; tone: "success" | "warning" | "danger" | "muted" } } = {
 	CANCELLED: { label: "Cancelled by participant", tone: "muted" },
@@ -232,6 +233,9 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 										</a>
 									) : null}
 								</>
+							) : null}
+							{order.grantCard?.hcbCardGrantId && order.grantCard.status === HcbGrantCardStatus.ISSUED ? (
+								<PrizeTopUpForm cardId={order.grantCard.id} />
 							) : null}
 							<div className="hl-row">
 								{active && !order.grantCard && cardCents !== null ? (

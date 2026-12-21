@@ -1,3 +1,4 @@
+import { mcp } from "@orpc/mcp"
 import { z } from "zod"
 import { AuditAction } from "@/lib/audit"
 import { ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
@@ -11,6 +12,7 @@ import {
 import { dollars } from "@/lib/money"
 import { Permission } from "@/lib/permissions"
 import db, { isUniqueViolation } from "@/lib/prisma8"
+import { previewPrizeCardTopUp, topUpPrizeCard } from "@/lib/prize-card-topup"
 import { FULFILLMENT_ORDER_STATUSES, fulfillmentStageOf } from "@/lib/queries/fulfillment"
 import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
@@ -52,6 +54,17 @@ import { formatDbTimestamp } from "@/lib/time"
 const manageShop = writePermissionProcedure(Permission.MANAGE_SHOP)
 const fulfillWrite = writePermissionProcedure(Permission.FULFILL_ORDERS)
 const fulfillRead = permissionProcedure(Permission.FULFILL_ORDERS)
+const manageCredit = writePermissionProcedure(Permission.MANAGE_CREDIT)
+const manageCreditRead = permissionProcedure(Permission.MANAGE_CREDIT)
+
+/** A prize-card top-up names the card by its id, or by the number of the order it was issued for. */
+const prizeTopUpInput = z
+	.object({
+		amountCents: z.number().int().min(1).max(100_000),
+		cardId: cuid.optional(),
+		orderNumber: z.number().int().positive().optional(),
+	})
+	.strict()
 
 export const adminShopRouter = {
 	/** Cancel a live shop card grant and return its remaining balance to the organisation. */
@@ -237,6 +250,19 @@ export const adminShopRouter = {
 		return { vendors }
 	}),
 
+	/**
+	 * What topping one prize card up would cost, read fresh from HCB. Nothing is sent. The card is named by its id or by its order's number.
+	 */
+	previewPrizeCardTopUp: manageCreditRead
+		.meta(
+			mcp.tool({
+				description:
+					"What topping a prize card up by amountCents would cost, read fresh from HCB. The card is named by cardId or orderNumber (the shop order it was bought for). Nothing is sent.",
+			}),
+		)
+		.input(prizeTopUpInput)
+		.handler(({ input }) => previewPrizeCardTopUp(input, input.amountCents)),
+
 	/** Check an ambiguous, failed or abandoned shop card attempt against HCB. */
 	reconcileShopGrantCard: fulfillWrite.input(idInput).handler(async ({ context, input }) => ({
 		card: await reconcileShopGrantCard(input.id, context.gate.user),
@@ -340,6 +366,22 @@ export const adminShopRouter = {
 			await settleStuckTopUp(input.id, input.landed, context.gate.user)
 			return { settled: true }
 		}),
+
+	/**
+	 * Top up one prize card by amountCents. Unlike a design card, every dollar costs the maker a coin, rounded up, so a top-up never lands for free.
+	 */
+	topUpPrizeCard: manageCredit
+		.meta(
+			mcp.tool({
+				annotations: { destructiveHint: true },
+				description:
+					"Top up a prize card (a shop order bought with coins) by amountCents, naming it by cardId or orderNumber. The maker is charged a coin per dollar, rounded up, every time, whatever the card already holds. Preview with previewPrizeCardTopUp first.",
+			}),
+		)
+		.input(prizeTopUpInput)
+		.handler(({ context, input }) =>
+			topUpPrizeCard(input, input.amountCents, { email: context.gate.user.email, id: context.gate.user.id }),
+		),
 
 	/**
 	 * Mark how an order ships and how far it has got. Bookkeeping only: it moves no coins and does not touch the order's approve/reject status.

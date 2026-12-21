@@ -152,3 +152,6 @@ export function lockUpdateDue(candidate: LockUpdateCandidate): boolean {
 	if (candidate.itemMerchantIds.length === 0 || candidate.hcbMerchantLock === null) return false
 	return !merchantIdsEqual(candidate.itemMerchantIds, candidate.hcbMerchantLock)
 }
+
+/** The coins a manual top-up of a prize card takes from its maker: a dollar a coin, rounded up, so any part of a dollar still costs a whole coin. */
+export const prizeTopUpCoins = (amountCents: number): number => Math.ceil(amountCents / 100)

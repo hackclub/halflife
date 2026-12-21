@@ -7,6 +7,7 @@ import {
 	type LockUpdateCandidate,
 	lockReleaseBlockReason,
 	lockUpdateDue,
+	prizeTopUpCoins,
 	type ShopTopUpCandidate,
 	shopCardTargetCents,
 	shopTopUpSkipReason,
@@ -261,5 +262,17 @@ describe("buyerOwnerVerdict", () => {
 			ok: true,
 			recordOwnerId: null,
 		})
+	})
+})
+
+describe("prizeTopUpCoins", () => {
+	test("a dollar costs a coin", () => {
+		expect(prizeTopUpCoins(100)).toBe(1)
+		expect(prizeTopUpCoins(2500)).toBe(25)
+	})
+
+	test("part of a dollar still costs a whole coin", () => {
+		expect(prizeTopUpCoins(1)).toBe(1)
+		expect(prizeTopUpCoins(101)).toBe(2)
 	})
 })
