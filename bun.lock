@@ -16,7 +16,7 @@
         "@orpc/mcp": "2.0.0-beta.55",
         "@orpc/server": "2.0.0-beta.55",
         "@orpc/zod": "2.0.0-beta.55",
-        "@prisma/orm-postgres": "8.0.0-rc.28",
+        "@prisma/orm-postgres": "8.0.0-rc.29",
         "@tracespace/core": "5.0.0-alpha.0",
         "@tracespace/identify-layers": "5.0.0-alpha.0",
         "@tracespace/parser": "5.0.0-alpha.0",
@@ -472,7 +472,7 @@
 
     "@prisma/orm-framework": ["@prisma/orm-framework@8.0.0-rc.28", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "arktype": "^2.2.9", "pathe": "^2.0.3", "temporal-spec": "1.0.1", "tinyglobby": "^0.2.17", "uniku": "^0.6.0" }, "peerDependencies": { "typescript": ">=5.9" }, "optionalPeers": ["typescript"] }, "sha512-T2QKNU+Aed/+2wG0WP91FIcTNZL3E0WzhaHd3T+q0CgCJ6B6h13wzItwdWXrVAEsJY5eyB1BkHPeoO2IrLgD5g=="],
 
-    "@prisma/orm-postgres": ["@prisma/orm-postgres@8.0.0-rc.28", "", { "dependencies": { "@types/node": "26.1.2", "arktype": "^2.2.9", "pathe": "^2.0.3", "pg-connection-string": "^2.14.0", "temporal-spec": "1.0.1", "tinyglobby": "^0.2.17" }, "peerDependencies": { "@prisma/orm-family-sql": "8.0.0-rc.28", "@prisma/orm-framework": "8.0.0-rc.28", "@prisma/orm-target-postgres": "8.0.0-rc.28", "@prisma/orm-toolchain": "8.0.0-rc.28", "@types/pg": "^8.20.0", "pg": "^8.22.0", "temporal-polyfill": "^1.0.8", "typescript": ">=5.9" }, "optionalPeers": ["typescript"] }, "sha512-OtU/gdo7dkgcVynfYLsxixRMClOPkN7aoBC7bk+DmVA6rITHbSUDnfZis6aJScHsnOV8GLrA3aSQGmi7zQO3+Q=="],
+    "@prisma/orm-postgres": ["@prisma/orm-postgres@8.0.0-rc.29", "", { "dependencies": { "@types/node": "26.1.2", "arktype": "^2.2.9", "bignumber.js": "11.1.5", "pathe": "^2.0.3", "pg-connection-string": "^2.14.0", "temporal-spec": "1.0.1", "tinyglobby": "^0.2.17" }, "peerDependencies": { "@prisma/orm-family-sql": "8.0.0-rc.29", "@prisma/orm-framework": "8.0.0-rc.29", "@prisma/orm-target-postgres": "8.0.0-rc.29", "@prisma/orm-toolchain": "8.0.0-rc.29", "@types/pg": "^8.20.0", "pg": "^8.22.0", "temporal-polyfill": "^1.0.8", "typescript": ">=5.9" }, "optionalPeers": ["typescript"] }, "sha512-+vry6OG6iWf9h7aJtkFwB51H0C4x98doV7XkZPfItPSMnEjN8lnsHve4sXL/xWDXjndETNgjAFf8Q9Vo1DhwjQ=="],
 
     "@prisma/orm-target-postgres": ["@prisma/orm-target-postgres@8.0.0-rc.28", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@types/node": "26.1.2", "arktype": "^2.2.9", "pathe": "^2.0.3", "pg-connection-string": "2.14.0", "pg-cursor": "^2.22.1", "postgres-array": "2.0.0", "temporal-spec": "1.0.1" }, "peerDependencies": { "@prisma/orm-family-sql": "8.0.0-rc.28", "@prisma/orm-framework": "8.0.0-rc.28", "@prisma/orm-toolchain": "8.0.0-rc.28", "@types/pg": "^8.20.0", "pg": "^8.22.0", "temporal-polyfill": "^1.0.8", "typescript": ">=5.9" }, "optionalPeers": ["typescript"] }, "sha512-oTvjOpgGdpegilpUXZ1Wa0PoyP2quwGe9gfG+wCDO1EcYeJABRtSDwcrZnSWcIZXjJWAYlXwqsIjM6omhNQ5Jw=="],
 
@@ -777,6 +777,8 @@
     "better-call": ["better-call@1.4.6", "", { "dependencies": { "@better-auth/utils": "^0.5.0", "@better-fetch/fetch": "^1.3.1", "rou3": "^0.9.1", "set-cookie-parser": "^3.1.2" }, "peerDependencies": { "zod": "^4.0.0" }, "optionalPeers": ["zod"] }, "sha512-tJ3lkMFeQProwiuZiQApwgVmYmBfXM4sAP7HxMsnAFtl4NWZhamG+RGoMNgHwGYkmcB+3eWyo3vgt4sWUUSdQA=="],
 
     "better-result": ["better-result@2.10.0", "", {}, "sha512-oQhh0y1qo2/ZKdAAEvHZAqKKiHOFU5k/bW96fE2ScgQOVkJRiHwB+nOS1SgFsYqRlxMDWvefXi9Q3px7QvgNDw=="],
+
+    "bignumber.js": ["bignumber.js@11.1.5", "", {}, "sha512-6WmzCNtUnfKpbozq+hOgWaZMMzORmYBwF1xZScyoIX3QRYWeKTtxxwDOW5tIz7C9BdjkIYHGTcelCLkXg0mndw=="],
 
     "bindings": ["bindings@1.5.0", "", { "dependencies": { "file-uri-to-path": "1.0.0" } }, "sha512-p2q/t/mhvuOj/UeLlV6566GD/guowlr0hHxClI0W9m7MWYkL1F0hLo+0Aexs9HSPCtR1SXQ0TD3MMKrXZajbiQ=="],
 
@@ -1426,6 +1428,8 @@
 
     "pkg-types/confbox": ["confbox@0.3.1", "", {}, "sha512-cKUSoKa8YxFZZSmraVi7onONx3amu77ngK3kGpsYHDH7drPwCRkQE1RYMPlLRrMtnciRj274XNRxcHxnKmDSnA=="],
 
+    "prisma/@prisma/orm-postgres": ["@prisma/orm-postgres@8.0.0-rc.28", "", { "dependencies": { "@types/node": "26.1.2", "arktype": "^2.2.9", "pathe": "^2.0.3", "pg-connection-string": "^2.14.0", "temporal-spec": "1.0.1", "tinyglobby": "^0.2.17" }, "peerDependencies": { "@prisma/orm-family-sql": "8.0.0-rc.28", "@prisma/orm-framework": "8.0.0-rc.28", "@prisma/orm-target-postgres": "8.0.0-rc.28", "@prisma/orm-toolchain": "8.0.0-rc.28", "@types/pg": "^8.20.0", "pg": "^8.22.0", "temporal-polyfill": "^1.0.8", "typescript": ">=5.9" }, "optionalPeers": ["typescript"] }, "sha512-OtU/gdo7dkgcVynfYLsxixRMClOPkN7aoBC7bk+DmVA6rITHbSUDnfZis6aJScHsnOV8GLrA3aSQGmi7zQO3+Q=="],
+
     "proper-lockfile/signal-exit": ["signal-exit@3.0.7", "", {}, "sha512-wnD2ZE+l+SPC/uoS0vXeE9L1+0wuaMqKlfz9AMUo38JsyLSBWSFcHR1Rri62LZc12vLr1gb3jl7iwQhgwpAbGQ=="],
 
     "yargs/string-width": ["string-width@4.2.3", "", { "dependencies": { "emoji-regex": "8.0.0", "is-fullwidth-code-point": "3.0.0", "strip-ansi": "6.0.1" } }, "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g=="],
@@ -1462,9 +1466,13 @@
 
     "node-fetch/whatwg-url/webidl-conversions": ["webidl-conversions@3.0.1", "", {}, "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ=="],
 
+    "prisma/@prisma/orm-postgres/@types/node": ["@types/node@26.1.2", "", { "dependencies": { "undici-types": "~8.3.0" } }, "sha512-Vu4a5UFA9rIIFJ7rB/Vaafh9lrCQszopTCx6KjFboXTGQbPNasehVR5TEiithSDGyd1DEiUByggTZsg8jukeIg=="],
+
     "yargs/string-width/strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
 
     "@tailwindcss/oxide-wasm32-wasi/@napi-rs/wasm-runtime/@tybys/wasm-util/tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
+
+    "prisma/@prisma/orm-postgres/@types/node/undici-types": ["undici-types@8.3.0", "", {}, "sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ=="],
 
     "yargs/string-width/strip-ansi/ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
   }

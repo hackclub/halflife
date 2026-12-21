@@ -101,7 +101,7 @@
 		"@orpc/mcp": "2.0.0-beta.55",
 		"@orpc/server": "2.0.0-beta.55",
 		"@orpc/zod": "2.0.0-beta.55",
-		"@prisma/orm-postgres": "8.0.0-rc.28",
+		"@prisma/orm-postgres": "8.0.0-rc.29",
 		"@tracespace/core": "5.0.0-alpha.0",
 		"@tracespace/identify-layers": "5.0.0-alpha.0",
 		"@tracespace/parser": "5.0.0-alpha.0",
