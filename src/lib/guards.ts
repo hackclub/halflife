@@ -3,6 +3,7 @@ import { headers } from "next/headers"
 import type { NextRequest, NextResponse } from "next/server"
 import { type ApiErrorBody, fail, withRoute } from "@/lib/api"
 import { auth } from "@/lib/auth"
+import { mcpCaller } from "@/lib/mcp-auth"
 import type { Penalty } from "@/lib/moderation"
 import {
 	getUserGuardState,
@@ -12,6 +13,7 @@ import {
 	type Role,
 	type UserGuardState,
 } from "@/lib/permissions"
+import db from "@/lib/prisma8"
 
 export interface SessionUser {
 	email: string
@@ -28,12 +30,15 @@ export type Guard =
 
 async function resolve(): Promise<{ user: SessionUser; roles: Role[]; penalty: Penalty } | null> {
 	const session = await auth.api.getSession({ headers: await headers() })
-	if (!session) return null
-	const u = session.user
+	// An MCP request signed in with an access token has no cookie session; app/api/mcp sets the verified caller for the request instead (see lib/mcp-auth).
+	const userId = session?.user.id ?? mcpCaller.getStore() ?? null
+	if (!userId) return null
 	// The cookie cache can serve a session whose user is gone; getUserGuardState answers null for that ghost. Treat it as signed out so handlers answer 401 instead of failing later with a missing-row error.
 	// The same read carries the penalty state, so a suspension or ban written mid-session shows up on the next request rather than waiting for the cache to lapse.
-	const state: UserGuardState | null = await getUserGuardState(u.id)
+	const state: UserGuardState | null = await getUserGuardState(userId)
 	if (!state) return null
+	const u = session?.user ?? (await db.orm.public.User.whereUnique({ id: userId }).first())
+	if (!u) return null
 	return {
 		penalty: state.penalty,
 		roles: state.roles,
