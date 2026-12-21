@@ -1,3 +1,4 @@
+import { mcp } from "@orpc/mcp"
 import { z } from "zod"
 import { UNIFIED_EDITABLE } from "@/lib/airtable/unified-overrides"
 import { Permission } from "@/lib/permissions"
@@ -24,6 +25,14 @@ import { boundedText, cuid } from "@/lib/schemas/common"
  */
 
 const unifiedWrite = writePermissionProcedure(Permission.REVIEW_UNIFIED)
+
+/** `saveUnified` with the guidance an agent needs: `fields` keys are Airtable column names, which the record schema cannot say. */
+const unifiedSave = unifiedWrite.meta(
+	mcp.tool({
+		description:
+			"Save T2 fields on one website submission and/or approve it. `fields` is keyed by Airtable column name (only editable columns are accepted); setting `approve` also submits the row to Unified YSWS.",
+	}),
+)
 
 const unifiedBodySchema = z
 	.object({
@@ -52,7 +61,7 @@ export const reviewRouter = {
 	 *
 	 * REVIEW_UNIFIED is ADMIN's alone. The rules beyond it – not your own project, not one already sent – are enforced by `saveUnifiedReview`.
 	 */
-	saveUnified: unifiedWrite.input(unifiedBodySchema).handler(({ context, input }) => {
+	saveUnified: unifiedSave.input(unifiedBodySchema).handler(({ context, input }) => {
 		const { id, ...data } = input
 		return saveUnifiedReview(id, context.gate.user.id, data)
 	}),

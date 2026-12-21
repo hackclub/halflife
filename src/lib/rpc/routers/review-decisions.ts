@@ -1,3 +1,4 @@
+import { mcp } from "@orpc/mcp"
 import { after } from "next/server"
 import { z } from "zod"
 import { getAirtableConfig } from "@/lib/airtable/client"
@@ -25,6 +26,15 @@ import { decisionSchema, overrideSchema } from "@/lib/schemas/review"
 
 const reviewWrite = writePermissionProcedure(Permission.REVIEW_SUBMISSIONS)
 const overrideWrite = writePermissionProcedure(Permission.OVERRIDE_DECISIONS)
+
+/** `decide` with the guidance an agent needs and the schema cannot carry: when feedback is required, and where grant movement is capped. */
+const decideWrite = reviewWrite.meta(
+	mcp.tool({
+		annotations: { destructiveHint: true },
+		description:
+			"Approve, return, or reject one submission by id. `result` is APPROVED, RETURNED or REJECTED; `feedback` is the message the maker reads. Set `takeBack` to replace your own earlier decision, which requires feedback. Grant and tier movement is capped by the maker's request unless the caller also holds MANAGE_CREDIT.",
+	}),
+)
 
 const overrideBodySchema = overrideSchema.extend({
 	action: z.enum(["unapprove", "reopen"]),
@@ -59,7 +69,7 @@ export const reviewDecisionsRouter = {
 	 *
 	 * The take-back runs before the new decision lands, so a ship never sits back in the queue with its coins gone and no word why. A build approval made before its design is approved is deferred and applied when the design is; publishing happens after the response.
 	 */
-	decide: reviewWrite.input(idInput.and(decisionSchema)).handler(async ({ context, input }) => {
+	decide: decideWrite.input(idInput.and(decisionSchema)).handler(async ({ context, input }) => {
 		const { id, ...body } = input
 
 		// The tier table is the reviewer's whole vocabulary for funding. Writing a freehand dollar amount straight onto a grant row is an admin action – otherwise REVIEWER quietly carries the authority MANAGE_CREDIT withholds.

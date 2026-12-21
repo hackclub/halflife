@@ -1,4 +1,5 @@
 import "server-only"
+import { mcp } from "@orpc/mcp"
 import { ORPCError, os } from "@orpc/server"
 import type { NextResponse } from "next/server"
 import type { ApiErrorBody } from "@/lib/api"
@@ -88,23 +89,30 @@ const convertErrors = base.middleware(async ({ next }) => {
 	}
 })
 
+/**
+ * The read/write split of the builders below is the MCP annotation split too: `readOnlyHint` is the one hint a client may act on without asking, so it is set here once rather than per procedure.
+ * Write builders say so explicitly instead of leaving it unknown, which is what keeps an MCP client from treating a mutation like a read.
+ */
+const readBase = base.meta(mcp.tool({ annotations: { readOnlyHint: true } }))
+const writeBase = base.meta(mcp.tool({ annotations: { readOnlyHint: false } }))
+
 /** A procedure any signed-in participant may call. */
-export const sessionProcedure = base.use(convertErrors).use(gateMiddleware(requireSession))
+export const sessionProcedure = readBase.use(convertErrors).use(gateMiddleware(requireSession))
 
 /** A procedure any signed-in participant may call, while their penalty state allows acting. */
-export const writeProcedure = base.use(convertErrors).use(gateMiddleware(requireActiveSession))
+export const writeProcedure = writeBase.use(convertErrors).use(gateMiddleware(requireActiveSession))
 
 /** A procedure that needs the named staff permission. */
 export function permissionProcedure(permission: Permission) {
-	return base.use(convertErrors).use(gateMiddleware(() => requirePermission(permission)))
+	return readBase.use(convertErrors).use(gateMiddleware(() => requirePermission(permission)))
 }
 
 /** A procedure that needs the named staff permission, while their penalty state allows acting. */
 export function writePermissionProcedure(permission: Permission) {
-	return base.use(convertErrors).use(gateMiddleware(() => requireWritePermission(permission)))
+	return writeBase.use(convertErrors).use(gateMiddleware(() => requireWritePermission(permission)))
 }
 
 /** A procedure that needs the named role, while the caller's penalty state allows acting. */
 export function writeRoleProcedure(role: Role) {
-	return base.use(convertErrors).use(gateMiddleware(() => requireWriteRole(role)))
+	return writeBase.use(convertErrors).use(gateMiddleware(() => requireWriteRole(role)))
 }
