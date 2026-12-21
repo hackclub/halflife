@@ -50,6 +50,7 @@ export interface ProgrammeNpsSummary extends NpsSummary {
 const roundWalks: { [_ in NpsRound]: () => Promise<ProgrammeNpsSummary | null> } = {
 	1: cachedAirtableWalk(config => walkRoundScores(config, 1)),
 	2: cachedAirtableWalk(config => walkRoundScores(config, 2)),
+	3: cachedAirtableWalk(config => walkRoundScores(config, 3)),
 }
 
 export const getProgrammeNps = (round: NpsRound): Promise<ProgrammeNpsSummary | null> => roundWalks[round]()
@@ -137,10 +138,10 @@ async function findRoundRow(config: AirtableConfig, userId: string): Promise<Air
 	return page.records[0] ?? null
 }
 
-export type NpsState = { score: number | null; textsDone: boolean } | { skipped: string }
+export type NpsState = ReturnType<typeof npsStateOf> | { skipped: string }
 
 /**
- * Where the caller stands in the current round. The score gates the dashboard, and the texts keep the follow-up up until one of them is saved.
+ * Where the caller stands in the current round. The score gates the dashboard, and the corner card offers the texts until one of them is saved.
  *
  * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped rather than blocking when Airtable is unconfigured or unreachable, so a broken table never parks anyone behind a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is. Admins are never asked, so staff testing the trail do not answer for participants.
  */
@@ -154,6 +155,7 @@ export async function readNpsState(userId: string): Promise<NpsState> {
 		const row = await findRoundRow(config, userId)
 		if (!row) return npsStateOf(null)
 		return npsStateOf({
+			answeredAt: row.fields[fieldKey(NPS.answeredAt)],
 			howDoingWell: row.fields[fieldKey(NPS.howDoingWell)],
 			howImprove: row.fields[fieldKey(NPS.howImprove)],
 			score: row.fields[fieldKey(NPS.score)],
