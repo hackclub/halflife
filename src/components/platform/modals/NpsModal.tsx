@@ -13,7 +13,7 @@ import { NPS_TEXT_MIN_LENGTH } from "@/lib/schemas/nps"
 
 const SCORE_HINT = ["Not at all likely", "", "", "", "", "", "", "", "", "", "Extremely likely"]
 
-const SCORE_QUESTION = "How likely are you to recommend Half Life to a friend?"
+const SCORE_QUESTION = "How likely would you be to recommend Half Life or a similar future program to a friend?"
 
 /** Dismissing the corner card is per device and per round, so the next round asks again. */
 const NUDGE_DISMISSED_KEY = `nps-texts-dismissed:${CURRENT_NPS_ROUND}`
