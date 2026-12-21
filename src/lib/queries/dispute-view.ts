@@ -1,6 +1,6 @@
 import "server-only"
 import { displayName } from "@/lib/display-name"
-import { Phase, PhaseStatus, type ReviewDisputeOutcome } from "@/lib/enums"
+import { Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import db from "@/lib/prisma8"
 import { getSubmissionDetail, type SubmissionDetailView } from "@/lib/queries/review"
