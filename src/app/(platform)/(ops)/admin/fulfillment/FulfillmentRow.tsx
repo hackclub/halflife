@@ -203,7 +203,7 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 					/>
 					{order.deliveryPreference === "GRANT_CARD" || order.grantCard ? (
 						<div className="hl-stack hl-stack--tight mt-[0.6rem]">
-							<p className="hl-hint">Grant card</p>
+							<p className="font-bold">Grant card</p>
 							{cardCents === null ? (
 								<p className="hl-hint">No amount was recorded on this order, so no card can be issued.</p>
 							) : (
@@ -224,7 +224,7 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 									{order.grantCard.error ? <p className="hl-hint">{order.grantCard.error}</p> : null}
 									{order.grantCard.hcbCardGrantId ? (
 										<a
-											className="hl-mono"
+											className="hl-mono text-navy underline decoration-dashed underline-offset-4 hover:text-coral-deep"
 											href={hcbGrantUrl(order.grantCard.hcbCardGrantId)}
 											rel="noopener noreferrer"
 											target="_blank"
