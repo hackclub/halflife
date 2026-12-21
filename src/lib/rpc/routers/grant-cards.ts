@@ -1,10 +1,12 @@
+import { mcp } from "@orpc/mcp"
 import { z } from "zod"
 import { cancelGrantCard, reconcileGrantCard } from "@/lib/grant-card-actions"
 import { createGrantCardBatch } from "@/lib/grant-card-batch"
 import { createGrantCardExportBatch } from "@/lib/grant-card-export"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
+import { previewGrantCardTopUp, topUpGrantCard } from "@/lib/grant-card-topup"
 import { Permission } from "@/lib/permissions"
-import { writePermissionProcedure } from "@/lib/rpc/server"
+import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { grantCardBatchSchema, grantCardExportSchema, grantCardProcessSchema } from "@/lib/schemas/admin"
 import { cuid, idInput } from "@/lib/schemas/common"
 
@@ -17,6 +19,10 @@ import { cuid, idInput } from "@/lib/schemas/common"
  */
 
 const manageCredit = writePermissionProcedure(Permission.MANAGE_CREDIT)
+const manageCreditRead = permissionProcedure(Permission.MANAGE_CREDIT)
+
+/** A top-up amount in cents. The ceiling is no sort of policy, only a guard against a stray zero moving a thousand dollars. */
+const topUpAmount = z.object({ amountCents: z.number().int().min(1).max(100_000) })
 
 export const grantCardsRouter = {
 	/** Cancel a live card grant and return its remaining balance to the organisation. */
@@ -48,6 +54,11 @@ export const grantCardsRouter = {
 			}),
 		),
 
+	/** What topping one issued grant up would cost: what HCB holds now, the tier limit, and the coins past it. Reads HCB; writes nothing. */
+	previewCardTopUp: manageCreditRead
+		.input(idInput.and(topUpAmount))
+		.handler(({ input }) => previewGrantCardTopUp(input.id, input.amountCents)),
+
 	/**
 	 * Process the next chunk of a batch.
 	 *
@@ -66,5 +77,23 @@ export const grantCardsRouter = {
 		.input(idInput)
 		.handler(({ context, input }) =>
 			reconcileGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
+		),
+
+	/**
+	 * Add money to one issued grant card on HCB.
+	 *
+	 * Within the project's tier grant plus $3 the top-up is free; past that the excess is taken from the maker's coins at a dollar a coin, before anything is sent, and refunded if HCB definitely did not land it.
+	 */
+	topUpCard: manageCredit
+		.meta(
+			mcp.tool({
+				annotations: { destructiveHint: true },
+				description:
+					"Top up one issued HCB grant card by amountCents. Free while the card's total granted stays within its tier grant plus $3; past that, the excess is subtracted from the maker's coin balance at $1 per coin (rounded up). Preview with previewCardTopUp first.",
+			}),
+		)
+		.input(idInput.and(topUpAmount))
+		.handler(({ context, input }) =>
+			topUpGrantCard(input.id, input.amountCents, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
 }
