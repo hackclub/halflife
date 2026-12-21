@@ -276,7 +276,7 @@ export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	const settings = await getProgramSettings()
 	const deadline = designSubmissionsCloseAt(settings)
 	if (!deadline || new Date() < deadline) return
-	const closesAt = themeProjectId && designCloseAfterReturn(settings, await designReturnedAt(themeProjectId))
+	const closesAt = themeProjectId ? designCloseAfterReturn(settings, await designReturnedAt(themeProjectId)) : null
 	if (closesAt && new Date() < closesAt) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
@@ -424,13 +424,7 @@ export function formatProgramDate(date: Date, timeZone: string): string {
 // ─── Access gates ────────────────────────────────────────────────────────────
 
 export type SubmissionAccessReason =
-	| "OPEN"
-	| "USER_EXTENSION"
-	| "PROJECT_EXTENSION"
-	| "WEEK_EXTENSION"
-	| "ADMIN"
-	| "CLOSED"
-	| "NOT_STARTED"
+	"OPEN" | "USER_EXTENSION" | "PROJECT_EXTENSION" | "WEEK_EXTENSION" | "ADMIN" | "CLOSED" | "NOT_STARTED"
 
 export interface SubmissionAccess {
 	closesAt: Date | null
