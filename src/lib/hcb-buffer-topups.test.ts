@@ -32,6 +32,9 @@ const disbursement = (overrides: Partial<GrantDisbursement> = {}): GrantDisburse
 	...overrides,
 })
 
+// The organisation's team, as the rule reads it. Printing Legion is on it, as it is on the real one.
+const team = new Set(["usr_team", "usr_RKt626g"])
+
 describe("grantReturn", () => {
 	test("an expired grant's return is found, but is not a hand-back", () => {
 		const found = grantReturn([
@@ -181,16 +184,43 @@ describe("fundsReturn", () => {
 })
 
 describe("moneyBackCents", () => {
-	test("a withdrawal and a hand-back are both money back, so neither counts as spend", () => {
-		// $97.24 granted plus a $5.76 top-up, a $19.72 withdrawal taken back by an admin, and $0.48 handed back by the maker: $82.80 was spent.
+	test("an admin withdrawal and a hand-back are both money back, so neither counts as spent", () => {
+		// $97.24 granted plus a $5.76 top-up, a $19.72 withdrawal taken back by a team member, and $0.48 handed back by the maker: $82.80 was spent.
 		const rows = [
 			disbursement({ amountCents: 9724, memo: "Grant to Chronos" }),
 			disbursement({ amountCents: 576, memo: "Topup of grant to Chronos" }),
-			disbursement({ amountCents: -1972, memo: "Withdrawal from grant to Chronos" }),
+			disbursement({
+				amountCents: -1972,
+				memo: "Withdrawal from grant to Chronos",
+				senderId: "usr_team",
+			}),
 			disbursement({ amountCents: 48, memo: "Returning canceled grant to Chronos" }),
 		]
-		expect(moneyBackCents(rows)).toBe(2020)
-		expect(spentFromReturn(10_300, moneyBackCents(rows))).toBe(8280)
+		expect(moneyBackCents(rows, team)).toBe(2020)
+		expect(spentFromReturn(10_300, moneyBackCents(rows, team))).toBe(8280)
+	})
+
+	test("a withdrawal a fulfilment payee requested is spend, even though the payee is on the team", () => {
+		// The Hexa Core grant: $20.00 granted, $15.49 paid to Printing Legion through fulfilment, $4.51 handed back: $15.49 was spent.
+		const rows = [
+			disbursement({ amountCents: 2000, memo: "Grant to Kevin" }),
+			disbursement({
+				amountCents: -1549,
+				memo: "Withdrawal from grant to Kevin",
+				senderId: "usr_RKt626g",
+			}),
+			disbursement({ amountCents: -451, memo: "Returning canceled grant to Kevin" }),
+		]
+		expect(moneyBackCents(rows, team)).toBe(451)
+		expect(spentFromReturn(2000, moneyBackCents(rows, team))).toBe(1549)
+	})
+
+	test("a withdrawal from someone off the team, or with no requester, is spend", () => {
+		const rows = [
+			disbursement({ amountCents: -1549, memo: "Withdrawal from grant to Kevin", senderId: "usr_other" }),
+			disbursement({ amountCents: -1000, memo: "Withdrawal from grant to Kevin" }),
+		]
+		expect(moneyBackCents(rows, team)).toBe(0)
 	})
 
 	test("a balance that came back in two disbursements is summed, by magnitude either way HCB signs it", () => {
@@ -199,7 +229,7 @@ describe("moneyBackCents", () => {
 			disbursement({ amountCents: 250, memo: "Return of funds from canceled grant to Zoe" }),
 			disbursement({ amountCents: 3210, memo: "Return of funds from grant to Zoe" }),
 		]
-		expect(moneyBackCents(rows)).toBe(3560)
+		expect(moneyBackCents(rows, team)).toBe(3560)
 	})
 })
 
@@ -303,7 +333,7 @@ describe("grantedCentsFromDisbursements", () => {
 			disbursement({ amountCents: 1000, memo: "Grant to Srideetya" }),
 		]
 		expect(grantedCentsFromDisbursements(rows)).toBe(2853)
-		expect(spentFromReturn(grantedCentsFromDisbursements(rows) ?? 0, moneyBackCents(rows))).toBe(2763)
+		expect(spentFromReturn(grantedCentsFromDisbursements(rows) ?? 0, moneyBackCents(rows, team))).toBe(2763)
 	})
 
 	test("every top-up that landed counts once, buffer and site alike, and purchases and withdrawals never do", () => {

@@ -573,6 +573,28 @@ export async function readOrganizationBalanceCents(): Promise<number> {
 }
 
 /**
+ * Every user on the organisation's HCB team, by id: the people who can move money on its grants.
+ *
+ * HCB refuses the app's token on the organizer positions endpoint, but the organisation itself is readable and lists its team under `users` when expanded.
+ */
+export async function listOrganizationUserIds(): Promise<Set<string>> {
+	const res = await hcbFetch(`/api/v4/organizations/${encodeURIComponent(orgSlug())}?expand=users`)
+	if (!res.ok) {
+		const body = await res.text().catch(() => "")
+		throw new HttpError("INTERNAL", `HCB refused to read the organisation's team (${res.status})`, {
+			detail: body.slice(0, 300),
+		})
+	}
+
+	const data: unknown = await jsonOrNull(res)
+	if (!isRecord(data) || !Array.isArray(data.users))
+		throw new HttpError("INTERNAL", "HCB did not say the organisation's team")
+	const ids = new Set<string>()
+	for (const user of data.users) if (isRecord(user) && typeof user.id === "string") ids.add(user.id)
+	return ids
+}
+
+/**
  * Replace a card grant's merchant lock. The amount, owner and balance are untouched.
  *
  * Sent comma-joined, the form `createCardGrant` sends, because that is the one HCB's strong parameters have been seen to accept. The lock HCB answers with is returned for the caller to check rather than trusted.
