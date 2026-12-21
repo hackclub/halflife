@@ -1,8 +1,11 @@
 import "server-only"
+import { cimd } from "@better-auth/cimd"
+import { fetchClientMetadataResource } from "@better-auth/cimd/node"
 import { kyselyAdapter } from "@better-auth/kysely-adapter"
+import { mcp } from "@better-auth/mcp"
 import { betterAuth } from "better-auth"
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api"
-import { genericOAuth } from "better-auth/plugins"
+import { genericOAuth, jwt } from "better-auth/plugins"
 import { z } from "zod"
 import { bufferRsvpForUser } from "@/lib/airtable/rsvp"
 import { markLogin } from "@/lib/analytics"
@@ -125,6 +128,14 @@ const configuredUrl = process.env.BETTER_AUTH_URL
  */
 const baseURLFallback =
 	process.env.NODE_ENV === "production" && !isLoopbackURL(configuredUrl) ? canonicalUrl : (configuredUrl ?? devUrl)
+
+/**
+ * The MCP endpoint's address: the `resource` an MCP client names and the `aud` its access tokens carry. Matches the origin the rest of auth signs in from, so local development can use its loopback address.
+ */
+export const mcpResource = `${baseURLFallback}/api/mcp`
+
+/** The issuer an access token for that endpoint carries as `iss`: the auth handler's base, as the sign-in server reports it. */
+export const mcpIssuer = `${baseURLFallback}/api/auth`
 
 export const auth = betterAuth({
 	account: {
@@ -284,7 +295,7 @@ export const auth = betterAuth({
 	//
 	// `/update-user` lets any signed-in user set their own name and avatar to an arbitrary external URL – an IP-logging pixel on a platform for minors, served from our own pages. Names and avatars come from HCA via syncHcaProfile instead, and nothing in the client calls this.
 	// `/get-access-token` and `/refresh-token` hand the caller's own GitHub/GitLab tokens (write access to their repos) to the browser. All forge writes run server-side through `auth.api.getAccessToken`, so nothing browser-side needs them.
-	disabledPaths: ["/get-access-token", "/refresh-token", "/update-user"],
+	disabledPaths: ["/get-access-token", "/refresh-token", "/update-user", "/token"],
 	// Rejects a caller-supplied OIDC idToken on the social sign-in/link paths.
 	//
 	// better-auth's /sign-in/social accepts a Hack Club Auth login token pasted in by the caller (idToken) and verifies it, but then resolves the identity from a separately supplied access token – with nothing checking the two belong to the same person, and replay protection only when the caller opts in. An attacker could send their own valid login token plus a victim's access token and get a session as the victim. The app's HCA flow never sends an idToken (browser redirect/code exchange), so anything carrying one is rejected here.
@@ -335,6 +346,22 @@ export const auth = betterAuth({
 	},
 
 	plugins: [
+		// The MCP endpoint's sign-in (see app/api/mcp). Its access tokens are JWTs signed with the JWT plugin's key, so `/token` and the session JWT header are off: an MCP client gets its tokens from `/oauth2/token`, and a browser session never carries a JWT.
+		jwt({ disableSettingJwtHeader: true }),
+		mcp({
+			// Clients can register themselves (dynamic registration) and identify with a metadata document (CIMD). Registration does not grant anything: a token needs a staff member's consent on the consent page.
+			allowDynamicClientRegistration: true,
+			allowUnauthenticatedClientRegistration: true,
+			clientRegistrationDefaultApplicationType: "infer",
+			// A signed-out client lands here with the authorize request; the consent page is staff-only (see lib/mcp-oauth).
+			consentPage: "/oauth/consent",
+			loginPage: "/oauth/sign-in",
+			resource: mcpResource,
+		}),
+		cimd({
+			fetchClientMetadataResource,
+			metadataProfile: "mcp-2026-07-28",
+		}),
 		genericOAuth({
 			config: [
 				{
