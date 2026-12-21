@@ -20,6 +20,8 @@ const LinkSchema = z.object({
 	hoursApproved: z.number().nullable(),
 	id: z.string(),
 	lastFetchError: z.string().nullable(),
+	/** A reviewer has set hours on it, shown or not yet, so it cannot be unlinked. */
+	locked: z.boolean(),
 	phase: z.enum(["DESIGN", "BUILD"]),
 	// Null until the first successful sync: "not synced yet", not 0h.
 	trackedSeconds: z.number().nullable(),
@@ -252,12 +254,10 @@ export function HackatimeLinks({
 										</Button>
 										<Button
 											aria-label={`Unlink ${l.hackatimeProject}`}
-											disabled={busy !== null || l.hoursApproved !== null}
+											disabled={busy !== null || l.locked}
 											onClick={() => void unlink(l.id)}
 											size="sm"
-											title={
-												l.hoursApproved === null ? undefined : "A reviewer has set hours on this link, so it stays"
-											}
+											title={l.locked ? "A reviewer has set hours on this link, so it stays" : undefined}
 											variant="ghost"
 										>
 											<IconX className="text-sm" /> {busy === l.id ? "Unlinking…" : "Unlink"}

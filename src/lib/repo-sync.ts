@@ -153,7 +153,7 @@ async function syncOnce(themeProjectId: string, manual: boolean, force = false):
 		.include("workSessions", sessions =>
 			sessions
 				.orderBy(session => session.createdAt.asc())
-				.select("content", "createdAt", "effectiveDate", "hoursApproved", "hoursClaimed", "id", "phase", "title")
+				.select("content", "createdAt", "effectiveDate", "hoursClaimed", "id", "phase", "title")
 				.where({ deletedAt: null })
 				.include("timelapses", timelapse => timelapse.select("externalId", "playbackUrl")),
 		)
@@ -209,7 +209,6 @@ async function syncOnce(themeProjectId: string, manual: boolean, force = false):
 			content: s.content,
 			createdAt: parseDbTimestamp(s.createdAt),
 			effectiveDate: s.effectiveDate,
-			hoursApproved: s.hoursApproved,
 			hoursClaimed: s.hoursClaimed,
 			id: s.id,
 			phase: s.phase,

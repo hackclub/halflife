@@ -76,6 +76,20 @@ export const fundingDeclinedSchema = z
 	})
 	.strict()
 
+/**
+ * Giving a project's returned phase one more submission. `until` is the last day (`YYYY-MM-DD`, in the programme's timezone) a design may be handed in again past the design deadline; it defaults to a week from today. A build has no such deadline, so it takes none.
+ */
+export const extraSubmissionSchema = z
+	.object({
+		phase: phaseSchema,
+		reason: boundedText(1000, 1),
+		until: z
+			.string()
+			.regex(/^\d{4}-\d{2}-\d{2}$/)
+			.optional(),
+	})
+	.strict()
+
 /** A reply in a dispute thread. Required and non-empty: a blank reply answers nothing. */
 export const disputeMessageSchema = z.object({ body: boundedText(2000, 1) }).strict()
 

@@ -375,6 +375,8 @@ namespace public {
     starterProjectId         String?
     warmupPhase              pg.enum(Phase)?
     submissionExtensionUntil TimestampString(3)?
+    /// When a design reopened by hand with an extra submission closes again, past the design deadline. Null for a design not reopened this way.
+    designReopenedUntil      TimestampString(3)?
     namedAt                  TimestampString(3)?
     createdAt                TimestampString(3)   @default(now())
     updatedAt                TimestampString(3)   @onCreate(now()) @onUpdate(now())
@@ -1042,6 +1044,8 @@ namespace public {
     ariShipError           String?
     resolvedAt             TimestampString(3)?
     resolvedResult         pg.enum(ReviewResult)?
+    /// Given back by staff: this hand-in does not count towards the phase's submission limit, so the maker gets one more.
+    uncounted              Boolean                @default(false)
     createdAt              TimestampString(3)     @default(now())
     claim                  ReviewClaim?
     deferredApproval       DeferredBuildApproval?
@@ -1953,6 +1957,7 @@ namespace public {
     ADMIN_SET_FUNDING_DECLINED = "ADMIN_SET_FUNDING_DECLINED"
     ADMIN_CLOSE_HELP_TICKET = "ADMIN_CLOSE_HELP_TICKET"
     ADMIN_TOP_UP_GRANT_CARD = "ADMIN_TOP_UP_GRANT_CARD"
+    ADMIN_GIVE_EXTRA_SUBMISSION = "ADMIN_GIVE_EXTRA_SUBMISSION"
   }
 
   native_enum ReviewDisputeOutcome {

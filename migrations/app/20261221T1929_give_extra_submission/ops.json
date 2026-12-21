@@ -1,0 +1,195 @@
+[
+  {
+    "id": "addNativeEnumValue.AuditAction.ADMIN_GIVE_EXTRA_SUBMISSION",
+    "label": "Add value \"ADMIN_GIVE_EXTRA_SUBMISSION\" to enum type \"AuditAction\"",
+    "summary": "Adds value \"ADMIN_GIVE_EXTRA_SUBMISSION\" to enum type \"AuditAction\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AuditAction"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AuditAction\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "e"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "enum type \"AuditAction\""
+        }
+      },
+      {
+        "description": "ensure value \"ADMIN_GIVE_EXTRA_SUBMISSION\" is absent from enum type \"AuditAction\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_GIVE_EXTRA_SUBMISSION"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "value \"ADMIN_GIVE_EXTRA_SUBMISSION\" in enum type \"AuditAction\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"ADMIN_GIVE_EXTRA_SUBMISSION\" to enum type \"AuditAction\"",
+        "sql": "ALTER TYPE \"public\".\"AuditAction\" ADD VALUE 'ADMIN_GIVE_EXTRA_SUBMISSION'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"ADMIN_GIVE_EXTRA_SUBMISSION\" exists on enum type \"AuditAction\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AuditAction",
+          "ADMIN_GIVE_EXTRA_SUBMISSION"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "value \"ADMIN_GIVE_EXTRA_SUBMISSION\" in enum type \"AuditAction\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.phase_submission.uncounted",
+    "label": "Add column \"uncounted\" to \"phase_submission\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "uncounted",
+        "table": "phase_submission"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"uncounted\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "phase_submission",
+          "uncounted"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"uncounted\" on \"phase_submission\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"uncounted\"",
+        "sql": "ALTER TABLE \"public\".\"phase_submission\" ADD COLUMN \"uncounted\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"uncounted\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "phase_submission",
+          "uncounted"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"uncounted\" on \"phase_submission\""
+        }
+      },
+      {
+        "description": "verify column \"uncounted\" has type \"boolean\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "phase_submission",
+          "uncounted",
+          "boolean"
+        ]
+      },
+      {
+        "description": "verify column \"uncounted\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "phase_submission",
+          "uncounted",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.theme_project.designReopenedUntil",
+    "label": "Add column \"designReopenedUntil\" to \"theme_project\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "designReopenedUntil",
+        "table": "theme_project"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"designReopenedUntil\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "theme_project",
+          "designReopenedUntil"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"designReopenedUntil\" on \"theme_project\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"designReopenedUntil\"",
+        "sql": "ALTER TABLE \"public\".\"theme_project\" ADD COLUMN \"designReopenedUntil\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"designReopenedUntil\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "theme_project",
+          "designReopenedUntil"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"designReopenedUntil\" on \"theme_project\""
+        }
+      },
+      {
+        "description": "verify column \"designReopenedUntil\" has type \"timestamp(3) without time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "theme_project",
+          "designReopenedUntil",
+          "timestamp(3) without time zone"
+        ]
+      }
+    ]
+  }
+]

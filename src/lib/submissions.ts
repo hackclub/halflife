@@ -161,10 +161,10 @@ export async function submitPhase(
 	}
 
 	const submissionRows = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
-		.select("createdAt", "id", "phase")
+		.select("createdAt", "id", "phase", "uncounted")
 		.all()
 	const budget = submissionBudget(
-		submissionRows.map(row => ({ createdAt: parseDbTimestamp(row.createdAt), id: row.id, phase: row.phase })),
+		submissionRows.map(row => ({ ...row, createdAt: parseDbTimestamp(row.createdAt) })),
 		phase,
 	)
 
@@ -364,10 +364,10 @@ export async function submitPhase(
 		// The budget is re-read on the transaction client for the same reason as the gate: a hand-in that landed between the pre-check and this write must be part of the count. The conditional claim below is what actually serialises two submits; this is the refusal that says why. A forced hand-in is exempt, as at the pre-check.
 		if (!options.force && accessProject && statusFor(accessProject, phase) === PhaseStatus.update_requested) {
 			const currentRows = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId })
-				.select("createdAt", "id", "phase")
+				.select("createdAt", "id", "phase", "uncounted")
 				.all()
 			const current = submissionBudget(
-				currentRows.map(row => ({ createdAt: parseDbTimestamp(row.createdAt), id: row.id, phase: row.phase })),
+				currentRows.map(row => ({ ...row, createdAt: parseDbTimestamp(row.createdAt) })),
 				phase,
 			)
 			if (current.resubmissions >= RESUBMISSION_LIMIT) throw new HttpError("SUBMISSION_LIMIT", SUBMISSION_LIMIT_MESSAGE)

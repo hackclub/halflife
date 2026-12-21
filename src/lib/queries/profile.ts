@@ -8,6 +8,7 @@ import { type FeedItem, getCreatorReels } from "@/lib/feed"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
 import { RECOVERY_BANNER_TEXT } from "@/lib/journal-recovery"
 import { round2 } from "@/lib/money"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import db from "@/lib/prisma8"
 import { effectiveDateFor, getProgramSettings } from "@/lib/program"
 import { streakAsOf } from "@/lib/streak"
@@ -85,7 +86,18 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 			.first(),
 		// Every live project, named or not. Only named ones are shown, but a recording made before a project was named still takes part in the Hackatime overlap check below, exactly as it does in the trail's own snapshot.
 		db.orm.public.ThemeProject.where({ deletedAt: null, userId })
-			.select("approvedHours", "coverImageKey", "designApprovedHours", "id", "namedAt", "theme", "title")
+			.select(
+				"approvedHours",
+				"buildStatus",
+				"coverImageKey",
+				"designApprovedHours",
+				"designStatus",
+				"id",
+				"namedAt",
+				"theme",
+				"title",
+			)
+			.include("submissions", submissions => submissions.select("createdAt", "phase"))
 			.include("posts", posts =>
 				posts
 					.select("createdAt", "objectKey", "thumbnailKey")
@@ -100,11 +112,12 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 					"hackatimeProject",
 					"hoursApproved",
 					"phase",
+					"reviewedAt",
 				),
 			)
 			.include("workSessions", sessions =>
 				sessions
-					.select("content", "createdAt", "hoursApproved", "hoursClaimed", "hoursSource", "phase")
+					.select("content", "createdAt", "hoursApproved", "hoursClaimed", "hoursSource", "phase", "reviewedAt")
 					.where({ deletedAt: null }),
 			)
 			.all(),
@@ -143,14 +156,14 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 		// The same accounting the projects grid, the sidebar total and the project page read: journalled entries at the reviewer's hours, linked Hackatime time, and a reviewer's frozen total once a phase is decided. Reading the journal alone here made a project's hours drop the moment it was opened from a profile rather than the trail.
 		const phaseHours = (phase: Phase) =>
 			rollUpHours(
-				p.workSessions
+				hidePendingCuts(p.workSessions, () => p)
 					.filter(session => session.phase === phase)
 					.map(session => ({
 						hoursApproved: session.hoursApproved,
 						hoursClaimed: session.hoursClaimed,
 						hoursSource: session.hoursSource,
 					})),
-				p.hackatimeLinks.filter(link => link.phase === phase),
+				hidePendingCuts(p.hackatimeLinks, () => p).filter(link => link.phase === phase),
 				phase === Phase.DESIGN ? p.designApprovedHours : p.approvedHours,
 				recordings,
 			).effectiveHours
