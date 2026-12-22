@@ -147,6 +147,8 @@ export function classifyRecoveredEntry(name: string, bytes: Buffer): RecoveredCl
 	}
 }
 
+const PUSH_BYTES = 16 * 1024
+
 /** One file lifted out of a recovery zip, not yet decided. */
 export interface ZipEntry {
 	data: Buffer
@@ -169,7 +171,7 @@ export function extractZipEntries(zip: Uint8Array): { entries: ZipEntry[]; skipp
 	const skipped: SkippedZipEntry[] = []
 	// Declared sizes are admitted up front; a streaming zip declares none, so its landed bytes are counted as they arrive instead.
 	let declaredTotal = 0
-	let undeclaredTotal = 0
+	let landedTotal = 0
 	let seenEntries = 0
 
 	const unzip = new Unzip(file => {
@@ -201,10 +203,9 @@ export function extractZipEntries(zip: Uint8Array): { entries: ZipEntry[]; skipp
 			}
 			if (refused) return
 			landed += data.length
-			if (
-				landed > MAX_RECOVERED_IMAGE_BYTES
-				|| (originalSize === undefined && undeclaredTotal + landed > MAX_RECOVERED_TOTAL_BYTES)
-			) {
+			// Declared sizes can lie, so what actually inflates is counted too.
+			landedTotal += data.length
+			if (landed > MAX_RECOVERED_IMAGE_BYTES || landedTotal > MAX_RECOVERED_TOTAL_BYTES) {
 				skipped.push({ name, reason: "That file expands past the size limit for one recovery" })
 				refused = true
 				file.terminate()
@@ -212,7 +213,6 @@ export function extractZipEntries(zip: Uint8Array): { entries: ZipEntry[]; skipp
 			}
 			chunks.push(Buffer.from(data))
 			if (!final) return
-			if (originalSize === undefined) undeclaredTotal += landed
 			entries.push({ data: Buffer.concat(chunks), name })
 		}
 		file.start()
@@ -220,7 +220,9 @@ export function extractZipEntries(zip: Uint8Array): { entries: ZipEntry[]; skipp
 	unzip.register(UnzipInflate)
 
 	try {
-		unzip.push(zip, true)
+		// Fed in small pieces: fflate inflates each push in one allocation, so this is what lets the caps above stop a bomb partway.
+		for (let at = 0; at < zip.length; at += PUSH_BYTES)
+			unzip.push(zip.subarray(at, at + PUSH_BYTES), at + PUSH_BYTES >= zip.length)
 	} catch {
 		throw new Error("That file is not a readable zip")
 	}
