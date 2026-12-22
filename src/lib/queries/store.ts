@@ -23,6 +23,8 @@ import { canAccessAdmin, getUserRoles, hasPermission, hasRole, Permission } from
 import db from "@/lib/prisma8"
 import {
 	deadlineForWeek,
+	deadlinePassedFor,
+	designStillOpen,
 	designSubmissionsCloseAt,
 	effectiveDateFor,
 	effectiveWeekClose,
@@ -80,6 +82,8 @@ export interface StoreSnapshot {
 	 * When designs stop taking work for everyone, epoch ms: 11:59 PM on the design deadline, or null when none is set. No extension moves it, so a design week's Submit is shut from this moment whatever hours it holds.
 	 */
 	designDeadlineAt: number | null
+	/** Design weeks past the deadline whose finished entries can still be corrected, on a returned or reopened design. */
+	editOnlyWeeks: number[]
 	experience: Experience | null
 	goalId: string
 	/**
@@ -643,12 +647,19 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		week => weekExtensionByWeek.get(week) ?? null,
 	)
 
+	const editOnlyWeeks: number[] = []
+	for (const [week, projectId] of Object.entries(projectIdByWeek)) {
+		if (!deadlinePassedFor(settings, Number(week))) continue
+		if (await designStillOpen(projectId)) editOnlyWeeks.push(Number(week))
+	}
+
 	const reopenedWeeks = (await wipedRejectionWeeks(userId)).filter(week => projectIdByWeek[week] === undefined)
 
 	return {
 		bankedCoins: balances.banked,
 		coins: balances.spendable,
 		designDeadlineAt: designSubmissionsCloseAt(settings)?.getTime() ?? null,
+		editOnlyWeeks,
 		experience: user.hardwareExperience ? EXPERIENCE[user.hardwareExperience] : null,
 		goalId: user.printerGoalId ?? DEFAULT_GOAL_ID,
 		hackatimeStaleWeeks,

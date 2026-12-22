@@ -13,6 +13,7 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 		bankedCoins: 0,
 		coins: 0,
 		designDeadlineAt: null,
+		editOnlyWeeks: [],
 		experience: null,
 		goalId: "ender-3-v3-se",
 		hackatimeStaleWeeks: [],
@@ -82,6 +83,12 @@ describe("the design deadline over the trail", () => {
 		const trail = deriveTrail(passedWeek({ ...held, designDeadlineAt: NOW + 5000 }), NOW)
 		expect(trail.isUnlocked("w2-project")).toBe(false)
 		expect(trail.lockReason("w2-project")).toBe(PASSED_REASON)
+	})
+
+	test("a returned design's finished entry stays open to correct past the deadline", () => {
+		const entry = { designDeadlineAt: deadline, progress: { "w2-entry-1": doneEntry(60) } }
+		expect(deriveTrail(passedWeek({ ...entry, editOnlyWeeks: [2] }), NOW).isUnlocked("w2-entry-1")).toBe(true)
+		expect(deriveTrail(passedWeek(entry), NOW).isUnlocked("w2-entry-1")).toBe(false)
 	})
 
 	test("a passed design week still takes a late hand-in when no deadline is set", () => {

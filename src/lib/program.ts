@@ -285,23 +285,30 @@ async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
  * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and a hand reopening: `DESIGN_REOPENED_UNTIL`, or the project's `designReopenedUntil` that `admin.giveExtraSubmission` sets.
  */
 export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
+	if (await designStillOpen(themeProjectId)) return
 	const settings = await getProgramSettings()
 	const deadline = designSubmissionsCloseAt(settings)
-	if (!deadline || new Date() < deadline) return
-	const closesAt = themeProjectId ? designCloseAfterReturn(settings, await designReturnedAt(themeProjectId)) : null
-	if (closesAt && new Date() < closesAt) return
-	const reopenedUntil = themeProjectId
-		? closeOnDay(DESIGN_REOPENED_UNTIL[themeProjectId] ?? null, settings.programTimezone)
-		: null
-	if (reopenedUntil && new Date() < reopenedUntil) return
-	const reopened = themeProjectId
-		? await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("designReopenedUntil").first()
-		: null
-	if (reopened?.designReopenedUntil && new Date() < parseDbTimestamp(reopened.designReopenedUntil)) return
+	if (!deadline) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
 		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
 	)
+}
+
+/** Whether `assertDesignOpen` would let the design through: the deadline is ahead, or the grace or a hand reopening still holds. */
+export async function designStillOpen(themeProjectId?: string): Promise<boolean> {
+	const settings = await getProgramSettings()
+	const deadline = designSubmissionsCloseAt(settings)
+	if (!deadline || new Date() < deadline) return true
+	if (!themeProjectId) return false
+	const closesAt = designCloseAfterReturn(settings, await designReturnedAt(themeProjectId))
+	if (closesAt && new Date() < closesAt) return true
+	const reopenedUntil = closeOnDay(DESIGN_REOPENED_UNTIL[themeProjectId] ?? null, settings.programTimezone)
+	if (reopenedUntil && new Date() < reopenedUntil) return true
+	const reopened = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+		.select("designReopenedUntil")
+		.first()
+	return Boolean(reopened?.designReopenedUntil && new Date() < parseDbTimestamp(reopened.designReopenedUntil))
 }
 
 /**

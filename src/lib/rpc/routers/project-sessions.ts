@@ -15,6 +15,7 @@ import db from "@/lib/prisma8"
 import {
 	assertWeekStarted,
 	deadlinePassedFor,
+	designStillOpen,
 	getProgramSettings,
 	getSubmissionAccess,
 	ignoresSchedule,
@@ -350,8 +351,14 @@ export const projectSessionsRouter = {
 
 			const access = await getSubmissionAccess(context.gate.user.id, id)
 			if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
-			if (!(await weekOpenFor(context.gate.user.id, id, session)))
-				throw new HttpError("WEEK_CLOSED", WEEK_CLOSED_MESSAGE)
+			const weekOpen = await weekOpenFor(context.gate.user.id, id, session)
+			// Past the design deadline, a returned or reopened design can still have its entries corrected, but gains no hours.
+			const editOnly =
+				!weekOpen
+				&& session.phase === Phase.DESIGN
+				&& deadlinePassedFor(await getProgramSettings(), scheduledWeekFor(session.themeProject.theme, session.phase))
+				&& (await designStillOpen(id))
+			if (!weekOpen && !editOnly) throw new HttpError("WEEK_CLOSED", WEEK_CLOSED_MESSAGE)
 
 			const phaseStatus = statusFor(session.themeProject, session.phase)
 			assertPhaseEditable(
@@ -368,6 +375,18 @@ export const projectSessionsRouter = {
 			const have = new Set(rows.flatMap(r => (r.externalId ? [r.externalId] : [])))
 			const want = data.timelapses === undefined ? null : [...new Set(data.timelapses.map(t => t.lapseId))]
 			const addIds = want ? want.filter(lapseId => !have.has(lapseId)) : []
+			if (editOnly) {
+				// A minute of slack: the sheet sends whole minutes, which can round a stored figure up.
+				const addsHours = (data.hoursClaimed ?? 0) > session.hoursClaimed + 1 / 60
+				const changesSource = data.hoursSource !== undefined && data.hoursSource !== session.hoursSource
+				const movesDay = data.workedOn !== undefined && data.workedOn !== session.effectiveDate
+				if (addsHours || changesSource || movesDay || addIds.length > 0)
+					throw new HttpError(
+						"WEEK_CLOSED",
+						"The design deadline has passed, so this entry can be corrected but not given more hours, new timelapses or another day.",
+					)
+				if (data.hoursClaimed !== undefined) data.hoursClaimed = Math.min(data.hoursClaimed, session.hoursClaimed)
+			}
 			const fresh = (await verifyOwnTimelapses(context.gate.user.id, addIds)).map(t => ({
 				durationSeconds: t.durationSeconds,
 				hackatimeProject: t.hackatimeProject,
