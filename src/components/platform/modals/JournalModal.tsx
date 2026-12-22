@@ -30,6 +30,7 @@ function JournalFooter({
 	save,
 	saveError,
 	saving,
+	seeding,
 	showGoal,
 	toFloor,
 	toGoal,
@@ -44,6 +45,7 @@ function JournalFooter({
 	save(): void
 	saveError: string | null
 	saving: boolean
+	seeding: boolean
 	showGoal: boolean
 	toFloor: number
 	toGoal: number
@@ -97,7 +99,7 @@ function JournalFooter({
 				</p>
 			</div>
 
-			<Button disabled={!ok || saving || uploading > 0} onClick={() => save()} variant="solid">
+			<Button disabled={!ok || saving || seeding || uploading > 0} onClick={() => save()} variant="solid">
 				{saving ? "Saving…" : editing ? "Save changes" : "Finish"}{" "}
 				{editing ? <IconCheck className="text-base" /> : <IconArrowRight className="text-base" />}
 			</Button>
@@ -149,6 +151,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		picked,
 		pinned,
 		preview,
+		seeding,
 		setBody,
 		setHoursText,
 		setPicked,
@@ -230,7 +233,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 	 * Finishing hands the maker back to the trail rather than straight into another entry. What comes next is the trail's to say: logging these hours may have brought a reel due, or opened the fork at the end of the week, and a modal that reopens itself would march past both.
 	 */
 	async function save() {
-		if (saving || uploading > 0) return
+		if (saving || seeding || uploading > 0) return
 		setSaving(true)
 		setSaveError(null)
 		// Only a day the maker actually changed is sent. An entry left on its day goes exactly as it did before dates existed, and a legacy entry with no day is not moved by opening it.
@@ -294,6 +297,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 					save={() => void save()}
 					saveError={saveError}
 					saving={saving}
+					seeding={seeding}
 					showGoal={showGoal}
 					toFloor={toFloor}
 					toGoal={toGoal}
@@ -348,6 +352,8 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 					workedOn={workedOn}
 					written={written}
 				/>
+			) : seeding ? (
+				<p className="hand text-navy-soft text-sm">Loading this entry's timelapses…</p>
 			) : (
 				<JournalTimelapseTab
 					claimed={claimed}
