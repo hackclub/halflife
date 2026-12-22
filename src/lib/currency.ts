@@ -124,6 +124,11 @@ export interface ReconcileParams {
 	createdById?: string | null
 	kind: LedgerKind
 	note: string
+	/**
+	 * Never pay up: a target above the current total writes nothing, so the call can only take coins back. For a return HCB
+	 * does not confirm as a plain return, where the spend is known but the entitlement is not.
+	 */
+	takeBackOnly?: boolean
 	/** What the total for this (user, project, kind) should now be. */
 	target: number
 	themeProjectId: string
@@ -181,6 +186,7 @@ export async function reconcileGrant(tx: DbOrTx, params: ReconcileParams): Promi
 	})
 	const delta = params.target - current
 	if (delta === 0) return { entry: null, unrecovered: 0 }
+	if (delta > 0 && params.takeBackOnly) return { entry: null, unrecovered: 0 }
 
 	const bucket = params.bucket ?? CoinBucket.SPENDABLE
 	let amount = delta

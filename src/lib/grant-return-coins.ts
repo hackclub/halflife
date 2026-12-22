@@ -81,6 +81,11 @@ export interface GrantReturnCoinsResult {
 	/** Total coins written across those designs in this run. */
 	coinsWritten: number
 	dryRun: boolean
+	/**
+	 * Designs whose return coins are above the most their cap allows, with the least each is over. Read-only: the check
+	 * reports, it never takes anything back.
+	 */
+	overpaid: { over: number; paid: number; themeProjectId: string; title: string }[]
 	/** Designs paid or topped up to a new figure. */
 	projectsPaid: number
 	/** Designs with a returned card that were not paid, with the reason. */
@@ -190,7 +195,13 @@ export async function syncGrantReturnCoins(input: {
 					.all()
 	const issuedSiblingProjects = projectsWithIssuedSibling(issuedSiblingRows, new Set(pendingById.keys()))
 
-	const result: GrantReturnCoinsResult = { coinsWritten: 0, dryRun: input.dryRun, projectsPaid: 0, skipped: [] }
+	const result: GrantReturnCoinsResult = {
+		coinsWritten: 0,
+		dryRun: input.dryRun,
+		overpaid: [],
+		projectsPaid: 0,
+		skipped: [],
+	}
 	for (const project of projects) {
 		const group = byProject.get(project.id) ?? []
 		const skip = (reason: string): void => {
@@ -212,10 +223,9 @@ export async function syncGrantReturnCoins(input: {
 			skip("Another card for this design is still issued, so its spend is not known yet")
 			continue
 		}
-		if (group.some(card => !isPayableReturn(card.hcbStatus))) {
-			skip("HCB's status for this grant is not confirmed as a plain return, so it is not paid")
-			continue
-		}
+		// A return HCB does not confirm as a plain return is not skipped: its spend is still known, so the design is
+		// reconciled one way, down. An earlier overpayment is taken back, but nothing new is paid out.
+		const unconfirmedReturn = group.some(card => !isPayableReturn(card.hcbStatus))
 		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
 		if (capUsd === null || (project.grantUsd ?? 0) <= 0) {
 			skip("No tier or approved grant to cap the coins at")
@@ -263,7 +273,22 @@ export async function syncGrantReturnCoins(input: {
 		const userId = group[0]?.userId
 		if (userId === undefined) continue
 		if (input.dryRun) {
-			// A preview has no row to read, so it reports what a live run would pay.
+			// A preview has no row to read, so it reports what a live run would pay. An unconfirmed return only ever pays
+			// down, so the preview reads the current total to report just the take-back.
+			if (unconfirmedReturn) {
+				const paidRows = await db.orm.public.LedgerEntry.where({
+					kind: LedgerKind.GRANT_RETURN_COINS,
+					themeProjectId: project.id,
+				})
+					.select("amount")
+					.all()
+				const current = paidRows.reduce((sum, row) => sum + row.amount, 0)
+				if (target < current) {
+					result.projectsPaid += 1
+					result.coinsWritten += target - current
+				}
+				continue
+			}
 			result.projectsPaid += 1
 			result.coinsWritten += target
 			continue
@@ -284,7 +309,10 @@ export async function syncGrantReturnCoins(input: {
 			if (sibling) return { entry: null }
 			return reconcileGrant(tx, {
 				kind: LedgerKind.GRANT_RETURN_COINS,
-				note: `Unspent grant for ${project.title} paid as coins: ${formatUsd(fresh.capUsd)} cap less ${formatUsd(spentCents / 100)} spent`,
+				note: unconfirmedReturn
+					? `Return coins for ${project.title} set to ${fresh.target}: ${formatUsd(fresh.capUsd)} cap less ${formatUsd(spentCents / 100)} spent (HCB's status is not a plain return, so only the excess is taken back)`
+					: `Unspent grant for ${project.title} paid as coins: ${formatUsd(fresh.capUsd)} cap less ${formatUsd(spentCents / 100)} spent`,
+				takeBackOnly: unconfirmedReturn,
 				target: fresh.target,
 				themeProjectId: project.id,
 				userId,
@@ -298,6 +326,34 @@ export async function syncGrantReturnCoins(input: {
 	}
 	await paySyncLegacyReturns(input.legacy ?? [], input.dryRun, result)
 	await refundReturnedTopUps(cards, input.dryRun, result)
+
+	// A design paid more than its cap allows is coins minted twice: one card paid while another still spent against the
+	// same cap, or a return that never reconciled down. Only reported. The figure is the least it is over, because an
+	// unread spend counts as nothing here.
+	const returnRows =
+		projectIds.length === 0
+			? []
+			: await db.orm.public.LedgerEntry.where({ kind: LedgerKind.GRANT_RETURN_COINS })
+					.where(row => row.themeProjectId.in(projectIds))
+					.select("amount", "themeProjectId")
+					.all()
+	const paidByProject = new Map<string, number>()
+	for (const row of returnRows) {
+		if (!row.themeProjectId) continue
+		paidByProject.set(row.themeProjectId, (paidByProject.get(row.themeProjectId) ?? 0) + row.amount)
+	}
+	const spendByProject = new Map<string, number>()
+	for (const card of [...cards, ...cancelledRows]) {
+		if (!card.themeProjectId) continue
+		spendByProject.set(card.themeProjectId, (spendByProject.get(card.themeProjectId) ?? 0) + (card.spentCents ?? 0))
+	}
+	for (const project of projects) {
+		const paid = paidByProject.get(project.id) ?? 0
+		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
+		if (paid === 0 || capUsd === null) continue
+		const most = grantReturnCoins(capUsd, spendByProject.get(project.id) ?? 0)
+		if (paid > most) result.overpaid.push({ over: paid - most, paid, themeProjectId: project.id, title: project.title })
+	}
 	return result
 }
 
