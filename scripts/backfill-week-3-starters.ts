@@ -67,7 +67,7 @@ async function main(): Promise<void> {
 
 	let updated = 0
 	for (const p of untouched) {
-		await db.orm.public.ThemeProject.where({ id: p.id }).update({
+		await db.orm.public.ThemeProject.where({ id: p.id }).updateFirst({
 			// Only replace the words the starter filled in. A maker who renamed the project or wrote their own description keeps both.
 			...(p.title === starbie.title ? { title: midi.title } : {}),
 			...(p.description === starbie.description ? { description: midi.description } : {}),

@@ -315,7 +315,7 @@ export const projectSessionsRouter = {
 				if (replacement.content.length > MAX_SESSION_CONTENT)
 					throw new HttpError("VALIDATION_FAILED", "That image link is too long for this entry")
 				if (replacement.content !== (current.content ?? ""))
-					await tx.orm.public.WorkSession.where({ id: input.sessionId }).update({ content: replacement.content })
+					await tx.orm.public.WorkSession.where({ id: input.sessionId }).updateFirst({ content: replacement.content })
 				return replacement
 			})
 

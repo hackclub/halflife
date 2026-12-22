@@ -72,7 +72,8 @@ export function supersedeLiveCards(rowIds: readonly string[], reason: string): P
 		if (rows.length === 0) return 0
 		// One row at a time: a single update filtered on a list of IDs saved only one of the rows in practice. Each row is then read back, so a row that did not save fails the whole transaction.
 		const supersededAt = formatDbTimestamp(new Date())
-		for (const row of rows) await tx.orm.public.HcbCardGrantExportRow.where({ id: row.id }).update({ supersededAt })
+		for (const row of rows)
+			await tx.orm.public.HcbCardGrantExportRow.where({ id: row.id }).updateFirst({ supersededAt })
 		const stillLive = await tx.orm.public.HcbCardGrantExportRow.where(row => row.supersededAt.isNull())
 			.where(row => row.id.in(rows.map(r => r.id)))
 			.select("id")
@@ -146,7 +147,7 @@ export function restoreExportRows(rowIds: readonly string[], reason: string): Pr
 			.select("amountCents", "id", "themeProjectId")
 			.all()
 		for (const row of rows)
-			await tx.orm.public.HcbCardGrantExportRow.where({ id: row.id }).update({ supersededAt: null })
+			await tx.orm.public.HcbCardGrantExportRow.where({ id: row.id }).updateFirst({ supersededAt: null })
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_SUPERSEDE_GRANT_CARD_EXPORT,
 			actorEmail: null,

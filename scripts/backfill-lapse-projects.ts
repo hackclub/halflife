@@ -66,7 +66,7 @@ async function main(): Promise<void> {
 			resolved += 1
 			if (!commit) continue
 			try {
-				await db.orm.public.SessionTimelapse.where({ id: clip.clipId }).update({
+				await db.orm.public.SessionTimelapse.where({ id: clip.clipId }).updateFirst({
 					hackatimeProject: record.hackatimeProject,
 				})
 			} catch (err) {

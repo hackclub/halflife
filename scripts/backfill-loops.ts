@@ -64,7 +64,7 @@ async function main() {
 	if (commit) {
 		for (const p of pending) {
 			if (p.hasRow)
-				await db.orm.public.RsvpBuffer.where({ email: p.email }).update({
+				await db.orm.public.RsvpBuffer.where({ email: p.email }).updateFirst({
 					airtableRecordId: p.recordId,
 					finishedAccountCreation: true,
 					syncAttempts: 0,

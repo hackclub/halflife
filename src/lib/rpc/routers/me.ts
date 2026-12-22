@@ -128,7 +128,7 @@ export const meRouter = {
 
 		// The update and its audits land together: the machine audit is the trail for the part that moves money, and a failure between the write and its audit would lose exactly that record (the retry then reads as no change).
 		await db.transaction(async tx => {
-			await tx.orm.public.User.where({ id: context.gate.user.id }).update({
+			await tx.orm.public.User.where({ id: context.gate.user.id }).updateFirst({
 				participantGoal: goal,
 				...(printer ? { printerGoalId: printer } : {}),
 			})
@@ -161,7 +161,7 @@ export const meRouter = {
 		if (!isTimeZone(input.timezone))
 			throw new HttpError("VALIDATION_FAILED", "That is not a timezone this server knows")
 
-		await db.orm.public.User.where({ id: context.gate.user.id }).update({ timezone: input.timezone })
+		await db.orm.public.User.where({ id: context.gate.user.id }).updateFirst({ timezone: input.timezone })
 
 		return { timezone: input.timezone }
 	}),

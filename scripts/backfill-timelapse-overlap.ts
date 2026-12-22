@@ -72,7 +72,7 @@ async function main(): Promise<void> {
 				// The same ownership and processing checks the attach path makes, so a backfill can never attach facts to a recording the platform would refuse today.
 				const [timelapse] = await verifyOwnTimelapses(userId, [lapseId])
 				if (!timelapse) continue
-				await db.orm.public.SessionTimelapse.where({ id: row.id }).update({
+				await db.orm.public.SessionTimelapse.where({ id: row.id }).updateFirst({
 					hackatimeProject: timelapse.hackatimeProject,
 					recordedAt: formatDbTimestamp(new Date(timelapse.createdAt)),
 				})

@@ -222,7 +222,7 @@ export async function topUpPrizeCard(
 ): Promise<PrizeCardTopUpOutcome> {
 	const plan = await loadPrizePlan(target, amountCents)
 	if (plan.recordOwnerId !== null)
-		await db.orm.public.HcbShopGrantCard.where({ id: plan.cardId }).update({ hcbOwnerId: plan.recordOwnerId })
+		await db.orm.public.HcbShopGrantCard.where({ id: plan.cardId }).updateFirst({ hcbOwnerId: plan.recordOwnerId })
 	const debited = await debitCoins(prizeCharge(plan), admin)
 
 	const sent = await sendGrantCardTopUp({

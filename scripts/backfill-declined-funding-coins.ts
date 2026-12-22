@@ -118,7 +118,7 @@ async function main(): Promise<void> {
 				themeProjectId: payout.projectId,
 				userId: payout.userId,
 			})
-			await tx.orm.public.ThemeProject.where({ id: payout.projectId }).update({
+			await tx.orm.public.ThemeProject.where({ id: payout.projectId }).updateFirst({
 				designSpendableCoins: payout.target,
 			})
 		})

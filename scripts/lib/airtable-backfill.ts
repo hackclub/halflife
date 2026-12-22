@@ -110,7 +110,7 @@ export async function runVerify(main: () => Promise<void> | void, scratchUserIds
 	} finally {
 		for (const id of scratchUserIds.toReversed())
 			await db.orm.public.User.where({ id })
-				.delete()
+				.deleteFirst()
 				.catch(() => undefined)
 		await db.close()
 	}

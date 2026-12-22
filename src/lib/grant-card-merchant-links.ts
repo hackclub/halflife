@@ -9,6 +9,6 @@ export async function syncItemMerchantIds(tx: DbOrTx, shopItemId: string): Promi
 		.include("merchant", merchant => merchant.select("merchantIds"))
 		.all()
 	const merchantIds = unionMerchantIds(links.map(link => link.merchant?.merchantIds ?? []))
-	await tx.orm.public.ShopItem.where({ id: shopItemId }).update({ grantCardMerchantIds: merchantIds })
+	await tx.orm.public.ShopItem.where({ id: shopItemId }).updateFirst({ grantCardMerchantIds: merchantIds })
 	return merchantIds
 }

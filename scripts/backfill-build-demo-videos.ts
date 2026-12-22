@@ -79,7 +79,7 @@ async function main(): Promise<void> {
 	}
 
 	for (const row of plan)
-		await db.orm.public.PhaseSubmission.where({ id: row.id }).update({ demoVideoKey: row.demoVideoKey })
+		await db.orm.public.PhaseSubmission.where({ id: row.id }).updateFirst({ demoVideoKey: row.demoVideoKey })
 	console.log(`updated ${plan.length} hand-ins`)
 }
 

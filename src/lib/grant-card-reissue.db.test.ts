@@ -139,8 +139,8 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 		process.env = env
 		server.close()
 		await db.orm.public.LedgerEntry.where({ userId }).deleteAll()
-		await db.orm.public.ThemeProject.where({ id: projectId }).delete()
-		await db.orm.public.User.where({ id: userId }).delete()
+		await db.orm.public.ThemeProject.where({ id: projectId }).deleteFirst()
+		await db.orm.public.User.where({ id: userId }).deleteFirst()
 	})
 
 	test("a return with nothing refunded pays only the unspent coins", async () => {
@@ -170,7 +170,7 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 
 	test("a refund already paid as coins is not also sent as a card", async () => {
 		const old = await db.orm.public.HcbGrantCard.where({ hcbCardGrantId: `cdg_old${suffix}` }).first()
-		await db.orm.public.HcbGrantCard.where({ reissueOfId: old?.id ?? "", themeProjectId: projectId }).delete()
+		await db.orm.public.HcbGrantCard.where({ reissueOfId: old?.id ?? "", themeProjectId: projectId }).deleteFirst()
 		grants.splice(1)
 		await db.orm.public.LedgerEntry.create({
 			amount: 28,

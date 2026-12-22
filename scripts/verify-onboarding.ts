@@ -233,14 +233,14 @@ async function main() {
 	)
 
 	// Answering it is a plain write, and the gate opens the moment it lands.
-	await db.orm.public.User.where({ id: asked.id }).update({ participantGoal: "FULL_FUNDING" })
+	await db.orm.public.User.where({ id: asked.id }).updateFirst({ participantGoal: "FULL_FUNDING" })
 	const answered = await getStoreSnapshot(asked.id)
 	check("answering closes the gate", answered.onboardingDone && answered.participantGoal === null, false)
 
 	// A participant on the printer branch keeps their machine across a change of heart; nulling it here would hand them the default instead of their own.
-	await db.orm.public.User.where({ id: asked.id }).update({ printerGoalId: "bambu-a1-mini" })
-	await db.orm.public.User.where({ id: asked.id }).update({ participantGoal: "PARTIAL_FUNDING" })
-	await db.orm.public.User.where({ id: asked.id }).update({ participantGoal: "PRINTER" })
+	await db.orm.public.User.where({ id: asked.id }).updateFirst({ printerGoalId: "bambu-a1-mini" })
+	await db.orm.public.User.where({ id: asked.id }).updateFirst({ participantGoal: "PARTIAL_FUNDING" })
+	await db.orm.public.User.where({ id: asked.id }).updateFirst({ participantGoal: "PRINTER" })
 	const returned = await db.orm.public.User.whereUnique({ id: asked.id }).select("printerGoalId").firstOrThrow()
 	check("their own machine is still theirs after switching back", returned.printerGoalId, "bambu-a1-mini")
 

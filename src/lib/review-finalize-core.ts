@@ -142,7 +142,7 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 
 		await createSubmissionReview(tx, input, decided, breakdown, goal, approving)
 
-		await tx.orm.public.PhaseSubmission.where({ id: input.submissionId }).update({
+		await tx.orm.public.PhaseSubmission.where({ id: input.submissionId }).updateFirst({
 			resolvedAt: formatDbTimestamp(new Date()),
 			resolvedResult: input.result,
 		})
@@ -163,7 +163,7 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 				tier: decided.tier,
 			}
 
-		await tx.orm.public.ThemeProject.where({ id: project.id }).update(
+		await tx.orm.public.ThemeProject.where({ id: project.id }).updateFirst(
 			projectDecisionUpdate(input, project, phase, nextStatus, approving, decided),
 		)
 

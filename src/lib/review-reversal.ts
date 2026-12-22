@@ -199,7 +199,7 @@ export async function unapproveInTransaction(
 		)
 		.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
 
-	await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update({
+	await tx.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({
 		...(phase === Phase.DESIGN
 			? {
 					designApprovedHours: null,
@@ -433,7 +433,10 @@ export async function takeBackDecision(
 			invalidated: true,
 			invalidatedAt: nowText,
 		})
-		await tx.orm.public.PhaseSubmission.where({ id: submissionId }).update({ resolvedAt: null, resolvedResult: null })
+		await tx.orm.public.PhaseSubmission.where({ id: submissionId }).updateFirst({
+			resolvedAt: null,
+			resolvedResult: null,
+		})
 
 		return {
 			expected,

@@ -197,11 +197,11 @@ export async function sendDisputedPhaseBack(
 			// The disputed hand-in's reviews, and any approval left standing on an earlier one; earlier returns stay as history.
 			.where(review => or(review.result.eq(ReviewResult.APPROVED), review.submissionId.eq(submission.id)))
 			.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
-		await tx.orm.public.PhaseSubmission.where({ id: submission.id }).update({
+		await tx.orm.public.PhaseSubmission.where({ id: submission.id }).updateFirst({
 			resolvedAt: null,
 			resolvedResult: null,
 		})
-		await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update(
+		await tx.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst(
 			phase === Phase.DESIGN ? { designStatus: PhaseStatus.in_review } : { buildStatus: PhaseStatus.in_review },
 		)
 

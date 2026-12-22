@@ -290,7 +290,7 @@ async function settleAbandonedTopUps(): Promise<void> {
 		if (!read || read.amountCents === null) continue
 		if (read.amountCents >= row.fromCents + row.amountCents) {
 			// The transaction id was never recorded, so the audit row says so rather than inventing one.
-			await db.orm.public.HcbShopGrantTopUp.where({ id: row.id }).update({ sentAt: formatDbTimestamp(new Date()) })
+			await db.orm.public.HcbShopGrantTopUp.where({ id: row.id }).updateFirst({ sentAt: formatDbTimestamp(new Date()) })
 			await logAudit({
 				action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
 				metadata: {
@@ -305,7 +305,7 @@ async function settleAbandonedTopUps(): Promise<void> {
 			continue
 		}
 		if (read.amountCents === row.fromCents)
-			await db.orm.public.HcbShopGrantTopUp.where({ id: row.id }).update({
+			await db.orm.public.HcbShopGrantTopUp.where({ id: row.id }).updateFirst({
 				error: "The top-up did not land on HCB. It is safe to retry",
 			})
 
@@ -338,7 +338,7 @@ async function claimTopUp(item: ShopTopUpItem, actor: Actor | null): Promise<str
 async function failTopUp(rowId: string, error: string): Promise<void> {
 	await db.orm.public.HcbShopGrantTopUp.where({ id: rowId })
 		.where(row => row.sentAt.isNull())
-		.update({ error })
+		.updateFirst({ error })
 }
 
 /**
@@ -394,7 +394,7 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 			return outcome(verdict.reason, false)
 		}
 		if (verdict.recordOwnerId !== null) {
-			await db.orm.public.HcbShopGrantCard.where({ id: item.cardId }).update({ hcbOwnerId: verdict.recordOwnerId })
+			await db.orm.public.HcbShopGrantCard.where({ id: item.cardId }).updateFirst({ hcbOwnerId: verdict.recordOwnerId })
 			expectedOwnerId = verdict.recordOwnerId
 		}
 	}
@@ -437,7 +437,7 @@ async function markSent(
 ): Promise<void> {
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {
-		await tx.orm.public.HcbShopGrantTopUp.where({ id: rowId }).update({
+		await tx.orm.public.HcbShopGrantTopUp.where({ id: rowId }).updateFirst({
 			sentAt: formatDbTimestamp(new Date()),
 			transactionId,
 		})
@@ -470,7 +470,9 @@ async function markSent(
 async function recordLockApplied(update: ShopLockUpdate, actor: Actor | null): Promise<void> {
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {
-		await tx.orm.public.HcbShopGrantCard.where({ id: update.cardId }).update({ grantCardMerchantIds: update.toLock })
+		await tx.orm.public.HcbShopGrantCard.where({ id: update.cardId }).updateFirst({
+			grantCardMerchantIds: update.toLock,
+		})
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_UPDATE_GRANT_CARD_LOCK,
 			actorEmail: actor?.email ?? null,

@@ -53,7 +53,7 @@ export const reviewNotesRouter = {
 		if (note.flag) {
 			if (!own && !hasPermission(context.gate.roles, Permission.OVERRIDE_DECISIONS))
 				throw new HttpError("FORBIDDEN", "Only the reviewer who flagged this project, or an admin, can clear the flag")
-			await db.orm.public.ReviewNote.where({ id: input.id }).update({
+			await db.orm.public.ReviewNote.where({ id: input.id }).updateFirst({
 				clearedAt: formatDbTimestamp(new Date()),
 				clearedById: context.gate.user.id,
 			})
@@ -62,7 +62,7 @@ export const reviewNotesRouter = {
 
 		if (!own && !hasRole(context.gate.roles, Role.ADMIN))
 			throw new HttpError("FORBIDDEN", "Only the note's author, or an admin, can remove it")
-		await db.orm.public.ReviewNote.where({ id: input.id }).delete()
+		await db.orm.public.ReviewNote.where({ id: input.id }).deleteFirst()
 		return { id: input.id }
 	}),
 }

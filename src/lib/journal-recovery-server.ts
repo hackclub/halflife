@@ -195,7 +195,7 @@ export function recordRecoveryCredit(
 		if (fresh.size > 0) {
 			const me = await tx.orm.public.User.whereUnique({ id: userId }).select("profileBanner").first()
 			if (me && !me.profileBanner?.trim()) {
-				await tx.orm.public.User.where({ id: userId }).update({
+				await tx.orm.public.User.where({ id: userId }).updateFirst({
 					profileBanner: RECOVERY_BANNER_TEXT,
 					profileBannerLink: RECOVERY_BANNER_LINK,
 				})

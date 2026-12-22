@@ -259,7 +259,7 @@ export async function getHoursBreakdown(
 				linkSeconds = link.cachedSeconds ?? 0
 			} else {
 				linkSeconds = result.seconds
-				await client.orm.public.HackatimeLink.where({ id: link.id }).update({
+				await client.orm.public.HackatimeLink.where({ id: link.id }).updateFirst({
 					cachedAt: formatDbTimestamp(new Date()),
 					cachedSeconds: result.seconds,
 					lastFetchError: null,
@@ -318,7 +318,7 @@ export async function getHoursBreakdown(
 					liveWindow === null ? null : windowRemainder(liveWindow, paired ? pairIntersection : null)
 				const measured = await measureOverlap(hackatimeUserId, link.hackatimeProject, windows, effectiveWeeks)
 				overlap = measured.error ? null : sumSeconds(measured.windows)
-				await client.orm.public.HackatimeLink.where({ id: link.id }).update(
+				await client.orm.public.HackatimeLink.where({ id: link.id }).updateFirst(
 					measured.error
 						? { overlapFetchError: measured.error }
 						: {
@@ -741,12 +741,12 @@ async function warmLink(
 	if (measured.error) {
 		// Recorded, never used to decide anything. The next run tries again, and until it succeeds the reading is flagged as unchecked rather than quietly believed.
 		await db.orm.public.HackatimeLink.where({ id: link.id })
-			.update({ overlapFetchError: measured.error })
+			.updateFirst({ overlapFetchError: measured.error })
 			.catch(err => console.error(`[hours] recording overlap fetch error for link ${link.id} failed:`, err))
 		return "failed"
 	}
 	try {
-		await db.orm.public.HackatimeLink.where({ id: link.id }).update({
+		await db.orm.public.HackatimeLink.where({ id: link.id }).updateFirst({
 			cachedOverlap: { windows: measured.windows },
 			overlapFetchError: null,
 			overlapFetchedAt: formatDbTimestamp(new Date()),

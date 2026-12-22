@@ -236,7 +236,8 @@ export async function syncGrantReturnCoins(input: {
 				break
 			}
 			spent.push(read.spentCents)
-			if (!input.dryRun) await db.orm.public.HcbGrantCard.where({ id: card.id }).update({ spentCents: read.spentCents })
+			if (!input.dryRun)
+				await db.orm.public.HcbGrantCard.where({ id: card.id }).updateFirst({ spentCents: read.spentCents })
 		}
 		// A cancelled card's figure is recorded when it is cancelled, and the cap has to see it as well: the reissue it
 		// led to already had this spend taken off, so the two together are what the grant spent.

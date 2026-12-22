@@ -65,7 +65,7 @@ async function main(): Promise<void> {
 			if (!attempted) skipped += 1
 			continue
 		}
-		if (commit) await db.orm.public.Account.where({ id: account.id }).update(rows)
+		if (commit) await db.orm.public.Account.where({ id: account.id }).updateFirst(rows)
 		encrypted += 1
 	}
 

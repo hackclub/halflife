@@ -153,7 +153,7 @@ export async function prepareHandoffUpload(token: string, file: HandoffFileClaim
 	const { ext } = validateHandoffFile(file)
 	const objectKey = buildObjectKey(target.userId, POST_UPLOAD_FOLDER, ext)
 	// Record the key before handing out the URL. It is what confirm compares against, so the phone can send back only the object this handoff itself created – not the name of one of the owner's existing reels, which a later failure path would then delete.
-	await db.orm.public.UploadHandoff.where({ id: target.id }).update({ contentType: file.contentType, objectKey })
+	await db.orm.public.UploadHandoff.where({ id: target.id }).updateFirst({ contentType: file.contentType, objectKey })
 	return presignUpload(objectKey, file.contentType)
 }
 
@@ -201,7 +201,7 @@ export async function completeHandoffObject(
 		throw new HttpError("CONFLICT", "This link has already been used")
 	}
 
-	await db.orm.public.UploadHandoff.where({ id: target.id }).update({
+	await db.orm.public.UploadHandoff.where({ id: target.id }).updateFirst({
 		byteSize: verified.size,
 		contentType: file.contentType,
 		objectKey: file.objectKey,
@@ -253,7 +253,7 @@ export async function completeHandoff(
 	// A failed upload is deliberately not retried, and not re-armed either: letting this re-arm the code gave anyone holding a photo of the QR unlimited attempts past the first claim, since every R2 failure freed the code again. Minting a fresh code is one click on the desktop, so a failed upload asks for a new one.
 	await putObject(key, bytes, file.type)
 
-	await db.orm.public.UploadHandoff.where({ id: target.id }).update({
+	await db.orm.public.UploadHandoff.where({ id: target.id }).updateFirst({
 		byteSize: file.size,
 		contentType: file.type,
 		objectKey: key,

@@ -171,20 +171,20 @@ async function settleLegacyShopDm(
 ): Promise<void> {
 	await db.transaction(async tx => {
 		if ("error" in outcome) {
-			await tx.orm.public.LegacyShopDm.where({ id: dmId }).update({
+			await tx.orm.public.LegacyShopDm.where({ id: dmId }).updateFirst({
 				error: outcome.error,
 				status: LegacyShopDmStatus.FAILED,
 			})
-			await tx.orm.public.LegacyShopDmOrder.where({ dmId }).update({ status: LegacyShopDmStatus.FAILED })
+			await tx.orm.public.LegacyShopDmOrder.where({ dmId }).updateFirst({ status: LegacyShopDmStatus.FAILED })
 			return
 		}
-		await tx.orm.public.LegacyShopDm.where({ id: dmId }).update({
+		await tx.orm.public.LegacyShopDm.where({ id: dmId }).updateFirst({
 			channel: outcome.channel,
 			sentAt: formatDbTimestamp(new Date()),
 			status: LegacyShopDmStatus.SENT,
 			ts: outcome.ts,
 		})
-		await tx.orm.public.LegacyShopDmOrder.where({ dmId }).update({ status: LegacyShopDmStatus.SENT })
+		await tx.orm.public.LegacyShopDmOrder.where({ dmId }).updateFirst({ status: LegacyShopDmStatus.SENT })
 	})
 }
 
@@ -307,7 +307,7 @@ export async function recordLegacyShopChoice(input: {
 	if (!order || !notOpen(order))
 		return { ok: false, reason: "This order is no longer open, so its choice cannot change." }
 
-	await db.orm.public.LegacyShopDmOrder.where({ id: row.id }).update({
+	await db.orm.public.LegacyShopDmOrder.where({ id: row.id }).updateFirst({
 		choice: input.choice,
 		choiceAt: formatDbTimestamp(new Date()),
 	})

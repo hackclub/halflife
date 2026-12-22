@@ -213,12 +213,12 @@ async function main(): Promise<void> {
 
 			// The approval's frozen hours are what every display and later reconcile reads back,
 			// so they move with the ledger. Grants and tiers stay exactly as decided.
-			await tx.orm.public.SubmissionReview.where({ id: repair.reviewId }).update({
+			await tx.orm.public.SubmissionReview.where({ id: repair.reviewId }).updateFirst({
 				frozenApprovedHours: repair.correctedHours,
 				frozenBankedCoins: 0,
 				frozenSpendableCoins: repair.spendable,
 			})
-			await tx.orm.public.ThemeProject.where({ id: repair.projectId }).update(
+			await tx.orm.public.ThemeProject.where({ id: repair.projectId }).updateFirst(
 				repair.phase === Phase.DESIGN
 					? {
 							designApprovedHours: repair.correctedHours,

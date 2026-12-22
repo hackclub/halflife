@@ -57,7 +57,7 @@ async function main() {
 		})
 		scratchUserIds.push(user.id)
 		const project = await ensureThemeProject(user.id, Theme.PCB)
-		await db.orm.public.ThemeProject.where({ id: project.id }).update({
+		await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({
 			coverImageKey: `covers/${user.id}/cover.png`,
 			description: DESCRIPTION,
 			designStatus: PhaseStatus.approved,
@@ -183,7 +183,7 @@ async function main() {
 
 	const design = await fixture("design")
 	// The fixture's design stands approved, which refuses the hand-in for status before the demo check is reached.
-	await db.orm.public.ThemeProject.where({ id: design.project.id }).update({ designStatus: PhaseStatus.draft })
+	await db.orm.public.ThemeProject.where({ id: design.project.id }).updateFirst({ designStatus: PhaseStatus.draft })
 	const designOutcome = await attempt(() =>
 		submitPhase(
 			design.user.id,
