@@ -411,6 +411,16 @@ export async function takeBackDecision(
 		if (latest?.id !== submissionId)
 			throw new HttpError("CONFLICT", "The maker has handed in again since this decision")
 
+		// A held approval has no other lock, and T2 may be applying it: take the one T2 takes, then look again.
+		if (heldApproval) {
+			await lockUserCredit(tx, submission.themeProject.userId)
+			const now = await tx.orm.public.ThemeProject.where({ id: themeProjectId })
+				.select("buildStatus", "designStatus")
+				.first()
+			if (!now || statusFor(now, phase) !== PhaseStatus.in_review)
+				throw new HttpError("CONFLICT", "The project has moved on since this decision")
+		}
+
 		const unrecovered =
 			expected === PhaseStatus.approved && !heldApproval
 				? await unapproveInTransaction(tx, themeProjectId, phase, reviewer.id, reason, {})
