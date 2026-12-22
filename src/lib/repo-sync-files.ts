@@ -160,9 +160,8 @@ export function renderJournal(project: ProjectMeta, entries: JournalEntry[]): Re
 			lines.push(`## ${phaseWord(entry.phase)}`, "")
 			lastPhase = entry.phase
 		}
-		lines.push(`### ${dateOf(entry)}: ${entry.title}`, "")
 		// The hours the maker logged, never a reviewer's cut: this file is public, in the maker's own repository, and a deflation is between them and their reviewer.
-		lines.push(`**${fmtHours(entry.hoursClaimed)}**`, "")
+		lines.push(`### ${dateOf(entry)}: ${entry.title}`, "", `**${fmtHours(entry.hoursClaimed)}**`, "")
 		// The entry is Markdown already, so it goes in as written. GitHub sanitises what it renders, and this is the maker's own repository.
 		if (entry.content?.trim()) lines.push(entry.content.trim(), "")
 		for (const clip of entry.timelapses) if (clip.url) lines.push(`[Timelapse](${clip.url})`, "")

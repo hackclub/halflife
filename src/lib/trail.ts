@@ -275,7 +275,7 @@ function passedIn(gate: TrailGate, id: string): boolean {
 /** Whether this is a finished entry that can still be corrected although the design deadline has passed. */
 function editOnlyIn(gate: TrailGate, id: string): boolean {
 	const week = gate.weeks.find(w => w.checkpoints.some(c => c.id === id))
-	if (!week || week.phase !== "design" || !gate.save.editOnlyWeeks.includes(week.id)) return false
+	if (week?.phase !== "design" || !gate.save.editOnlyWeeks.includes(week.id)) return false
 	const self = week.checkpoints.find(c => c.id === id)
 	return self?.kind === "journal" && (gate.save.progress[id]?.done ?? false)
 }

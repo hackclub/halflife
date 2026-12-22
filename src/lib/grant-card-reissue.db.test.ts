@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { once } from "node:events"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
-import type { AddressInfo } from "node:net"
+import { z } from "zod"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus, LedgerKind, PhaseStatus, Theme } from "@/lib/enums"
 import { reissueRefundedCards } from "@/lib/grant-card-reissue"
 import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
@@ -27,7 +27,8 @@ interface FakeGrant {
 }
 
 const grants: FakeGrant[] = []
-const created: { amount_cents: number; email: string; purpose: string }[] = []
+const grantRequestSchema = z.object({ amount_cents: z.number(), email: z.string(), purpose: z.string() })
+const created: z.infer<typeof grantRequestSchema>[] = []
 
 const body = (grant: FakeGrant): object => ({
 	amount_cents: grant.amountCents,
@@ -46,7 +47,7 @@ async function answer(req: IncomingMessage): Promise<[number, object]> {
 	if (pathname.endsWith("/card_grants") && req.method === "POST") {
 		let text = ""
 		for await (const chunk of req) text += chunk
-		const sent = JSON.parse(text) as (typeof created)[number]
+		const sent = grantRequestSchema.parse(JSON.parse(text))
 		created.push(sent)
 		const grant: FakeGrant = {
 			amountCents: sent.amount_cents,
@@ -92,9 +93,11 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 		server = createServer((req, res) => void respond(req, res))
 		server.listen(0)
 		await once(server, "listening")
+		const address = server.address()
+		if (typeof address !== "object" || !address) throw new Error("The fake HCB is not listening on a port")
 		Object.assign(process.env, {
 			HCB_ACCESS_TOKEN: "fake",
-			HCB_BASE_URL: `http://localhost:${(server.address() as AddressInfo).port}`,
+			HCB_BASE_URL: `http://localhost:${address.port}`,
 			HCB_ORG_SLUG: "fake-org",
 			SKIP_YSWS_VERIFICATION_CHECK: "true",
 		})

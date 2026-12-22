@@ -10,7 +10,7 @@ const tierSchema = z
 	.number()
 	.int()
 	.refine(n => (TIER_IDS as readonly number[]).includes(n), {
-		message: `Tier must be one of ${TIER_IDS.join(", ")}`,
+		error: `Tier must be one of ${TIER_IDS.join(", ")}`,
 	})
 
 /**
@@ -141,5 +141,5 @@ export const adjustHoursSchema = z
 	})
 	.strict()
 	.refine(body => body.entries.length > 0 || body.hackatime.length > 0 || body.project !== undefined, {
-		message: "Nothing to adjust",
+		error: "Nothing to adjust",
 	})

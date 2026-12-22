@@ -353,7 +353,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 					written={written}
 				/>
 			) : seeding ? (
-				<p className="hand text-navy-soft text-sm">Loading this entry's timelapses…</p>
+				<p className="hand text-navy-soft text-sm">Loading this entry&apos;s timelapses…</p>
 			) : (
 				<JournalTimelapseTab
 					claimed={claimed}

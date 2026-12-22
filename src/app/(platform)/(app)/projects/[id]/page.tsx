@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import { requireSessionPage } from "@/lib/page-guards"
 import { hasPermission, Permission } from "@/lib/permissions"
-import { getOpenDisputesForProject, getProjectPage, getPublicProjectPage } from "@/lib/queries/project-page"
+import { getOpenDisputesForProject, getProjectPage } from "@/lib/queries/project-page"
+import { getPublicProjectPage } from "@/lib/queries/public-project-page"
 import { ProjectDetail } from "./ProjectDetail"
 import { PublicProjectDetail } from "./PublicProjectDetail"
 
