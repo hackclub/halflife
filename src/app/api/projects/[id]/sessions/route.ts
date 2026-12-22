@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server"
 import { fail, ok, parseQuery } from "@/lib/api"
 import { type AuthedContext, withSession } from "@/lib/guards"
 import { decodeCursor, pageResult, paginationQuery } from "@/lib/pagination"
+import { hidePendingCuts } from "@/lib/pending-cuts"
 import db from "@/lib/prisma8"
 import { withFields } from "@/lib/rows"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -38,7 +39,8 @@ export const GET = withSession(async (req: NextRequest, { params, gate }: Params
 	if (query.error) return query.error
 
 	const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id, userId: gate.user.id })
-		.select("id")
+		.select("buildStatus", "designStatus", "id")
+		.include("submissions", submissions => submissions.select("createdAt", "phase"))
 		.first()
 	if (!project) return fail("NOT_FOUND", "Project not found")
 
@@ -63,7 +65,7 @@ export const GET = withSession(async (req: NextRequest, { params, gate }: Params
 	})
 	return ok({
 		// Reviewer anonymity: `reviewedById` names the (often teen) reviewer who approved the entry, and nothing on the maker's side reads it – the page shows decisions, never deciders. The sibling GET in projects/[id]/route.ts strips the same column; keep the two in step.
-		items: page.items.map(({ reviewedById: _reviewer, ...s }) =>
+		items: hidePendingCuts(page.items, () => project).map(({ reviewedById: _reviewer, ...s }) =>
 			withFields(parseSessionDates(s), {
 				media: s.media.map(m =>
 					withFields(m, {
