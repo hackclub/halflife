@@ -1,3 +1,4 @@
+import lostPictureHashes from "@/lib/journal-recovery-hashes.json" with { type: "json" }
 import { lockKey } from "@/lib/locks"
 import { objectExists } from "@/lib/uploads/r2"
 import "server-only"
@@ -152,8 +153,12 @@ export interface RecoveryCredit {
 	coinsAwarded: number
 }
 
-/** Whether the bucket holds these bytes nowhere: not at any key they are about to be written to, nor at any other key they were uploaded under. */
+const LOST_PICTURES: ReadonlySet<string> = new Set(lostPictureHashes)
+
+/** Whether these are a lost picture that the bucket still holds nowhere: not at any key they are about to be written to, nor at any other key they were uploaded under. */
 export async function pictureIsMissing(hash: string, destinationKeys: readonly string[]): Promise<boolean> {
+	// Only pictures the sweep is known to have lost. Any other new file is also absent from the bucket, so absence alone would pay for random images.
+	if (!LOST_PICTURES.has(hash)) return false
 	const uploaded = await db.orm.public.UploadedObject.where({ contentHash: hash }).select("objectKey").all()
 	for (const key of new Set([...destinationKeys, ...uploaded.map(row => row.objectKey)]))
 		if (await objectExists(key)) return false
