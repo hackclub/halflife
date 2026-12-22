@@ -3,6 +3,7 @@ import type { GrantDisbursement } from "@/lib/hcb"
 import {
 	bareGrantId,
 	bufferTopUpKey,
+	EMPTY_CANCEL_STATUS,
 	fundsReturn,
 	grantedCentsFromDisbursements,
 	grantReturn,
@@ -18,7 +19,6 @@ import {
 	returnedBy,
 	returnedById,
 	returnedByMaker,
-	EMPTY_CANCEL_STATUS,
 	returnHcbStatus,
 	selectBufferTopUps,
 	spentFromReturn,

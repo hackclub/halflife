@@ -5,9 +5,9 @@ import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantReturnCapUsd } from "@/lib/grant-card-policy"
 import { readCardGrantSpend } from "@/lib/hcb"
 import {
+	EMPTY_CANCEL_STATUS,
 	HCB_SYSTEM_USER_ID,
 	type LegacyCopy,
-	EMPTY_CANCEL_STATUS,
 	MAKER_RETURN_STATUS,
 	type PendingReturn,
 	PRE_ACTIVATION_STATUS,
