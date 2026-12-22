@@ -7,7 +7,7 @@ import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewPass, Revi
 import type { FundingState } from "@/lib/funding-state"
 import { designFundingDetail, designFundingStates } from "@/lib/funding-state-queries"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
-import { countsTowardJournalHours, finiteHours, journalHoursOf } from "@/lib/hours-rollup"
+import { countsTowardJournalHours, finiteHours, growthSinceReview, journalHoursOf } from "@/lib/hours-rollup"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import { hidePendingCuts } from "@/lib/pending-cuts"
@@ -338,7 +338,12 @@ function phaseReviewFor(
 		designReviewComments: string | null
 		designReviewedAt: Date | null
 		designStatus: PhaseStatus
-		hackatimeLinks: readonly { cachedSeconds: number | null; hoursApproved: number | null; phase: Phase }[]
+		hackatimeLinks: readonly {
+			cachedSeconds: number | null
+			claimedSecondsAtReview?: number | null
+			hoursApproved: number | null
+			phase: Phase
+		}[]
 		/** How many projects have a hand-in still waiting in the review queue. */
 		queueTotal: number
 		/** When this page was read, epoch ms – the "now" a waiting hand-in's age is counted against. */
@@ -425,7 +430,7 @@ function phaseReviewFor(
 			.reduce((n, s) => n + (finiteHours(s.hoursClaimed) - journalHoursOf(s)), 0)
 			+ project.hackatimeLinks
 				.filter(l => l.phase === phase && l.hoursApproved !== null)
-				.reduce((n, l) => n + ((l.cachedSeconds ?? 0) / 3600 - (l.hoursApproved ?? 0)), 0),
+				.reduce((n, l) => n + hoursCutFrom(l), 0),
 	)
 	return {
 		approvedHours,
@@ -494,7 +499,9 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 			"id",
 			"tier",
 		)
-		.include("hackatimeLinks", links => links.select("cachedSeconds", "hoursApproved", "phase", "reviewedAt"))
+		.include("hackatimeLinks", links =>
+			links.select("cachedSeconds", "claimedSecondsAtReview", "hoursApproved", "phase", "reviewedAt"),
+		)
 		.include("posts", posts =>
 			posts
 				.select("caption", "createdAt", "id", "objectKey", "publishedAt", "status", "thumbnailKey")
@@ -698,6 +705,7 @@ export async function getPublicProjectPage(id: string): Promise<PublicProjectDat
 				"cachedOverlap",
 				"cachedPairOverlap",
 				"cachedSeconds",
+				"claimedSecondsAtReview",
 				"hackatimeProject",
 				"hoursApproved",
 				"phase",

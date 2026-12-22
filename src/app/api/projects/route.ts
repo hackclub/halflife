@@ -47,6 +47,7 @@ export const GET = withSession(async (_req: Request, { gate }) => {
 				"cachedOverlap",
 				"cachedPairOverlap",
 				"cachedSeconds",
+				"claimedSecondsAtReview",
 				"hackatimeProject",
 				"hoursApproved",
 				"phase",

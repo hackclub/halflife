@@ -274,6 +274,7 @@ async function loadStoreRows(userId: string) {
 				"cachedOverlap",
 				"cachedPairOverlap",
 				"cachedSeconds",
+				"claimedSecondsAtReview",
 				"hackatimeProject",
 				"hoursApproved",
 				"lastFetchError",
@@ -486,7 +487,7 @@ function recordPhase(input: {
 	if (
 		phaseLinks.some(
 			link =>
-				link.hoursApproved === null
+				(link.hoursApproved === null || typeof link.claimedSecondsAtReview === "number")
 				&& (link.cachedSeconds === null || (link.lastFetchError !== null && link.lastFetchError !== undefined)),
 		)
 		&& week !== undefined

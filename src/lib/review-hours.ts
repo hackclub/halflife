@@ -16,6 +16,17 @@ import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 /**
  * The whole-project deflation a hand-in starts from: the phase's latest decision, when it deflated the whole project and no journal entry has been written since. Null otherwise, and the reviewer starts from the raw claim.
  */
+/** What a link counts now, or null when it has never synced, so that none of its time later reads as new. */
+function claimedAtReviewOf(
+	id: string,
+	links: readonly { cachedSeconds: number | null; id: string }[],
+	breakdown: { hackatimeLinks: readonly { claimedSeconds: number; id: string }[] } | null,
+): number | null {
+	if ((links.find(link => link.id === id)?.cachedSeconds ?? null) === null) return null
+	const counted = breakdown?.hackatimeLinks.find(link => link.id === id)?.claimedSeconds
+	return counted === undefined ? null : Math.round(counted)
+}
+
 export async function carriedProjectDeflation(
 	themeProjectId: string,
 	phase: Phase,
@@ -183,8 +194,11 @@ export async function adjustDecidedHours(
 			if (hackatime.some(link => link.hoursApproved > (ceilings.get(link.id) ?? 0)))
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
+		// Read before the writes: what each link counts as its hours are set (see `claimedSecondsAtReview`).
+		const before = links.length === 0 ? null : await getHoursBreakdown(themeProjectId, phase, { client: tx })
 		for (const link of hackatime)
 			await tx.orm.public.HackatimeLink.where({ id: link.id }).updateFirst({
+				claimedSecondsAtReview: claimedAtReviewOf(link.id, links, before),
 				hoursApproved: link.hoursApproved,
 				reviewedAt: nowText,
 				reviewedById: reviewer.id,

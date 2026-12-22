@@ -45,6 +45,8 @@ export interface LinkRow {
 	 */
 	cachedPairOverlap?: unknown
 	cachedSeconds: number | null
+	/** What the link counted when the reviewer set hoursApproved; see `reviewedLinkHours`. */
+	claimedSecondsAtReview?: number | null
 	/** The Hackatime project's name, which is how a recording is paired with this link. */
 	hackatimeProject?: string
 	hoursApproved: number | null
@@ -100,6 +102,19 @@ function isOverride(value: number | null | undefined): value is number {
 	return typeof value === "number" && Number.isFinite(value)
 }
 
+/** Seconds a reviewed link has counted since the reviewer set its hours. Zero when there is no record of what it counted then. */
+export function growthSinceReview(claimedSecondsAtReview: number | null | undefined, claimedSeconds: number): number {
+	return typeof claimedSecondsAtReview === "number" ? Math.max(0, claimedSeconds - claimedSecondsAtReview) : 0
+}
+
+/** How much a reviewer's figure took off a link. Time counted since the cut is on both sides of the gap, so it is taken out. */
+export function hoursCutFrom(
+	link: Pick<LinkRow, "cachedSeconds" | "claimedSecondsAtReview" | "hoursApproved">,
+): number {
+	const tracked = finiteHours(link.cachedSeconds)
+	return (tracked - growthSinceReview(link.claimedSecondsAtReview, tracked)) / 3600 - finiteHours(link.hoursApproved)
+}
+
 export function rollUpHours(
 	sessions: readonly SessionRow[],
 	links: readonly LinkRow[],
@@ -136,36 +151,50 @@ export function rollUpHours(
 	let hackatimePairOverlapSeconds = 0
 	let hackatimePairOverlapUnknown = false
 	for (const link of links) {
-		// A reviewer override is a human decision against a breakdown that already showed the overlap. Untouched, exactly as in getHoursBreakdown.
-		if (isOverride(link.hoursApproved)) {
-			hackatimeHours += link.hoursApproved
+		// A reviewer override is a human decision against a breakdown that already showed the overlap. Untouched, exactly as in getHoursBreakdown, apart from what the link has counted since.
+		const override = isOverride(link.hoursApproved) ? link.hoursApproved : null
+		if (override !== null && typeof link.claimedSecondsAtReview !== "number") {
+			hackatimeHours += override
 			continue
 		}
+		let pairUnknown = false
+		let lapseUnknown = false
+		let pairSubtracted = 0
+		let lapseSubtracted = 0
 		let seconds = finiteHours(link.cachedSeconds)
 		// The shared stretch comes off first, before any Lapse subtraction: the pair measurement and a recording
 		// measured against the remainder are disjoint stretches, and taking the pair first caps the Lapse
 		// subtraction at what is actually left. Only BUILD rows carry a pair measurement.
 		const pair = parseCachedPairOverlap(link.cachedPairOverlap)
-		if (link.cachedPairOverlap !== undefined && link.cachedPairOverlap !== null && pair === null)
-			hackatimePairOverlapUnknown = true
+		if (link.cachedPairOverlap !== undefined && link.cachedPairOverlap !== null && pair === null) pairUnknown = true
 		else if (pair) {
 			const subtracted = capSubtraction(seconds, pair.seconds)
-			hackatimePairOverlapSeconds += subtracted
+			pairSubtracted += subtracted
 			seconds -= subtracted
 		}
-		if (overlapUncheckable(recordings, link.hackatimeProject ?? "")) hackatimeOverlapUnknown = true
+		if (overlapUncheckable(recordings, link.hackatimeProject ?? "")) lapseUnknown = true
 		const windows = overlapWindowsFor(recordings.windows, link.hackatimeProject ?? "")
 		if (windows.length > 0) {
 			const overlap = overlapFromCache(windows, parseCachedOverlap(link.cachedOverlap))
-			if (overlap === null) hackatimeOverlapUnknown = true
+			if (overlap === null) lapseUnknown = true
 			else {
 				const subtracted = capSubtraction(seconds, overlap)
-				hackatimeOverlapSeconds += subtracted
+				lapseSubtracted += subtracted
 				seconds -= subtracted
 			}
 		}
 
-		hackatimeHours += seconds / 3600
+		const growth = override === null ? 0 : growthSinceReview(link.claimedSecondsAtReview, seconds)
+		// A reviewed link with nothing new leans on the reviewer's figure alone, so an unmeasured overlap says nothing about it.
+		if (override === null || growth > 0) {
+			hackatimeOverlapUnknown ||= lapseUnknown
+			hackatimePairOverlapUnknown ||= pairUnknown
+		}
+		if (override === null) {
+			hackatimeOverlapSeconds += lapseSubtracted
+			hackatimePairOverlapSeconds += pairSubtracted
+		}
+		hackatimeHours += override === null ? seconds / 3600 : override + growth / 3600
 	}
 
 	const computedTotal = round2(journalHours + hackatimeHours)

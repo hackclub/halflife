@@ -6,6 +6,7 @@ import { AuditAction } from "@/lib/audit"
 import { lockUserCredit } from "@/lib/currency"
 import { Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { getHoursBreakdown } from "@/lib/hours"
 import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { hasPermission, Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
@@ -193,6 +194,14 @@ export const reviewHoursRouter = {
 			const sessionBefore = new Map(sessions.map(row => [row.id, row.hoursApproved]))
 			const linkBefore = new Map(links.map(row => [row.id, row.hoursApproved]))
 
+			// What each link counts as the reviewer sets its hours, read before anything below is written. Unsynced links are left unrecorded, or all of their time would later read as new.
+			const claimedAtReview = new Map<string, number>()
+			for (const row of links) {
+				if (row.cachedSeconds === null || claimedAtReview.has(row.id)) continue
+				const { hackatimeLinks } = await getHoursBreakdown(row.themeProjectId, row.phase, { client: tx })
+				for (const link of hackatimeLinks) claimedAtReview.set(link.id, Math.round(link.claimedSeconds))
+			}
+
 			for (const decision of decisions)
 				if (decision.kind === "session") {
 					if (!sessionBefore.has(decision.id)) throw new HttpError("NOT_FOUND", "One of those entries no longer exists")
@@ -241,6 +250,7 @@ export const reviewHoursRouter = {
 							),
 						)
 						.updateAndCount({
+							claimedSecondsAtReview: claimedAtReview.get(decision.id) ?? null,
 							hoursApproved: decision.hoursApproved,
 							reviewedAt: nowText,
 							reviewedById: context.gate.user.id,

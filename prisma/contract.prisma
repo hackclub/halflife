@@ -563,6 +563,8 @@ namespace public {
     hoursApproved    Float?
     reviewedAt       TimestampString(3)?
     reviewedById     String?
+    // What the link counted, before any reviewer figure, when hoursApproved was set. Time counted past it is added on top, so work after a cut still counts.
+    claimedSecondsAtReview Int?
     cachedSeconds    Int?
     cachedAt         TimestampString(3)?
     lastFetchError   String?

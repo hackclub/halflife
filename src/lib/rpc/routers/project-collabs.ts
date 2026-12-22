@@ -15,6 +15,7 @@ import {
 	refreshLinkCache,
 } from "@/lib/hackatime"
 import { warmLinkOverlap } from "@/lib/hours"
+import { growthSinceReview } from "@/lib/hours-rollup"
 import { lockKey } from "@/lib/locks"
 import { notifyStaffDispute } from "@/lib/notifications"
 import { hidePendingCuts } from "@/lib/pending-cuts"
@@ -268,7 +269,10 @@ export const projectCollabsRouter = {
 			links: hidePendingCuts(project.hackatimeLinks, () => project).map(l => ({
 				cachedAt: l.cachedAt ? parseDbTimestamp(l.cachedAt).toISOString() : null,
 				hackatimeProject: l.hackatimeProject,
-				hours: l.hoursApproved ?? (l.cachedSeconds ?? 0) / 3600,
+				hours:
+					l.hoursApproved === null
+						? (l.cachedSeconds ?? 0) / 3600
+						: l.hoursApproved + growthSinceReview(l.claimedSecondsAtReview, l.cachedSeconds ?? 0) / 3600,
 				hoursApproved: l.hoursApproved,
 				id: l.id,
 				lastFetchError: l.lastFetchError,

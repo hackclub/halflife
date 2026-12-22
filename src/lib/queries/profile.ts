@@ -109,6 +109,7 @@ export async function getProfile(userId: string, viewerId: string): Promise<Prof
 					"cachedOverlap",
 					"cachedPairOverlap",
 					"cachedSeconds",
+					"claimedSecondsAtReview",
 					"hackatimeProject",
 					"hoursApproved",
 					"phase",

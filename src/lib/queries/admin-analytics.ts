@@ -77,6 +77,7 @@ const loadRegionInputs = cache(async () => {
 				"cachedOverlap",
 				"cachedPairOverlap",
 				"cachedSeconds",
+				"claimedSecondsAtReview",
 				"hackatimeProject",
 				"hoursApproved",
 				"id",
