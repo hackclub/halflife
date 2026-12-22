@@ -31,5 +31,10 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 		console.info(
 			`[hcb-buffer-sync] dry run report ${JSON.stringify({ canceledWithoutReturn: buffer.canceledWithoutReturn, coins, grantStatuses: buffer.grantStatuses, reissues: reissues.outcomes, returnsSeen: buffer.returnsSeen })}`,
 		)
+	// Flagged on every run, dry or live: a design over its cap is money a person has to look at, not something the sync takes back.
+	if (coins.overpaid.length > 0)
+		console.info(
+			`[hcb-buffer-sync] designs paid more return coins than their cap allows ${JSON.stringify(coins.overpaid)}`,
+		)
 	return ok({ buffer, coins, reissues: reissues.outcomes })
 })
