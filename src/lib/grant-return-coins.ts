@@ -440,6 +440,8 @@ export function topUpReturnCoins(chargedCoins: number, grantedCents: number, spe
 	return Math.max(0, Math.min(chargedCoins, Math.floor((grantedCents - spentCents) / 100)))
 }
 
+const isTopUpReturn = (note: string | null): boolean => note?.startsWith(TOP_UP_RETURN_NOTE) ?? false
+
 /**
  * Give back the coins makers paid to top up cards they have since returned.
  *
@@ -491,8 +493,7 @@ async function refundReturnedTopUps(
 			const rows = await tx.orm.public.LedgerEntry.where({ kind: LedgerKind.PARTS_TOP_UP, themeProjectId })
 				.select("amount", "bucket", "note")
 				.all()
-			const isReturn = (note: string | null): boolean => note?.startsWith(TOP_UP_RETURN_NOTE) ?? false
-			let remaining = coins - rows.filter(row => isReturn(row.note)).reduce((sum, row) => sum + row.amount, 0)
+			let remaining = coins - rows.filter(row => isTopUpReturn(row.note)).reduce((sum, row) => sum + row.amount, 0)
 			if (remaining <= 0) return 0
 			if (dryRun) return remaining
 			const total = remaining
