@@ -7,6 +7,7 @@ import { HttpError, messageOf } from "@/lib/errors"
 import { chooseProjectCard, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
 import { readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
+import { withCardTopUpLock } from "@/lib/locks"
 import { formatUsd } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
@@ -320,7 +321,11 @@ async function recordTopUp(
  *
  * The charge is planned from a fresh read of HCB, taken before sending, and refunded only when the read-back after a failure shows the grant unchanged.
  */
-export async function topUpGrantCard(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
+export function topUpGrantCard(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
+	return withCardTopUpLock(id, () => sendTopUp(id, amountCents, admin))
+}
+
+async function sendTopUp(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
 	const plan = await loadTopUpPlan(id, amountCents)
 	const debited = await debitCoins(designCharge(plan), admin)
 

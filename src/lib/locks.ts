@@ -1,5 +1,6 @@
 import "server-only"
-import type { DbOrTx } from "@/lib/prisma8"
+import { HttpError } from "@/lib/errors"
+import db, { type DbOrTx } from "@/lib/prisma8"
 
 /**
  * Take a transaction-scoped advisory lock on a named key.
@@ -9,6 +10,29 @@ import type { DbOrTx } from "@/lib/prisma8"
 export async function lockKey(tx: DbOrTx, key: string): Promise<void> {
 	const plan = tx.raw.sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`.affectedCount().build()
 	await tx.execute(plan)
+}
+
+/**
+ * The same lock without waiting: false when another transaction holds the key. For work that must be refused rather than queued, such as sending money.
+ */
+export async function tryLockKey(tx: DbOrTx, key: string): Promise<boolean> {
+	const plan = tx.raw.sql`SELECT 1 WHERE pg_try_advisory_xact_lock(hashtextextended(${key}, 0))`.affectedCount().build()
+	const { affectedRows } = await tx.execute(plan)
+	return affectedRows === 1
+}
+
+/**
+ * Run a top-up of one card while holding its lock, refusing a second that arrives meanwhile. Two at once would both be priced against the grant as it stood before either landed.
+ */
+export function withCardTopUpLock<T>(cardId: string, run: () => Promise<T>): Promise<T> {
+	return db.transaction(async tx => {
+		if (!(await tryLockKey(tx, `card-top-up:${cardId}`)))
+			throw new HttpError(
+				"CONFLICT",
+				"A top-up of this card is already being sent. Check the grant before sending another",
+			)
+		return run()
+	})
 }
 
 /**
