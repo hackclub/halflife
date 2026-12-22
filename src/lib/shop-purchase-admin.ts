@@ -234,7 +234,7 @@ export async function updateShopPurchase(id: string, input: ShopPurchaseUpdate, 
 		if (input.vendorId !== undefined && input.vendorId !== before.vendorId) await assertVendorUsable(tx, input.vendorId)
 		if (input.lines !== undefined) {
 			await assertOrdersExist(tx, input.lines)
-			await tx.orm.public.ShopOrderPurchaseLine.where({ purchaseId: id }).deleteFirst()
+			await tx.orm.public.ShopOrderPurchaseLine.where({ purchaseId: id }).deleteAndCount()
 			for (const line of input.lines)
 				await tx.orm.public.ShopOrderPurchaseLine.create({
 					purchaseId: id,
