@@ -27,7 +27,7 @@ Repeat per job with the cron from the table below. To change an existing job's s
 | `printer-reconcile` | `0 8 * * *` | public ingress |
 | `slack-ticket-summary` | `0 9 * * *` | public ingress |
 | `slack-review-summary` | `0 9 * * *` | public ingress |
-| `hcb-buffer-sync` | `20 * * * *` | cluster-internal |
+| `hcb-buffer-sync` | `20 7 * * *` | cluster-internal |
 | `shop-grant-topup` | `35 * * * *` | cluster-internal |
 | `upload-sweep` | `47 * * * *` | cluster-internal |
 | `airtable-phone-backfill` | `30 6 * * *` | app step, runs in the image (`scripts/backfill-airtable-phone.ts --commit`) |
