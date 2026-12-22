@@ -48,8 +48,8 @@ interface FakeChain {
 	aggregate(): Promise<unknown>
 	all(): Promise<unknown>
 	cursor(): FakeChain
-	delete(): Promise<unknown>
 	deleteAndCount(): Promise<unknown>
+	deleteFirst(): Promise<unknown>
 	distinct(): FakeChain
 	first(): Promise<unknown>
 	firstOrThrow(): Promise<unknown>
@@ -57,9 +57,9 @@ interface FakeChain {
 	limit(): FakeChain
 	orderBy(): FakeChain
 	select(): FakeChain
-	update(): Promise<unknown>
 	updateAll(): Promise<unknown>
 	updateAndCount(): Promise<unknown>
+	updateFirst(): Promise<unknown>
 	where(): FakeChain
 }
 
@@ -68,8 +68,8 @@ export function fakeChain(first: () => unknown, all: () => unknown = () => []): 
 		aggregate: () => Promise.resolve({ claimedToday: 0 }),
 		all: () => Promise.resolve(all()),
 		cursor: () => chain,
-		delete: () => Promise.resolve(),
 		deleteAndCount: () => Promise.resolve(dbState.updateCount),
+		deleteFirst: () => Promise.resolve(),
 		distinct: () => chain,
 		first: () => Promise.resolve(first()),
 		firstOrThrow: () => Promise.resolve(first()),
@@ -77,9 +77,9 @@ export function fakeChain(first: () => unknown, all: () => unknown = () => []): 
 		limit: () => chain,
 		orderBy: () => chain,
 		select: () => chain,
-		update: () => Promise.resolve(),
 		updateAll: () => Promise.resolve(),
 		updateAndCount: () => Promise.resolve(dbState.updateCount),
+		updateFirst: () => Promise.resolve(),
 		where: () => chain,
 	}
 	return chain
@@ -282,7 +282,7 @@ function installCoreMocks(): void {
 			},
 			ProgramSettings: {
 				where: () => ({
-					update: (row: { [_: string]: unknown }) => {
+					updateFirst: (row: { [_: string]: unknown }) => {
 						dbState.userUpdates.push({ settings: row })
 						return Promise.resolve(dbState.settingsRow)
 					},
@@ -346,7 +346,7 @@ function installCoreMocks(): void {
 				},
 				where: () => {
 					const chain = fakeChain(() => dbState.shopItemRow)
-					return { ...chain, update: () => Promise.resolve(dbState.shopItemRow) }
+					return { ...chain, updateFirst: () => Promise.resolve(dbState.shopItemRow) }
 				},
 				whereUnique: () => fakeChain(() => dbState.shopItemRow),
 			},
@@ -369,7 +369,7 @@ function installCoreMocks(): void {
 				},
 				where: () => {
 					const chain = fakeChain(() => dbState.regionRow ?? dbState.shopRegion)
-					return { ...chain, update: () => Promise.resolve(dbState.regionRow ?? dbState.shopRegion) }
+					return { ...chain, updateFirst: () => Promise.resolve(dbState.regionRow ?? dbState.shopRegion) }
 				},
 				whereUnique: () => fakeChain(() => dbState.regionRow ?? dbState.shopRegion),
 			},
@@ -392,9 +392,9 @@ function installCoreMocks(): void {
 					const withUpdate = {
 						...chain,
 						select: () => withUpdate,
-						update: () => Promise.resolve(dbState.projectFull),
+						updateFirst: () => Promise.resolve(dbState.projectFull),
 					}
-					return { ...chain, select: () => withUpdate, update: () => Promise.resolve(dbState.projectFull) }
+					return { ...chain, select: () => withUpdate, updateFirst: () => Promise.resolve(dbState.projectFull) }
 				},
 				whereUnique: () => fakeChain(() => dbState.projectFull ?? dbState.project),
 			},
@@ -402,7 +402,7 @@ function installCoreMocks(): void {
 				where: () => {
 					const chain = {
 						select: () => chain,
-						update: (row: { [_: string]: unknown }) => {
+						updateFirst: (row: { [_: string]: unknown }) => {
 							dbState.userUpdates.push(row)
 							return Promise.resolve(dbState.meUser)
 						},

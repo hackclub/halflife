@@ -160,7 +160,7 @@ export async function adjustDecidedHours(
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
 		for (const adjustment of adjustments)
-			await tx.orm.public.WorkSession.where({ id: adjustment.id }).update({
+			await tx.orm.public.WorkSession.where({ id: adjustment.id }).updateFirst({
 				hoursApproved: adjustment.hoursApproved,
 				reviewComments: adjustment.comments,
 				reviewedAt: nowText,
@@ -184,7 +184,7 @@ export async function adjustDecidedHours(
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
 		for (const link of hackatime)
-			await tx.orm.public.HackatimeLink.where({ id: link.id }).update({
+			await tx.orm.public.HackatimeLink.where({ id: link.id }).updateFirst({
 				hoursApproved: link.hoursApproved,
 				reviewedAt: nowText,
 				reviewedById: reviewer.id,
@@ -209,7 +209,7 @@ export async function adjustDecidedHours(
 					}
 		// A return or rejection pays nothing: the times are only what the next review starts from.
 		if (!approving) {
-			if (project !== undefined) await tx.orm.public.SubmissionReview.where({ id: review.id }).update(mode)
+			if (project !== undefined) await tx.orm.public.SubmissionReview.where({ id: review.id }).updateFirst(mode)
 			return { approvedHours: null, before: null, held: false, unrecovered: 0 }
 		}
 
@@ -230,7 +230,7 @@ export async function adjustDecidedHours(
 			coins = designCoinsFor(tier, approvedHours, { fundedHours })
 		} else coins = buildCoinsFor(approvedHours)
 
-		await tx.orm.public.SubmissionReview.where({ id: review.id }).update({
+		await tx.orm.public.SubmissionReview.where({ id: review.id }).updateFirst({
 			...mode,
 			frozenApprovedHours: approvedHours,
 			frozenBankedCoins: coins.banked,
@@ -243,7 +243,7 @@ export async function adjustDecidedHours(
 		// A held approval has no project figures or credit to move yet: the review's frozen values are the whole record until T2 applies them.
 		let unrecovered = 0
 		if (!held) {
-			await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update(
+			await tx.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst(
 				phase === Phase.DESIGN
 					? {
 							designApprovedHours: approvedHours,

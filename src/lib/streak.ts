@@ -98,7 +98,7 @@ async function activeDaysDesc(tx: DbOrTx, userId: string): Promise<string[]> {
 export async function recomputeStreak(tx: DbOrTx, userId: string): Promise<StreakState> {
 	const state = streakFromDays(await activeDaysDesc(tx, userId))
 
-	await tx.orm.public.User.where({ id: userId }).update({
+	await tx.orm.public.User.where({ id: userId }).updateFirst({
 		currentStreak: state.current,
 		lastStreakDate: state.lastDate,
 		longestStreak: state.longest,

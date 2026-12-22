@@ -39,7 +39,10 @@ export async function releaseShopGrantCardLock(id: string, admin: Admin): Promis
 	if (reason || !grant || hcbId === null) throw new HttpError("CONFLICT", reason ?? "HCB has no grant for this card")
 
 	const fromLock = [...(grant.merchantLock ?? [])]
-	await db.orm.public.HcbShopGrantCard.where({ id }).update({ grantCardMerchantIds: [], merchantLockReleased: true })
+	await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({
+		grantCardMerchantIds: [],
+		merchantLockReleased: true,
+	})
 
 	try {
 		const answered = await updateCardGrantMerchantLock(fullGrantId(hcbId), [])
@@ -88,7 +91,7 @@ export async function releaseShopGrantCardLock(id: string, admin: Admin): Promis
 }
 
 async function restoreLock(id: string, merchantIds: readonly string[]): Promise<void> {
-	await db.orm.public.HcbShopGrantCard.where({ id }).update({
+	await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({
 		grantCardMerchantIds: [...merchantIds],
 		merchantLockReleased: false,
 	})

@@ -71,7 +71,7 @@ export const reviewHoursRouter = {
 					technicalFeatures: review.technicalFeatures ?? "",
 				})
 				justification = signedJustification(text, signer.name)
-				await db.orm.public.SubmissionReview.where({ id: review.id }).update({ justification })
+				await db.orm.public.SubmissionReview.where({ id: review.id }).updateFirst({ justification })
 			}
 		}
 

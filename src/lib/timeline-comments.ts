@@ -89,7 +89,7 @@ export async function removeTimelineComment(id: string, callerId: string, isAdmi
 	if (!comment) throw new HttpError("NOT_FOUND", "Comment not found")
 	if (comment.authorId !== callerId && !isAdmin)
 		throw new HttpError("FORBIDDEN", "Only the comment's author, or an admin, can remove it")
-	await db.orm.public.TimelineComment.where({ id }).delete()
+	await db.orm.public.TimelineComment.where({ id }).deleteFirst()
 	return { id }
 }
 

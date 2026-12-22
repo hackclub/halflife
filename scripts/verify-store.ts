@@ -54,7 +54,7 @@ async function main() {
 	check("but its id is available to write to", blank.projectIdByWeek[1], pcb.id)
 	check("no checkpoints are done", Object.keys(blank.progress).length, 0)
 
-	await db.orm.public.ThemeProject.where({ id: pcb.id }).update({
+	await db.orm.public.ThemeProject.where({ id: pcb.id }).updateFirst({
 		description: "Three keys.",
 		requestedTier: 2,
 		title: "Macropad",
@@ -107,7 +107,7 @@ async function main() {
 	})
 	scratchUserIds.push(rejectedUser.id)
 	const rejectedProject = await ensureThemeProject(rejectedUser.id, Theme.PCB)
-	await db.orm.public.ThemeProject.where({ id: rejectedProject.id }).update({
+	await db.orm.public.ThemeProject.where({ id: rejectedProject.id }).updateFirst({
 		designStatus: PhaseStatus.rejected,
 		title: "Rejected project",
 	})
@@ -132,7 +132,7 @@ async function main() {
 	check("the week is not submitted", snap.progress["w1-submit"], undefined)
 
 	await db.orm.public.PhaseSubmission.create({ phase: Phase.DESIGN, themeProjectId: pcb.id })
-	await db.orm.public.ThemeProject.where({ id: pcb.id }).update({ designStatus: PhaseStatus.in_review })
+	await db.orm.public.ThemeProject.where({ id: pcb.id }).updateFirst({ designStatus: PhaseStatus.in_review })
 
 	const submitted = await getStoreSnapshot(user.id)
 	check("submitting ticks the submit node", submitted.progress["w1-submit"]?.done, true)
@@ -140,7 +140,7 @@ async function main() {
 	check("but not the build week's", submitted.progress["w6-submit"], undefined)
 
 	// A phase sent back for changes is open again: the maker has to be able to log the work the reviewer asked for, and the trail cannot keep calling the week handed in.
-	await db.orm.public.ThemeProject.where({ id: pcb.id }).update({ designStatus: PhaseStatus.update_requested })
+	await db.orm.public.ThemeProject.where({ id: pcb.id }).updateFirst({ designStatus: PhaseStatus.update_requested })
 	const returned = await getStoreSnapshot(user.id)
 	check("a returned week unticks the submit node", returned.progress["w1-submit"], undefined)
 	check("while keeping its existing entries", returned.progress["w1-entry-3"]?.done, true)

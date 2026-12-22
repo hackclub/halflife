@@ -44,8 +44,8 @@ describe.skipIf(!scratch)("grant card merchants against a database", () => {
 
 	afterAll(async () => {
 		await link([])
-		for (const id of [alpha, beta]) if (id) await db.orm.public.GrantCardMerchant.where({ id }).delete()
-		await db.orm.public.ShopItem.where({ id: itemId }).delete()
+		for (const id of [alpha, beta]) if (id) await db.orm.public.GrantCardMerchant.where({ id }).deleteFirst()
+		await db.orm.public.ShopItem.where({ id: itemId }).deleteFirst()
 	})
 
 	test("an item's list is the union of its merchants' IDs, without duplicates", async () => {

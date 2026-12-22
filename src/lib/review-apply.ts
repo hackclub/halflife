@@ -95,7 +95,7 @@ export async function applyHeldApproval(reviewId: string, adminId: string): Prom
 
 		if (phase === Phase.DESIGN) await assertKeptGrantTerms(tx, project.id, decided)
 
-		await tx.orm.public.ThemeProject.where({ id: project.id }).update(
+		await tx.orm.public.ThemeProject.where({ id: project.id }).updateFirst(
 			projectDecisionUpdate(input, project, phase, PhaseStatus.approved, true, decided),
 		)
 		if (phase === Phase.DESIGN) await reconcileDesignCredit(tx, input, project, true, decided)

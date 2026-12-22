@@ -280,14 +280,14 @@ export async function refreshLinkCache(linkId: string): Promise<HackatimeFetch> 
 	)
 	const result = await fetchProjectSeconds(hackatimeUserId, link.hackatimeProject, window ?? undefined)
 	if (result.stale) {
-		await db.orm.public.HackatimeLink.where({ id: linkId }).update({
+		await db.orm.public.HackatimeLink.where({ id: linkId }).updateFirst({
 			lastFetchError: result.error ?? "unknown error",
 		})
 		// Fall back to the last good value rather than reporting zero.
 		return { error: result.error, seconds: link.cachedSeconds ?? 0, stale: true }
 	}
 
-	await db.orm.public.HackatimeLink.where({ id: linkId }).update({
+	await db.orm.public.HackatimeLink.where({ id: linkId }).updateFirst({
 		cachedAt: formatDbTimestamp(new Date()),
 		cachedSeconds: result.seconds,
 		lastFetchError: null,
@@ -322,7 +322,7 @@ const NO_PAIR: Omit<PairOverlapResult, "buildLinkId"> = { intersection: null, se
  */
 async function clearPairOverlap(buildLink: { cachedPairOverlap: unknown; id: string }): Promise<void> {
 	const hadPair = parseCachedPairOverlap(buildLink.cachedPairOverlap) !== null
-	await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({
+	await db.orm.public.HackatimeLink.where({ id: buildLink.id }).updateFirst({
 		cachedPairOverlap: null,
 		pairOverlapError: null,
 		pairOverlapFetchedAt: null,
@@ -368,7 +368,7 @@ export async function measurePairOverlap(linkId: string): Promise<PairOverlapRes
 	])
 	if (!buildWindow || !designWindow) {
 		const error = "A phase of this project has no week to scope its Hackatime hours to"
-		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({ pairOverlapError: error })
+		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).updateFirst({ pairOverlapError: error })
 		return { buildLinkId: buildLink.id, error, intersection: null, seconds: null, unknown: true }
 	}
 
@@ -381,7 +381,7 @@ export async function measurePairOverlap(linkId: string): Promise<PairOverlapRes
 	const hackatimeUserId = link.themeProject.user?.hackatimeUserId ?? null
 	if (!hackatimeUserId) {
 		const error = "user has no linked Hackatime account"
-		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({ pairOverlapError: error })
+		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).updateFirst({ pairOverlapError: error })
 		return { buildLinkId: buildLink.id, error, intersection, seconds: null, unknown: true }
 	}
 
@@ -391,14 +391,14 @@ export async function measurePairOverlap(linkId: string): Promise<PairOverlapRes
 	// windowed list that omits the name is a real zero, as in lib/hours' measureOverlap.
 	if (fetched.stale && !fetched.notFound) {
 		const error = fetched.error ?? "unknown error"
-		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({ pairOverlapError: error })
+		await db.orm.public.HackatimeLink.where({ id: buildLink.id }).updateFirst({ pairOverlapError: error })
 		return { buildLinkId: buildLink.id, error, intersection, seconds: null, unknown: true }
 	}
 
 	const stored = parseCachedPairOverlap(buildLink.cachedPairOverlap)
 	const boundsMoved =
 		stored === null || stored.from !== intersection.fromSeconds || stored.to !== intersection.toSeconds
-	await db.orm.public.HackatimeLink.where({ id: buildLink.id }).update({
+	await db.orm.public.HackatimeLink.where({ id: buildLink.id }).updateFirst({
 		cachedPairOverlap: {
 			from: intersection.fromSeconds,
 			seconds: fetched.seconds,

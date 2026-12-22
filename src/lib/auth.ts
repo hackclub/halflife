@@ -185,7 +185,7 @@ export const auth = betterAuth({
 					// Denormalise the Hackatime id onto User so hour lookups are one query.
 					if (account.providerId === "hackatime")
 						await db.orm.public.User.where({ id: account.userId })
-							.update({ hackatimeUserId: account.accountId })
+							.updateFirst({ hackatimeUserId: account.accountId })
 							.catch(err => console.error("[auth] hackatime id copy failed:", err))
 				},
 				// An HCA identity is the account itself: it is bound at sign-up and never changed after. A signed-in user who links a second, already-verified person's HCA account would inherit their verification status (syncHcaProfile copies it over), then keep it after unlinking – passing one identity check to any number of accounts. So an hca account may only ever be the user's FIRST account (the sign-up itself, including the staff-import adoption path where the row exists but has no accounts yet). Every other provider stays linkable.
@@ -262,7 +262,7 @@ export const auth = betterAuth({
 					// No project rows here: each is created when its week's "create a project" checkpoint is opened (lib/provisioning).
 
 					await db.orm.public.User.where({ id: user.id })
-						.update({ joinedProgramAt: formatDbTimestamp(new Date()) })
+						.updateFirst({ joinedProgramAt: formatDbTimestamp(new Date()) })
 						.catch(err => console.error("[auth] joinedProgramAt write failed:", err))
 
 					// Buffered, never a synchronous Airtable call: a signup must not fail because a third party is rate-limiting us.

@@ -181,7 +181,7 @@ async function main(): Promise<void> {
 
 	let written = 0
 	for (const row of plan) {
-		await db.orm.public.WorkSession.where({ id: row.id }).update({ content: row.content })
+		await db.orm.public.WorkSession.where({ id: row.id }).updateFirst({ content: row.content })
 		written += 1
 	}
 	console.log(`updated ${plural(written, "journal entry", "journal entries")}`)

@@ -390,14 +390,14 @@ export async function submitStep(userId: string, answer: OnboardingAnswer): Prom
 				.first()
 			const lock = targetProject ? projectEditLockReason(targetProject) : null
 			if (lock) throw new HttpError("PHASE_LOCKED", lock)
-			await tx.orm.public.ThemeProject.where({ id: targetProjectId }).update(projectData)
+			await tx.orm.public.ThemeProject.where({ id: targetProjectId }).updateFirst(projectData)
 		}
 		const updatedProject = await tx.orm.public.ThemeProject.whereUnique({ id: targetProjectId })
 			.select("description", "id", "requestedTier", "starterProjectId", "title")
 			.firstOrThrow()
 		// An answer that only touches the project still lands its completion stamp here when the flow finishes on it; the guarded update below owns the progress marker itself.
 		if (Object.keys(userWrite).length > 0 || reachedNow >= ONBOARDING_STEP_COUNT)
-			await tx.orm.public.User.where({ id: userId }).update({
+			await tx.orm.public.User.where({ id: userId }).updateFirst({
 				...userWrite,
 				...(reachedNow >= ONBOARDING_STEP_COUNT ? { onboardingCompletedAt: formatDbTimestamp(new Date()) } : {}),
 			})
@@ -444,7 +444,7 @@ export async function resetOnboarding(userId: string): Promise<void> {
 		.select("theme")
 		.first()
 	await db.transaction(async tx => {
-		await tx.orm.public.User.where({ id: userId }).update({
+		await tx.orm.public.User.where({ id: userId }).updateFirst({
 			hardwareExperience: null,
 			onboardingCompletedAt: null,
 			onboardingStep: 0,

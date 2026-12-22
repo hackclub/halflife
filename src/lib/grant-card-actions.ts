@@ -101,7 +101,7 @@ export async function cancelGrantCard(
 			"CONFLICT",
 			"HCB could not say what this card has spent, so cancelling it would make the project payable in full again. Try again once HCB answers.",
 		)
-	if (knownSpent === null) await db.orm.public.HcbGrantCard.where({ id }).update({ spentCents })
+	if (knownSpent === null) await db.orm.public.HcbGrantCard.where({ id }).updateFirst({ spentCents })
 
 	try {
 		await cancelCardGrant(row.hcbCardGrantId)
@@ -115,7 +115,7 @@ export async function cancelGrantCard(
 	spentCents = await rereadSpendAfterCancel(row.hcbCardGrantId, spentCents)
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {
-		await tx.orm.public.HcbGrantCard.where({ id }).update({
+		await tx.orm.public.HcbGrantCard.where({ id }).updateFirst({
 			canceledAt: formatDbTimestamp(new Date()),
 			hcbStatus: "canceled",
 			spentCents,

@@ -355,7 +355,7 @@ export async function importMacondoProjects(actor: ImportActor, csv: string): Pr
 			if (row.thumbnailUrl) {
 				const key = await rehostScreenshot(user.id, row.thumbnailUrl)
 				if (key) {
-					await db.orm.public.ThemeProject.where({ id: project.id }).update({ coverImageKey: key })
+					await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({ coverImageKey: key })
 					coverImported = true
 				}
 			}

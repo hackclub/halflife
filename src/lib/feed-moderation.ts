@@ -19,7 +19,7 @@ export async function deleteOwnPost(postId: string, userId: string): Promise<voi
 			.select("objectKey", "thumbnailKey")
 			.first()
 		if (!post) throw new HttpError("NOT_FOUND", "Post not found")
-		await tx.orm.public.Post.where({ deletedAt: null, id: postId, userId }).update({
+		await tx.orm.public.Post.where({ deletedAt: null, id: postId, userId }).updateFirst({
 			deletedAt: formatDbTimestamp(new Date()),
 			status: PostStatus.REMOVED,
 		})

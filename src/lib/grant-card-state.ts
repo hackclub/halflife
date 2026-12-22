@@ -81,7 +81,7 @@ export async function markIssued(
 	countsAsNewFunding = true,
 ): Promise<void> {
 	await db.transaction(async tx => {
-		await tx.orm.public.HcbGrantCard.where({ id: row.id }).update({
+		await tx.orm.public.HcbGrantCard.where({ id: row.id }).updateFirst({
 			cardId: grant.cardId,
 			error: null,
 			hcbCardGrantId: grant.id,
@@ -131,21 +131,21 @@ async function recordStarterFunding(
 }
 
 export async function markSkipped(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbGrantCard.where({ id }).update({
+	await db.orm.public.HcbGrantCard.where({ id }).updateFirst({
 		error: reason,
 		status: HcbGrantCardStatus.SKIPPED,
 	})
 }
 
 export async function markFailed(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbGrantCard.where({ id }).update({
+	await db.orm.public.HcbGrantCard.where({ id }).updateFirst({
 		error: reason,
 		status: HcbGrantCardStatus.FAILED,
 	})
 }
 
 export async function markAmbiguous(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbGrantCard.where({ id }).update({
+	await db.orm.public.HcbGrantCard.where({ id }).updateFirst({
 		error: reason,
 		status: HcbGrantCardStatus.AMBIGUOUS,
 	})
@@ -238,7 +238,7 @@ export async function refreshBatch(batchId: string): Promise<GrantCardBatchSumma
 					? HcbGrantCardBatchStatus.PARTIAL
 					: HcbGrantCardBatchStatus.FAILED
 
-	const updated = await db.orm.public.HcbGrantCardBatch.where({ id: batchId }).update({
+	const updated = await db.orm.public.HcbGrantCardBatch.where({ id: batchId }).updateFirst({
 		ambiguousCount: counts.ambiguous,
 		completedAt: counts.pending === 0 ? (batch.completedAt ?? formatDbTimestamp(new Date())) : null,
 		failedCount: counts.failed,

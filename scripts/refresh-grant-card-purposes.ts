@@ -139,7 +139,7 @@ async function main(): Promise<void> {
 		if (row.plan.kind === "skip" || !row.target) continue
 		if (row.plan.kind === "current") {
 			if (!row.plan.recordStored) continue
-			await db.orm.public.HcbGrantCard.where({ id: row.cardId }).update({ purpose: row.target })
+			await db.orm.public.HcbGrantCard.where({ id: row.cardId }).updateFirst({ purpose: row.target })
 			recorded += 1
 			continue
 		}
@@ -161,7 +161,7 @@ async function main(): Promise<void> {
 		}
 		rewritten += 1
 		try {
-			await db.orm.public.HcbGrantCard.where({ id: row.cardId }).update({ purpose: row.target })
+			await db.orm.public.HcbGrantCard.where({ id: row.cardId }).updateFirst({ purpose: row.target })
 		} catch (err) {
 			// HCB has already changed, so say so. A re-run finds HCB current and records the row.
 			failed += 1

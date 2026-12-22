@@ -231,7 +231,10 @@ const requeue = (item: Item, submissionId: string, takeBack: boolean, admin: Adm
 			invalidated: true,
 			invalidatedAt: now,
 		})
-		await tx.orm.public.PhaseSubmission.where({ id: submissionId }).update({ resolvedAt: null, resolvedResult: null })
+		await tx.orm.public.PhaseSubmission.where({ id: submissionId }).updateFirst({
+			resolvedAt: null,
+			resolvedResult: null,
+		})
 		const moved = await tx.orm.public.ThemeProject.where({ id: item.projectId })
 			.where(row =>
 				item.phase === Phase.DESIGN

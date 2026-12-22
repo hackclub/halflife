@@ -278,7 +278,7 @@ export const adminShopRouter = {
 		const before = mustFound(await db.orm.public.ShopItem.whereUnique({ id: input.id }).first(), "Item not found")
 
 		const item = mustFound(
-			await db.orm.public.ShopItem.where({ id: input.id }).update({ active: false }),
+			await db.orm.public.ShopItem.where({ id: input.id }).updateFirst({ active: false }),
 			"Item not found",
 		)
 
@@ -342,7 +342,7 @@ export const adminShopRouter = {
 					await db.orm.public.ShopItemRegionPrice.create({ priceCredits, regionId, shopItemId: id })
 				} catch (err) {
 					if (!isUniqueViolation(err)) throw err
-					await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).update({ priceCredits })
+					await db.orm.public.ShopItemRegionPrice.where({ regionId, shopItemId: id }).updateFirst({ priceCredits })
 				}
 
 			await logGateAudit(context.gate, {
@@ -441,7 +441,7 @@ export const adminShopRouter = {
 
 		const { grantCardMerchants, ...fields } = data
 		const item = await db.transaction(async tx => {
-			const updated = await tx.orm.public.ShopItem.where({ id }).update({
+			const updated = await tx.orm.public.ShopItem.where({ id }).updateFirst({
 				...fields,
 				...(fields.name === undefined ? {} : { name: sanitize(fields.name) }),
 				...(fields.description === undefined ? {} : { description: sanitize(fields.description) }),
@@ -514,7 +514,7 @@ export const adminShopRouter = {
 
 		const before = mustFound(await db.orm.public.ShopRegion.whereUnique({ id }).first(), "Region not found")
 
-		const region = mustFound(await db.orm.public.ShopRegion.where({ id }).update(data), "Region not found")
+		const region = mustFound(await db.orm.public.ShopRegion.where({ id }).updateFirst(data), "Region not found")
 
 		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_UPDATE_SHOP_REGION,

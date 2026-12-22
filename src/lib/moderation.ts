@@ -118,7 +118,7 @@ export async function suspendUser(input: {
 		if (!before) throw new HttpError("NOT_FOUND", "User not found")
 		if (before.bannedAt) throw new HttpError("CONFLICT", "User is banned - lift the ban before suspending")
 
-		await tx.orm.public.User.whereUnique({ id: input.userId }).update({
+		await tx.orm.public.User.whereUnique({ id: input.userId }).updateFirst({
 			suspendedById: input.byId,
 			suspendedUntil: formatDbTimestamp(input.until),
 			suspensionReason: input.reason,
@@ -153,7 +153,7 @@ export async function banUser(input: {
 		if (before.bannedAt) throw new HttpError("CONFLICT", "User is already banned")
 
 		// A ban replaces a suspension rather than sitting under it: only one state can hold, so the stronger of the two is written and the other is withdrawn.
-		await tx.orm.public.User.whereUnique({ id: input.userId }).update({
+		await tx.orm.public.User.whereUnique({ id: input.userId }).updateFirst({
 			bannedAt: formatDbTimestamp(new Date()),
 			bannedById: input.byId,
 			banReason: input.reason,
@@ -183,7 +183,7 @@ export async function unsuspendUser(input: { actorEmail: string; byId: string; u
 		if (!before) throw new HttpError("NOT_FOUND", "User not found")
 		if (!before.suspendedUntil) throw new HttpError("CONFLICT", "User is not suspended")
 
-		await tx.orm.public.User.whereUnique({ id: input.userId }).update({
+		await tx.orm.public.User.whereUnique({ id: input.userId }).updateFirst({
 			suspendedById: null,
 			suspendedUntil: null,
 			suspensionReason: null,
@@ -216,7 +216,7 @@ export async function unbanUser(input: {
 		if (!before) throw new HttpError("NOT_FOUND", "User not found")
 		if (!before.bannedAt) throw new HttpError("CONFLICT", "User is not banned")
 
-		await tx.orm.public.User.whereUnique({ id: input.userId }).update({
+		await tx.orm.public.User.whereUnique({ id: input.userId }).updateFirst({
 			bannedAt: null,
 			bannedById: null,
 			banReason: null,

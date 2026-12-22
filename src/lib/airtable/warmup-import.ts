@@ -511,7 +511,8 @@ export async function importWarmupProjects(actor: ImportActor): Promise<WarmupIm
 				await markInReview(record.id)
 				if (parsed.row.screenshotUrl) {
 					const key = await rehostScreenshot(result.userId, parsed.row.screenshotUrl)
-					if (key) await db.orm.public.ThemeProject.where({ id: result.themeProjectId }).update({ coverImageKey: key })
+					if (key)
+						await db.orm.public.ThemeProject.where({ id: result.themeProjectId }).updateFirst({ coverImageKey: key })
 				}
 			}
 

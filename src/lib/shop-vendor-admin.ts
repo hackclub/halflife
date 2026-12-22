@@ -42,7 +42,7 @@ export async function updateShopVendor(id: string, input: ShopVendorInput, actor
 	const before = await db.orm.public.ShopVendor.whereUnique({ id }).first()
 	if (!before) throw new HttpError("NOT_FOUND", "Vendor not found")
 
-	const vendor = await db.orm.public.ShopVendor.where({ id }).update({
+	const vendor = await db.orm.public.ShopVendor.where({ id }).updateFirst({
 		...(input.name === undefined ? {} : { name: input.name }),
 		...(input.sourceNote === undefined ? {} : { sourceNote: input.sourceNote }),
 	})
@@ -69,7 +69,7 @@ export async function setShopVendorArchived(id: string, archived: boolean, actor
 	if (isVendorArchived(before.archivedAt) === archived)
 		throw new HttpError("CONFLICT", archived ? `${before.name} is already archived` : `${before.name} is not archived`)
 
-	await db.orm.public.ShopVendor.where({ id }).update({
+	await db.orm.public.ShopVendor.where({ id }).updateFirst({
 		archivedAt: archived ? formatDbTimestamp(new Date()) : null,
 	})
 	await logAudit({

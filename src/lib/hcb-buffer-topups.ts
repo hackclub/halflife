@@ -347,10 +347,10 @@ export async function markCardReturned(
 		status: HcbGrantCardStatus.RETURNED,
 	}
 	if (table === "shop") {
-		await db.orm.public.HcbShopGrantCard.where({ id }).update(update)
+		await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst(update)
 		return
 	}
-	await db.orm.public.HcbGrantCard.where({ id }).update({
+	await db.orm.public.HcbGrantCard.where({ id }).updateFirst({
 		...update,
 		returnedAt: formatDbTimestamp(new Date(returnedAt)),
 		...(spentCents === null ? {} : { spentCents }),

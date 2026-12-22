@@ -138,14 +138,14 @@ function merchantMismatchReason(
 }
 
 async function markFailed(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbShopGrantCard.where({ id }).update({
+	await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({
 		error: reason,
 		status: HcbGrantCardStatus.FAILED,
 	})
 }
 
 async function markAmbiguous(id: string, reason: string): Promise<void> {
-	await db.orm.public.HcbShopGrantCard.where({ id }).update({
+	await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({
 		error: reason,
 		status: HcbGrantCardStatus.AMBIGUOUS,
 	})
@@ -167,7 +167,7 @@ async function markIssued(
 	const { userId } = await db.orm.public.ShopOrder.whereUnique({ id: orderId }).select("userId").firstOrThrow()
 	await db.transaction(async tx => {
 		await lockUserCredit(tx, userId)
-		await tx.orm.public.HcbShopGrantCard.where({ id: claimed.id }).update({
+		await tx.orm.public.HcbShopGrantCard.where({ id: claimed.id }).updateFirst({
 			cardId: grant.cardId,
 			error: null,
 			hcbCardGrantId: grant.id,
@@ -467,7 +467,7 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 			"CONFLICT",
 			"HCB could not say what this card has spent, so cancelling it would leave the order's refund unsafe. Try again once HCB answers.",
 		)
-	if (knownSpent === null) await db.orm.public.HcbShopGrantCard.where({ id }).update({ spentCents })
+	if (knownSpent === null) await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({ spentCents })
 
 	try {
 		await cancelCardGrant(row.hcbCardGrantId)
@@ -483,7 +483,7 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 	const { userId } = await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("userId").firstOrThrow()
 	await db.transaction(async tx => {
 		await lockUserCredit(tx, userId)
-		await tx.orm.public.HcbShopGrantCard.where({ id }).update({
+		await tx.orm.public.HcbShopGrantCard.where({ id }).updateFirst({
 			canceledAt: formatDbTimestamp(new Date()),
 			hcbStatus: "canceled",
 			spentCents,

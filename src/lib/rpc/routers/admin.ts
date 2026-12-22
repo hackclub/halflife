@@ -411,7 +411,7 @@ export const adminUsersRouter = {
 				updated = await db.transaction(async tx => {
 					const row = await tx.orm.public.User.where({ id })
 						.select("email", "emailVerified", "fraudFlagged", "id", "submissionExtensionUntil")
-						.update({
+						.updateFirst({
 							...(data.fraudFlagged === undefined ? {} : { fraudFlagged: data.fraudFlagged }),
 							...(data.submissionExtensionUntil === undefined
 								? {}

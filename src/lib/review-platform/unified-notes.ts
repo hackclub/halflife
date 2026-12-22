@@ -83,7 +83,7 @@ export async function addUnifiedNote(
 export async function setUnifiedNoteResolved(id: string, userId: string, resolved: boolean): Promise<void> {
 	const note = await db.orm.public.UnifiedNote.whereUnique({ id }).select("id").first()
 	if (!note) throw new HttpError("NOT_FOUND", "No such note")
-	await db.orm.public.UnifiedNote.where({ id }).update(
+	await db.orm.public.UnifiedNote.where({ id }).updateFirst(
 		resolved
 			? { resolvedAt: formatDbTimestamp(new Date()), resolvedById: userId }
 			: { resolvedAt: null, resolvedById: null },
@@ -95,5 +95,5 @@ export async function deleteUnifiedNote(id: string, userId: string): Promise<voi
 	const note = await db.orm.public.UnifiedNote.whereUnique({ id }).select("authorId").first()
 	if (!note) throw new HttpError("NOT_FOUND", "No such note")
 	if (note.authorId !== userId) throw new HttpError("FORBIDDEN", "Only the admin who wrote a note can delete it")
-	await db.orm.public.UnifiedNote.where({ id }).delete()
+	await db.orm.public.UnifiedNote.where({ id }).deleteFirst()
 }
