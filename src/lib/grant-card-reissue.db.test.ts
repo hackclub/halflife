@@ -21,6 +21,8 @@ const projectId = `reissue-project-${suffix}`
 
 interface FakeGrant {
 	amountCents: number
+	balanceCents?: number
+	cardId?: string
 	disbursements: { amount_cents: number; created_at: string; memo: string; sender: { id: string } }[]
 	id: string
 	status: string
@@ -32,7 +34,8 @@ const created: z.infer<typeof grantRequestSchema>[] = []
 
 const body = (grant: FakeGrant): object => ({
 	amount_cents: grant.amountCents,
-	card_id: null,
+	balance_cents: grant.balanceCents,
+	card_id: grant.cardId ?? null,
 	disbursements: grant.disbursements,
 	email,
 	id: grant.id,
@@ -187,5 +190,50 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 		expect(reissues.outcomes.map(o => o.reason)).toEqual(["The refund was already paid as coins"])
 		expect(created).toHaveLength(1)
 		expect(await coinTotal()).toBe(30)
+	})
+
+	test("a card cancelled with nothing left on it pays the unspent cap", async () => {
+		const emptyProjectId = `${projectId}-empty`
+		await db.orm.public.ThemeProject.create({
+			designStatus: PhaseStatus.approved,
+			grantUsd: 30,
+			id: emptyProjectId,
+			theme: Theme.CAD,
+			tier: 1,
+			title: "Empty card test",
+			userId,
+		})
+		const batch = await db.orm.public.HcbGrantCardBatch.create({
+			fingerprint: `${suffix}-empty`,
+			status: HcbGrantCardBatchStatus.COMPLETED,
+			totalCents: 2442,
+		})
+		await db.orm.public.HcbGrantCard.create({
+			amountCents: 2442,
+			batchId: batch.id,
+			email,
+			hcbCardGrantId: `cdg_empty${suffix}`,
+			purpose: "Half Life parts",
+			status: HcbGrantCardStatus.ISSUED,
+			themeProjectId: emptyProjectId,
+			userId,
+		})
+		grants.push({
+			amountCents: 2040,
+			balanceCents: 0,
+			cardId: "crd_empty",
+			disbursements: [
+				move(2442, "2026-11-10T00:00:00Z", "Grant to Maker", "usr_team"),
+				move(402, "2026-11-24T00:00:00Z", "Return of funds from grant to Maker", "usr_team"),
+			],
+			id: `cdg_empty${suffix}`,
+			status: "canceled",
+		})
+		const before = await coinTotal()
+		await run()
+		await run()
+		expect(await coinTotal()).toBe(before + 9)
+		await db.orm.public.LedgerEntry.where({ themeProjectId: emptyProjectId }).deleteAll()
+		await db.orm.public.ThemeProject.where({ id: emptyProjectId }).deleteFirst()
 	})
 })

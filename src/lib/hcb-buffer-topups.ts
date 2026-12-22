@@ -7,6 +7,7 @@ import {
 	listCardGrantDisbursements,
 	listOrganizationCardGrants,
 	listOrganizationUserIds,
+	readCardGrantSpend,
 } from "@/lib/hcb"
 import { type CardTable, type LegacyProjectKey, type LiveCardRef, loadCardIndexes } from "@/lib/hcb-buffer-indexes"
 import { bareGrantId } from "@/lib/hcb-grant-url"
@@ -88,14 +89,21 @@ export function returnHcbStatus(input: {
 	grantStatus: string | null
 	makerRequested: boolean
 	preActivation: boolean
+	emptyCancel?: boolean
 }): string | null {
 	if (input.preActivation) return PRE_ACTIVATION_STATUS
+	if (input.emptyCancel) return EMPTY_CANCEL_STATUS
 	if (input.makerRequested && input.grantStatus === "canceled") return MAKER_RETURN_STATUS
 	return input.grantStatus
 }
 
 /** The status a grant's row takes when HCB cancelled it before its card was activated, so nothing was ever spent. */
 export const PRE_ACTIVATION_STATUS = "canceled before activation"
+
+/**
+ * The status an activated grant's row takes when it was cancelled with nothing left on it. HCB only sends money back when there is a balance, so there is no disbursement to say who cancelled it. It cannot have been a conversion to a reimbursement, which needs a balance.
+ */
+export const EMPTY_CANCEL_STATUS = "canceled with nothing left"
 
 /** The disbursement that returned a grant's balance under HCB's funds-return memo, or null when there is none. */
 export function fundsReturn(disbursements: readonly GrantDisbursement[]): GrantDisbursement | null {
@@ -553,7 +561,14 @@ async function classifyGrant(
 	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
 	const found: GrantReturn | null =
 		grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
+	// HCB makes no return transfer for a card cancelled with a zero balance, so only the balance shows that nothing is still held. An unreported balance is not zero.
+	const emptyCancel =
+		found === null
+		&& grant.status === "canceled"
+		&& grant.cardId !== null
+		&& (await readCardGrantSpend(grant.id)).balanceCents === 0
 	const hcbStatus = returnHcbStatus({
+		emptyCancel,
 		grantStatus: grant.status,
 		makerRequested: found !== null && !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
 		preActivation: beforeActivation !== null && found?.disbursement === beforeActivation,
@@ -570,14 +585,16 @@ async function classifyGrant(
 			}
 		: null
 	const canceledWithoutReturn: CanceledWithoutReturn | null =
-		found === null && grant.status === "canceled"
+		found === null && !emptyCancel && grant.status === "canceled"
 			? {
 					amountCents: grant.amountCents,
 					grantId: bareGrantId(grant.id),
 					memoKinds: [...new Set(read.rows.map(d => memoKind(d.memo)))],
 				}
 			: null
-	const returnedAt = found !== null && !found.expired ? found.disbursement.createdAt : null
+	// An empty cancel has no disbursement to date it, so it is dated to the run that saw it.
+	let returnedAt = found !== null && !found.expired ? found.disbursement.createdAt : null
+	if (emptyCancel) returnedAt = new Date().toISOString()
 	const liveCardId = liveCards.get(bareGrantId(grant.id))
 	const buffered = selectBufferTopUps(read.rows, sitePayments, grant.id)
 	let legacyCopy: LegacyCopy | null = null
@@ -606,7 +623,7 @@ async function classifyGrant(
 				grantAmountCents: grant.amountCents,
 				grantId: bareGrantId(grant.id),
 				hcbStatus,
-				returnedCents: found ? found.disbursement.amountCents : null,
+				returnedCents: found ? found.disbursement.amountCents : emptyCancel ? 0 : null,
 				returnSenderId: found?.disbursement.senderId ?? null,
 				themeProjectId,
 			}
@@ -618,7 +635,7 @@ async function classifyGrant(
 		spentCents: number | null
 		table: CardTable
 	} | null = null
-	if (returnedAt !== null && liveCardId && found !== null) {
+	if (returnedAt !== null && liveCardId) {
 		// Granted is read off HCB's own disbursements (see grantedCentsFromDisbursements): the row's amount may
 		// already include a top-up, so the row plus every top-up would count it twice and take it out of the
 		// maker's coins as spend. Only when HCB names no amount first given does the row amount plus the
