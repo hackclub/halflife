@@ -196,6 +196,20 @@ async function processCandidate(candidate: CandidateRow, context: ProcessContext
 	if (!(await claimCandidate(candidate, context))) return null
 
 	const project = await findProject(candidate.themeProjectId)
+
+	// A row claimed before may have committed at HCB and lost its response. That is settled first: skipping the row for what has changed since would leave a live card untracked.
+	if (candidate.claimedAt !== null && project?.user) {
+		const sent: PaymentAttempt = {
+			amountCents: candidate.amountCents,
+			candidate,
+			owner: project.user,
+			project,
+			purpose: candidate.purpose ?? grantCardPurpose(),
+		}
+		const earlier = await reconcileEarlierAttempt(sent, candidate.claimedAt, context)
+		if (earlier) return earlier
+	}
+
 	if (!project || project.deletedAt || !project.user) return skipCandidate(candidate, "Project no longer exists")
 	context.titles.set(project.id, project.title)
 
@@ -210,7 +224,7 @@ async function processCandidate(candidate: CandidateRow, context: ProcessContext
 		project,
 		purpose: candidate.purpose ?? grantCardPurpose(),
 	}
-	return issueCandidate(attempt, context)
+	return createGrant(attempt, context)
 }
 
 async function claimCandidate(candidate: CandidateRow, context: ProcessContext): Promise<boolean> {
@@ -301,16 +315,6 @@ async function payableAmount(candidate: CandidateRow, project: ProcessProject): 
 		return { kind: "skip", reason }
 	}
 	return { amountCents, kind: "pay" }
-}
-
-async function issueCandidate(attempt: PaymentAttempt, context: ProcessContext): Promise<GrantCardOutcome> {
-	// A row that was claimed earlier is a previous attempt, not a fresh one. It may have committed at HCB and lost
-	// its response, so find out before sending again. Only an attempt known to be absent may proceed to create.
-	if (attempt.candidate.claimedAt !== null) {
-		const earlier = await reconcileEarlierAttempt(attempt, attempt.candidate.claimedAt, context)
-		if (earlier) return earlier
-	}
-	return createGrant(attempt, context)
 }
 
 /** An outcome when the earlier attempt settled the row, or null when it is absent and the row may be created again. */
