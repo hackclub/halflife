@@ -8,6 +8,8 @@ import { isProxiedMediaUrl } from "@/lib/review-platform/offline"
 export const dynamic = "force-dynamic"
 
 const MAX_REDIRECTS = 3
+// The answer is served from this app's own origin, and a bucket object carries whatever type its uploader claimed, so only types a browser never runs are passed on. SVG is left out: it can carry script.
+const MEDIA_TYPE = /^(image\/(png|jpeg|gif|webp|avif)|video\/|audio\/|application\/octet-stream)/i
 const PASSED_HEADERS = Object.freeze([
 	"content-type",
 	"content-length",
@@ -49,10 +51,23 @@ export const GET = withPermission(Permission.REVIEW_SUBMISSIONS, async (req: Req
 			target = next
 			continue
 		}
-		const headers = new Headers({ "cache-control": "private, no-store" })
+		if (upstream.ok && !MEDIA_TYPE.test(upstream.headers.get("content-type") ?? "")) {
+			await upstream.body?.cancel()
+			return fail("VALIDATION_FAILED", "That file isn't a picture or video")
+		}
+		const headers = new Headers({
+			"cache-control": "private, no-store",
+			"content-disposition": "attachment",
+			"x-content-type-options": "nosniff",
+		})
 		for (const name of PASSED_HEADERS) {
 			const value = upstream.headers.get(name)
 			if (value) headers.set(name, value)
+		}
+		// An error page from the host is HTML, so its body is dropped.
+		if (!upstream.ok) {
+			await upstream.body?.cancel()
+			return new NextResponse(null, { status: upstream.status })
 		}
 		return new NextResponse(upstream.body, { headers, status: upstream.status })
 	}
