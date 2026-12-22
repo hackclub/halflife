@@ -175,7 +175,7 @@ async function settleLegacyShopDm(
 				error: outcome.error,
 				status: LegacyShopDmStatus.FAILED,
 			})
-			await tx.orm.public.LegacyShopDmOrder.where({ dmId }).updateFirst({ status: LegacyShopDmStatus.FAILED })
+			await tx.orm.public.LegacyShopDmOrder.where({ dmId }).updateAndCount({ status: LegacyShopDmStatus.FAILED })
 			return
 		}
 		await tx.orm.public.LegacyShopDm.where({ id: dmId }).updateFirst({
@@ -184,7 +184,7 @@ async function settleLegacyShopDm(
 			status: LegacyShopDmStatus.SENT,
 			ts: outcome.ts,
 		})
-		await tx.orm.public.LegacyShopDmOrder.where({ dmId }).updateFirst({ status: LegacyShopDmStatus.SENT })
+		await tx.orm.public.LegacyShopDmOrder.where({ dmId }).updateAndCount({ status: LegacyShopDmStatus.SENT })
 	})
 }
 
