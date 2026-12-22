@@ -24,6 +24,7 @@ import { sanitize } from "@/lib/sanitize"
 import { escapeLikePattern } from "@/lib/text"
 import { formatDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
+import { recordConfirmedUpload } from "@/lib/uploads/confirmed"
 import { buildObjectKey, isUploadConfigured, MAX_UPLOAD_BYTES, putObject } from "@/lib/uploads/r2"
 import { fetchRemoteImage } from "@/lib/uploads/remote"
 
@@ -250,6 +251,8 @@ export async function rehostScreenshot(userId: string, url: string): Promise<str
 		if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) return null
 		const key = buildObjectKey(userId, "covers", ext)
 		await putObject(key, bytes, contentType)
+		// Without this record the hourly sweep deletes the cover as an unconfirmed upload.
+		await recordConfirmedUpload({ byteSize: bytes.byteLength, contentType, folder: "covers", objectKey: key, userId })
 		return key
 	} catch (err) {
 		console.warn("[airtable] could not re-host a warm-up screenshot:", err)
