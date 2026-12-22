@@ -3,6 +3,7 @@ import { Theme } from "@/lib/enums"
 
 void mock.module("@/lib/prisma8", () => ({ default: {} }))
 void mock.module("@/lib/program", () => ({
+	designHandInClose: () => null,
 	designSubmissionsCloseAt: () => null,
 	getProgramSettings: () => Promise.resolve({}),
 	scheduledCloseFor: () => new Date(0),

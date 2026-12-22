@@ -14,6 +14,8 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 		deadlineOf,
 		designDeadline,
 		designDeadlineAt,
+		designDeadlinePassed,
+		designClosed,
 		phaseStatusOf,
 		stateOf,
 		weekClosesAtMs,
@@ -34,7 +36,9 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 		status === "in_review"
 			? "In review – click Submit to unsubmit it"
 			: status === "update_requested"
-				? `Returned – resubmit by ${deadlineOf(week) ?? "the week close"}`
+				? week.phase === "design" && designClosed(week.id)
+					? "Returned – the design deadline has passed, so this is final"
+					: `Returned – resubmit by ${deadlineOf(week) ?? "the week close"}`
 				: status === "approved"
 					? week.phase === "design"
 						? `Approved – build it in week ${week.id + 5}`
@@ -43,7 +47,9 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 						? "Rejected"
 						: passed
 							? week.phase === "design"
-								? `This week has passed – you can still submit what you have${designDeadlineShown ? ` until ${designDeadlineShown}` : ""}, but its journal is frozen`
+								? designDeadlinePassed
+									? "The design deadline has passed – this week is closed"
+									: `This week has passed – you can still submit what you have${designDeadlineShown ? ` until ${designDeadlineShown}` : ""}, but its journal is frozen`
 								: "This week has passed – its journal is frozen"
 							: null
 	// The nearest earlier week of this phase that passed with nothing handed in, named on the first open week of the phase – the one place a maker choosing what to do next will read it.
@@ -52,7 +58,7 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 	)
 	const isFirstOpenWeekOfPhase = weeks.find(w => w.phase === week.phase && !weekPassed(w.id))?.id === week.id
 	const owedLine =
-		isFirstOpenWeekOfPhase && owedWeek
+		isFirstOpenWeekOfPhase && owedWeek && !(week.phase === "design" && designDeadlinePassed)
 			? `Week ${owedWeek.id} is still owed – you can still submit what you have${week.phase === "design" && designDeadlineShown ? ` until ${designDeadlineShown}` : ""}`
 			: null
 	// A week-extension grant on the first open week of a phase is how a late joiner's passed weeks were reopened

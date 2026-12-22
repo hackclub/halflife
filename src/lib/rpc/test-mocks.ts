@@ -534,6 +534,7 @@ function installReviewMocks(): void {
 				.filter(([, v]) => v !== undefined)
 				.map(([k]) => k),
 		deadlinePassedFor: () => false,
+		designHandInClose: () => null,
 		FROZEN_PHASE_STATUSES: [],
 		getProgramSettings: () => Promise.resolve({ airtableSyncEnabled: false }),
 		getShopAccess: () =>

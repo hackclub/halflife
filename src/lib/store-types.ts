@@ -59,6 +59,7 @@ export interface Ctx {
 	/**
 	 * When designs stop taking work, as people read it, or null when the program sets no design deadline. Every design week ends at this moment, extensions notwithstanding.
 	 */
+	designClosed(weekId: number): boolean
 	designDeadline: string | null
 	/** The same moment as epoch ms, for a countdown to tick to; null when no deadline is set. */
 	designDeadlineAt: number | null

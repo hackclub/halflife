@@ -13,7 +13,16 @@ import {
 import { projectTierId } from "@/lib/config/tiers"
 import { getBalances } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
-import { HardwareExperience, HoursSource, type ParticipantGoal, Phase, PhaseStatus, Role, Theme } from "@/lib/enums"
+import {
+	HardwareExperience,
+	HoursSource,
+	type ParticipantGoal,
+	Phase,
+	PhaseStatus,
+	ReviewResult,
+	Role,
+	Theme,
+} from "@/lib/enums"
 import { designFundingStates } from "@/lib/funding-state-queries"
 import { type LinkRow, makerRecordings, rollUpHours } from "@/lib/hours"
 import { countsTowardJournalHours, finiteHours } from "@/lib/hours-rollup"
@@ -24,6 +33,7 @@ import db from "@/lib/prisma8"
 import {
 	deadlineForWeek,
 	deadlinePassedFor,
+	designHandInClose,
 	designStillOpen,
 	designSubmissionsCloseAt,
 	effectiveDateFor,
@@ -82,6 +92,8 @@ export interface StoreSnapshot {
 	 * When designs stop taking work for everyone, epoch ms: 11:59 PM on the design deadline, or null when none is set. No extension moves it, so a design week's Submit is shut from this moment whatever hours it holds.
 	 */
 	designDeadlineAt: number | null
+	/** Design weeks whose returned project can be handed in past the design deadline, with the moment that ends. */
+	designHandInUntil: { [_: number]: number }
 	/** Design weeks past the deadline whose finished entries can still be corrected, on a returned or reopened design. */
 	editOnlyWeeks: number[]
 	experience: Experience | null
@@ -228,6 +240,7 @@ async function loadStoreRows(userId: string) {
 				"coverImageKey",
 				"description",
 				"designApprovedHours",
+				"designReopenedUntil",
 				"designStatus",
 				"githubRepo",
 				"grantUsd",
@@ -291,7 +304,7 @@ async function loadStoreRows(userId: string) {
 			submission.themeProject.some(project => and(project.deletedAt.isNull(), project.userId.eq(userId))),
 		)
 			.orderBy(submission => submission.createdAt.asc())
-			.select("createdAt", "id", "phase", "themeProjectId", "uncounted")
+			.select("createdAt", "id", "phase", "resolvedAt", "resolvedResult", "themeProjectId", "uncounted")
 			.all(),
 		// Not in a transaction: this is a read for display, and BEGIN and COMMIT are two more round trips to a database ~110ms away from a laptop – the slowest part of the whole snapshot. Spending still reads its balance inside the transaction that spends it.
 		getBalances(db, userId),
@@ -648,6 +661,18 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		week => weekExtensionByWeek.get(week) ?? null,
 	)
 
+	// The same rule `assertDesignOpen` refuses by: a returned design may be handed in past the deadline.
+	const designDeadlineAt = designSubmissionsCloseAt(settings)?.getTime() ?? null
+	const designHandInUntil: { [_: number]: number } = {}
+	for (const [week, projectId] of Object.entries(projectIdByWeek)) {
+		const project = projects.find(p => p.id === projectId)
+		if (project?.designStatus !== PhaseStatus.update_requested || designDeadlineAt === null) continue
+		const last = submissions.findLast(s => s.themeProjectId === projectId && s.phase === Phase.DESIGN)
+		const returnedAt = last?.resolvedResult === ReviewResult.RETURNED ? parseNullableTimestamp(last.resolvedAt) : null
+		const close = designHandInClose(settings, project, returnedAt)?.getTime()
+		if (close !== undefined && close > designDeadlineAt) designHandInUntil[Number(week)] = close
+	}
+
 	const editOnlyWeeks: number[] = []
 	for (const [week, projectId] of Object.entries(projectIdByWeek)) {
 		if (!deadlinePassedFor(settings, Number(week))) continue
@@ -659,7 +684,8 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 	return {
 		bankedCoins: balances.banked,
 		coins: balances.spendable,
-		designDeadlineAt: designSubmissionsCloseAt(settings)?.getTime() ?? null,
+		designDeadlineAt,
+		designHandInUntil,
 		editOnlyWeeks,
 		experience: user.hardwareExperience ? EXPERIENCE[user.hardwareExperience] : null,
 		goalId: user.printerGoalId ?? DEFAULT_GOAL_ID,

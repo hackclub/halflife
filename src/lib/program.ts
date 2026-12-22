@@ -280,6 +280,23 @@ async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
 }
 
 /**
+ * The latest moment one design can still be handed in: the design deadline, moved by `DESIGN_RETURN_GRACE` or a hand reopening. Null when no deadline is set. The server's refusal and the trail's locks both read this, so they cannot disagree.
+ */
+export function designHandInClose(
+	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
+	project: { designReopenedUntil: string | null; id: string },
+	returnedAt: Date | null,
+): Date | null {
+	const close = designCloseAfterReturn(settings, returnedAt)
+	if (!close) return null
+	return effectiveWeekClose(
+		close,
+		closeOnDay(DESIGN_REOPENED_UNTIL[project.id] ?? null, settings.programTimezone),
+		project.designReopenedUntil ? parseDbTimestamp(project.designReopenedUntil) : null,
+	)
+}
+
+/**
  * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
  *
  * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and a hand reopening: `DESIGN_REOPENED_UNTIL`, or the project's `designReopenedUntil` that `admin.giveExtraSubmission` sets.
@@ -301,14 +318,11 @@ export async function designStillOpen(themeProjectId?: string): Promise<boolean>
 	const deadline = designSubmissionsCloseAt(settings)
 	if (!deadline || new Date() < deadline) return true
 	if (!themeProjectId) return false
-	const closesAt = designCloseAfterReturn(settings, await designReturnedAt(themeProjectId))
-	if (closesAt && new Date() < closesAt) return true
-	const reopenedUntil = closeOnDay(DESIGN_REOPENED_UNTIL[themeProjectId] ?? null, settings.programTimezone)
-	if (reopenedUntil && new Date() < reopenedUntil) return true
-	const reopened = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
-		.select("designReopenedUntil")
+	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+		.select("designReopenedUntil", "id")
 		.first()
-	return Boolean(reopened?.designReopenedUntil && new Date() < parseDbTimestamp(reopened.designReopenedUntil))
+	const closesAt = project && designHandInClose(settings, project, await designReturnedAt(themeProjectId))
+	return Boolean(closesAt && new Date() < closesAt)
 }
 
 /**
