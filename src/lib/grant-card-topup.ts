@@ -5,8 +5,11 @@ import { appendLedgerEntry, type Balances, CoinBucket, getBalances, lockUserCred
 import { HcbGrantCardStatus, LedgerKind } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { chooseProjectCard, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
+import { isIdentityVerified } from "@/lib/hca-profile"
 import { readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
+import { withCardTopUpLock } from "@/lib/locks"
+import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db from "@/lib/prisma8"
 import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
@@ -76,9 +79,17 @@ async function loadTopUpPlan(id: string, amountCents: number): Promise<TopUpPlan
 	if (!row.hcbCardGrantId) throw new HttpError("CONFLICT", "This grant has no HCB id to top up")
 
 	const project = await db.orm.public.ThemeProject.whereUnique({ id: row.themeProjectId })
-		.select("requestedTier", "tier", "userId")
+		.select("deletedAt", "requestedTier", "tier", "userId")
 		.first()
-	if (!project) throw new HttpError("NOT_FOUND", "This grant's project no longer exists")
+	if (!project || project.deletedAt) throw new HttpError("NOT_FOUND", "This grant's project no longer exists")
+	// The same checks every other payout makes: a card issued before a ban or a fraud flag must not be sent more.
+	const maker = await db.orm.public.User.whereUnique({ id: project.userId })
+		.select("bannedAt", "fraudFlagged", "suspendedUntil")
+		.first()
+	const block = maker ? payoutBlockReason(maker) : "Account not found"
+	if (block) throw new HttpError("CONFLICT", `${block}, so nothing was sent`)
+	if (!(await isIdentityVerified(project.userId)))
+		throw new HttpError("CONFLICT", "The maker's identity is not verified, so nothing was sent")
 	const tierId = [project.tier, project.requestedTier].find(isTierId)
 	if (tierId === undefined)
 		throw new HttpError("CONFLICT", "This project has no tier on file, so there is no tier limit to top up within")
@@ -320,7 +331,11 @@ async function recordTopUp(
  *
  * The charge is planned from a fresh read of HCB, taken before sending, and refunded only when the read-back after a failure shows the grant unchanged.
  */
-export async function topUpGrantCard(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
+export function topUpGrantCard(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
+	return withCardTopUpLock(id, () => sendTopUp(id, amountCents, admin))
+}
+
+async function sendTopUp(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
 	const plan = await loadTopUpPlan(id, amountCents)
 	const debited = await debitCoins(designCharge(plan), admin)
 

@@ -104,7 +104,7 @@ async function main() {
 
 	// ── Expiry is enforced server-side ─────────────────────────────────────────
 	const expiring = await createHandoff(owner.id)
-	await db.orm.public.UploadHandoff.where({ id: expiring.id }).update({
+	await db.orm.public.UploadHandoff.where({ id: expiring.id }).updateFirst({
 		expiresAt: formatDbTimestamp(new Date(Date.now() - 1000)),
 	})
 	check("an expired token does not resolve", await resolveHandoff(expiring.token), null)

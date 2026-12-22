@@ -463,7 +463,7 @@ namespace public {
     user            User                @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "post_userId_checkpointKey_idx")
     themeProject    ThemeProject?       @relation(fields: [themeProjectId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
-    @@index([status, publishedAt], map: "post_status_publishedAt_idx")
+    @@index([status, sort(publishedAt, Desc)], map: "post_status_publishedAt_idx")
     @@index([themeProjectId, kind], map: "post_themeProjectId_kind_idx")
     @@index([userId, checkpointKey], map: "post_userId_checkpointKey_idx")
     @@index([userId, createdAt], map: "post_userId_createdAt_idx")
@@ -563,6 +563,8 @@ namespace public {
     hoursApproved    Float?
     reviewedAt       TimestampString(3)?
     reviewedById     String?
+    // What the link counted, before any reviewer figure, when hoursApproved was set. Time counted past it is added on top, so work after a cut still counts.
+    claimedSecondsAtReview Int?
     cachedSeconds    Int?
     cachedAt         TimestampString(3)?
     lastFetchError   String?
@@ -585,7 +587,7 @@ namespace public {
 
     @@index([themeProjectId, hackatimeProject, phase], map: "hackatime_link_themeProjectId_hackatimeProject_phase_key", unique: true)
     @@index([themeProjectId, phase], map: "hackatime_link_themeProjectId_phase_idx")
-    @@index([cachedAt], map: "hackatime_link_cachedAt_idx", where: sql`("hoursApproved" IS NULL)`)
+    @@index([sort(cachedAt, Asc, nulls: First)], map: "hackatime_link_cachedAt_idx", where: sql`("hoursApproved" IS NULL)`)
     @@map("hackatime_link")
   }
 
@@ -1057,7 +1059,7 @@ namespace public {
     themeProject           ThemeProject           @relation(fields: [themeProjectId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
     @@index([themeProjectId], map: "phase_submission_themeProjectId_idx")
-    @@index([themeProjectId, phase, createdAt], map: "phase_submission_themeProjectId_phase_createdAt_idx")
+    @@index([themeProjectId, phase, sort(createdAt, Desc)], map: "phase_submission_themeProjectId_phase_createdAt_idx")
     @@index([resolvedAt, createdAt], map: "phase_submission_resolvedAt_createdAt_idx")
     @@map("phase_submission")
   }
@@ -1251,7 +1253,7 @@ namespace public {
     finishedAt     TimestampString(3)?
     themeProject   ThemeProject        @relation(fields: [themeProjectId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "repo_sync_run_themeProjectId_startedAt_idx")
 
-    @@index([themeProjectId, startedAt], map: "repo_sync_run_themeProjectId_startedAt_idx")
+    @@index([themeProjectId, sort(startedAt, Desc)], map: "repo_sync_run_themeProjectId_startedAt_idx")
     @@map("repo_sync_run")
   }
 

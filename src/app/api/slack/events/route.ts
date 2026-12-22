@@ -212,14 +212,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
 	if (body.type === "url_verification") return NextResponse.json({ challenge: body.challenge })
 
-	// Slack retries delivery if it doesn't get a 200 within 3s. Reprocessing a retry would double-invite members and double-post tickets, so only the original delivery is handled – Slack has already gotten the point across. The event id is recorded as well (see claimDelivery), which catches the retry that is not a Slack retry: a captured signed request replayed inside the five-minute window.
-	if (request.headers.get("x-slack-retry-num")) return NextResponse.json({ ok: true })
-
 	if (body.type === "event_callback" && body.event) {
 		const { event } = body
 		const eventId = body.event_id
 		const teamId = body.team_id
-		// Ack first, work second. Slack abandons a delivery it hasn't seen a 200 for within 3s and retries, and the guard above drops every retry – so if a slow Slack call held the response open past that window, the retry carrying the same work would be discarded and the invite lost with nothing in the logs. `after` keeps the response instant so the retry path stays a genuine safety net rather than a silent failure.
+		// Ack first, work second. Slack abandons a delivery it hasn't seen a 200 for within 3s and retries. A retry is handled like any delivery: `claimDelivery` drops it if the first one arrived, and lets it through if that one never did.
 		after(async () => {
 			try {
 				// Claimed before the work, not after: the claim is what stops a replay running the work a second time, and it has to be in place before the first side effect.

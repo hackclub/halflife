@@ -355,7 +355,6 @@ if (typeof loadedHashes !== "object" || loadedHashes === null || Array.isArray(l
 	process.exit(1)
 }
 /** @type {Record<string, HashInfo>} */
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- validated above and by the scanner's use of the embedded payload
 const hashes = /** @type {Record<string, HashInfo>} */ (loadedHashes)
 const knownHashes = new Set(Object.keys(hashes))
 const maxBytes = Math.max(1, args.maxSizeMB) * 1024 * 1024

@@ -260,6 +260,7 @@ function passedIn(gate: TrailGate, id: string): boolean {
 	const self = week?.checkpoints.find(c => c.id === id)
 	if (!week || !self || !gate.passedOf(week)) return false
 	const done = gate.save.progress[id]?.done ?? false
+	if (editOnlyIn(gate, id)) return false
 	// A returned design that can still be handed in keeps its Submit open, though the first hand-in marked it done.
 	if (self.kind === "submit" && gate.designHandInOpen(week.id)) return false
 	if (self.kind === "onboarding" && !done) return false
@@ -269,6 +270,14 @@ function passedIn(gate: TrailGate, id: string): boolean {
 	const reopened = gate.save.reopenedWeeks.includes(week.id) && gate.save.projectIdByWeek[week.id] === undefined
 	if (self.kind === "project" && !done && reopened && !gate.designClosed(week.id)) return false
 	return true
+}
+
+/** Whether this is a finished entry that can still be corrected although the design deadline has passed. */
+function editOnlyIn(gate: TrailGate, id: string): boolean {
+	const week = gate.weeks.find(w => w.checkpoints.some(c => c.id === id))
+	if (week?.phase !== "design" || !gate.save.editOnlyWeeks.includes(week.id)) return false
+	const self = week.checkpoints.find(c => c.id === id)
+	return self?.kind === "journal" && (gate.save.progress[id]?.done ?? false)
 }
 
 /**
@@ -297,6 +306,7 @@ function unlockedIn(gate: TrailGate, id: string): boolean {
 	if (save.owedReels.includes(id)) return true
 	if (passedIn(gate, id)) return false
 	if (heldIn(save, id)) return false
+	if (editOnlyIn(gate, id)) return true
 	const done = (c: Checkpoint) => save.progress[c.id]?.done ?? false
 	const wi = weeks.findIndex(w => w.checkpoints.some(c => c.id === id))
 	if (wi === -1) return false

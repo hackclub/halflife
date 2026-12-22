@@ -1,5 +1,6 @@
 import "server-only"
-import { and, or } from "@prisma/orm-postgres/orm-client"
+import { and, type Condition, or } from "@prisma/orm-postgres/orm-client"
+import type { Contract } from "@/app/generated/prisma8/contract.d"
 import { FIRST_REVIEW_TARGET_DAYS } from "@/lib/config/review-goal"
 import { Phase, ReviewResult } from "@/lib/enums"
 import db from "@/lib/prisma8"
@@ -71,10 +72,10 @@ export async function getQueue(opts: {
 	// One filter for the page and for every tab's count, so a count can never disagree with the list it labels.
 	const scoped = (status: ReviewStatus, narrow: QueueFacets = facets) =>
 		db.orm.public.PhaseSubmission.where(submission => {
-			const conditions = [
+			const conditions: Condition<Contract>[] = [
 				// Your own work is never yours to act on, so it is left out of every list here, decided ones included – the review screen refuses it anyway.
 				submission.themeProject.some(project => {
-					const projectConditions = [project.deletedAt.isNull(), project.userId.neq(viewer.id)]
+					const projectConditions: Condition<Contract>[] = [project.deletedAt.isNull(), project.userId.neq(viewer.id)]
 					const { starter, tier } = narrow
 					if (tier !== null)
 						projectConditions.push(
@@ -177,9 +178,9 @@ export async function nextPending(
 	const resubs = filters?.round ? await resubmissionIds() : []
 	const next = await db.orm.public.PhaseSubmission.where({ resolvedAt: null })
 		.where(submission => {
-			const conditions = [
+			const conditions: Condition<Contract>[] = [
 				submission.themeProject.some(project => {
-					const projectConditions = [project.deletedAt.isNull(), project.userId.neq(viewer.id)]
+					const projectConditions: Condition<Contract>[] = [project.deletedAt.isNull(), project.userId.neq(viewer.id)]
 					const tier = filters?.tier ?? null
 					const starter = filters?.starter ?? ""
 					if (tier !== null)

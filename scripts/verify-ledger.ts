@@ -107,7 +107,7 @@ async function main() {
 				phase: Phase.BUILD,
 				themeProjectId: project.id,
 			})
-			await db.orm.public.ThemeProject.where({ id: project.id }).update({
+			await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({
 				buildStatus: PhaseStatus.in_review,
 			})
 			return finalizeReview({
@@ -189,7 +189,7 @@ async function main() {
 
 		// Concurrent purchases must not double-spend. The balance is a SUM over an append-only table, so without a per-user lock ten parallel requests all read the same balance and all succeed.
 		const { purchase } = await import("../src/lib/shop")
-		await db.orm.public.ProgramSettings.where({ id: "singleton" }).update({
+		await db.orm.public.ProgramSettings.where({ id: "singleton" }).updateFirst({
 			shopClosesAt: null,
 			shopOpen: true,
 		})
@@ -335,23 +335,23 @@ async function main() {
 		// Clean up so the script is re-runnable, in the order the foreign keys require: SubmissionReview restricts deleting its reviewer, so the participant (whose projects cascade down to those reviews) goes first, then the saver, then the reviewer. The items can only go once the orders referencing them are gone with the users.
 		if (scratch.participantId !== null)
 			await db.orm.public.User.where({ id: scratch.participantId })
-				.delete()
+				.deleteFirst()
 				.catch(() => undefined)
 		if (scratch.saverId !== null)
 			await db.orm.public.User.where({ id: scratch.saverId })
-				.delete()
+				.deleteFirst()
 				.catch(() => undefined)
 		if (scratch.reviewerId !== null)
 			await db.orm.public.User.where({ id: scratch.reviewerId })
-				.delete()
+				.deleteFirst()
 				.catch(() => undefined)
 		for (const id of scratch.itemIds)
 			await db.orm.public.ShopItem.where({ id })
-				.delete()
+				.deleteFirst()
 				.catch(() => undefined)
 		if (scratch.saverId !== null)
 			await db.orm.public.ProgramSettings.where({ id: "singleton" })
-				.update({ shopOpen: false })
+				.updateFirst({ shopOpen: false })
 				.catch(() => undefined)
 	}
 }

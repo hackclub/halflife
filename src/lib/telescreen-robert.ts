@@ -121,7 +121,7 @@ export async function submitToRobert(themeProjectId: string, sentByName: string 
 		const row = await db.orm.public.TelescreenCheck.where({ id: check.id })
 			.select("sentByName", "submittedAt")
 			.firstOrThrow()
-		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+		await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 			conflicts: json(data.conflicts ?? []),
 			robertError: null,
 			robertId: data.id,
@@ -131,7 +131,7 @@ export async function submitToRobert(themeProjectId: string, sentByName: string 
 		})
 	} catch (err) {
 		const message = messageOf(err)
-		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({ robertError: message.slice(0, 1000) })
+		await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({ robertError: message.slice(0, 1000) })
 		throw err
 	}
 }
@@ -147,7 +147,7 @@ export async function refreshFromRobert(themeProjectId: string): Promise<void> {
 }
 
 async function applyRobertProject(check: CheckRow, data: RobertProject): Promise<void> {
-	await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+	await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 		creditedSeconds: data.creditedSeconds ?? null,
 		outcomeAt: data.outcome?.at ?? null,
 		outcomeReason: data.outcome?.reason ?? null,
@@ -207,7 +207,7 @@ export async function recordRobertOutcome(
 				status,
 			}),
 		)
-	await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+	await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 		outcomeAt: data.outcome?.at ?? null,
 		outcomeReason: data.outcome?.reason ?? null,
 		outcomeStatus: data.outcome?.status ?? null,
@@ -239,7 +239,7 @@ export async function applyRobertWebhook(body: string): Promise<void> {
 	if (reviewedAt && check.outcomeAt && Date.parse(check.outcomeAt) >= Date.parse(reviewedAt)) return
 	const score = outcome.trustScore ?? null
 	const fraud = score !== null && score <= FRAUD_MAX_SCORE
-	await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+	await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 		outcomeAt: reviewedAt,
 		outcomeReason: outcome.reason ?? null,
 		outcomeStatus: outcome.status ?? null,

@@ -1,3 +1,4 @@
+import { or } from "@prisma/orm-postgres/orm-client"
 import type { NextRequest } from "next/server"
 import { ok } from "@/lib/api"
 import { refreshLinkCache } from "@/lib/hackatime"
@@ -20,7 +21,9 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 	const dryRun = wantsDryRun(req)
 	const started = Date.now()
 
-	const links = await db.orm.public.HackatimeLink.where({ hoursApproved: null })
+	const links = await db.orm.public.HackatimeLink.where(link =>
+		or(link.hoursApproved.isNull(), link.claimedSecondsAtReview.isNotNull()),
+	)
 		// Least-recently refreshed first (never-refreshed before those), so a run that hits the batch bound still advances through the whole set instead of restarting at the same head of the list every 15 minutes.
 		//
 		// NULLS FIRST is not a detail: the partial index on cachedAt over the links waiting for a reviewer is built in that order, so this walks the index and takes the batch it needs rather than sorting the table four times an hour.

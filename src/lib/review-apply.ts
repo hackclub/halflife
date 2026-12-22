@@ -83,6 +83,19 @@ export async function applyHeldApproval(reviewId: string, adminId: string): Prom
 		await lockUserCredit(tx, project.userId)
 		// A ban, suspension or fraud flag between the decision and T2 stops the payout, exactly as it would have stopped the decision.
 		await assertPayoutAllowed(tx, project.userId)
+		// The review was read before the lock, so it may have been taken back or had its hours changed since.
+		const standing = await tx.orm.public.SubmissionReview.where({ id: review.id, invalidated: false })
+			.select("frozenApprovedHours", "frozenBankedCoins", "frozenSpendableCoins", "frozenGrantUsd", "frozenTier")
+			.first()
+		if (
+			!standing
+			|| standing.frozenApprovedHours !== review.frozenApprovedHours
+			|| standing.frozenBankedCoins !== review.frozenBankedCoins
+			|| standing.frozenSpendableCoins !== review.frozenSpendableCoins
+			|| standing.frozenGrantUsd !== review.frozenGrantUsd
+			|| standing.frozenTier !== review.frozenTier
+		)
+			throw new HttpError("CONFLICT", "This approval changed while it was being applied. Try again")
 
 		const fresh = await tx.orm.public.ThemeProject.whereUnique({ id: project.id })
 			.select("buildStatus", "designStatus", "theme")
@@ -95,7 +108,7 @@ export async function applyHeldApproval(reviewId: string, adminId: string): Prom
 
 		if (phase === Phase.DESIGN) await assertKeptGrantTerms(tx, project.id, decided)
 
-		await tx.orm.public.ThemeProject.where({ id: project.id }).update(
+		await tx.orm.public.ThemeProject.where({ id: project.id }).updateFirst(
 			projectDecisionUpdate(input, project, phase, PhaseStatus.approved, true, decided),
 		)
 		if (phase === Phase.DESIGN) await reconcileDesignCredit(tx, input, project, true, decided)

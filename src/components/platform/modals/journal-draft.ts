@@ -39,6 +39,8 @@ export interface JournalDraft {
 	picked: LapseTimelapse[]
 	pinned: string[]
 	preview: boolean
+	/** True until the clips an edited entry was saved with have been read back; saving before then would detach them. */
+	seeding: boolean
 	setBody: Dispatch<SetStateAction<string>>
 	setHoursText: Dispatch<SetStateAction<string>>
 	setLegacyKept: Dispatch<SetStateAction<string[]>>
@@ -70,6 +72,7 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 	const [clipSeed, setClipSeed] = useState<ClipSeed>({ picked: [], pinned: [] })
 	// Resolve runs once per open; anything the maker toggles after that wins over the seed, whenever it lands.
 	const seededRef = useRef(false)
+	const [seeding, setSeeding] = useState((existing?.clips.length ?? 0) > 0)
 	const clipsTouchedRef = useRef(
 		(draft?.picked.length ?? 0) > 0 || (draft?.pinned?.length ?? 0) > 0 || (draft?.legacy?.length ?? 0) > 0,
 	)
@@ -122,6 +125,7 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			}
 			if (!live) return
 			seededRef.current = true
+			setSeeding(false)
 			setClipSeed(seed)
 			setLegacyKept(legacy)
 			if (!clipsTouchedRef.current) {
@@ -206,6 +210,7 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 		picked,
 		pinned,
 		preview,
+		seeding,
 		setBody,
 		setHoursText,
 		setLegacyKept,

@@ -106,7 +106,7 @@ async function main() {
 
 	// The other participant needs work, or they appear on none of these pages and the whole exercise passes by having nothing to leak.
 	const project = await db.orm.public.ThemeProject.where({ theme: Theme.PCB, userId: other.id }).firstOrThrow()
-	await db.orm.public.ThemeProject.where({ id: project.id }).update({
+	await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({
 		description: "Theirs.",
 		requestedTier: 1,
 		title: "Other's board",

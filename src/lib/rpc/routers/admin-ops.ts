@@ -594,7 +594,7 @@ export const adminOpsRouter = {
 			try {
 				const row = await db.orm.public.ThemeProject.where({ id })
 					.select("id", "starterProjectId", "theme", "submissionExtensionUntil")
-					.update(data)
+					.updateFirst(data)
 				if (!row) throw new HttpError("NOT_FOUND", "Project not found")
 				updated = row
 			} catch (err) {

@@ -194,7 +194,7 @@ async function voidOne(item: Candidate, reviewerId: string, adminId: string): Pr
 				outcome = { coins, grant, kind: "requeue", unrecovered }
 			} else return { kind: "skip", why: `phase is ${status}` } as const
 
-			await tx.orm.public.PhaseSubmission.where({ id: item.submissionId }).update({
+			await tx.orm.public.PhaseSubmission.where({ id: item.submissionId }).updateFirst({
 				resolvedAt: null,
 				resolvedResult: null,
 			})

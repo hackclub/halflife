@@ -36,7 +36,7 @@ export async function setItemMerchants(
 		wanted,
 	)
 	for (const merchantId of remove)
-		await tx.orm.public.ShopItemGrantCardMerchant.where({ merchantId, shopItemId }).delete()
+		await tx.orm.public.ShopItemGrantCardMerchant.where({ merchantId, shopItemId }).deleteFirst()
 	for (const merchantId of add) await tx.orm.public.ShopItemGrantCardMerchant.create({ merchantId, shopItemId })
 
 	return syncItemMerchantIds(tx, shopItemId)
@@ -84,7 +84,7 @@ export async function updateGrantCardMerchant(id: string, input: MerchantInput, 
 	if (!before) throw new HttpError("NOT_FOUND", "Merchant not found")
 
 	const merchant = await db.transaction(async tx => {
-		const updated = await tx.orm.public.GrantCardMerchant.where({ id }).update({
+		const updated = await tx.orm.public.GrantCardMerchant.where({ id }).updateFirst({
 			...(input.name === undefined ? {} : { name: input.name }),
 			...(input.sourceNote === undefined ? {} : { sourceNote: input.sourceNote }),
 			...(input.merchantIds === undefined ? {} : { merchantIds: [...new Set(input.merchantIds)] }),
@@ -123,7 +123,7 @@ export async function setGrantCardMerchantArchived(id: string, archived: boolean
 			throw new HttpError("CONFLICT", `${before.name} is still linked to ${linked.length} item(s). Unlink it first`)
 	}
 
-	await db.orm.public.GrantCardMerchant.where({ id }).update({
+	await db.orm.public.GrantCardMerchant.where({ id }).updateFirst({
 		archivedAt: archived ? formatDbTimestamp(new Date()) : null,
 	})
 	await logAudit({

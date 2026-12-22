@@ -186,7 +186,7 @@ async function main(): Promise<void> {
 		}
 		try {
 			await db.transaction(async tx => {
-				await tx.orm.public.HcbShopGrantCard.where({ id: row.cardId }).update({ oneTimeUse: true })
+				await tx.orm.public.HcbShopGrantCard.where({ id: row.cardId }).updateFirst({ oneTimeUse: true })
 				await logAuditTx(tx, {
 					action: AuditAction.ADMIN_UPDATE_GRANT_CARD_ONE_TIME_USE,
 					actorEmail: null,

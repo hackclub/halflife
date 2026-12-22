@@ -42,14 +42,14 @@ export async function recordConfirmedUpload(input: ConfirmUploadInput, client: D
 	// retries once as an update if two confirms for the same key race.
 	const existing = await client.orm.public.UploadedObject.where({ objectKey: input.objectKey }).select("id").first()
 	if (existing) {
-		await client.orm.public.UploadedObject.where({ id: existing.id }).update(row)
+		await client.orm.public.UploadedObject.where({ id: existing.id }).updateFirst(row)
 		return { objectKey: input.objectKey, ...row }
 	}
 	try {
 		await client.orm.public.UploadedObject.create({ objectKey: input.objectKey, ...row })
 	} catch (err) {
 		if (!isUniqueViolation(err)) throw err
-		await client.orm.public.UploadedObject.where({ objectKey: input.objectKey }).update(row)
+		await client.orm.public.UploadedObject.where({ objectKey: input.objectKey }).updateFirst(row)
 	}
 	return { objectKey: input.objectKey, ...row }
 }

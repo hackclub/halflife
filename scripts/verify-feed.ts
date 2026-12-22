@@ -201,13 +201,13 @@ async function main() {
 
 	// From the next day it goes back to its place by date.
 	const posted = new Date()
-	await db.orm.public.Post.where({ id: announcement.id }).update({
+	await db.orm.public.Post.where({ id: announcement.id }).updateFirst({
 		publishedAt: formatDbTimestamp(new Date(posted.getTime() - 3 * 24 * 60 * 60 * 1000)),
 	})
 	const later = await getFeed(viewer.id, { limit: 25 })
 	check("an older admin reel no longer leads", later.leading.length, 0)
 	check("it is paged by date, after the newer reel", later.items.at(-1)?.id, announcement.id)
-	await db.orm.public.Post.where({ id: announcement.id }).update({
+	await db.orm.public.Post.where({ id: announcement.id }).updateFirst({
 		publishedAt: formatDbTimestamp(posted),
 	})
 

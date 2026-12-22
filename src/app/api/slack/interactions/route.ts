@@ -13,7 +13,7 @@ import {
 	type SlackBlock,
 	updateMessage,
 } from "@/lib/site/slack"
-import { countPriorHelpTickets, reopenHelpTicket, resolveHelpTicket } from "@/lib/site/ticket-store"
+import { countPriorHelpTickets, hasHelpTicket, reopenHelpTicket, resolveHelpTicket } from "@/lib/site/ticket-store"
 import {
 	type ActionTicketRef,
 	ActionTicketRefSchema,
@@ -367,7 +367,8 @@ async function handleReopen(payload: InteractionPayload, action: BlockAction) {
 	// The database first: a double-clicked button arrives twice with the same stale blocks, and only the first may rewrite anything. A ticket with no row (asked before the table existed) reopens purely in Slack.
 	let reopened = false
 	try {
-		reopened = await reopenHelpTicket({ helpChannel: ref.helpChannel, helpTs: ref.helpTs })
+		const ticket = { helpChannel: ref.helpChannel, helpTs: ref.helpTs }
+		reopened = (await reopenHelpTicket(ticket)) || !(await hasHelpTicket(ticket))
 	} catch (err) {
 		reportFailure(`Failed to reopen ticket ${ref.helpTs}`, err)
 	}

@@ -24,7 +24,7 @@ export async function screenWithSpork(themeProjectId: string): Promise<void> {
 	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("githubRepo").first()
 	const repo = githubRepoFrom(project?.githubRepo)
 	if (!repo) {
-		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+		await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 			sporkCheckedAt: nowText(),
 			sporkError: "Spork only checks public GitHub repos",
 			sporkResult: null,
@@ -54,14 +54,14 @@ export async function screenWithSpork(themeProjectId: string): Promise<void> {
 		const limited = z.object({ errors: z.array(z.looseObject({ statusCode: z.number().nullish() })) }).safeParse(raw)
 		if (limited.success && limited.data.errors.some(e => e.statusCode === 429))
 			throw new TelescreenError("Spork is rate limited", 429)
-		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+		await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 			sporkCheckedAt: nowText(),
 			sporkError: null,
 			sporkResult: json({ errors: data.errors ?? [], mode: data.mode ?? null, results: data.results ?? [] }),
 		})
 	} catch (err) {
 		const message = messageOf(err)
-		await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+		await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 			sporkCheckedAt: nowText(),
 			sporkError: message.slice(0, 1000),
 		})
@@ -118,7 +118,7 @@ export async function setSporkVerdict(
 	const row = await db.orm.public.TelescreenCheck.where({ id: check.id })
 		.select("robertSpork", "sporkResult")
 		.firstOrThrow()
-	await db.orm.public.TelescreenCheck.where({ id: check.id }).update({
+	await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 		sporkVerdict: verdict
 			? json({
 					at: new Date().toISOString(),

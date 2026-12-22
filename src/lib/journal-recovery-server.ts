@@ -1,3 +1,6 @@
+import lostPictureHashes from "@/lib/journal-recovery-hashes.json" with { type: "json" }
+import { lockKey } from "@/lib/locks"
+import { objectExists } from "@/lib/uploads/r2"
 import "server-only"
 import { and, or } from "@prisma/orm-postgres/orm-client"
 import { logAuditTx } from "@/lib/audit"
@@ -150,19 +153,34 @@ export interface RecoveryCredit {
 	coinsAwarded: number
 }
 
-/** The distinct picture hashes this maker has ever been credited with saving back, from their own recovery audit rows. */
-async function creditedRecoveryHashes(tx: DbOrTx, userId: string): Promise<Set<string>> {
-	const rows = await tx.orm.public.AuditLog.where({ action: AuditAction.USER_UPDATE_SESSION, actorId: userId })
-		.select("metadata")
+const LOST_PICTURES: ReadonlySet<string> = new Set(lostPictureHashes)
+
+/** Whether these are a lost picture that the bucket still holds nowhere: not at any key they are about to be written to, nor at any other key they were uploaded under. */
+export async function pictureIsMissing(hash: string, destinationKeys: readonly string[]): Promise<boolean> {
+	// Only pictures the sweep is known to have lost. Any other new file is also absent from the bucket, so absence alone would pay for random images.
+	if (!LOST_PICTURES.has(hash)) return false
+	const uploaded = await db.orm.public.UploadedObject.where({ contentHash: hash }).select("objectKey").all()
+	for (const key of new Set([...destinationKeys, ...uploaded.map(row => row.objectKey)]))
+		if (await objectExists(key)) return false
+	return true
+}
+
+/** Every picture hash anyone has been credited with saving back, with who was credited, from the recovery audit rows. */
+async function creditedRecoveryHashes(tx: DbOrTx): Promise<{ actorId: string | null; hash: string }[]> {
+	const rows = await tx.orm.public.AuditLog.where({
+		action: AuditAction.USER_UPDATE_SESSION,
+		targetType: "UploadedObject",
+	})
+		.select("actorId", "metadata")
 		.all()
-	const hashes = new Set<string>()
-	for (const row of rows) {
-		const { metadata } = row
-		if (!isRecord(metadata) || !Array.isArray(metadata.recoveredJournalImages)) continue
-		for (const entry of metadata.recoveredJournalImages)
-			if (isRecord(entry) && typeof entry.hash === "string" && /^[0-9a-f]{64}$/.test(entry.hash)) hashes.add(entry.hash)
-	}
-	return hashes
+	return rows.flatMap(({ actorId, metadata }) => {
+		if (!isRecord(metadata) || !Array.isArray(metadata.recoveredJournalImages)) return []
+		return metadata.recoveredJournalImages.flatMap(entry =>
+			isRecord(entry) && typeof entry.hash === "string" && /^[0-9a-f]{64}$/.test(entry.hash)
+				? [{ actorId, hash: entry.hash }]
+				: [],
+		)
+	})
 }
 
 /**
@@ -177,9 +195,14 @@ export function recordRecoveryCredit(
 	request: { ip: string | null; userAgent: string | null },
 ): Promise<RecoveryCredit> {
 	return db.transaction(async tx => {
+		// One lock for every maker, so two cannot both be the first to save the same picture back.
+		await lockKey(tx, "journal-recovery-credit")
 		await lockUserCredit(tx, userId)
-		const credited = await creditedRecoveryHashes(tx, userId)
-		const fresh = new Set(bucketed.map(entry => entry.hash).filter(hash => !credited.has(hash)))
+		const everyone = await creditedRecoveryHashes(tx)
+		const taken = new Set(everyone.map(row => row.hash))
+		const credited = new Set(everyone.filter(row => row.actorId === userId).map(row => row.hash))
+		const creditable = bucketed.filter(entry => !taken.has(entry.hash))
+		const fresh = new Set(creditable.map(entry => entry.hash))
 		const bonusCoinAwarded = recoveryBonusAwarded(credited.size, fresh.size)
 		const coinsAwarded = coinsAwardedForRecovery(credited.size, fresh.size) + (bonusCoinAwarded ? 1 : 0)
 
@@ -195,7 +218,7 @@ export function recordRecoveryCredit(
 		if (fresh.size > 0) {
 			const me = await tx.orm.public.User.whereUnique({ id: userId }).select("profileBanner").first()
 			if (me && !me.profileBanner?.trim()) {
-				await tx.orm.public.User.where({ id: userId }).update({
+				await tx.orm.public.User.where({ id: userId }).updateFirst({
 					profileBanner: RECOVERY_BANNER_TEXT,
 					profileBannerLink: RECOVERY_BANNER_LINK,
 				})
@@ -208,7 +231,7 @@ export function recordRecoveryCredit(
 			actorEmail,
 			actorId: userId,
 			ip: request.ip,
-			metadata: { recoveredJournalImages: bucketed.map(entry => ({ hash: entry.hash, key: entry.key })) },
+			metadata: { recoveredJournalImages: creditable.map(entry => ({ hash: entry.hash, key: entry.key })) },
 			targetType: "UploadedObject",
 			userAgent: request.userAgent,
 		})

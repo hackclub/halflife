@@ -1,6 +1,6 @@
 import { fail, ok } from "@/lib/api"
 import { getThemeDef } from "@/lib/config/program"
-import { Phase } from "@/lib/enums"
+import { Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { type AuthedContext, withSession } from "@/lib/guards"
 import { getHoursBreakdown } from "@/lib/hours"
 import { hidePendingCuts } from "@/lib/pending-cuts"
@@ -100,6 +100,13 @@ export const GET = withSession(async (_req: Request, { params, gate }: Params & 
 			...safeProject,
 			coverImageUrl: publicUrlFor(project.coverImageKey),
 			hackatimeLinks: safeLinks,
+			// A T1 approval held for T2 is not a decision yet, so its hand-in reads as still waiting.
+			submissions: safeProject.submissions.map(submission =>
+				submission.resolvedResult === ReviewResult.APPROVED
+				&& (submission.phase === Phase.DESIGN ? project.designStatus : project.buildStatus) === PhaseStatus.in_review
+					? { ...submission, resolvedAt: null, resolvedResult: null }
+					: submission,
+			),
 			workSessions: safeSessions,
 		},
 		theme: getThemeDef(project.theme),

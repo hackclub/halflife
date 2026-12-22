@@ -16,6 +16,17 @@ import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 /**
  * The whole-project deflation a hand-in starts from: the phase's latest decision, when it deflated the whole project and no journal entry has been written since. Null otherwise, and the reviewer starts from the raw claim.
  */
+/** What a link counts now, or null when it has never synced, so that none of its time later reads as new. */
+function claimedAtReviewOf(
+	id: string,
+	links: readonly { cachedSeconds: number | null; id: string }[],
+	breakdown: { hackatimeLinks: readonly { claimedSeconds: number; id: string }[] } | null,
+): number | null {
+	if ((links.find(link => link.id === id)?.cachedSeconds ?? null) === null) return null
+	const counted = breakdown?.hackatimeLinks.find(link => link.id === id)?.claimedSeconds
+	return counted === undefined ? null : Math.round(counted)
+}
+
 export async function carriedProjectDeflation(
 	themeProjectId: string,
 	phase: Phase,
@@ -160,7 +171,7 @@ export async function adjustDecidedHours(
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
 		for (const adjustment of adjustments)
-			await tx.orm.public.WorkSession.where({ id: adjustment.id }).update({
+			await tx.orm.public.WorkSession.where({ id: adjustment.id }).updateFirst({
 				hoursApproved: adjustment.hoursApproved,
 				reviewComments: adjustment.comments,
 				reviewedAt: nowText,
@@ -183,8 +194,11 @@ export async function adjustDecidedHours(
 			if (hackatime.some(link => link.hoursApproved > (ceilings.get(link.id) ?? 0)))
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
+		// Read before the writes: what each link counts as its hours are set (see `claimedSecondsAtReview`).
+		const before = links.length === 0 ? null : await getHoursBreakdown(themeProjectId, phase, { client: tx })
 		for (const link of hackatime)
-			await tx.orm.public.HackatimeLink.where({ id: link.id }).update({
+			await tx.orm.public.HackatimeLink.where({ id: link.id }).updateFirst({
+				claimedSecondsAtReview: claimedAtReviewOf(link.id, links, before),
 				hoursApproved: link.hoursApproved,
 				reviewedAt: nowText,
 				reviewedById: reviewer.id,
@@ -209,7 +223,7 @@ export async function adjustDecidedHours(
 					}
 		// A return or rejection pays nothing: the times are only what the next review starts from.
 		if (!approving) {
-			if (project !== undefined) await tx.orm.public.SubmissionReview.where({ id: review.id }).update(mode)
+			if (project !== undefined) await tx.orm.public.SubmissionReview.where({ id: review.id }).updateFirst(mode)
 			return { approvedHours: null, before: null, held: false, unrecovered: 0 }
 		}
 
@@ -230,7 +244,7 @@ export async function adjustDecidedHours(
 			coins = designCoinsFor(tier, approvedHours, { fundedHours })
 		} else coins = buildCoinsFor(approvedHours)
 
-		await tx.orm.public.SubmissionReview.where({ id: review.id }).update({
+		await tx.orm.public.SubmissionReview.where({ id: review.id }).updateFirst({
 			...mode,
 			frozenApprovedHours: approvedHours,
 			frozenBankedCoins: coins.banked,
@@ -243,7 +257,7 @@ export async function adjustDecidedHours(
 		// A held approval has no project figures or credit to move yet: the review's frozen values are the whole record until T2 applies them.
 		let unrecovered = 0
 		if (!held) {
-			await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update(
+			await tx.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst(
 				phase === Phase.DESIGN
 					? {
 							designApprovedHours: approvedHours,

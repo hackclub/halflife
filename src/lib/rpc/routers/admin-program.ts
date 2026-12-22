@@ -105,7 +105,7 @@ export const adminProgramRouter = {
 	deleteEvent: manageProgram.input(idInput).handler(async ({ context, input }) => {
 		const before = mustFound(await db.orm.public.ProgramEvent.whereUnique({ id: input.id }).first(), "Event not found")
 
-		await db.orm.public.ProgramEvent.where({ id: input.id }).delete()
+		await db.orm.public.ProgramEvent.where({ id: input.id }).deleteFirst()
 
 		await logGateAudit(context.gate, {
 			action: AuditAction.ADMIN_DELETE_PROGRAM_EVENT,
@@ -148,7 +148,7 @@ export const adminProgramRouter = {
 			const endsAt = data.endsAt === undefined ? (before.endsAt ? parseDbTimestamp(before.endsAt) : null) : data.endsAt
 			if (endsAt && endsAt <= startsAt) throw new HttpError("VALIDATION_FAILED", "An event has to end after it starts")
 
-			const updated = await db.orm.public.ProgramEvent.where({ id }).update({
+			const updated = await db.orm.public.ProgramEvent.where({ id }).updateFirst({
 				...data,
 				endsAt: data.endsAt === undefined ? undefined : data.endsAt === null ? null : formatDbTimestamp(data.endsAt),
 				startsAt: data.startsAt === undefined ? undefined : formatDbTimestamp(data.startsAt),
@@ -193,7 +193,7 @@ export const adminProgramRouter = {
 		const before = await getProgramSettings()
 		const { eventStartDate, shopClosesAt, submissionsCloseAt, ...rest } = input
 
-		const row = await db.orm.public.ProgramSettings.where({ id: "singleton" }).update({
+		const row = await db.orm.public.ProgramSettings.where({ id: "singleton" }).updateFirst({
 			...rest,
 			...(eventStartDate === undefined ? {} : { eventStartDate: formatDbTimestamp(eventStartDate) }),
 			...(shopClosesAt === undefined ? {} : { shopClosesAt: shopClosesAt ? formatDbTimestamp(shopClosesAt) : null }),

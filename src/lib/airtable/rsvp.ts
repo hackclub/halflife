@@ -53,7 +53,7 @@ export async function bufferRsvp(input: RsvpInput): Promise<{ buffered: true }> 
 		// Re-RSVPing must not clobber attribution captured the first time, and it resets the failure count: a row that hit the drain's attempt cap while Airtable was down must be retried when the person comes back, not left permanently invisible.
 		//
 		// Nothing else on the row moves. This write is unauthenticated, so a second POST claiming an address proves nothing about owning it – rewriting the name or pronouns here let anyone change somebody else's entry, and a field the form left out arrived as null and erased what was stored. The first row is the record.
-		await db.orm.public.RsvpBuffer.where({ email }).update({
+		await db.orm.public.RsvpBuffer.where({ email }).updateFirst({
 			syncAttempts: 0,
 			syncedToAirtable: false,
 		})
@@ -74,7 +74,7 @@ export async function bufferRsvpForUser(userId: string, email: string, name: str
 		})
 	} catch (err) {
 		if (!isUniqueViolation(err)) throw err
-		await db.orm.public.RsvpBuffer.where({ email: email.trim().toLowerCase() }).update({
+		await db.orm.public.RsvpBuffer.where({ email: email.trim().toLowerCase() }).updateFirst({
 			finishedAccountCreation: true,
 			syncAttempts: 0,
 			syncedToAirtable: false,
@@ -131,7 +131,7 @@ export async function recordDirectSignup(input: {
 			data.syncedToAirtable = false
 			data.syncAttempts = 0
 		}
-		if (Object.keys(data).length > 0) await db.orm.public.RsvpBuffer.where({ email }).update(data)
+		if (Object.keys(data).length > 0) await db.orm.public.RsvpBuffer.where({ email }).updateFirst(data)
 	} catch (err) {
 		console.error("[airtable] recordDirectSignup failed:", err)
 	}
@@ -232,7 +232,7 @@ export async function drainRsvpBuffer(limit = 50, opts: { dryRun?: boolean } = {
 				else result.created++
 			}
 
-			await db.orm.public.RsvpBuffer.where({ id: row.id }).update({
+			await db.orm.public.RsvpBuffer.where({ id: row.id }).updateFirst({
 				airtableRecordId: recordId,
 				lastSyncError: null,
 				syncedAt: formatDbTimestamp(new Date()),

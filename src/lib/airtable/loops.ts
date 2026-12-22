@@ -251,7 +251,7 @@ async function persistRecordLinks(
 				})
 			} catch (err) {
 				if (!isUniqueViolation(err)) throw err
-				await db.orm.public.RsvpBuffer.where({ email: key }).update({
+				await db.orm.public.RsvpBuffer.where({ email: key }).updateFirst({
 					airtableRecordId: row.id,
 					finishedAccountCreation: true,
 					syncAttempts: 0,

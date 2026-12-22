@@ -415,7 +415,15 @@ export async function getHoursByWeek(): Promise<WeekHoursCluster[]> {
 		.where(project => project.namedAt.isNotNull())
 		.select("designStatus", "requestedTier", "starterProjectId", "theme", "tier", "userId")
 		.include("hackatimeLinks", links =>
-			links.select("cachedOverlap", "cachedPairOverlap", "cachedSeconds", "hackatimeProject", "hoursApproved", "phase"),
+			links.select(
+				"cachedOverlap",
+				"cachedPairOverlap",
+				"cachedSeconds",
+				"claimedSecondsAtReview",
+				"hackatimeProject",
+				"hoursApproved",
+				"phase",
+			),
 		)
 		.include("workSessions", sessions =>
 			sessions.select("hoursApproved", "hoursClaimed", "hoursSource", "phase").where({ deletedAt: null }),

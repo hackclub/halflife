@@ -32,7 +32,9 @@ import { canAccessAdmin, getUserRoles, hasPermission, hasRole, Permission } from
 import db from "@/lib/prisma8"
 import {
 	deadlineForWeek,
+	deadlinePassedFor,
 	designHandInClose,
+	designStillOpen,
 	designSubmissionsCloseAt,
 	effectiveDateFor,
 	effectiveWeekClose,
@@ -92,6 +94,8 @@ export interface StoreSnapshot {
 	designDeadlineAt: number | null
 	/** Design weeks whose returned project can be handed in past the design deadline, with the moment that ends. */
 	designHandInUntil: { [_: number]: number }
+	/** Design weeks past the deadline whose finished entries can still be corrected, on a returned or reopened design. */
+	editOnlyWeeks: number[]
 	experience: Experience | null
 	goalId: string
 	/**
@@ -283,6 +287,7 @@ async function loadStoreRows(userId: string) {
 				"cachedOverlap",
 				"cachedPairOverlap",
 				"cachedSeconds",
+				"claimedSecondsAtReview",
 				"hackatimeProject",
 				"hoursApproved",
 				"lastFetchError",
@@ -495,7 +500,7 @@ function recordPhase(input: {
 	if (
 		phaseLinks.some(
 			link =>
-				link.hoursApproved === null
+				(link.hoursApproved === null || typeof link.claimedSecondsAtReview === "number")
 				&& (link.cachedSeconds === null || (link.lastFetchError !== null && link.lastFetchError !== undefined)),
 		)
 		&& week !== undefined
@@ -668,6 +673,12 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		if (close !== undefined && close > designDeadlineAt) designHandInUntil[Number(week)] = close
 	}
 
+	const editOnlyWeeks: number[] = []
+	for (const [week, projectId] of Object.entries(projectIdByWeek)) {
+		if (!deadlinePassedFor(settings, Number(week))) continue
+		if (await designStillOpen(projectId)) editOnlyWeeks.push(Number(week))
+	}
+
 	const reopenedWeeks = (await wipedRejectionWeeks(userId)).filter(week => projectIdByWeek[week] === undefined)
 
 	return {
@@ -675,6 +686,7 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		coins: balances.spendable,
 		designDeadlineAt,
 		designHandInUntil,
+		editOnlyWeeks,
 		experience: user.hardwareExperience ? EXPERIENCE[user.hardwareExperience] : null,
 		goalId: user.printerGoalId ?? DEFAULT_GOAL_ID,
 		hackatimeStaleWeeks,

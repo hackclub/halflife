@@ -302,20 +302,27 @@ export function designHandInClose(
  * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and a hand reopening: `DESIGN_REOPENED_UNTIL`, or the project's `designReopenedUntil` that `admin.giveExtraSubmission` sets.
  */
 export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
+	if (await designStillOpen(themeProjectId)) return
 	const settings = await getProgramSettings()
 	const deadline = designSubmissionsCloseAt(settings)
-	if (!deadline || new Date() < deadline) return
-	if (themeProjectId) {
-		const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
-			.select("designReopenedUntil", "id")
-			.first()
-		const closesAt = project && designHandInClose(settings, project, await designReturnedAt(themeProjectId))
-		if (closesAt && new Date() < closesAt) return
-	}
+	if (!deadline) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
 		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
 	)
+}
+
+/** Whether `assertDesignOpen` would let the design through: the deadline is ahead, or the grace or a hand reopening still holds. */
+export async function designStillOpen(themeProjectId?: string): Promise<boolean> {
+	const settings = await getProgramSettings()
+	const deadline = designSubmissionsCloseAt(settings)
+	if (!deadline || new Date() < deadline) return true
+	if (!themeProjectId) return false
+	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+		.select("designReopenedUntil", "id")
+		.first()
+	const closesAt = project && designHandInClose(settings, project, await designReturnedAt(themeProjectId))
+	return Boolean(closesAt && new Date() < closesAt)
 }
 
 /**

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "column.public.hackatime_link.claimedSecondsAtReview",
+    "label": "Add column \"claimedSecondsAtReview\" to \"hackatime_link\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "claimedSecondsAtReview",
+        "table": "hackatime_link"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"claimedSecondsAtReview\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "claimedSecondsAtReview"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"claimedSecondsAtReview\" on \"hackatime_link\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"claimedSecondsAtReview\"",
+        "sql": "ALTER TABLE \"public\".\"hackatime_link\" ADD COLUMN \"claimedSecondsAtReview\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"claimedSecondsAtReview\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "claimedSecondsAtReview"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"claimedSecondsAtReview\" on \"hackatime_link\""
+        }
+      },
+      {
+        "description": "verify column \"claimedSecondsAtReview\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "hackatime_link",
+          "claimedSecondsAtReview",
+          "integer"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "backfill.hackatime_link_claimedSecondsAtReview",
+    "label": "Record what already reviewed Hackatime links counted when they were cut",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "hackatime_link"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "copy the frozen cache",
+        "sql": "UPDATE \"public\".\"hackatime_link\" SET \"claimedSecondsAtReview\" = \"cachedSeconds\" WHERE \"hoursApproved\" IS NOT NULL AND \"claimedSecondsAtReview\" IS NULL AND \"cachedSeconds\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"public\".\"theme_project\" p WHERE p.\"id\" = \"hackatime_link\".\"themeProjectId\" AND CASE WHEN \"hackatime_link\".\"phase\" = 'DESIGN' THEN p.\"designStatus\" ELSE p.\"buildStatus\" END <> 'approved')",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "every unapproved reviewed link is recorded",
+        "sql": "SELECT NOT EXISTS (SELECT 1 FROM \"public\".\"hackatime_link\" WHERE \"hoursApproved\" IS NOT NULL AND \"claimedSecondsAtReview\" IS NULL AND \"cachedSeconds\" IS NOT NULL AND EXISTS (SELECT 1 FROM \"public\".\"theme_project\" p WHERE p.\"id\" = \"hackatime_link\".\"themeProjectId\" AND CASE WHEN \"hackatime_link\".\"phase\" = 'DESIGN' THEN p.\"designStatus\" ELSE p.\"buildStatus\" END <> 'approved')) AS \"result\"",
+        "params": []
+      }
+    ]
+  }
+]

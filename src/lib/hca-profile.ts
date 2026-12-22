@@ -286,7 +286,7 @@ export async function adoptHcaVerifiedEmail(email: string, emailVerified: boolea
 		count: a.count(),
 	}))
 	if (accountCount > 0) return false
-	await db.orm.public.User.where({ id: user.id }).update({ emailVerified: true })
+	await db.orm.public.User.where({ id: user.id }).updateFirst({ emailVerified: true })
 	return true
 }
 
@@ -345,7 +345,7 @@ export async function syncHcaProfile(userId: string, { profile = false } = {}): 
 					? { emailVerified: true }
 					: {}
 
-		await db.orm.public.User.where({ id: userId }).update({
+		await db.orm.public.User.where({ id: userId }).updateFirst({
 			// Only what HCA actually said: a missing field leaves the stored value. Verified is only ever written when exactly one hca account is bound – see above.
 			...(identity.verificationStatus === "verified" && !singleHcaAccount
 				? {}
@@ -362,7 +362,7 @@ export async function syncHcaProfile(userId: string, { profile = false } = {}): 
 		// Apart, because slackId is unique: a clash with another row must not cost this user their verification status.
 		if (identity.slackId)
 			await db.orm.public.User.where({ id: userId })
-				.update({ slackId: identity.slackId })
+				.updateFirst({ slackId: identity.slackId })
 				.catch(err => console.warn(`[hca] slack id for ${userId} not stored: ${describeError(err)}`))
 
 		return identity.verificationStatus

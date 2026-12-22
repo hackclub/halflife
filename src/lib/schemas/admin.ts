@@ -435,7 +435,7 @@ export const programEventCreateSchema = z
 	})
 	.strict()
 	.refine(b => b.endsAt === null || b.endsAt === undefined || b.endsAt > b.startsAt, {
-		message: "An event has to end after it starts",
+		error: "An event has to end after it starts",
 		path: ["endsAt"],
 	})
 

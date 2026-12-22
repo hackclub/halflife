@@ -186,7 +186,7 @@ export const shopRouter = {
 			if (!region.active) throw new HttpError("CONFLICT", "That region is not available right now")
 		}
 
-		await db.orm.public.User.where({ id: context.gate.user.id }).update({ shopRegionId: input.regionId })
+		await db.orm.public.User.where({ id: context.gate.user.id }).updateFirst({ shopRegionId: input.regionId })
 
 		return { regionId: input.regionId }
 	}),

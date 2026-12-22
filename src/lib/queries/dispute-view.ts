@@ -34,7 +34,7 @@ function actionsFor(detail: SubmissionDetailView, viewer: DisputeViewer, phaseSt
 	if (decidedByViewer && !viewer.isAdmin) return ["reply"]
 	const carriesDecision = phaseStatus === PhaseStatus.update_requested || phaseStatus === PhaseStatus.rejected
 	const actions: DisputeAction[] = ["reply", carriesDecision ? "closeStands" : "closeSuperseded"]
-	const latest = submissions.filter(handIn => handIn.phase === submission.phase).at(-1)
+	const latest = submissions.findLast(handIn => handIn.phase === submission.phase)
 	if (!viewer.canOverride || !carriesDecision || latest?.id !== submission.id) return actions
 	actions.push("sendBack")
 	if (phaseStatus === PhaseStatus.rejected) actions.push("returnForChanges")

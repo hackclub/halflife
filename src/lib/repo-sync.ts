@@ -63,7 +63,7 @@ export async function scheduleRepoSync(themeProjectId: string): Promise<void> {
 	if (!project?.repoSyncEnabled || program?.repoSyncEnabled === false) return
 
 	// Stamp the request, then run. The stamp is what a run already in flight reads to know it should go again.
-	await db.orm.public.ThemeProject.where({ id: themeProjectId }).update({
+	await db.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({
 		repoSyncQueuedAt: formatDbTimestamp(new Date()),
 	})
 	if (inFlight.has(themeProjectId)) return
@@ -238,11 +238,11 @@ async function syncOnce(themeProjectId: string, manual: boolean, force = false):
 
 		const changed = written.filter(f => !f.unchanged)
 		await db.transaction(async tx => {
-			await tx.orm.public.RepoSyncRun.where({ id: run.id }).update({
+			await tx.orm.public.RepoSyncRun.where({ id: run.id }).updateFirst({
 				files: written.map(f => ({ bytes: f.bytes, path: f.path, sha: f.sha, unchanged: f.unchanged })),
 				finishedAt: formatDbTimestamp(new Date()),
 			})
-			await tx.orm.public.ThemeProject.where({ id: project.id }).update({
+			await tx.orm.public.ThemeProject.where({ id: project.id }).updateFirst({
 				repoSyncError: null,
 				repoSyncedAt: formatDbTimestamp(new Date()),
 			})
@@ -284,7 +284,7 @@ async function recordFailure(
 	await db
 		.transaction(async tx => {
 			if (runId)
-				await tx.orm.public.RepoSyncRun.where({ id: runId }).update({
+				await tx.orm.public.RepoSyncRun.where({ id: runId }).updateFirst({
 					error: message,
 					finishedAt: formatDbTimestamp(new Date()),
 				})
@@ -296,7 +296,7 @@ async function recordFailure(
 					repo,
 					themeProjectId,
 				})
-			await tx.orm.public.ThemeProject.where({ id: themeProjectId }).update({ repoSyncError: message })
+			await tx.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({ repoSyncError: message })
 		})
 		.catch(err => console.error("[repo-sync] failed to record failure:", err))
 
@@ -334,7 +334,7 @@ export async function enableRepoSync(
 
 	const repo = ref.fullName
 	// Pin the target and clear any stale error before the first commit, so a failure here is recorded against the project the maker is looking at.
-	await db.orm.public.ThemeProject.where({ id: themeProjectId }).update({
+	await db.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({
 		repoSyncError: null,
 		repoSyncRepo: repoUrl,
 	})
@@ -345,11 +345,11 @@ export async function enableRepoSync(
 		if (failed?.repoSyncError) throw new HttpError("UNPROCESSABLE", failed.repoSyncError)
 
 		// Only now is it on, and only after a commit succeeded: `repoSyncEnabled` is what the after-write job reads, so setting it before the first write would leave a project that looks synced and is not.
-		await db.orm.public.ThemeProject.where({ id: themeProjectId }).update({ repoSyncEnabled: true })
+		await db.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({ repoSyncEnabled: true })
 		return { files, repo }
 	} catch (err) {
 		await db.orm.public.ThemeProject.where({ id: themeProjectId })
-			.update({ repoSyncEnabled: false, repoSyncRepo: null })
+			.updateFirst({ repoSyncEnabled: false, repoSyncRepo: null })
 			.catch(() => undefined)
 		throw err
 	}

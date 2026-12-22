@@ -56,7 +56,7 @@ async function quietly<T>(label: string, fn: () => Promise<T>): Promise<void> {
 /** A new sign-in. */
 export function markLogin(userId: string, at = new Date()): Promise<void> {
 	return quietly("markLogin", () =>
-		db.orm.public.User.where({ id: userId }).update({ lastLoginAt: formatDbTimestamp(at) }),
+		db.orm.public.User.where({ id: userId }).updateFirst({ lastLoginAt: formatDbTimestamp(at) }),
 	)
 }
 
@@ -73,7 +73,7 @@ export function touchActivity(userId: string, at = new Date()): Promise<void> {
 	if (lastTouched.size > 10_000) lastTouched.clear()
 
 	return quietly("touchActivity", () =>
-		db.orm.public.User.where({ id: userId }).update({ lastActiveAt: formatDbTimestamp(at) }),
+		db.orm.public.User.where({ id: userId }).updateFirst({ lastActiveAt: formatDbTimestamp(at) }),
 	)
 }
 
@@ -118,7 +118,7 @@ function rebuildActiveDays(userId: string, programTimezone: string): Promise<num
 		const days = [...totals].filter(([, day]) => isActiveDay(day.hours))
 		await tx.orm.public.UserDay.where({ userId }).deleteAll()
 		await tx.orm.public.UserDay.createAll(days.map(([day, { firstSeenAt }]) => ({ day, firstSeenAt, userId })))
-		await tx.orm.public.User.where({ id: userId }).update({ activeDays: days.length })
+		await tx.orm.public.User.where({ id: userId }).updateFirst({ activeDays: days.length })
 		return days.length
 	})
 }
@@ -175,7 +175,7 @@ export function markSubmission(userId: string, at = new Date()): Promise<void> {
 		await db.orm.public.User.where({ firstSubmissionAt: null, id: userId }).updateAll({
 			firstSubmissionAt: atText,
 		})
-		await db.orm.public.User.where({ id: userId }).update({ lastSubmissionAt: atText })
+		await db.orm.public.User.where({ id: userId }).updateFirst({ lastSubmissionAt: atText })
 	})
 }
 
@@ -266,7 +266,7 @@ export async function backfillAnalytics(): Promise<{ [_: string]: number }> {
 		for (const p of projects) {
 			if (!isCreated(p)) {
 				// Not started yet, whatever an earlier backfill said.
-				if (p.namedAt) await db.orm.public.ThemeProject.where({ id: p.id }).update({ namedAt: null })
+				if (p.namedAt) await db.orm.public.ThemeProject.where({ id: p.id }).updateFirst({ namedAt: null })
 				continue
 			}
 			const firstTouch = await db.orm.public.AuditLog.where({
@@ -276,7 +276,7 @@ export async function backfillAnalytics(): Promise<{ [_: string]: number }> {
 				.orderBy(entry => entry.createdAt.asc())
 				.select("createdAt")
 				.first()
-			await db.orm.public.ThemeProject.where({ id: p.id }).update({
+			await db.orm.public.ThemeProject.where({ id: p.id }).updateFirst({
 				namedAt: firstTouch?.createdAt ?? p.updatedAt,
 			})
 			counts.projects++
@@ -287,14 +287,14 @@ export async function backfillAnalytics(): Promise<{ [_: string]: number }> {
 			.orderBy(project => project.namedAt.asc())
 			.select("namedAt")
 			.first()
-		await db.orm.public.User.where({ id: userId }).update({ firstProjectAt: first?.namedAt ?? null })
+		await db.orm.public.User.where({ id: userId }).updateFirst({ firstProjectAt: first?.namedAt ?? null })
 
 		if (posts[0]) await markReel(userId, parseDbTimestamp(posts[0].createdAt))
 		// The first and last of the list, named rather than indexed twice: the narrowing is what keeps the write off `undefined` without an assertion.
 		const [firstSubmission] = submissions
 		const lastSubmission = submissions.at(-1)
 		if (firstSubmission && lastSubmission)
-			await db.orm.public.User.where({ id: userId }).update({
+			await db.orm.public.User.where({ id: userId }).updateFirst({
 				firstSubmissionAt: firstSubmission.createdAt,
 				lastSubmissionAt: lastSubmission.createdAt,
 			})

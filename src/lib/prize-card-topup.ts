@@ -7,6 +7,7 @@ import { type CoinCharge, debitCoins, refundCoins, sendGrantCardTopUp } from "@/
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { type CardGrantOwnership, readCardGrantOwnership, readCardGrantSpend, verifiesGrantOwner } from "@/lib/hcb"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
+import { withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db from "@/lib/prisma8"
@@ -220,9 +221,14 @@ export async function topUpPrizeCard(
 	amountCents: number,
 	admin: Admin,
 ): Promise<PrizeCardTopUpOutcome> {
+	const { id } = await namedPrizeCard(target)
+	return withCardTopUpLock(id, () => sendTopUp(target, amountCents, admin))
+}
+
+async function sendTopUp(target: PrizeCardTarget, amountCents: number, admin: Admin): Promise<PrizeCardTopUpOutcome> {
 	const plan = await loadPrizePlan(target, amountCents)
 	if (plan.recordOwnerId !== null)
-		await db.orm.public.HcbShopGrantCard.where({ id: plan.cardId }).update({ hcbOwnerId: plan.recordOwnerId })
+		await db.orm.public.HcbShopGrantCard.where({ id: plan.cardId }).updateFirst({ hcbOwnerId: plan.recordOwnerId })
 	const debited = await debitCoins(prizeCharge(plan), admin)
 
 	const sent = await sendGrantCardTopUp({
