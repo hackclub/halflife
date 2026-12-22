@@ -240,7 +240,7 @@ function isDeferredDecision(value: unknown): value is DeferredDecision {
 /**
  * Apply the build approval kept for a project, if there is one, now that its design is approved.
  *
- * A kept decision is removed once it applies, or once a refusal says it never will (the hand-in is gone or decided). A claim another reviewer holds keeps it for the next design approval, and so does a failure that is not a refusal.
+ * A kept decision is removed once it applies, or once a refusal says it never will (the hand-in is gone or decided). A claim another reviewer holds keeps it for the next design approval, and so does any other failure.
  */
 export async function applyDeferredBuildApproval(themeProjectId: string): Promise<void> {
 	const build = await db.orm.public.PhaseSubmission.where({ phase: Phase.BUILD, resolvedAt: null, themeProjectId })
@@ -260,7 +260,12 @@ export async function applyDeferredBuildApproval(themeProjectId: string): Promis
 		outcome = await finalizeReview({ ...input, submissionId: build.id })
 	} catch (err) {
 		if (err instanceof HttpError && err.code === "CLAIMED_BY_OTHER") return
-		if (err instanceof HttpError) await db.orm.public.DeferredBuildApproval.where({ id: kept.id }).deleteAndCount()
+		// Only a refusal that will never change drops the decision. A stale Hackatime figure, an unverified identity or a payout hold can all clear.
+		if (
+			err instanceof HttpError
+			&& ["ALREADY_RESOLVED", "NOT_FOUND", "NOT_SUBMITTED", "PHASE_LOCKED"].includes(err.code)
+		)
+			await db.orm.public.DeferredBuildApproval.where({ id: kept.id }).deleteAndCount()
 		throw err
 	}
 	await db.orm.public.DeferredBuildApproval.where({ id: kept.id }).deleteAndCount()
