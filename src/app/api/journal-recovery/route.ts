@@ -10,7 +10,12 @@ import {
 	type RecoveredImage,
 	type RecoveryFileResult,
 } from "@/lib/journal-recovery"
-import { findJournalReferences, missingJournalImagesForUser, recordRecoveryCredit } from "@/lib/journal-recovery-server"
+import {
+	findJournalReferences,
+	missingJournalImagesForUser,
+	pictureIsMissing,
+	recordRecoveryCredit,
+} from "@/lib/journal-recovery-server"
 import { recordConfirmedUpload } from "@/lib/uploads/confirmed"
 import { isUploadConfigured, objectExists, putObject } from "@/lib/uploads/r2"
 
@@ -104,6 +109,14 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 		let failed: string | null = null
 		let viaJournal = false
 		let already = true
+		// Asked before anything is written: only a picture the bucket did not hold anywhere earns towards coins.
+		const wasMissing = await pictureIsMissing(
+			image.hash,
+			destinations.map(destination => destination.key),
+		).catch(err => {
+			console.error("[journal-recovery] could not check whether a picture was missing:", err)
+			return false
+		})
 		for (const destination of destinations)
 			try {
 				const exists = await objectExists(destination.key)
@@ -117,7 +130,7 @@ export const POST = withWriteSession(async (req: Request, { gate }) => {
 					userId: destination.ownerId,
 				})
 				done.push(destination.key)
-				bucketed.push({ hash: image.hash, key: destination.key })
+				if (wasMissing) bucketed.push({ hash: image.hash, key: destination.key })
 				if (exists) continue
 				already = false
 				if (destination.via === "journal") viaJournal = true
