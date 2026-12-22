@@ -5,6 +5,7 @@ import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantReturnCapUsd } from "@/lib/grant-card-policy"
 import { readCardGrantSpend } from "@/lib/hcb"
 import {
+	EMPTY_CANCEL_STATUS,
 	HCB_SYSTEM_USER_ID,
 	type LegacyCopy,
 	MAKER_RETURN_STATUS,
@@ -94,10 +95,12 @@ export const PLAIN_RETURN_STATUSES: readonly string[] = [MAKER_RETURN_STATUS]
 
 /**
  * Whether a returned card earns coins. A grant cancelled before activation always does: the site counted it as issued, and
- * nothing was spent, so its whole cap is unspent. Other returns earn coins only once their status is in the plain list.
+ * nothing was spent, so its whole cap is unspent. So does one cancelled with nothing left on it, since whatever of the cap it did not spend never came back through the card. Other returns earn coins only once their status is in the plain list.
  */
 const isPayableReturn = (hcbStatus: string | null): boolean =>
-	hcbStatus === PRE_ACTIVATION_STATUS || (hcbStatus !== null && PLAIN_RETURN_STATUSES.includes(hcbStatus))
+	hcbStatus === PRE_ACTIVATION_STATUS
+	|| hcbStatus === EMPTY_CANCEL_STATUS
+	|| (hcbStatus !== null && PLAIN_RETURN_STATUSES.includes(hcbStatus))
 
 interface ReturnedDesignCard {
 	hcbCardGrantId: string | null

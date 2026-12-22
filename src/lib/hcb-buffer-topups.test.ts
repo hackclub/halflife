@@ -3,6 +3,7 @@ import type { GrantDisbursement } from "@/lib/hcb"
 import {
 	bareGrantId,
 	bufferTopUpKey,
+	EMPTY_CANCEL_STATUS,
 	fundsReturn,
 	grantedCentsFromDisbursements,
 	grantReturn,
@@ -292,6 +293,14 @@ describe("legacyProjectKeys", () => {
 			{ amountCents: 2711, email: "b@example.com", themeProjectId: "mixed" },
 		]
 		expect(legacyProjectKeys(rows, new Set())).toEqual([])
+	})
+})
+
+describe("returnHcbStatus for an empty card", () => {
+	test("names a cancel with nothing left, which has no requester", () => {
+		expect(
+			returnHcbStatus({ emptyCancel: true, grantStatus: "canceled", makerRequested: false, preActivation: false }),
+		).toBe(EMPTY_CANCEL_STATUS)
 	})
 })
 
