@@ -60,6 +60,13 @@ export async function resolveHelpTicket(input: {
  *
  * Returns whether anything actually reopened. A double-clicked button (or a Slack redelivery) arrives twice with the same stale blocks: the first delivery clears the row and the second must change nothing, so the caller only rewrites messages when this is true. The `resolvedAt: not-null` guard is the mirror of resolve's own, for the same race.
  */
+export async function hasHelpTicket(input: { helpChannel: string; helpTs: string }): Promise<boolean> {
+	const row = await db.orm.public.HelpTicket.where({ helpChannel: input.helpChannel, helpTs: input.helpTs })
+		.select("id")
+		.first()
+	return Boolean(row)
+}
+
 export async function reopenHelpTicket(input: { helpChannel: string; helpTs: string }): Promise<boolean> {
 	const count = await db.orm.public.HelpTicket.where({ helpChannel: input.helpChannel, helpTs: input.helpTs })
 		.where(ticket => ticket.resolvedAt.isNotNull())
