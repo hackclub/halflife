@@ -7,7 +7,7 @@ import { type HoursSource, Phase, PhaseStatus, PostStatus, type ReviewPass, Revi
 import type { FundingState } from "@/lib/funding-state"
 import { designFundingDetail, designFundingStates } from "@/lib/funding-state-queries"
 import { makerRecordings, rollUpHours } from "@/lib/hours"
-import { countsTowardJournalHours, finiteHours, growthSinceReview, journalHoursOf } from "@/lib/hours-rollup"
+import { countsTowardJournalHours, finiteHours, hoursCutFrom, journalHoursOf } from "@/lib/hours-rollup"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { round2 } from "@/lib/money"
 import { hidePendingCuts } from "@/lib/pending-cuts"
