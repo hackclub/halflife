@@ -153,6 +153,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 									) : order.deliveryPreference === "SHIP" ? (
 										<p>You asked for this to be shipped to your Hack Club address.</p>
 									) : null}
+									{order.status === "ON_HOLD" && order.holdReason ? <p>On hold: “{order.holdReason}”</p> : null}
 									{order.status === "PENDING" || order.status === "ON_HOLD" ? (
 										<p>
 											{stage === "UNFULFILLED"
