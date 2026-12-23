@@ -131,7 +131,13 @@ export async function getHoursBreakdown(
 	themeProjectId: string,
 	phase: Phase,
 	/** `hidePendingCuts` reads the breakdown as the maker sees it: a reviewer's cut that does not apply yet is left out (see lib/pending-cuts). Display only – never for a total that is frozen or paid. */
-	opts: { client?: DbOrTx; hidePendingCuts?: boolean; live?: boolean } = {},
+	opts: {
+		client?: DbOrTx
+		hidePendingCuts?: boolean
+		live?: boolean
+		/** The coverage to measure with, from `decisionRecordings`. A decision passes the same one to every read it makes, so the total it checks is the total it freezes. */
+		recordings?: MakerRecordings
+	} = {},
 ): Promise<HoursBreakdown> {
 	const live = opts.live ?? false
 	const client: DbOrTx = opts.client ?? db
@@ -216,7 +222,7 @@ export async function getHoursBreakdown(
 	const recordings =
 		links.length === 0 || !project
 			? emptyRecordings()
-			: await makerRecordings(client, project.userId, { account: live })
+			: (opts.recordings ?? (await makerRecordings(client, project.userId, { account: live })))
 
 	for (const link of links) {
 		// A reviewer override replaces the live value permanently, so there is nothing to fetch and nothing that can go stale. It is also a human decision made against a breakdown that already showed the overlap, so it stands untouched: the subtraction is for computed values.
@@ -570,7 +576,7 @@ function sumSeconds(measured: readonly MeasuredWindow[]): number {
  *
  * Failures are swallowed on purpose: every failure mode already degrades to "the overlap could not be checked", which the approval path reports. Throwing would fail a journal entry over a problem that does not affect it.
  */
-export async function refreshOverlap(themeProjectId: string, phase: Phase): Promise<void> {
+export async function refreshOverlap(themeProjectId: string, phase: Phase, held?: MakerRecordings): Promise<void> {
 	try {
 		const otherPhase = phase === Phase.BUILD ? Phase.DESIGN : Phase.BUILD
 		const [project, links, siblings] = await Promise.all([
@@ -589,7 +595,7 @@ export async function refreshOverlap(themeProjectId: string, phase: Phase): Prom
 		const hackatimeUserId = project?.user ? project.user.hackatimeUserId : null
 		if (!hackatimeUserId || !project || links.length === 0) return
 
-		const recordings = await makerRecordings(db, project.userId, { account: true })
+		const recordings = held ?? (await makerRecordings(db, project.userId, { account: true }))
 		// The week is read once for the phase, however many links it covers. A BUILD link whose name DESIGN also
 		// carries measures against the remainder after the shared stretch, like the live breakdown does.
 		const week = phaseWeekWindow(project.theme, phase, project.userId, themeProjectId)

@@ -5,7 +5,8 @@ import { type BomLine, listBom } from "@/lib/bom"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
 import { Phase, TimelineCommentTargetKind } from "@/lib/enums"
-import { getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
+import type { HoursBreakdown } from "@/lib/hours"
+import { reviewBreakdown } from "@/lib/hours-decision"
 import { pageResult, readCursor } from "@/lib/pagination"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp, parseTimestampFields } from "@/lib/time"
@@ -324,7 +325,7 @@ export async function getSubmissionDetail(
 	}
 
 	const [breakdown, sessions, links, priorReviews, projectSubmissions, bom] = await Promise.all([
-		getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
+		reviewBreakdown(row.themeProjectId, row.phase),
 		loadSessions(row.phase, row.themeProjectId),
 		loadLinks(row.phase, row.themeProjectId),
 		loadPriorReviews(row.themeProjectId),

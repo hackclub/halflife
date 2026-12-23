@@ -2,9 +2,10 @@ import "server-only"
 import type { PrinterGoal } from "@/lib/config/printers"
 import { Phase, PhaseStatus, ReviewPass, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
+import { getHoursBreakdown, type HoursBreakdown, type MakerRecordings } from "@/lib/hours"
 import { statusFor } from "@/lib/phase"
 import type { DbOrTx } from "@/lib/prisma8"
+import { assertHackatimeCurrent } from "@/lib/review-finalize-computation"
 import type { DecidedValues, FinalizeInput } from "@/lib/review-finalize-types"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -58,9 +59,13 @@ export async function decisionHours(
 	themeProjectId: string,
 	phase: Phase,
 	approving: boolean,
+	/** The coverage the live check was made with. */
+	recordings?: MakerRecordings,
 ): Promise<DecisionHours> {
 	// The hours, read under the lock rather than before it. The hours-approval route takes this same lock before it rewrites a session or a link, so a batch that rewrote them while this decision was waiting for Hackatime is already in this read, and one still waiting cannot commit until this decision has. The total the decision freezes is the total the rows hold at the moment it is made.
-	const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx })
+	const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx, recordings })
+	// Checked again here because this is the breakdown that is frozen: a sync can have replaced what the live check stored.
+	assertHackatimeCurrent(input, approving, breakdown)
 	// Hours are coins: one approved hour mints five of them, and the design tier's funded block is measured against the same number. A reviewer may cut the claimed total, but paying above what was logged is a credit decision – otherwise REVIEW_SUBMISSIONS quietly carries the authority MANAGE_CREDIT withholds, up to MAX_APPROVED_HOURS per phase plus the grant that tier buys.
 	if (
 		approving

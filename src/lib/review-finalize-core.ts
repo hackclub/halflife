@@ -7,6 +7,7 @@ import { Phase, PhaseStatus, ReviewResult, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { getHoursBreakdown } from "@/lib/hours"
+import { decisionRecordings } from "@/lib/hours-decision"
 import { assertPayoutAllowed } from "@/lib/moderation"
 import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
@@ -90,7 +91,9 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 	const snapshotAt = new Date()
 
 	// The live Hackatime read is the one part of this that cannot happen inside the transaction: it is network I/O with a ten second timeout and two retries, so an interactive transaction would sit on a connection – and hold this maker's credit lock – for all of it. What it does is refresh the cache the decision then reads under the lock, so the number that ends up frozen is the fresh one.
-	const live = await getHoursBreakdown(project.id, phase, { live: approving })
+	// The recordings are read here once and used by both reads. The cached one cannot see the maker's Lapse account, so on its own it would pay time the live one took off.
+	const recordings = approving ? await decisionRecordings(project.id, phase) : undefined
+	const live = await getHoursBreakdown(project.id, phase, { live: approving, recordings })
 	assertHackatimeCurrent(input, approving, live)
 
 	// A declined grant defaults to nothing: the maker asked for no parts money, so approving the design must not mint one behind their back. An explicit reviewer override still wins – setting a number there is a deliberate choice, not an accident.
@@ -121,7 +124,7 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 		await assertDecisionStillOpen(tx, input, project.id, phase, approving)
 
 		// The hours are read by `decisionHours`, under the lock, so the total the decision freezes is the total the rows hold at the moment it is made.
-		const { approvedHours, breakdown } = await decisionHours(tx, input, project.id, phase, approving)
+		const { approvedHours, breakdown } = await decisionHours(tx, input, project.id, phase, approving, recordings)
 
 		// A tier's grant buys that tier's funded block of hours, so approved hours below the block step the tier down to the one they earn rather than paying a grant they cannot fund. Under every tier there is no parts grant at all. An explicit grant override is the reviewer's own number and is left alone, and the tier never steps up.
 		const terms = stepTierForHours(input, phase, approving, { grantUsd, tier, tierDef }, approvedHours)

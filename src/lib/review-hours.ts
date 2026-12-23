@@ -7,6 +7,7 @@ import { displayName } from "@/lib/display-name"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown } from "@/lib/hours"
+import { decisionRecordings } from "@/lib/hours-decision"
 import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
@@ -140,6 +141,8 @@ export async function adjustDecidedHours(
 
 	const ids = adjustments.map(adjustment => adjustment.id)
 	const nowText = formatDbTimestamp(new Date())
+	// Lapse is asked before the transaction, never inside it.
+	const recordings = await decisionRecordings(themeProjectId, phase, { reuse: true })
 	const outcome = await db.transaction(async tx => {
 		await lockUserCredit(tx, owner.userId)
 
@@ -195,7 +198,8 @@ export async function adjustDecidedHours(
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
 		// Read before the writes: what each link counts as its hours are set (see `claimedSecondsAtReview`).
-		const before = links.length === 0 ? null : await getHoursBreakdown(themeProjectId, phase, { client: tx })
+		const before =
+			links.length === 0 ? null : await getHoursBreakdown(themeProjectId, phase, { client: tx, recordings })
 		for (const link of hackatime)
 			await tx.orm.public.HackatimeLink.where({ id: link.id }).updateFirst({
 				claimedSecondsAtReview: claimedAtReviewOf(link.id, links, before),
@@ -204,7 +208,7 @@ export async function adjustDecidedHours(
 				reviewedById: reviewer.id,
 			})
 
-		const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx })
+		const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx, recordings })
 		// The decision route's ceiling for an override: up to what was logged, or what this decision already stood at.
 		if (
 			project

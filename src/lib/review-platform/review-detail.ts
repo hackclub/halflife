@@ -7,7 +7,7 @@ import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { displayName } from "@/lib/display-name"
 import { type HoursSource, Phase, PhaseStatus, type ReviewResult, TimelineCommentTargetKind } from "@/lib/enums"
-import { getHoursBreakdown } from "@/lib/hours"
+import { reviewBreakdown } from "@/lib/hours-decision"
 import { countsTowardJournalHours } from "@/lib/hours-rollup"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { statusFor } from "@/lib/phase"
@@ -293,7 +293,7 @@ export async function getReviewDetail(
 		telescreen,
 		resolver,
 	] = await Promise.all([
-		getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
+		reviewBreakdown(row.themeProjectId, row.phase),
 		db.orm.public.WorkSession.where({ deletedAt: null, phase: row.phase, themeProjectId: row.themeProjectId })
 			.include("media", media => media.orderBy(m => m.sortOrder.asc()))
 			.include("timelapses")
