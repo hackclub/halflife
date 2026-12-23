@@ -264,13 +264,6 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 	const queueAt = (atMs: number, phase: Phase) =>
 		openRows.filter(row => row.phase === phase && row.from.getTime() <= atMs).length
 		+ resolvedRows.filter(row => row.phase === phase && row.from.getTime() <= atMs && row.at.getTime() > atMs).length
-	const endOfDay = (day: string) => {
-		const [year, month, date] = day.split("-").map(Number)
-		return Math.min(
-			nowMs,
-			zonedWallTime(Date.UTC(year ?? 0, (month ?? 1) - 1, (date ?? 1) + 1), programTimezone).getTime(),
-		)
-	}
 
 	// How the two rounds fare against each other over the resolved hand-ins already fetched, and how long makers took to come back after a changes-requested decision. The gap is read off consecutive hand-ins in the same project and phase, and only a resubmission handed in during the last 30 days counts toward the median, so an old hand-in from before the budget existed cannot move it.
 	const outcomeOf = (rows: typeof resolvedRows): ResubmissionOutcome => ({
@@ -308,7 +301,7 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 		openFlags: flags.count,
 		phases,
 		queue: dayKeys.map(day => {
-			const at = endOfDay(day)
+			const at = Math.min(nowMs, dayEnd(day, programTimezone).getTime())
 			return { build: queueAt(at, Phase.BUILD), day, design: queueAt(at, Phase.DESIGN) }
 		}),
 		resubmissions: {
