@@ -5,6 +5,7 @@ import { type AuthedContext, withSession } from "@/lib/guards"
 import { getHoursBreakdown } from "@/lib/hours"
 import { hidePendingCuts } from "@/lib/pending-cuts"
 import db from "@/lib/prisma8"
+import { withoutReviewerIds } from "@/lib/project-access"
 import { withFields } from "@/lib/rows"
 import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 import { publicUrlFor } from "@/lib/uploads/r2"
@@ -112,15 +113,3 @@ export const GET = withSession(async (_req: Request, { params, gate }: Params & 
 		theme: getThemeDef(project.theme),
 	})
 })
-
-/**
- * The project row without its reviewer attribution columns.
- *
- * The IDs name the (often teen) reviewer who decided a phase, and nothing on the maker's side reads them – the page shows decisions, never deciders – so no answer from this route may carry them. Both the GET and the PATCH's "nothing changed" early answer returned the whole row, which is how they leaked. Keep the list in sync with any new reviewer-attribution column.
- */
-function withoutReviewerIds<T extends { buildReviewedById: string | null; designReviewedById: string | null }>(
-	project: T,
-): Omit<T, "buildReviewedById" | "designReviewedById"> {
-	const { buildReviewedById: _buildReviewer, designReviewedById: _designReviewer, ...safe } = project
-	return safe
-}

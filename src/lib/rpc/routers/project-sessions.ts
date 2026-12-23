@@ -25,6 +25,7 @@ import {
 	WEEK_CLOSED_MESSAGE,
 	workedDayFor,
 } from "@/lib/program"
+import { loadOwnedSession, sessionWeekOpen } from "@/lib/project-access"
 import { scheduleRepoSync } from "@/lib/repo-sync"
 import {
 	assertNotRateLimited,
@@ -56,18 +57,6 @@ import { warmupPhaseOf } from "@/lib/warmup"
  *
  * Split from `routers/projects` only to keep each file reviewable; registered flat beside the project procedures. The list read and the entry delete stay REST (no browser caller fetches either – the trail snapshot carries entries).
  */
-
-function loadOwnedSession(userId: string, projectId: string, sessionId: string) {
-	return db.orm.public.WorkSession.where({ deletedAt: null, id: sessionId, themeProjectId: projectId })
-		.where(session => session.themeProject.some(project => and(project.deletedAt.isNull(), project.userId.eq(userId))))
-		.include("themeProject", project => project.select("buildStatus", "designStatus", "theme"))
-		.first()
-}
-
-/** A passed week's entries are the record it is judged on, so they stay put. */
-function weekOpenFor(userId: string, projectId: string, session: { phase: Phase; themeProject: { theme: Theme } }) {
-	return isWeekOpen(userId, projectId, scheduledWeekFor(session.themeProject.theme, session.phase))
-}
 
 export const projectSessionsRouter = {
 	/**
@@ -262,7 +251,7 @@ export const projectSessionsRouter = {
 			const userId = context.gate.user.id
 			assertNotRateLimited(`journal-image-repair:${userId}`, "Slow down. Try again in a moment", 30, 60_000)
 			const loaded = await loadOwnedSession(userId, input.id, input.sessionId)
-			if (!loaded?.themeProject) throw new HttpError("NOT_FOUND", "Session not found")
+			if (!loaded) throw new HttpError("NOT_FOUND", "Session not found")
 
 			const oldKey = keyFromStoredReference(input.oldSrc, process.env.S3_PUBLIC_URL ?? "")
 			const oldParts = oldKey === null ? null : parseObjectKey(oldKey)
@@ -335,13 +324,12 @@ export const projectSessionsRouter = {
 		.handler(async ({ context, input }) => {
 			const { id, sessionId, ...data } = input
 
-			const loaded = await loadOwnedSession(context.gate.user.id, id, sessionId)
-			if (!loaded?.themeProject) throw new HttpError("NOT_FOUND", "Session not found")
-			const session = { ...loaded, themeProject: loaded.themeProject }
+			const session = await loadOwnedSession(context.gate.user.id, id, sessionId)
+			if (!session) throw new HttpError("NOT_FOUND", "Session not found")
 
 			const access = await getSubmissionAccess(context.gate.user.id, id)
 			if (!access.open) throw new HttpError("SUBMISSIONS_CLOSED", SUBMISSIONS_CLOSED_MESSAGE)
-			const weekOpen = await weekOpenFor(context.gate.user.id, id, session)
+			const weekOpen = await sessionWeekOpen(context.gate.user.id, id, session)
 			// Past the design deadline, a returned or reopened design can still have its entries corrected, but gains no hours.
 			const editOnly =
 				!weekOpen
