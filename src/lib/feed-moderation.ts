@@ -8,6 +8,7 @@ import db, { type DbOrTx } from "@/lib/prisma8"
 import { sanitize } from "@/lib/sanitize"
 import { recomputeStreak } from "@/lib/streak"
 import { formatDbTimestamp } from "@/lib/time"
+import { isObjectReferenced } from "@/lib/uploads/in-use"
 import { deleteObject } from "@/lib/uploads/r2"
 
 /** Soft-delete your own reel. */
@@ -33,7 +34,7 @@ export async function deleteOwnPost(postId: string, userId: string): Promise<voi
 				.where(other => or(other.objectKey.eq(key), other.thumbnailKey.eq(key)))
 				.select("id")
 				.first()
-			if (!stillUsed) removable.push(key)
+			if (!stillUsed && !(await isObjectReferenced(tx, userId, key))) removable.push(key)
 		}
 		return { unshared: removable }
 	})

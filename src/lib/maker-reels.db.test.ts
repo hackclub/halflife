@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, mock, test } from "bun:test"
-import { PostStatus, Theme } from "@/lib/enums"
+import { Phase, PhaseStatus, PostStatus, Theme } from "@/lib/enums"
 
 /**
  * Deleting, owing and restoring reels against real rows.
@@ -19,7 +19,7 @@ void mock.module("@/lib/uploads/r2", () => ({
 	},
 }))
 const { deleteOwnPost, restoreComment, restorePost } = await import("@/lib/feed-moderation")
-const { getOwedReelKeys } = await import("@/lib/reel-gate")
+const { getOwedReelKeys, reelLockReason } = await import("@/lib/reel-gate")
 const { default: db } = await import("@/lib/prisma8")
 const { DAY_MS, formatDbTimestamp } = await import("@/lib/time")
 
@@ -53,6 +53,48 @@ describe.skipIf(!scratch)("maker reels", () => {
 		const post = await reel(key("alone"))
 		await deleteOwnPost(post.id, userId)
 		expect(removed).toContain(key("alone"))
+	})
+
+	test("a file a hand-in or an entry still uses is kept", async () => {
+		const project = await db.orm.public.ThemeProject.create({ theme: Theme.WARMUP, title: "Warm-up", userId })
+		await db.orm.public.PhaseSubmission.create({
+			demoVideoKey: key("demo"),
+			phase: Phase.BUILD,
+			themeProjectId: project.id,
+		})
+		await db.orm.public.PhaseSubmission.create({
+			attachmentKeys: [key("cart")],
+			phase: Phase.DESIGN,
+			themeProjectId: project.id,
+		})
+		await db.orm.public.WorkSession.create({
+			content: `![shot](https://assets.test/${key("entry")})`,
+			effectiveDate: "2026-12-01",
+			hoursClaimed: 1,
+			phase: Phase.BUILD,
+			themeProjectId: project.id,
+			title: "Worked",
+			weekNumber: 1,
+		})
+		for (const name of ["demo", "cart", "entry"]) {
+			const post = await reel(key(name))
+			await deleteOwnPost(post.id, userId)
+			expect(removed).not.toContain(key(name))
+		}
+	})
+
+	test("a warm-up's closing reel is locked while the warm-up is in review", async () => {
+		const project = await db.orm.public.ThemeProject.create({
+			buildStatus: PhaseStatus.in_review,
+			theme: Theme.WARMUP,
+			title: "Warm-up",
+			userId,
+			warmupPhase: Phase.BUILD,
+		})
+		const checkpoint = `wu-${project.id}-reel-submission`
+		expect(await reelLockReason(userId, null, checkpoint)).toContain("in review")
+		await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({ buildStatus: PhaseStatus.draft })
+		expect(await reelLockReason(userId, null, checkpoint)).toBeNull()
 	})
 
 	test("a wiped project's deleted reel is not owed", async () => {
