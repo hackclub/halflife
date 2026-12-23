@@ -4,6 +4,7 @@ import { reissueRefundedCards } from "@/lib/grant-card-reissue"
 import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
 import { syncBufferTopUps } from "@/lib/hcb-buffer-topups"
 import { wantsDryRun, withIntegrationRoute } from "@/lib/integration-route"
+import { syncPrizeTopUpReturns } from "@/lib/prize-top-up-coins"
 import { getProgramSettings } from "@/lib/program"
 
 /**
@@ -27,6 +28,7 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 		legacy: buffer.legacyCopies,
 		pending: buffer.pendingReturns,
 	})
+	const prizeTopUpCoins = dryRun ? 0 : await syncPrizeTopUpReturns(buffer.prizeReturns)
 	// The job's log cannot be read back, so a dry run also writes its findings to the app log, where they can be searched.
 	if (dryRun)
 		console.info(
@@ -37,5 +39,5 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 		console.info(
 			`[hcb-buffer-sync] designs paid more return coins than their cap allows ${JSON.stringify(coins.overpaid)}`,
 		)
-	return ok({ buffer, coins, reissues: reissues.outcomes })
+	return ok({ buffer, coins, prizeTopUpCoins, reissues: reissues.outcomes })
 })

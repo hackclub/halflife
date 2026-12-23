@@ -1,9 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { appendLedgerEntry, CoinBucket, getBalances } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
+import { MAKER_RETURN_STATUS } from "@/lib/hcb-disbursements"
 import { withCardTopUpLock } from "@/lib/locks"
 import db from "@/lib/prisma8"
 import { topUpPrizeCard } from "@/lib/prize-card-topup"
+import { syncPrizeTopUpReturns } from "@/lib/prize-top-up-coins"
 import { runShopGrantCardTopUps } from "@/lib/shop-grant-card-topup"
 import { cancelShopGrantCard, issueShopGrantCard, reconcileShopGrantCard } from "@/lib/shop-grant-cards"
 import { formatDbTimestamp } from "@/lib/time"
@@ -24,13 +26,35 @@ const realFetch = globalThis.fetch
 const realEnv = { ...process.env }
 
 /** What the stand-in HCB holds for the one grant a test uses. */
-const hcb = { amountCents: 0, id: "", spentCents: 0, topUpCents: 0, topUpFails: false }
+const hcb = {
+	amountCents: 0,
+	id: "",
+	issuedCents: 0,
+	spentCents: 0,
+	topUpCents: 0,
+	topUpFails: false,
+	topUpTried: false,
+	withdrawnCents: 0,
+}
+
+const movement = (amount_cents: number, memo: string) => ({ amount_cents, memo, sender: { id: "usr_RKt626g" } })
+
+/** What the stand-in HCB lists as having moved on that grant. A withdrawal is Printing Legion's. */
+function movements(): object[] {
+	const topUpCents = hcb.amountCents + hcb.withdrawnCents - hcb.issuedCents
+	return [
+		movement(hcb.issuedCents, "Grant to Buyer"),
+		...(topUpCents > 0 ? [movement(topUpCents, "Topup of grant to Buyer")] : []),
+		...(hcb.withdrawnCents > 0 ? [movement(-hcb.withdrawnCents, "Withdrawal from grant to Buyer")] : []),
+	]
+}
 
 function answer(path: string, method: string): unknown {
 	if (path.startsWith("/api/v4/cards/")) return { total_spent_cents: hcb.spentCents }
 	if (method === "POST" && path.endsWith("/cancel")) return {}
 	if (method === "POST" && path.endsWith("/topup")) {
 		hcb.amountCents += hcb.topUpCents
+		hcb.topUpTried = true
 		if (hcb.topUpFails) throw new Error("socket closed")
 	}
 	const grants = path.endsWith("/organizations/test/card_grants")
@@ -47,7 +71,11 @@ function answer(path: string, method: string): unknown {
 		user: { email, id: "usr_1" },
 	}
 	if (grants) return hcb.id === "" ? [] : [grant]
-	return path.endsWith("/organizations/test") ? { balance_cents: 1_000_000 } : grant
+	// Once a top-up's answer is lost, HCB cannot say what landed either.
+	const disbursements = hcb.topUpFails && hcb.topUpTried ? null : movements()
+	return path.endsWith("/organizations/test")
+		? { balance_cents: 1_000_000, users: [{ id: "usr_RKt626g" }] }
+		: { ...grant, disbursements }
 }
 
 async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdReason?: string } = {}) {
@@ -64,8 +92,11 @@ async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdRe
 	})
 	hcb.id = `cdg_${order.id}`
 	hcb.amountCents = totalCredits * 100
+	hcb.issuedCents = totalCredits * 100
 	hcb.spentCents = 0
 	hcb.topUpFails = false
+	hcb.topUpTried = false
+	hcb.withdrawnCents = 0
 	const card = await db.orm.public.HcbShopGrantCard.create({
 		amountCents: totalCredits * 100,
 		email,
@@ -75,6 +106,17 @@ async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdRe
 	})
 	return { card, order }
 }
+
+/** A $10 card its buyer paid 20 coins to top up to $30, and the coins they had left after paying. */
+async function toppedUpCard() {
+	const { card, order } = await issuedCard(10)
+	hcb.topUpCents = 2000
+	await topUpPrizeCard({ cardId: card.id }, 2000, admin)
+	return { card, charged: (await getBalances(db, userId)).total, order }
+}
+
+const seedCoins = () =>
+	db.transaction(tx => appendLedgerEntry(tx, { amount: 100, kind: LedgerKind.ADMIN_ADJUSTMENT, note: "seed", userId }))
 
 describe.skipIf(!scratch)("shop grant cards", () => {
 	beforeAll(async () => {
@@ -175,6 +217,7 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		hcb.topUpFails = true
 		expect(await topUpPrizeCard({ cardId: card.id }, 2000, admin).catch(String)).toContain("could not confirm")
 		const charged = await getBalances(db, userId)
+		hcb.topUpFails = false
 		await cancelShopGrantCard(card.id, admin)
 		expect(await getBalances(db, userId)).toEqual(charged)
 		const audits = await db.orm.public.AuditLog.where({ action: "ADMIN_CANCEL_GRANT_CARD", targetId: order.id }).all()
@@ -198,6 +241,7 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 
 		// An answer that never came leaves the card blocked, because the money can still land.
 		hcb.topUpFails = true
+		hcb.topUpTried = false
 		hcb.topUpCents = 0
 		expect(await sweep()).toMatchObject([{ sent: false }])
 		expect(await sweep()).toEqual([])
@@ -211,13 +255,38 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		expect(await sweep()).toEqual([])
 	})
 
-	test("a card that was spent from keeps its top-up coins", async () => {
-		const { card } = await issuedCard(10)
-		hcb.topUpCents = 2000
-		await topUpPrizeCard({ cardId: card.id }, 2000, admin)
-		const charged = await getBalances(db, userId)
+	test("a card that was spent from gives back a coin per whole dollar left, up to what was paid", async () => {
+		await seedCoins()
+		const barely = await toppedUpCard()
 		hcb.spentCents = 100
+		await cancelShopGrantCard(barely.card.id, admin)
+		expect((await getBalances(db, userId)).total).toBe(barely.charged + 20)
+
+		const mostly = await toppedUpCard()
+		hcb.spentCents = 2250
+		await cancelShopGrantCard(mostly.card.id, admin)
+		expect((await getBalances(db, userId)).total).toBe(mostly.charged + 7)
+	})
+
+	test("money Printing Legion withdrew is spent, so its coins stay taken and the sweep does not send it again", async () => {
+		await seedCoins()
+		const { card, charged } = await toppedUpCard()
+		hcb.withdrawnCents = 2500
+		hcb.amountCents -= 2500
+		const plan = await runShopGrantCardTopUps({ actor: admin, dryRun: true })
+		expect(plan.outcomes.filter(o => o.cardId === card.id)).toEqual([])
 		await cancelShopGrantCard(card.id, admin)
-		expect(await getBalances(db, userId)).toEqual(charged)
+		expect((await getBalances(db, userId)).total).toBe(charged + 5)
+	})
+
+	test("a card its buyer handed back returns its unspent top-up coins once, and a held return pays nothing", async () => {
+		await seedCoins()
+		const { card, charged } = await toppedUpCard()
+		await db.orm.public.HcbShopGrantCard.where({ id: card.id }).updateFirst({ status: HcbGrantCardStatus.RETURNED })
+		const back = { cardId: card.id, grantedCents: 3000, hcbStatus: MAKER_RETURN_STATUS, spentCents: 1800 }
+		expect(await syncPrizeTopUpReturns([{ ...back, hcbStatus: "canceled" }])).toBe(0)
+		expect(await syncPrizeTopUpReturns([back])).toBe(12)
+		expect(await syncPrizeTopUpReturns([back])).toBe(0)
+		expect((await getBalances(db, userId)).total).toBe(charged + 12)
 	})
 })

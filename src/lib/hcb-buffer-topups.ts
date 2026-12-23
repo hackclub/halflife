@@ -24,6 +24,7 @@ import {
 import { classifyReturn, markCardReturned } from "@/lib/hcb-grant-returns"
 import { bareGrantId } from "@/lib/hcb-grant-url"
 import db from "@/lib/prisma8"
+import type { PrizeCardReturn } from "@/lib/prize-top-up-coins"
 import { formatDbTimestamp } from "@/lib/time"
 
 export type { LegacyProjectKey } from "@/lib/hcb-buffer-indexes"
@@ -167,6 +168,8 @@ export interface BufferTopUpSyncResult {
 	legacyCopies: LegacyCopy[]
 	/** The project cards a dry run would mark RETURNED, so the coin pass can preview what a live run pays. Empty on a live run, which writes them first. */
 	pendingReturns: PendingReturn[]
+	/** Prize cards HCB shows as handed back, whose unspent top-up coins `syncPrizeTopUpReturns` pays. */
+	prizeReturns: PrizeCardReturn[]
 	recorded: number
 	/** Returned project cards whose refund has been swept back to the organisation. */
 	refunds: SweptRefund[]
@@ -205,6 +208,7 @@ async function classifyGrant(
 	canceledWithoutReturn: CanceledWithoutReturn | null
 	freshTopUps: FreshBufferTopUp[]
 	legacyCopy: LegacyCopy | null
+	prizeReturn: PrizeCardReturn | null
 	refund: SweptRefund | null
 	returnSeen: ReturnSeen | null
 	returned: {
@@ -286,6 +290,7 @@ async function classifyGrant(
 		spentCents: number | null
 		table: CardTable
 	} | null = null
+	let prizeReturn: PrizeCardReturn | null = null
 	if (returnedAt !== null && liveCardId) {
 		// Granted is read off HCB's own disbursements (see grantedCentsFromDisbursements): the row's amount may
 		// already include a top-up, so the row plus every top-up would count it twice and take it out of the
@@ -306,6 +311,13 @@ async function classifyGrant(
 		let spentCents: number | null = null
 		if (liveCardId.table === "project" && liveCardId.amountCents !== null)
 			spentCents = fromDisbursements === null ? (liveCardId.spentCents ?? computedCents) : computedCents
+		if (liveCardId.table === "shop" && fromDisbursements !== null && computedCents !== null)
+			prizeReturn = {
+				cardId: liveCardId.id,
+				grantedCents: fromDisbursements,
+				hcbStatus,
+				spentCents: computedCents,
+			}
 		returnedEntry = { hcbStatus, id: liveCardId.id, returnedAt, spentCents, table: liveCardId.table }
 	}
 	const refundCents =
@@ -336,6 +348,7 @@ async function classifyGrant(
 		canceledWithoutReturn,
 		freshTopUps,
 		legacyCopy,
+		prizeReturn,
 		refund,
 		returned: returnedEntry,
 		returnSeen,
@@ -384,6 +397,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	const grantStatuses: { [_: string]: number } = {}
 	const returnsSeen: ReturnSeen[] = []
 	const refunds: SweptRefund[] = []
+	const prizeReturns: PrizeCardReturn[] = []
 	const canceledWithoutReturn: CanceledWithoutReturn[] = []
 	for (const grant of list.rows) {
 		const statusKey = grant.status ?? "unreported"
@@ -403,6 +417,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		if (classified.canceledWithoutReturn) canceledWithoutReturn.push(classified.canceledWithoutReturn)
 		if (classified.legacyCopy) legacyCopies.push(classified.legacyCopy)
 		if (classified.returned) returned.push(classified.returned)
+		if (classified.prizeReturn) prizeReturns.push(classified.prizeReturn)
 		if (classified.refund) refunds.push(classified.refund)
 	}
 
@@ -435,6 +450,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 					.filter(r => r.table === "project")
 					.map(r => ({ hcbStatus: r.hcbStatus, id: r.id, spentCents: r.spentCents }))
 			: [],
+		prizeReturns,
 		recorded: input.dryRun ? 0 : fresh.length,
 		refunds,
 		returnedMarked,

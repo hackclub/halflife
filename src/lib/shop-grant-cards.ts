@@ -13,11 +13,10 @@ import {
 	isHcbConfigured,
 	isHcbRefusal,
 	listOrganizationCardGrants,
-	readCardGrantSpend,
 	readOrganizationBalanceCents,
 } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
-import { readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
+import { readGrantMovements, readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
 import { lockKey, withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
@@ -454,19 +453,19 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
  * the part the buyer already spent cannot be paid a second time. Deciding what an order is owed after that is a
  * human's call, on the order itself.
  *
- * A card nothing was spent from also gives back the coins its buyer paid to top it up, in the same transaction.
+ * The unspent coins its buyer paid to top it up go back in the same transaction.
  */
 export function cancelShopGrantCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
 	// Held against a top-up of the same card, whose coins could otherwise be taken after this has worked out what to give back.
 	return withCardTopUpLock(id, () => cancelCard(id, admin))
 }
 
-/** What HCB has granted a card, read only when one of its top-ups has no confirmed outcome. Null when there is no need, or HCB did not say. */
-async function grantedCentsIfUnconfirmed(card: { id: string; shopOrderId: string }, grantId: string) {
+/** Everything HCB ever put on a card, read only when its buyer paid for a top-up. Null when there is no need, or HCB did not say. */
+async function grantedCentsIfToppedUp(card: { id: string; shopOrderId: string }, grantId: string) {
 	const topUps = (await loadPrizeTopUps(db, [card.shopOrderId])).get(card.id) ?? []
-	if (topUps.every(topUp => topUp.landed)) return null
-	const read = await readCardGrantSpend(grantId).catch(() => null)
-	return read?.amountCents ?? null
+	if (topUps.every(topUp => topUp.chargedCoins === 0)) return null
+	const read = await readGrantMovements(grantId).catch(() => null)
+	return read?.grantedCents ?? null
 }
 
 async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
@@ -490,7 +489,7 @@ async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcom
 		)
 	if (knownSpent === null) await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({ spentCents })
 
-	const grantedCents = await grantedCentsIfUnconfirmed(row, row.hcbCardGrantId)
+	const grantedCents = await grantedCentsIfToppedUp(row, row.hcbCardGrantId)
 
 	try {
 		await cancelCardGrant(row.hcbCardGrantId)
@@ -527,17 +526,15 @@ async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcom
 							status: ShopOrderStatus.PENDING,
 						})
 				: 0
-		const topUpCoins =
-			spentCents === 0
-				? await returnPrizeTopUpCoins(tx, {
-						actorId: admin.id,
-						cardId: id,
-						grantedCents,
-						orderId: row.shopOrderId,
-						orderNumber,
-						userId,
-					})
-				: null
+		const topUpCoins = await returnPrizeTopUpCoins(tx, {
+			actorId: admin.id,
+			cardId: id,
+			grantedCents,
+			orderId: row.shopOrderId,
+			orderNumber,
+			spentCents,
+			userId,
+		})
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_CANCEL_GRANT_CARD,
 			actorEmail: admin.email,
@@ -549,12 +546,10 @@ async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcom
 				orderId: row.shopOrderId,
 				orderReopened: reopened === 1,
 				spentCents,
-				...(topUpCoins !== null && topUpCoins.returnedCoins > 0
-					? { topUpCoinsReturned: topUpCoins.returnedCoins }
-					: {}),
-				...(topUpCoins !== null && topUpCoins.heldCoins > 0
+				...(topUpCoins.returnedCoins > 0 ? { topUpCoinsReturned: topUpCoins.returnedCoins } : {}),
+				...(topUpCoins.heldCoins > 0
 					? {
-							note: "Some top-up coins were not returned, because HCB could not confirm that top-up landed. Check the grant on HCB",
+							note: "Some top-up coins were not returned, because HCB could not confirm a top-up or say what the card was given. Check the grant on HCB",
 							topUpCoinsHeld: topUpCoins.heldCoins,
 						}
 					: {}),

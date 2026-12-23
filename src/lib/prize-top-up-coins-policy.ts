@@ -36,13 +36,22 @@ export const coinPaidCents = (topUps: readonly PrizeTopUp[]): number =>
 	sum(topUps.filter(topUp => topUp.landed && topUp.chargedCoins > 0).map(topUp => topUp.amountCents))
 
 /**
- * The coins to give back when a card is cancelled with nothing spent.
+ * The coins the card's landed top-ups took, which is the most that can go back.
  *
- * Every landed top-up's coins go back. An unconfirmed one's go back only when HCB's granted amount is exactly what the card held at first plus every top-up, which shows it landed and so came back with the cancel.
+ * Every landed top-up's coins go back. An unconfirmed one's go back only when HCB's granted amount is exactly what the card held at first plus every top-up, which shows it landed.
  */
 export function returnablePrizeTopUpCoins(topUps: readonly PrizeTopUp[], grantedCents: number | null): number {
 	const [first] = topUps
 	if (!first) return 0
 	const allLanded = grantedCents === first.fromCents + sum(topUps.map(topUp => topUp.amountCents))
 	return sum(topUps.filter(topUp => topUp.landed || allLanded).map(topUp => topUp.chargedCoins))
+}
+
+/**
+ * How many of those coins go back: one for each whole dollar left on the card, the same rule as a parts card. What a card was given is only needed once something was spent, and without it nothing is guessed.
+ */
+export function unspentPrizeTopUpCoins(returnable: number, grantedCents: number | null, spentCents: number): number {
+	if (spentCents === 0) return returnable
+	if (grantedCents === null) return 0
+	return Math.max(0, Math.min(returnable, Math.floor((grantedCents - spentCents) / 100)))
 }
