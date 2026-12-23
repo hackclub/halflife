@@ -340,6 +340,8 @@ export function matchLegacyProject(
 /**
  * Record that the maker handed a card back. The money has left the card, so the row is finished either way: it is no
  * longer live, and a returned card is never reissued by the system (both issue paths refuse a settled card).
+ *
+ * A card an admin cancelled is left alone, and false is returned: the sync reads its cards long before it writes, and a cancel in between is the settled answer.
  */
 export async function markCardReturned(
 	table: CardTable,
@@ -347,7 +349,7 @@ export async function markCardReturned(
 	returnedAt: string,
 	hcbStatus: string | null,
 	spentCents: number | null,
-): Promise<void> {
+): Promise<boolean> {
 	const error = "The maker returned this grant on HCB; its balance went back to the organisation"
 	const update = {
 		error,
@@ -355,14 +357,19 @@ export async function markCardReturned(
 		status: HcbGrantCardStatus.RETURNED,
 	}
 	if (table === "shop") {
-		await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst(update)
-		return
+		const marked = await db.orm.public.HcbShopGrantCard.where({ id })
+			.where(row => row.status.neq(HcbGrantCardStatus.CANCELED))
+			.updateAndCount(update)
+		return marked === 1
 	}
-	await db.orm.public.HcbGrantCard.where({ id }).updateFirst({
-		...update,
-		returnedAt: formatDbTimestamp(new Date(returnedAt)),
-		...(spentCents === null ? {} : { spentCents }),
-	})
+	const marked = await db.orm.public.HcbGrantCard.where({ id })
+		.where(row => row.status.neq(HcbGrantCardStatus.CANCELED))
+		.updateAndCount({
+			...update,
+			returnedAt: formatDbTimestamp(new Date(returnedAt)),
+			...(spentCents === null ? {} : { spentCents }),
+		})
+	return marked === 1
 }
 
 /**
@@ -755,9 +762,11 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		if (classified.refund) refunds.push(classified.refund)
 	}
 
-	if (!input.dryRun && returned.length > 0)
+	let returnedMarked = 0
+	if (!input.dryRun)
 		for (const card of returned)
-			await markCardReturned(card.table, card.id, card.returnedAt, card.hcbStatus, card.spentCents)
+			if (await markCardReturned(card.table, card.id, card.returnedAt, card.hcbStatus, card.spentCents))
+				returnedMarked += 1
 
 	if (!input.dryRun && fresh.length > 0)
 		await db.orm.public.HcbBufferTopUp.createAll(
@@ -784,7 +793,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 			: [],
 		recorded: input.dryRun ? 0 : fresh.length,
 		refunds,
-		returnedMarked: input.dryRun ? 0 : returned.length,
+		returnedMarked,
 		returnsSeen: input.dryRun ? returnsSeen : [],
 		topUpsFound,
 	}
