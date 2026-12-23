@@ -224,6 +224,29 @@ export async function seedApprovedProject(userId: string): Promise<string> {
 	return id
 }
 
+/** One issued project grant card for a seeded project, so the maker lookups have a card to find. Returns the card's id. */
+export async function seedProjectGrantCard(
+	userId: string,
+	email: string,
+	projectId: string,
+	hcbCardGrantId: string,
+): Promise<string> {
+	const batchId = randomUUID()
+	const cardId = randomUUID()
+	await pool.unsafe(
+		`insert into hcb_grant_card_batch (id, status, fingerprint, "totalCents", "createdAt")
+		values ($1, 'COMPLETED'::"HcbGrantCardBatchStatus", $2, 2500, now())`,
+		[batchId, batchId],
+	)
+	await pool.unsafe(
+		`insert into hcb_grant_card (
+			id, "batchId", "userId", "themeProjectId", phase, email, "amountCents", status, "hcbCardGrantId", "issuedAt", "createdAt"
+		) values ($1, $2, $3, $4, 'DESIGN'::"Phase", $5, 2500, 'ISSUED'::"HcbGrantCardStatus", $6, now(), now())`,
+		[cardId, batchId, userId, projectId, email, hcbCardGrantId],
+	)
+	return cardId
+}
+
 export interface E2eGrantExportRow {
 	amountCents: number
 	batchId: string

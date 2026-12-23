@@ -1,5 +1,13 @@
 import { readFile } from "node:fs/promises"
-import { readAudit, readGrantExports, readProgramSettings, seedApprovedProject, seedSubmission, seedUser } from "./db"
+import {
+	readAudit,
+	readGrantExports,
+	readProgramSettings,
+	seedApprovedProject,
+	seedProjectGrantCard,
+	seedSubmission,
+	seedUser,
+} from "./db"
 import { e2eBaseUrl } from "./env"
 import { expect, test } from "./fixtures"
 import { waitForHydration } from "./hydration"
@@ -95,6 +103,34 @@ test("a reviewer can open a project's hand-in on the review platform from the ad
 		"href",
 		`/reviews/${submissionId}`,
 	)
+})
+
+test("the grants Maker tab finds a maker's cards from their email, project or HCB grant", async ({ openAs }) => {
+	const { page } = await openAs({ onboarding: "complete", role: "ADMIN" })
+	const maker = await seedUser({ onboarding: "complete" })
+	const projectId = await seedApprovedProject(maker.id)
+	const hcbId = "e2egrantcard1"
+	await seedProjectGrantCard(maker.id, maker.email, projectId, hcbId)
+
+	const cardRow = page.getByRole("row").filter({ hasText: hcbId })
+	const grantLink = cardRow.getByRole("link", { name: hcbId })
+
+	// By email, through the finder itself.
+	await page.goto("/admin/grants?tab=maker")
+	await page.getByLabel("Find a maker's grant cards").fill(maker.email)
+	await page.getByRole("button", { name: "Find" }).click()
+	await expect(page.getByText("Grant cards for E2E Participant")).toBeVisible()
+	await expect(grantLink).toHaveAttribute("href", `https://hcb.hackclub.com/grants/${hcbId}`)
+	await expect(page.getByRole("link", { name: "E2E payout" })).toBeVisible()
+
+	// By project id in the URL, and by HCB grant id: the same card either way.
+	await page.goto(`/admin/grants?tab=maker&maker=${projectId}`)
+	await expect(grantLink).toBeVisible()
+	await page.goto(`/admin/grants?tab=maker&maker=${hcbId}`)
+	await expect(grantLink).toBeVisible()
+
+	await page.goto("/admin/grants?tab=maker&maker=nobody%40example.test")
+	await expect(page.getByText(/No maker matches/)).toBeVisible()
 })
 
 test("a fulfiller is not offered the review platform link", async ({ openAs }) => {

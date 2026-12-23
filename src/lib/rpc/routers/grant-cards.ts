@@ -1,8 +1,10 @@
 import { mcp } from "@orpc/mcp"
 import { z } from "zod"
+import { HttpError } from "@/lib/errors"
 import { cancelGrantCard, reconcileGrantCard } from "@/lib/grant-card-actions"
 import { createGrantCardBatch } from "@/lib/grant-card-batch"
 import { createGrantCardExportBatch } from "@/lib/grant-card-export"
+import { findMakerGrantCards } from "@/lib/grant-card-lookup"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
 import { issuedCardForProject, previewGrantCardTopUp, topUpGrantCard } from "@/lib/grant-card-topup"
 import { Permission } from "@/lib/permissions"
@@ -56,6 +58,30 @@ export const grantCardsRouter = {
 				fingerprint: input.fingerprint,
 			}),
 		),
+
+	/**
+	 * Every grant card one maker holds, found from anything that names them.
+	 *
+	 * The read behind the admin panel's Maker tab, so an agent can answer "what has this person got" from a link or an address it was given, rather than needing the card ids first.
+	 */
+	findMakerCards: manageCreditRead
+		.meta(
+			mcp.tool({
+				annotations: { readOnlyHint: true },
+				description:
+					"List every grant card one maker holds – project cards and shop cards, with each card's status, amount, project or order, and HCB grant id. Find the maker with one query: their email, user id, a project, order or card id, an HCB card grant id (cdg_… or bare), or a link to any of those (an HCB grant page, a project page, a fulfillment link). Read-only.",
+			}),
+		)
+		.input(z.object({ query: z.string().trim().min(1).max(500) }).strict())
+		.handler(async ({ input }) => {
+			const found = await findMakerGrantCards(input.query)
+			if (!found)
+				throw new HttpError(
+					"NOT_FOUND",
+					"No maker matches that. Try their email, a project or order id, a card id, an HCB grant id, or a link to one of those",
+				)
+			return found
+		}),
 
 	/** What topping one issued grant up would cost: what HCB holds now, the tier limit, and the coins past it. Reads HCB; writes nothing. */
 	previewCardTopUp: manageCreditRead
