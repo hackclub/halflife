@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test"
 import { createHash } from "node:crypto"
+import { z } from "zod"
 import { completeHandoffObject, createHandoff, getHandoffStatus, prepareHandoffUpload } from "@/lib/handoff"
 import db from "@/lib/prisma8"
 import { PENDING_PREFIX, pendingKey } from "@/lib/uploads/folders"
@@ -16,6 +17,20 @@ const scratch =
 	/\/[A-Za-z0-9_]*_e2e(\?|$)/.test(process.env.DATABASE_URL ?? "")
 	&& /^http:\/\/(127\.0\.0\.1|localhost):/.test(process.env.S3_ENDPOINT ?? "")
 const userId = `publish-user-${Math.random().toString(36).slice(2, 8)}`
+
+const SignedSchema = z.object({ objectKey: z.string(), uploadUrl: z.string() })
+
+/** Post to a route with the request alone, as the mocked guard below takes it. */
+async function ask(route: (...args: never[]) => unknown, body: unknown): Promise<Response> {
+	const req = new Request("http://localhost/x", {
+		body: JSON.stringify(body),
+		headers: { "content-type": "application/json" },
+		method: "POST",
+	})
+	const answer: unknown = await Reflect.apply(route, undefined, [req])
+	if (!(answer instanceof Response)) throw new TypeError("The route did not answer with a response")
+	return answer
+}
 
 const VIDEO = Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex")
 const OTHER_VIDEO = Buffer.concat([VIDEO, Buffer.from("another recording")])
@@ -124,27 +139,15 @@ describe.skipIf(!scratch)("publishing a direct upload", () => {
 			withWriteSession: (handler: (req: Request, ctx: unknown) => Promise<Response>) => (req: Request) =>
 				handler(req, { gate: { roles: [], user: { id: userId } } }),
 		}))
-		const presign = (await import("@/app/api/upload/presign/route")).POST as unknown as (
-			req: Request,
-		) => Promise<Response>
-		const confirm = (await import("@/app/api/upload/confirm/route")).POST as unknown as (
-			req: Request,
-		) => Promise<Response>
-		const ask = (route: typeof presign, body: unknown): Promise<Response> =>
-			route(
-				new Request("http://localhost/x", {
-					body: JSON.stringify(body),
-					headers: { "content-type": "application/json" },
-					method: "POST",
-				}),
-			)
+		const { POST: presign } = await import("@/app/api/upload/presign/route")
+		const { POST: confirm } = await import("@/app/api/upload/confirm/route")
 		const picture = {
 			contentType: "image/png",
 			filename: "a.png",
 			sha256: createHash("sha256").update(PNG).digest("hex"),
 			size: PNG.length,
 		}
-		const signed = (await (await ask(presign, picture)).json()) as { objectKey: string; uploadUrl: string }
+		const signed = SignedSchema.parse(await (await ask(presign, picture)).json())
 		expect(signed.objectKey).toBe(`sessions/${userId}/${picture.sha256}.png`)
 		await send(signed.uploadUrl, PNG, "image/png")
 		const said = { contentType: "image/png", objectKey: signed.objectKey, size: PNG.length }

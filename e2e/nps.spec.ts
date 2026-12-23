@@ -14,7 +14,7 @@ async function catchSubmit(page: Page): Promise<() => unknown> {
 		submitted = route.request().postData() ?? ""
 		await route.fulfill({ json: { json: { saved: true } } })
 	})
-	return () => JSON.parse(submitted)
+	return (): unknown => JSON.parse(submitted)
 }
 
 test("the NPS form opens only from the corner card, and a score alone can be sent", async ({ openAs }) => {

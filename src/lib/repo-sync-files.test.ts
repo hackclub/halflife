@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { z } from "zod"
 import { FORGES } from "@/lib/forge"
 import { commitFiles, type ForgeCredentials, readRepoFile, type WrittenFile } from "@/lib/forge-write"
 import { parseRepoRef } from "@/lib/repo-ref"
@@ -20,10 +21,10 @@ const realFetch = globalThis.fetch
 let files = new Map<string, string>()
 let changes: { [_: string]: unknown }[] = []
 
-interface ForgeBody {
-	actions?: typeof changes
-	tree?: typeof changes
-}
+const ChangesSchema = z.array(z.record(z.string(), z.unknown()))
+// A commit names its tree by id, under the same key as a new tree's changes.
+const ForgeBodySchema = z.object({ actions: ChangesSchema.optional(), tree: ChangesSchema.or(z.string()).optional() })
+type ForgeBody = z.infer<typeof ForgeBodySchema>
 
 /** The few GitHub and GitLab calls a commit makes, over one in-memory repository. */
 function forge(url: string, parsed: ForgeBody | null): Response {
@@ -46,7 +47,7 @@ function forge(url: string, parsed: ForgeBody | null): Response {
 	}
 	const blob = /\/git\/blobs\/(.+)$/.exec(pathname)
 	if (blob) return Response.json({ content: Buffer.from(files.get(blob[1] ?? "") ?? "").toString("base64") })
-	if (pathname.endsWith("/git/trees")) changes = parsed?.tree ?? []
+	if (pathname.endsWith("/git/trees")) changes = Array.isArray(parsed?.tree) ? parsed.tree : []
 	if (pathname.includes("/git/trees/"))
 		return Response.json({ tree: [...files.keys()].map(path => ({ path, sha: path, type: "blob" })) })
 	return Response.json({ object: { sha: "s" }, sha: "s", tree: { sha: "s" } })
@@ -55,13 +56,10 @@ function forge(url: string, parsed: ForgeBody | null): Response {
 beforeEach(() => {
 	files = new Map()
 	changes = []
-	globalThis.fetch = (input: string | URL | Request, init?: RequestInit) =>
-		Promise.resolve(
-			forge(
-				input instanceof Request ? input.url : String(input),
-				typeof init?.body === "string" ? JSON.parse(init.body) : null,
-			),
-		)
+	globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
+		const body = typeof init?.body === "string" ? ForgeBodySchema.parse(JSON.parse(init.body)) : null
+		return Promise.resolve(forge(input instanceof Request ? input.url : String(input), body))
+	}
 })
 
 afterEach(() => {
