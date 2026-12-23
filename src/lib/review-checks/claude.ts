@@ -9,6 +9,27 @@ export const CHECK_MODEL = "claude-opus-5-5"
 /** A long journal or recording can take Claude minutes to answer. */
 const TIMEOUT_MS = 600_000
 
+/** The proxy answers four calls at once, Fabricate's among them, and one that waits there uses up the 50 seconds Orchard's gateway holds it open. So the rest wait here. */
+const CALLS_AT_ONCE = 3
+let free = CALLS_AT_ONCE
+const waiting: (() => void)[] = []
+
+async function inTurn<T>(call: () => Promise<T>): Promise<T> {
+	if (free > 0) free--
+	else {
+		const turn = Promise.withResolvers<void>()
+		waiting.push(turn.resolve)
+		await turn.promise
+	}
+	try {
+		return await call()
+	} finally {
+		const start = waiting.shift()
+		if (start) start()
+		else free++
+	}
+}
+
 /** Refused, at a limit, or the proxy is down, as it is for a moment on each of Fabricate's deploys. Not 504: that is one call taking too long. */
 const UNAVAILABLE: ReadonlySet<number> = new Set([401, 403, 429, 502, 503, 529])
 
@@ -69,15 +90,17 @@ export async function askClaude<T>({
 	if (!claude) throw new ClaudeUnavailableError("Claude isn't configured")
 	let message: Anthropic.Beta.BetaMessage
 	try {
-		message = await claude.beta.messages.create({
-			betas: ["server-side-fallback-2026-07-01"],
-			fallbacks: "default",
-			max_tokens: maxTokens,
-			messages: [{ content, role: "user" }],
-			model: CHECK_MODEL,
-			output_config: { effort, format: { schema, type: "json_schema" } },
-			system: [{ cache_control: { type: "ephemeral" }, text: system, type: "text" }],
-		})
+		message = await inTurn(() =>
+			claude.beta.messages.create({
+				betas: ["server-side-fallback-2026-07-01"],
+				fallbacks: "default",
+				max_tokens: maxTokens,
+				messages: [{ content, role: "user" }],
+				model: CHECK_MODEL,
+				output_config: { effort, format: { schema, type: "json_schema" } },
+				system: [{ cache_control: { type: "ephemeral" }, text: system, type: "text" }],
+			}),
+		)
 	} catch (err) {
 		// A timeout is this request's own fault, so it is kept as a failure rather than tried for ever.
 		const timedOut = err instanceof Anthropic.APIConnectionTimeoutError
