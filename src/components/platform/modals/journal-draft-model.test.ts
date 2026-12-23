@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { JournalDraft } from "./checkpoint-shared"
-import { clipHours, draftClipsSettled, hoursBesideClips } from "./journal-draft-model"
+import { clipHours, draftClipsSettled, draftDay, hoursBesideClips } from "./journal-draft-model"
 
 const fiveHours = { durationSeconds: 5 * 3600 }
 const draft: JournalDraft = { body: "words", hoursText: "2", picked: [], tab: "journal" }
@@ -28,5 +28,20 @@ describe("draftClipsSettled", () => {
 		expect(draftClipsSettled(null)).toBe(false)
 		expect(draftClipsSettled(draft)).toBe(false)
 		expect(draftClipsSettled({ ...draft, pinned: ["clip-1"] })).toBe(true)
+	})
+})
+
+describe("draftDay", () => {
+	const week = { earliest: "2026-12-21", today: "2026-12-23" }
+
+	test("restores the day the maker picked", () => {
+		expect(draftDay({ workedOn: "2026-12-22" }, week.today, week)).toBe("2026-12-22")
+	})
+
+	test("falls back to the entry's own day when none was picked or it can no longer be used", () => {
+		expect(draftDay(null, week.today, week)).toBe(week.today)
+		expect(draftDay({}, "2026-12-21", week)).toBe("2026-12-21")
+		expect(draftDay({ workedOn: "2026-12-20" }, week.today, week)).toBe(week.today)
+		expect(draftDay({ workedOn: "2026-12-24" }, week.today, week)).toBe(week.today)
 	})
 })

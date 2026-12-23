@@ -14,7 +14,7 @@ import {
 	readJournalAutosave,
 	writeJournalAutosave,
 } from "./checkpoint-shared"
-import { clipHours, draftClipsSettled, hoursBesideClips } from "./journal-draft-model"
+import { clipHours, draftClipsSettled, draftDay, hoursBesideClips } from "./journal-draft-model"
 
 type JournalTab = "journal" | "timelapse"
 
@@ -49,7 +49,10 @@ export interface JournalDraft {
 	setPinned: Dispatch<SetStateAction<string[]>>
 	setPreview: Dispatch<SetStateAction<boolean>>
 	setTab: Dispatch<SetStateAction<JournalTab>>
+	setWorkedOn: Dispatch<SetStateAction<string>>
 	tab: JournalTab
+	/** The day the work was done. */
+	workedOn: string
 }
 
 /**
@@ -57,7 +60,11 @@ export interface JournalDraft {
  *
  * A Lapse sign-in leaves the page and comes back: that trip's draft is restored once. Anything else typed is autosaved to this browser and restored next time the sheet opens, so clicking out cannot lose it. A saved entry clears it.
  */
-export function useJournalDraft(checkpointId: string, existing: SessionLog | undefined): JournalDraft {
+export function useJournalDraft(
+	checkpointId: string,
+	existing: SessionLog | undefined,
+	journalWindow: { earliest: string; today: string },
+): JournalDraft {
 	const editing = existing !== undefined
 
 	// Peeked (not taken) during render so StrictMode's double-invoked initializer cannot consume it before state is set.
@@ -77,6 +84,10 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 	const clipsTouchedRef = useRef(draftClipsSettled(draft))
 
 	const [tab, setTab] = useState<JournalTab>(editing ? "journal" : (draft?.tab ?? "journal"))
+	// A new entry starts on today; an edit starts on the day it already has. Pinned, because `today` can turn over while the sheet is open.
+	// oxlint-disable-next-line react/hook-use-state
+	const [ownDay] = useState(existing?.day ?? journalWindow.today)
+	const [workedOn, setWorkedOn] = useState(() => draftDay(draft, ownDay, journalWindow))
 	// A draft is cut to the box's own ceiling: autosave wrote whatever was typed, including entries past a limit the server refuses, so a draft from before `maxLength` existed restores to something that can be typed on and saved. The saved entry is not cut, because it came from the server and is already within bounds.
 	const [body, setBody] = useState(draft ? clampToContentLimit(draft.body) : (existing?.body ?? ""))
 	const [preview, setPreview] = useState(false)
@@ -158,7 +169,8 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 		const workingIds = [...picked.map(t => t.id), ...pinned].toSorted()
 		const seedIds = [...clipSeed.picked.map(t => t.id), ...clipSeed.pinned].toSorted()
 		const clipsMatch = workingIds.length === seedIds.length && workingIds.every((id, i) => seedIds[i] === id)
-		const matchesSaved = editing && cleanBody === baselineBody && hoursText === baselineHours && clipsMatch
+		const matchesSaved =
+			editing && cleanBody === baselineBody && hoursText === baselineHours && clipsMatch && workedOn === ownDay
 		if (!hasContent || matchesSaved) {
 			writeJournalAutosave(checkpointId, null)
 			return
@@ -171,6 +183,7 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			picked,
 			pinned,
 			tab,
+			workedOn: workedOn === ownDay ? undefined : workedOn,
 		})
 	}, [
 		checkpointId,
@@ -185,6 +198,8 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 		baselineBody,
 		baselineHours,
 		seeding,
+		workedOn,
+		ownDay,
 	])
 
 	const hasUnsavedWork =
@@ -208,6 +223,7 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			setPicked([])
 		}
 		setTab("journal")
+		setWorkedOn(ownDay)
 		writeJournalAutosave(checkpointId, null)
 	}
 
@@ -236,6 +252,8 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 		setPinned,
 		setPreview,
 		setTab,
+		setWorkedOn,
 		tab,
+		workedOn,
 	}
 }

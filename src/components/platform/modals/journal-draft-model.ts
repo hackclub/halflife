@@ -23,3 +23,14 @@ export function draftClipsSettled(draft: JournalDraft | null): boolean {
 		draft.clipsSettled ?? (draft.picked.length > 0 || Boolean(draft.pinned?.length) || Boolean(draft.legacy?.length))
 	)
 }
+
+/** The day a restored draft goes back to: the one the maker picked, unless an entry can no longer be dated to it. */
+export function draftDay(
+	draft: Pick<JournalDraft, "workedOn"> | null,
+	ownDay: string,
+	window: { earliest: string; today: string },
+): string {
+	const picked = draft?.workedOn
+	if (picked === undefined || picked < window.earliest || picked > window.today) return ownDay
+	return picked
+}

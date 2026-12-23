@@ -45,6 +45,8 @@ export const JournalDraftSchema = z.object({
 	/** Lapse clips kept from the original entry that Lapse would not re-verify. */
 	pinned: z.array(z.string()).optional(),
 	tab: z.enum(["journal", "timelapse"]),
+	/** The day the maker picked. Left out while the entry is on its own day, so a draft picked up tomorrow is not filed under yesterday unasked. */
+	workedOn: z.string().optional(),
 })
 
 export type JournalDraft = z.infer<typeof JournalDraftSchema>

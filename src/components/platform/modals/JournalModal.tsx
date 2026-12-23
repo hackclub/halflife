@@ -158,16 +158,16 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		setPinned,
 		setPreview,
 		setTab,
+		setWorkedOn,
 		tab,
-	} = useJournalDraft(checkpoint.id, existing)
+		workedOn,
+	} = useJournalDraft(checkpoint.id, existing, journalWindow)
 
 	const { addJournalImages, dragHandlers, dragging, entry, imageError, uploading } = useJournalImages({ body, setBody })
 
 	const imageInput = useRef<HTMLInputElement>(null)
 	const [saving, setSaving] = useState(false)
 	const [saveError, setSaveError] = useState<string | null>(null)
-	// The day the work was done. A new entry starts on today; an edit starts on the day it already has.
-	const [workedOn, setWorkedOn] = useState(() => existing?.day ?? journalWindow.today)
 
 	// The fallback is for a season sheet opened before its project row landed; it must never pick the warm-up project, which has no season week.
 	const project =
@@ -281,6 +281,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 			picked,
 			pinned,
 			tab: "timelapse",
+			workedOn: workedOn === (existing?.day ?? journalWindow.today) ? undefined : workedOn,
 		})
 		await linkLapse(`${window.location.pathname}?journal=${encodeURIComponent(checkpoint.id)}`)
 	}
