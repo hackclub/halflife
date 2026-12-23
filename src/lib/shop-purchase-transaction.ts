@@ -23,15 +23,25 @@ import { type ShopOrderPublic, shopOrderPublicFields, toShopOrderPublic } from "
 import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
- * The order a retried purchase already made, if there is one. Read ahead of the shop, item and qualification gates as well as inside the transaction: a retry after the shop has closed, or the item has been retired, must still get back the order whose coins were spent. A key whose order was refused afterwards is not a success to hand back.
+ * The order a retried purchase already made, if there is one. Read ahead of the shop, item and qualification gates as well as inside the transaction: a retry after the shop has closed, or the item has been retired, must still get back the order whose coins were spent. A key whose order was refused afterwards is not a success to hand back, and neither is one placed with another delivery choice: the buyer would be told their new choice went through.
  */
-async function replayPurchase(conn: DbOrTx, userId: string, idempotencyKey: string): Promise<ShopOrderPublic | null> {
+async function replayPurchase(
+	conn: DbOrTx,
+	userId: string,
+	idempotencyKey: string,
+	deliveryPreference: ShopDeliveryPreference,
+): Promise<ShopOrderPublic | null> {
 	const existing = await conn.orm.public.ShopOrder.where({ idempotencyKey, userId })
 		.select(...shopOrderPublicFields)
 		.first()
 	if (!existing) return null
 	if (existing.status === ShopOrderStatus.REJECTED || existing.status === ShopOrderStatus.CANCELLED)
 		throw new HttpError("CONFLICT", "That order has already been rejected or cancelled")
+	if (existing.deliveryPreference !== deliveryPreference)
+		throw new HttpError(
+			"CONFLICT",
+			`This already went through as order #${existing.orderNumber}, with the other delivery choice. Change its delivery on your orders page`,
+		)
 	return toShopOrderPublic(existing)
 }
 
@@ -147,7 +157,7 @@ export async function purchase(
 	note?: string | null,
 ): Promise<ShopOrderPublic> {
 	if (idempotencyKey) {
-		const replay = await replayPurchase(db, userId, idempotencyKey)
+		const replay = await replayPurchase(db, userId, idempotencyKey, deliveryPreference)
 		if (replay) return replay
 	}
 
@@ -184,7 +194,7 @@ export async function purchase(
 		// Read before the gates below, exactly as the replay outside the transaction is: a retry of a purchase that
 		// already went through must hand back that order even if the shop has since closed or a qualification lapsed.
 		if (idempotencyKey) {
-			const replay = await replayPurchase(tx, userId, idempotencyKey)
+			const replay = await replayPurchase(tx, userId, idempotencyKey, deliveryPreference)
 			if (replay) return replay
 		}
 

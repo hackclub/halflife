@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { HcbGrantCardStatus, ShopDeliveryPreference } from "@/lib/enums"
 import db from "@/lib/prisma8"
-import { getShopOrdersFor } from "@/lib/shop"
+import { getShopOrdersFor, purchase } from "@/lib/shop"
 
 /**
  * Runs only against a throwaway `*_e2e` database.
@@ -61,5 +61,13 @@ describe.skipIf(!scratch)("shop orders", () => {
 
 		await db.orm.public.HcbShopGrantCard.where({ id: issued.id }).updateFirst({ status: HcbGrantCardStatus.CANCELED })
 		expect(await shown()).toMatchObject({ grantCardStatus: "CANCELED", grantCardUrl: null })
+	})
+
+	test("a retried purchase hands back its order only for the same delivery choice", async () => {
+		const key = `key-${suffix}`
+		const order = await placeOrder(ShopDeliveryPreference.SHIP, key)
+		expect((await purchase(userId, itemId, 1, ShopDeliveryPreference.SHIP, key)).id).toBe(order.id)
+		const other = await purchase(userId, itemId, 1, ShopDeliveryPreference.GRANT_CARD, key).catch(String)
+		expect(other).toContain("other delivery choice")
 	})
 })
