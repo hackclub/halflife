@@ -255,8 +255,8 @@ export async function saveUnifiedReview(
 	// The approval was applied by this save, so it is published now – after the row write and the stamp above, so a refusal
 	// there leaves the approval unstamped and unpublished for a retry (which finds it already applied, writes
 	// the row, stamps it and sends the maker's notice through `notifyApprovalSentOn` below). Publishing first
-	// would tell Robert and the row's followers about a send that had not reached Airtable. It and the maker's
-	// notice run after the response, as T1's decisions do: the Robert resend is slow and the admin need not wait.
+	// would tell the row's followers about a send that had not reached Airtable. It and the maker's
+	// notice run after the response, as T1's decisions do: the admin need not wait.
 	if (applied)
 		after(() =>
 			publishReviewDecision(
