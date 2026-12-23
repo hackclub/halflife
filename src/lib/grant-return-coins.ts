@@ -563,6 +563,53 @@ async function reissuesByReturnedCard(projectIds: readonly string[]): Promise<Ma
 	return reissues
 }
 
+/**
+ * Write top-up coins back into the pots that paid for them, never more than a project's top-ups still have outstanding, and return how many went back.
+ *
+ * `rows` is every `PARTS_TOP_UP` ledger row of the project, read under the maker's credit lock.
+ */
+async function payBackTopUpCoins(
+	tx: DbOrTx,
+	rows: readonly { amount: number; bucket: CoinBucket }[],
+	coins: number,
+	entry: { createdById?: string; note: string; themeProjectId: string; userId: string },
+): Promise<number> {
+	let remaining = coins
+	// A top-up takes spendable coins first, so the unspent end of it is what came out of banked.
+	for (const bucket of [CoinBucket.BANKED, CoinBucket.SPENDABLE]) {
+		const paid = -rows.filter(row => row.bucket === bucket).reduce((sum, row) => sum + row.amount, 0)
+		const amount = Math.min(Math.max(paid, 0), remaining)
+		if (amount === 0) continue
+		await appendLedgerEntry(tx, { ...entry, amount, bucket, kind: LedgerKind.PARTS_TOP_UP })
+		remaining -= amount
+	}
+	return coins - remaining
+}
+
+/**
+ * Give back the unspent coins a maker paid to top up a card staff are cancelling, by the same rule as a card its maker returns.
+ *
+ * Runs in the cancel's transaction, after the maker's credit lock, and only for the cancel that settled the card, so it pays once. Its note is not `TOP_UP_RETURN_NOTE`: the hourly run nets those against returned cards only, and would take this off what another card is owed.
+ */
+export async function returnCancelledTopUpCoins(
+	tx: DbOrTx,
+	card: { actorId: string; id: string; spentCents: number; themeProjectId: string; userId: string },
+): Promise<number> {
+	const { themeProjectId, userId } = card
+	const charge = (await topUpChargesByCard([themeProjectId])).get(card.id)
+	const coins = charge ? topUpReturnCoins(charge.chargedCoins, charge.grantedCents, card.spentCents) : 0
+	if (coins === 0) return 0
+	const rows = await tx.orm.public.LedgerEntry.where({ kind: LedgerKind.PARTS_TOP_UP, themeProjectId })
+		.select("amount", "bucket")
+		.all()
+	return payBackTopUpCoins(tx, rows, coins, {
+		createdById: card.actorId,
+		note: "Unspent top-up coins returned: the grant card was cancelled",
+		themeProjectId,
+		userId,
+	})
+}
+
 const isTopUpReturn = (note: string | null): boolean => note?.startsWith(TOP_UP_RETURN_NOTE) ?? false
 
 /**
@@ -610,26 +657,14 @@ async function refundReturnedTopUps(
 			const rows = await tx.orm.public.LedgerEntry.where({ kind: LedgerKind.PARTS_TOP_UP, themeProjectId })
 				.select("amount", "bucket", "note")
 				.all()
-			let remaining = coins - rows.filter(row => isTopUpReturn(row.note)).reduce((sum, row) => sum + row.amount, 0)
+			const remaining = coins - rows.filter(row => isTopUpReturn(row.note)).reduce((sum, row) => sum + row.amount, 0)
 			if (remaining <= 0) return 0
 			if (dryRun) return remaining
-			const total = remaining
-			// Back into the pot that paid. A top-up takes spendable coins first, so the unspent end of it is what came out of banked.
-			for (const bucket of [CoinBucket.BANKED, CoinBucket.SPENDABLE]) {
-				const paid = -rows.filter(row => row.bucket === bucket).reduce((sum, row) => sum + row.amount, 0)
-				const amount = Math.min(Math.max(paid, 0), remaining)
-				if (amount === 0) continue
-				await appendLedgerEntry(tx, {
-					amount,
-					bucket,
-					kind: LedgerKind.PARTS_TOP_UP,
-					note: `${TOP_UP_RETURN_NOTE} with the card`,
-					themeProjectId,
-					userId,
-				})
-				remaining -= amount
-			}
-			return total - remaining
+			return payBackTopUpCoins(tx, rows, remaining, {
+				note: `${TOP_UP_RETURN_NOTE} with the card`,
+				themeProjectId,
+				userId,
+			})
 		})
 		if (written === 0) continue
 		result.projectsPaid += 1

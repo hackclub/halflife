@@ -1,5 +1,6 @@
 import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
+import { lockUserCredit } from "@/lib/currency"
 import { HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { grantCardPurpose } from "@/lib/grant-card-policy"
@@ -12,6 +13,7 @@ import {
 	refreshBatch,
 	toOutcome,
 } from "@/lib/grant-card-state"
+import { returnCancelledTopUpCoins } from "@/lib/grant-return-coins"
 import {
 	absenceIsSettled,
 	cancelCardGrant,
@@ -20,6 +22,7 @@ import {
 	rereadSpendAfterCancel,
 } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-grant-returns"
+import { withCardTopUpLock } from "@/lib/locks"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -89,11 +92,13 @@ export async function reconcileGrantCard(
 	)
 }
 
-/** Cancel a live grant and record the refund of its remaining balance. */
-export async function cancelGrantCard(
-	id: string,
-	admin: { email: string | null; id: string },
-): Promise<GrantCardOutcome> {
+/** Cancel a live grant, record the refund of its remaining balance, and give the maker back the unspent coins they paid to top it up. */
+export function cancelGrantCard(id: string, admin: { email: string | null; id: string }): Promise<GrantCardOutcome> {
+	// Held against a top-up of the same card, whose coins could otherwise be taken after this has worked out what to give back.
+	return withCardTopUpLock(id, () => cancelCard(id, admin))
+}
+
+async function cancelCard(id: string, admin: { email: string | null; id: string }): Promise<GrantCardOutcome> {
 	const row = await db.orm.public.HcbGrantCard.whereUnique({ id }).first()
 	if (!row) throw new HttpError("NOT_FOUND", "Card grant not found")
 	if (!row.hcbCardGrantId) throw new HttpError("CONFLICT", "This grant has no HCB id to cancel")
@@ -129,18 +134,36 @@ export async function cancelGrantCard(
 	spentCents = await rereadSpendAfterCancel(row.hcbCardGrantId, spentCents)
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {
-		await tx.orm.public.HcbGrantCard.where({ id }).updateFirst({
-			canceledAt: formatDbTimestamp(new Date()),
-			hcbStatus: "canceled",
-			spentCents,
-			status: HcbGrantCardStatus.CANCELED,
-		})
+		await lockUserCredit(tx, row.userId)
+		const cancelled = await tx.orm.public.HcbGrantCard.where({ id })
+			.where(card => card.status.neq(HcbGrantCardStatus.CANCELED))
+			.updateAndCount({
+				canceledAt: formatDbTimestamp(new Date()),
+				hcbStatus: "canceled",
+				spentCents,
+				status: HcbGrantCardStatus.CANCELED,
+			})
+		if (cancelled === 0) return
+		const topUpCoinsReturned = row.themeProjectId
+			? await returnCancelledTopUpCoins(tx, {
+					actorId: admin.id,
+					id,
+					spentCents,
+					themeProjectId: row.themeProjectId,
+					userId: row.userId,
+				})
+			: 0
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_CANCEL_GRANT_CARD,
 			actorEmail: admin.email,
 			actorId: admin.id,
 			ip,
-			metadata: { amountCents: row.amountCents, grantId: row.hcbCardGrantId, spentCents },
+			metadata: {
+				amountCents: row.amountCents,
+				grantId: row.hcbCardGrantId,
+				spentCents,
+				...(topUpCoinsReturned > 0 ? { topUpCoinsReturned } : {}),
+			},
 			targetId: row.themeProjectId,
 			targetType: "ThemeProject",
 			userAgent,
