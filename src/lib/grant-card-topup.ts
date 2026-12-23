@@ -2,13 +2,20 @@ import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
 import { sleep } from "@/lib/concurrency"
 import { getTierOrThrow, isTierId } from "@/lib/config/tiers"
-import { appendLedgerEntry, type Balances, CoinBucket, getBalances, lockUserCredit } from "@/lib/currency"
+import {
+	appendLedgerEntry,
+	type Balances,
+	getBalances,
+	lockUserCredit,
+	type PotAmount,
+	splitDebit,
+} from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, type Phase } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { chooseProjectCard, earlierCardSpendCents, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { isHcbRefusal, readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
-import { PRE_ACTIVATION_STATUS } from "@/lib/hcb-buffer-topups"
+import { PRE_ACTIVATION_STATUS } from "@/lib/hcb-disbursements"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
@@ -206,19 +213,15 @@ export async function previewGrantCardTopUp(id: string, amountCents: number): Pr
 /**
  * Take the charge's coins from the maker, spendable pot first then banked, exactly as a shop purchase does. Returns what each pot paid, which is what a refund gives back.
  */
-export function debitCoins(charge: CoinCharge, admin: Admin): Promise<{ bucket: CoinBucket; amount: number }[]> {
+export function debitCoins(charge: CoinCharge, admin: Admin): Promise<PotAmount[]> {
 	if (charge.coins === 0) return Promise.resolve([])
 	return db.transaction(async tx => {
 		await lockUserCredit(tx, charge.makerId)
 		const balances: Balances = await getBalances(tx, charge.makerId)
 		if (balances.total < charge.coins) throw new HttpError("INSUFFICIENT_CREDIT", charge.shortfall(balances.total))
-		const debited: { bucket: CoinBucket; amount: number }[] = []
-		let remaining = charge.coins
-		for (const bucket of [CoinBucket.SPENDABLE, CoinBucket.BANKED]) {
-			if (remaining <= 0) break
-			const available = bucket === CoinBucket.SPENDABLE ? balances.spendable : balances.banked
-			const amount = Math.min(Math.max(available, 0), remaining)
-			if (amount <= 0) continue
+		const { parts, short } = splitDebit(balances, charge.coins)
+		if (short > 0) throw new HttpError("INSUFFICIENT_CREDIT", `The maker is ${short} coins short of this top-up's cost`)
+		for (const { amount, bucket } of parts)
 			await appendLedgerEntry(tx, {
 				amount: -amount,
 				bucket,
@@ -228,21 +231,12 @@ export function debitCoins(charge: CoinCharge, admin: Admin): Promise<{ bucket: 
 				themeProjectId: charge.projectId,
 				userId: charge.makerId,
 			})
-			debited.push({ amount, bucket })
-			remaining -= amount
-		}
-		if (remaining > 0)
-			throw new HttpError("INSUFFICIENT_CREDIT", `The maker is ${remaining} coins short of this top-up's cost`)
-		return debited
+		return parts
 	})
 }
 
 /** Give a failed top-up's coins back to the pots they came from, so each pot is made whole rather than the total merely agreeing. */
-export async function refundCoins(
-	charge: CoinCharge,
-	admin: Admin,
-	debited: { bucket: CoinBucket; amount: number }[],
-): Promise<void> {
+export async function refundCoins(charge: CoinCharge, admin: Admin, debited: PotAmount[]): Promise<void> {
 	if (debited.length === 0) return
 	await db.transaction(async tx => {
 		await lockUserCredit(tx, charge.makerId)

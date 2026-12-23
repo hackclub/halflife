@@ -12,7 +12,7 @@ function serveGrant(grant: { balanceCents: number; cardId: string | null }, card
 	}
 	const fake = (input: string | URL | Request): Promise<Response> =>
 		Promise.resolve(answer(input instanceof Request ? input.url : input.toString()))
-	globalThis.fetch = fake as typeof fetch
+	globalThis.fetch = fake
 }
 
 beforeEach(() => {

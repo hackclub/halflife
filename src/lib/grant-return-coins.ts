@@ -4,14 +4,13 @@ import { appendLedgerEntry, CoinBucket, lockUserCredit, reconcileGrant } from "@
 import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantReturnCapUsd } from "@/lib/grant-card-policy"
 import { readCardGrantSpend } from "@/lib/hcb"
+import type { LegacyCopy, PendingReturn } from "@/lib/hcb-buffer-topups"
 import {
 	EMPTY_CANCEL_STATUS,
 	HCB_SYSTEM_USER_ID,
-	type LegacyCopy,
 	MAKER_RETURN_STATUS,
-	type PendingReturn,
 	PRE_ACTIVATION_STATUS,
-} from "@/lib/hcb-buffer-topups"
+} from "@/lib/hcb-disbursements"
 import { formatUsd } from "@/lib/money"
 import { plural } from "@/lib/numbers"
 import db, { type DbOrTx } from "@/lib/prisma8"

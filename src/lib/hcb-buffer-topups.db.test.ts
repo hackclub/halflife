@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus, PhaseStatus, Theme } from "@/lib/enums"
-import { MAKER_RETURN_STATUS, markCardReturned } from "@/lib/hcb-buffer-topups"
+import { MAKER_RETURN_STATUS } from "@/lib/hcb-disbursements"
+import { markCardReturned } from "@/lib/hcb-grant-returns"
 import db from "@/lib/prisma8"
 
 /**

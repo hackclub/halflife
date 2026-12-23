@@ -19,7 +19,7 @@ import {
 	readSpendBeforeCancel,
 	rereadSpendAfterCancel,
 } from "@/lib/hcb"
-import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
+import { refuseCancelOrRecordReturn } from "@/lib/hcb-grant-returns"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 

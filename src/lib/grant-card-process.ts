@@ -33,7 +33,7 @@ import {
 	listOrganizationCardGrants,
 	reconcileCardGrantIssue,
 } from "@/lib/hcb"
-import { bareGrantId } from "@/lib/hcb-buffer-topups"
+import { bareGrantId } from "@/lib/hcb-grant-url"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { notifyFundingIssued } from "@/lib/notifications"

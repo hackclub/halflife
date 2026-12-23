@@ -6,7 +6,8 @@ import { AuditAction } from "@/lib/audit"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus, LedgerKind, PhaseStatus, Theme } from "@/lib/enums"
 import { reissueRefundedCards } from "@/lib/grant-card-reissue"
 import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
-import { HCB_SYSTEM_USER_ID, syncBufferTopUps } from "@/lib/hcb-buffer-topups"
+import { syncBufferTopUps } from "@/lib/hcb-buffer-topups"
+import { HCB_SYSTEM_USER_ID } from "@/lib/hcb-disbursements"
 import db from "@/lib/prisma8"
 
 /**
