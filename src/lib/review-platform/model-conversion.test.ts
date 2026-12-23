@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { conversionAvailable, isConvertible, ModelConversion } from "@/lib/review-platform/model-conversion"
+import type {
+	conversionAvailable,
+	isConvertible,
+	ModelConversion,
+	streamTo,
+} from "@/lib/review-platform/model-conversion"
 
 /**
  * The conversion pipeline end to end, with a stand-in for FART, so it runs without OpenCascade or a network.
@@ -17,6 +22,7 @@ interface Module {
 	conversionAvailable: typeof conversionAvailable
 	isConvertible: typeof isConvertible
 	ModelConversion: typeof ModelConversion
+	streamTo: typeof streamTo
 }
 let mod: Module
 const SHA = "a".repeat(40)
@@ -142,6 +148,40 @@ describe("ModelConversion", () => {
 		} finally {
 			process.env.FART_TOKEN = "test-token"
 		}
+	})
+
+	test("a disk that cannot be written fails that model and not the ones after it", async () => {
+		const before = process.env.TMPDIR
+		process.env.TMPDIR = join(dir, "missing")
+		try {
+			const { status } = await convert("nodisk.step")
+			expect(status?.state).toBe("failed")
+		} finally {
+			if (before === undefined) delete process.env.TMPDIR
+			else process.env.TMPDIR = before
+		}
+		const { status } = await convert("after.step")
+		expect(status?.state).toBe("done")
+	})
+
+	test("a file that cannot be written rejects rather than waiting for ever", async () => {
+		const chunks = Array.from({ length: 5 }, () => new Uint8Array(200_000))
+		const body = new ReadableStream<Uint8Array>({
+			async pull(controller) {
+				await Bun.sleep(5)
+				const chunk = chunks.pop()
+				if (chunk) controller.enqueue(chunk)
+				else controller.close()
+			},
+		})
+		const outcome = await Promise.race([
+			mod
+				.streamTo(body, join(dir, "missing", "model.glb"))
+				.then(() => "resolved")
+				.catch(() => "rejected"),
+			Bun.sleep(2000).then(() => "hung"),
+		])
+		expect(outcome).toBe("rejected")
 	})
 
 	test("is not available without FART configured", () => {

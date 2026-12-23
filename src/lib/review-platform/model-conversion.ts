@@ -1,10 +1,10 @@
 import "server-only"
 import { createHash } from "node:crypto"
-import { once } from "node:events"
 import { createReadStream, createWriteStream } from "node:fs"
 import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
+import { pipeline } from "node:stream/promises"
 import { sleep } from "@/lib/concurrency"
 import { HOUR_MS, MINUTE_MS } from "@/lib/time"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
@@ -119,8 +119,9 @@ export class ModelConversion {
 		// One at a time, in the order asked: FART converts one at a time anyway, and this keeps one reviewer's batch from crowding its queue.
 		const previous = queue
 		queue = (async () => {
+			// One model's failure must never reach the next one: a rejected queue would leave every later model waiting until a restart.
 			await previous
-			await this.run()
+			await this.run().catch(err => console.error(`[model-conversion] ${this.repo}@${this.sha} ${this.path}:`, err))
 		})()
 		return queued
 	}
@@ -140,8 +141,9 @@ export class ModelConversion {
 			this.set({ error: "Converting models on the server isn't set up here.", state: "failed" })
 			return
 		}
-		const dir = await mkdtemp(join(tmpdir(), "model-conversion-"))
+		let dir: string | null = null
 		try {
+			dir = await mkdtemp(join(tmpdir(), "model-conversion-"))
 			const output = join(dir, "model.glb")
 			await this.convert(output)
 			this.set({ message: "Storing the converted model", state: "working" })
@@ -155,7 +157,7 @@ export class ModelConversion {
 				state: "failed",
 			})
 		} finally {
-			await rm(dir, { force: true, recursive: true })
+			if (dir) await rm(dir, { force: true, recursive: true })
 		}
 	}
 
@@ -226,22 +228,19 @@ export class ModelConversion {
 	}
 }
 
-/** Stream a response body to a file, giving up past OUTPUT_LIMIT rather than filling the disk. */
-async function streamTo(body: ReadableStream<Uint8Array>, target: string): Promise<void> {
-	const reader = body.getReader()
-	const file = createWriteStream(target)
+/** The body's chunks, giving up past OUTPUT_LIMIT rather than filling the disk. */
+async function* limited(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
 	let received = 0
-	try {
-		for (let read = await reader.read(); !read.done; read = await reader.read()) {
-			received += read.value.byteLength
-			if (received > OUTPUT_LIMIT) throw failure(`The converted model is over ${OUTPUT_LIMIT / 1024 / 1024 / 1024} GB.`)
-			if (!file.write(read.value)) await once(file, "drain")
-		}
-	} finally {
-		await reader.cancel().catch(() => undefined)
-		file.end()
-		await once(file, "close")
+	for await (const chunk of body) {
+		received += chunk.byteLength
+		if (received > OUTPUT_LIMIT) throw failure(`The converted model is over ${OUTPUT_LIMIT / 1024 / 1024 / 1024} GB.`)
+		yield chunk
 	}
+}
+
+/** Stream a response body to a file. `pipeline` settles on a write error (a full disk) as well as a read one, which waiting on the file's own events does not. */
+export async function streamTo(body: ReadableStream<Uint8Array>, target: string): Promise<void> {
+	await pipeline(limited(body), createWriteStream(target))
 }
 
 async function store(from: string, to: string): Promise<void> {
