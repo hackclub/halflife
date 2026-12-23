@@ -1,5 +1,7 @@
 import "server-only"
 import {
+	type AirtableConfig,
+	AirtableError,
 	AirtableListSchema,
 	type AirtableRecord,
 	AirtableRecordSchema,
@@ -157,6 +159,22 @@ export interface DrainResult {
 	updated: number
 }
 
+/** Patch one signup's row by id. False when the row has since been deleted or merged away, so the caller finds or makes it by email. */
+async function patchRsvp(config: AirtableConfig, recordId: string, fields: { [_: string]: unknown }): Promise<boolean> {
+	try {
+		await withRateLimitRetry("updateRsvp", () =>
+			airtableFetch(AirtableRecordSchema, config, `${RSVP.tableId}/${recordId}`, {
+				body: JSON.stringify({ fields }),
+				method: "PATCH",
+			}),
+		)
+		return true
+	} catch (err) {
+		if (err instanceof AirtableError && err.isRowGone) return false
+		throw err
+	}
+}
+
 /**
  * Push buffered RSVPs upstream. Idempotent and safe to run on a schedule: anything that fails stays unsynced with an incremented attempt count, and the partial index on createdAt over the unsynced rows finds them in the order they are drained.
  *
@@ -216,17 +234,11 @@ export async function drainRsvpBuffer(limit = 50, opts: { dryRun?: boolean } = {
 			}
 			if (row.userId && !writable.has(fieldKey(RSVP.fields.userId))) result.skippedUserId++
 
-			let recordId = row.airtableRecordId
-			if (recordId) {
-				// Once the row exists upstream, updates are a patch by id rather than a formula search.
-				await withRateLimitRetry("updateRsvp", () =>
-					airtableFetch(AirtableRecordSchema, config, `${RSVP.tableId}/${recordId}`, {
-						body: JSON.stringify({ fields }),
-						method: "PATCH",
-					}),
-				)
-				result.updated++
-			} else {
+			// Once the row exists upstream, updates are a patch by id rather than a formula search.
+			let recordId =
+				row.airtableRecordId && (await patchRsvp(config, row.airtableRecordId, fields)) ? row.airtableRecordId : null
+			if (recordId) result.updated++
+			else {
 				const upserted = await withRateLimitRetry("upsertRsvp", () =>
 					airtableFetch(AirtableUpsertSchema, config, RSVP.tableId, {
 						body: JSON.stringify({
@@ -242,12 +254,22 @@ export async function drainRsvpBuffer(limit = 50, opts: { dryRun?: boolean } = {
 				else result.created++
 			}
 
-			await db.orm.public.RsvpBuffer.where({ id: row.id }).updateFirst({
+			// Only if the row still holds what was sent: an account made during the request queues its user id here, and marking that synced would lose it.
+			const settled = await db.orm.public.RsvpBuffer.where({
+				airtableRecordId: row.airtableRecordId,
+				finishedAccountCreation: row.finishedAccountCreation,
+				id: row.id,
+				userId: row.userId,
+			}).updateAndCount({
 				airtableRecordId: recordId,
 				lastSyncError: null,
 				syncedAt: formatDbTimestamp(new Date()),
 				syncedToAirtable: true,
 			})
+			if (settled === 0 && recordId)
+				await db.orm.public.RsvpBuffer.where({ airtableRecordId: null, id: row.id }).updateAll({
+					airtableRecordId: recordId,
+				})
 		} catch (err) {
 			result.failed++
 			// Prisma 8 has no increment: one raw statement rather than read-modify-write, so concurrent drains cannot lose an attempt.
