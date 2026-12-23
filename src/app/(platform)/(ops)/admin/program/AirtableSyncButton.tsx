@@ -14,3 +14,17 @@ export function AirtableSyncButton({ phase, themeProjectId }: Readonly<{ phase: 
 		<ActionButton action={() => rpc.admin.syncThemeProjectToAirtable({ id: themeProjectId, phase })} label="Retry" />
 	)
 }
+
+/** Send one review decision to Airtable again, or take a checked approval off the list. */
+export function DecisionRetryButton({
+	checkOnly,
+	phase,
+	themeProjectId,
+}: Readonly<{ checkOnly: boolean; phase: Phase; themeProjectId: string }>) {
+	return (
+		<ActionButton
+			action={() => rpc.admin.retryReviewDecision({ id: themeProjectId, phase })}
+			label={checkOnly ? "Mark checked" : "Retry"}
+		/>
+	)
+}
