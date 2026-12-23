@@ -176,11 +176,11 @@ export class RepoFiles {
 		if (!head) return null
 		const day = since ? since.toISOString().slice(0, 10) : "all"
 		const size = this.commitPage
-		return cached(`commits:${this.repo}:${head.sha}:${day}`, SNAPSHOT_TTL_MS, async () => {
-			const commits: CommitEntry[] = []
+		const commits: CommitEntry[] = []
+		const history = await cached(`commits:${this.repo}:${head.sha}:${day}`, SNAPSHOT_TTL_MS, async () => {
 			for (let page = 1; page <= COMMIT_PAGES; page++) {
 				const batch = await this.fetchCommits(head.sha, page)
-				if (!batch) return commits.length > 0 ? { commits, complete: false } : null
+				if (!batch) return null
 				for (const raw of batch) commits.push(this.parseCommit(raw))
 				if (batch.length < size) return { commits, complete: true }
 				const last = commits.at(-1)?.date
@@ -188,6 +188,8 @@ export class RepoFiles {
 			}
 			return { commits, complete: false }
 		})
+		// A page that failed to load leaves a short list: shown this time, but not kept for the day.
+		return history ?? (commits.length > 0 ? { commits, complete: false } : null)
 	}
 
 	compare(
