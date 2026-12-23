@@ -65,7 +65,13 @@ async function handleHelpMessage(event: SlackEvent) {
 	if (event.subtype && event.subtype !== "file_share") return
 	if (!event.user || !event.ts || !event.channel) return
 
-	const permalink = await getPermalink(event.channel, event.ts)
+	// Best-effort: the delivery is already claimed and acknowledged, so a throw here would lose the question for good.
+	let permalink: string | null = null
+	try {
+		permalink = await getPermalink(event.channel, event.ts)
+	} catch (err) {
+		console.error(`[slack] failed to read the permalink for ${event.ts}:`, err)
+	}
 
 	const ref: TicketRef = {
 		authorId: event.user,
