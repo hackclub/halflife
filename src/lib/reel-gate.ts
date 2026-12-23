@@ -82,6 +82,14 @@ export async function getOwedReelKeys(userId: string): Promise<string[]> {
 		if (p.checkpointKey && REDOABLE.test(p.checkpointKey)) projectByKey.set(p.checkpointKey, p.themeProjectId)
 	if (projectByKey.size === 0) return []
 
+	// A wiped project's reels are owed to nobody: holding the trail for one would ask for a reel of work that no longer exists.
+	const projectIds = [...new Set([...projectByKey.values()].filter(id => id !== null))]
+	const standing = await db.orm.public.ThemeProject.where({ deletedAt: null, userId })
+		.where(project => project.id.in(projectIds))
+		.select("id")
+		.all()
+	const standingIds = new Set(standing.map(project => project.id))
+
 	const live = await db.orm.public.Post.where({ deletedAt: null, userId })
 		.where(post => post.checkpointKey.in([...projectByKey.keys()]))
 		.select("checkpointKey")
@@ -91,7 +99,8 @@ export async function getOwedReelKeys(userId: string): Promise<string[]> {
 	const owed: string[] = []
 	// Only a reel that can still be re-recorded holds anything up.
 	for (const [key, projectId] of projectByKey)
-		if (projectId && (await reelLockReason(userId, projectId, key)) === null) owed.push(key)
+		if (projectId && standingIds.has(projectId) && (await reelLockReason(userId, projectId, key)) === null)
+			owed.push(key)
 
 	return owed.toSorted()
 }

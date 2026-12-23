@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, mock, test } from "bun:test"
-import { PostStatus } from "@/lib/enums"
+import { PostStatus, Theme } from "@/lib/enums"
 
 /**
  * Deleting, owing and restoring reels against real rows.
@@ -19,6 +19,7 @@ void mock.module("@/lib/uploads/r2", () => ({
 	},
 }))
 const { deleteOwnPost, restoreComment, restorePost } = await import("@/lib/feed-moderation")
+const { getOwedReelKeys } = await import("@/lib/reel-gate")
 const { default: db } = await import("@/lib/prisma8")
 const { DAY_MS, formatDbTimestamp } = await import("@/lib/time")
 
@@ -52,6 +53,15 @@ describe.skipIf(!scratch)("maker reels", () => {
 		const post = await reel(key("alone"))
 		await deleteOwnPost(post.id, userId)
 		expect(removed).toContain(key("alone"))
+	})
+
+	test("a wiped project's deleted reel is not owed", async () => {
+		const project = await db.orm.public.ThemeProject.create({ theme: Theme.PCB, title: "PCB", userId })
+		const post = await reel(key("idea"), { checkpointKey: "w1-reel-idea", themeProjectId: project.id })
+		await deleteOwnPost(post.id, userId)
+		expect(await getOwedReelKeys(userId)).toEqual(["w1-reel-idea"])
+		await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({ deletedAt: now })
+		expect(await getOwedReelKeys(userId)).toEqual([])
 	})
 
 	test("a banned author's reel and comment cannot be restored one by one", async () => {
