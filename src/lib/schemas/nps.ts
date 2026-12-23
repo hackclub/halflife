@@ -13,21 +13,9 @@ const npsText = boundedText(2000)
 	.nullable()
 
 /**
- * The dashboard NPS score, asked first and blocking. The three text answers ride along optionally and are also asked again later, optionally, from the follow-up.
+ * The dashboard NPS form: a 0-10 score and the text answers. Every one is optional, but a form with nothing in it is not an answer.
  */
 export const npsSubmitSchema = z
-	.object({
-		howDoingWell: npsText,
-		howHear: npsText,
-		howImprove: npsText,
-		howLikelyRecommend: z.number().int().min(0).max(10),
-	})
-	.strict()
-
-/**
- * The optional follow-up texts, asked after the score. The form sends at least one text, though this schema still accepts an empty body; the score may be revised alongside them.
- */
-export const npsTextsSubmitSchema = z
 	.object({
 		howDoingWell: npsText,
 		howHear: npsText,
@@ -35,5 +23,9 @@ export const npsTextsSubmitSchema = z
 		howLikelyRecommend: z.number().int().min(0).max(10).optional(),
 	})
 	.strict()
+	.refine(
+		answer => answer.howLikelyRecommend !== undefined || answer.howDoingWell || answer.howHear || answer.howImprove,
+		"Answer at least one question",
+	)
 
-export type NpsTextsSubmit = z.output<typeof npsTextsSubmitSchema>
+export type NpsSubmit = z.output<typeof npsSubmitSchema>

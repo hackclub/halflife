@@ -1,4 +1,4 @@
-import { DAY_MS, HOUR_MS } from "@/lib/time"
+import { DAY_MS } from "@/lib/time"
 
 /**
  * The programme's Net Promoter Score, from the answers the dashboard prompt collects.
@@ -142,16 +142,8 @@ export const npsRoundLabel = (round: NpsRound): string => `Round ${round}`
 /** An answer's key in the NPS table: its round and an id, so each person answers each round once and the app can upsert on it. */
 export const npsRoundKey = (round: NpsRound, id: string): string => `${round}:${id}`
 
-/** How long after the score the corner card offering the text answers can be dismissed. */
-export const NPS_DISMISS_AFTER_MS = 12 * HOUR_MS
-
-/** Whether the corner card can be dismissed yet. A score with no usable time can be: nothing says it is recent. */
-export const canDismissNpsCard = (scoredAt: number | null, now: number): boolean =>
-	scoredAt === null || now - scoredAt >= NPS_DISMISS_AFTER_MS
-
 /** The fields of one NPS row the gate reads. Every one may be missing or hold something the table should not, so each is checked. */
 export interface NpsAnswer {
-	answeredAt?: unknown
 	howDoingWell: unknown
 	howImprove: unknown
 	score: unknown
@@ -161,13 +153,11 @@ export interface NpsAnswer {
 const hasText = (value: unknown): boolean => typeof value === "string" && value.trim().length > 0
 
 /**
- * Where a person stands in the two-step flow, from their row. A row holding a score number – 0 counts – has answered the first step, and a row holding either text has answered the second. No row means nothing answered yet.
+ * Where a person stands in the round, from their row: the score they gave, if any, and whether they have written either text answer. No row means nothing answered yet.
  */
-export function npsStateOf(answer: NpsAnswer | null): { score: number | null; scoredAt?: number; textsDone: boolean } {
+export function npsStateOf(answer: NpsAnswer | null): { score: number | null; textsDone: boolean } {
 	if (!answer) return { score: null, textsDone: false }
-	const scoredAt = typeof answer.answeredAt === "string" ? Date.parse(answer.answeredAt) : Number.NaN
 	return {
-		...(Number.isNaN(scoredAt) ? {} : { scoredAt }),
 		score: typeof answer.score === "number" ? answer.score : null,
 		textsDone: hasText(answer.howDoingWell) || hasText(answer.howImprove),
 	}

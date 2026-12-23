@@ -63,11 +63,7 @@ export function installProfileMocks(): void {
 	}))
 	void mock.module("@/lib/airtable/nps", () => ({
 		readNpsState: () => Promise.resolve(profileState.npsState),
-		writeNpsScore: (userId: string, score: number) => {
-			profileState.npsWrites.push({ score, userId })
-			return Promise.resolve(profileState.npsSkipped ? { skipped: "unconfigured" } : {})
-		},
-		writeNpsTexts: (userId: string, data: unknown) => {
+		writeNpsAnswer: (userId: string, data: unknown) => {
 			profileState.npsWrites.push({ data, userId })
 			return Promise.resolve(profileState.npsSkipped ? { skipped: "unconfigured" } : {})
 		},

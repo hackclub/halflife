@@ -29,7 +29,7 @@ import {
 } from "@/lib/nps"
 import { getUserRoles, hasRole } from "@/lib/permissions"
 import db from "@/lib/prisma8"
-import type { NpsTextsSubmit } from "@/lib/schemas/nps"
+import type { NpsSubmit } from "@/lib/schemas/nps"
 import { parseDbTimestamp } from "@/lib/time"
 
 const NPS = NPS_RESPONSES.fields
@@ -96,7 +96,7 @@ async function joinedWithinDay(userId: string): Promise<boolean> {
 /**
  * Whether the account has done anything on Half Life yet: a journal session, a hand-in, or a posted reel.
  *
- * Account age was the only gate before, and it let through everyone who signed up, finished setup, and never journalled – then scored a programme they had not used, behind a modal they could not dismiss. Onboarding completion deliberately does not count: the first devlog is the first use the prompt has anything to ask about.
+ * Account age was the only gate before, and it let through everyone who signed up, finished setup, and never journalled – then scored a programme they had not used. Onboarding completion deliberately does not count: the first devlog is the first use the prompt has anything to ask about.
  */
 async function hasUsedHalfLife(userId: string): Promise<boolean> {
 	const [foundSession, foundSubmission, foundPost] = await Promise.all([
@@ -141,9 +141,9 @@ async function findRoundRow(config: AirtableConfig, userId: string): Promise<Air
 export type NpsState = ReturnType<typeof npsStateOf> | { skipped: string }
 
 /**
- * Where the caller stands in the current round. The score gates the dashboard, and the corner card offers the texts until one of them is saved.
+ * Where the caller stands in the current round. The dashboard's corner card offers the form until a text answer is saved.
  *
- * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped rather than blocking when Airtable is unconfigured or unreachable, so a broken table never parks anyone behind a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is. Admins are never asked, so staff testing the trail do not answer for participants.
+ * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped when Airtable is unconfigured or unreachable, so nobody fills in a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is. Admins are never asked, so staff testing the trail do not answer for participants.
  */
 export async function readNpsState(userId: string): Promise<NpsState> {
 	if (await isAdmin(userId)) return { skipped: "admin" }
@@ -155,7 +155,6 @@ export async function readNpsState(userId: string): Promise<NpsState> {
 		const row = await findRoundRow(config, userId)
 		if (!row) return npsStateOf(null)
 		return npsStateOf({
-			answeredAt: row.fields[fieldKey(NPS.answeredAt)],
 			howDoingWell: row.fields[fieldKey(NPS.howDoingWell)],
 			howImprove: row.fields[fieldKey(NPS.howImprove)],
 			score: row.fields[fieldKey(NPS.score)],
@@ -171,7 +170,7 @@ type SaveResult = { updated: boolean } | { skipped: string }
 /**
  * Upsert the caller's row for the current round. The key makes a repeat save update the same row rather than add one, and only the fields passed are written, so a text save never clears the score.
  */
-async function saveAnswer(userId: string, fields: { [_: string]: unknown }, operation: string): Promise<SaveResult> {
+async function saveAnswer(userId: string, fields: { [_: string]: unknown }): Promise<SaveResult> {
 	const config = getAirtableConfig()
 	if (!config) return { skipped: "not_configured" }
 	const email = await userEmail(userId)
@@ -183,7 +182,7 @@ async function saveAnswer(userId: string, fields: { [_: string]: unknown }, oper
 		...(email ? { [fieldKey(NPS.email)]: email } : {}),
 		...fields,
 	}
-	await withRateLimitRetry(operation, () =>
+	await withRateLimitRetry("saveNpsAnswer", () =>
 		airtableFetch(AirtableUpsertSchema, config, encodeURIComponent(NPS_RESPONSES.tableId), {
 			body: JSON.stringify({
 				performUpsert: { fieldsToMergeOn: [fieldKey(NPS.key)] },
@@ -196,16 +195,12 @@ async function saveAnswer(userId: string, fields: { [_: string]: unknown }, oper
 	return { updated: true }
 }
 
-/** Save the score – the blocking first step. The time it is saved becomes the answer's "Answered at". */
-export const writeNpsScore = (userId: string, score: number): Promise<SaveResult> =>
-	saveAnswer(
-		userId,
-		{ [fieldKey(NPS.score)]: score, [fieldKey(NPS.answeredAt)]: new Date().toISOString() },
-		"updateNpsScore",
-	)
-
-/** Save the follow-up texts and any revised score. Blank answers are dropped, so an all-empty submit is a successful no-op. */
-export function writeNpsTexts(userId: string, values: NpsTextsSubmit): Promise<SaveResult> {
+/**
+ * Save the answers given. Only those are written, so an answer from an earlier visit is kept.
+ *
+ * "Answered at" is the time a score was chosen, so it is only set with one: writing a text beside an older score does not make the score look new.
+ */
+export function writeNpsAnswer(userId: string, values: NpsSubmit): Promise<SaveResult> {
 	const fields: { [_: string]: unknown } = {}
 	const doingWell = values.howDoingWell?.trim()
 	if (doingWell) fields[fieldKey(NPS.howDoingWell)] = doingWell
@@ -213,7 +208,9 @@ export function writeNpsTexts(userId: string, values: NpsTextsSubmit): Promise<S
 	if (improve) fields[fieldKey(NPS.howImprove)] = improve
 	const hear = values.howHear?.trim()
 	if (hear) fields[fieldKey(NPS.howHear)] = hear
-	if (values.howLikelyRecommend !== undefined) fields[fieldKey(NPS.score)] = values.howLikelyRecommend
-	if (Object.keys(fields).length === 0) return Promise.resolve({ updated: true })
-	return saveAnswer(userId, fields, "updateNpsTexts")
+	if (values.howLikelyRecommend !== undefined) {
+		fields[fieldKey(NPS.score)] = values.howLikelyRecommend
+		fields[fieldKey(NPS.answeredAt)] = new Date().toISOString()
+	}
+	return saveAnswer(userId, fields)
 }

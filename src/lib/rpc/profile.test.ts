@@ -90,17 +90,17 @@ describe("nps", () => {
 		expect(await client.me.npsState()).toEqual({ score: null, skipped: "unconfigured", textsDone: true })
 	})
 
-	test("submitNpsScore saves the score alone, and a skip refuses UNAVAILABLE", async () => {
-		expect(await client.me.submitNpsScore({ howLikelyRecommend: 9 })).toEqual({ saved: true })
-		expect(profileState.npsWrites).toEqual([{ score: 9, userId: "user-admin" }])
+	test("submitNps saves what was given, and a skip refuses UNAVAILABLE", async () => {
+		expect(await client.me.submitNps({ howLikelyRecommend: 9 })).toEqual({ saved: true })
+		expect(await client.me.submitNps({ howDoingWell: "The trail is great" })).toEqual({ saved: true })
+		expect(profileState.npsWrites).toEqual([
+			{ data: { howLikelyRecommend: 9 }, userId: "user-admin" },
+			{ data: { howDoingWell: "The trail is great" }, userId: "user-admin" },
+		])
 
 		profileState.npsSkipped = true
-		const err = await capture(() => client.me.submitNpsScore({ howLikelyRecommend: 9 }))
+		const err = await capture(() => client.me.submitNps({ howLikelyRecommend: 9 }))
 		expect(orpcCode(err)).toBe("UNAVAILABLE")
-	})
-
-	test("submitNpsTexts saves the follow-up", async () => {
-		expect(await client.me.submitNpsTexts({ howDoingWell: "The trail is great" })).toEqual({ saved: true })
 	})
 })
 

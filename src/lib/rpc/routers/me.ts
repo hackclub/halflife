@@ -1,4 +1,4 @@
-import { readNpsState, writeNpsScore, writeNpsTexts } from "@/lib/airtable/nps"
+import { readNpsState, writeNpsAnswer } from "@/lib/airtable/nps"
 import { requireAppBaseUrl } from "@/lib/app-url"
 import { AuditAction, requestInfo } from "@/lib/audit"
 import { avatarUrl } from "@/lib/avatar"
@@ -14,7 +14,7 @@ import { isTimeZone } from "@/lib/program"
 import { logGateAuditTx } from "@/lib/rpc/router-helpers"
 import { sessionProcedure, writeProcedure } from "@/lib/rpc/server"
 import { setGoalSchema } from "@/lib/schemas/goal"
-import { npsSubmitSchema, npsTextsSubmitSchema } from "@/lib/schemas/nps"
+import { npsSubmitSchema } from "@/lib/schemas/nps"
 import { timezonePreferenceSchema } from "@/lib/schemas/timezone"
 import { addressReminderNeeded } from "@/lib/shipping-address"
 import { normalizeEmail, recordSignup } from "@/lib/site/signups"
@@ -25,7 +25,7 @@ import { parseNullableTimestamp } from "@/lib/time"
  *
  * The guard split is the routes' own, deliberately uneven: the profile, both reminder checks and the NPS state are read procedures a suspended maker may still call, while timezone sync, NPS writes, the referral link and the goal are writes. The referral link stays a write procedure with no input – reading it assigns a code and writes the signup list, and that side effect must stay behind the same POST-shaped call every other write is behind, never a navigable read.
  *
- * The NPS skipped answers are preserved exactly: on reads a skip is a 200-shaped answer the modal treats as "nothing to ask", on writes it is the `UNAVAILABLE` refusal. A form that cannot save must never park a maker behind a modal that cannot be dismissed.
+ * The NPS skipped answers are preserved exactly: on reads a skip is a 200-shaped answer the prompt treats as "nothing to ask", on writes it is the `UNAVAILABLE` refusal.
  */
 
 export const meRouter = {
@@ -70,7 +70,7 @@ export const meRouter = {
 		needed: await identityReminderNeeded(context.gate.user.id),
 	})),
 
-	/** Where the caller stands in the two-step NPS flow. */
+	/** Where the caller stands in the NPS round. */
 	npsState: sessionProcedure.handler(async ({ context }) => {
 		const state = await readNpsState(context.gate.user.id)
 		if ("skipped" in state) return { score: null, skipped: state.skipped, textsDone: true }
@@ -171,17 +171,9 @@ export const meRouter = {
 		needed: await addressReminderNeeded(context.gate.user.id),
 	})),
 
-	/** Save the NPS score – the blocking first step. */
-	submitNpsScore: writeProcedure.input(npsSubmitSchema).handler(async ({ context, input }) => {
-		const result = await writeNpsScore(context.gate.user.id, input.howLikelyRecommend)
-		if ("skipped" in result)
-			throw new HttpError("UNAVAILABLE", "Your score couldn't be saved right now. Try again in a moment.")
-		return { saved: true }
-	}),
-
-	/** Save the NPS follow-up texts and any revised score – the blocking second step. */
-	submitNpsTexts: writeProcedure.input(npsTextsSubmitSchema).handler(async ({ context, input }) => {
-		const result = await writeNpsTexts(context.gate.user.id, input)
+	/** Save the NPS form: whichever of the score and the text answers were given. */
+	submitNps: writeProcedure.input(npsSubmitSchema).handler(async ({ context, input }) => {
+		const result = await writeNpsAnswer(context.gate.user.id, input)
 		if ("skipped" in result)
 			throw new HttpError("UNAVAILABLE", "Your feedback couldn't be saved right now. Try again in a moment.")
 		return { saved: true }
