@@ -4,6 +4,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { FeedItem } from "@/lib/feed"
 import { prefersStill } from "@/lib/reduced-motion"
 import { rpc } from "@/lib/rpc/client"
+import { measured } from "./duration"
 import { notePlaying, noteStopped, playExclusive } from "./ReelCard"
 
 export interface SlidePlayer {
@@ -27,12 +28,6 @@ export interface SlidePlayer {
  *
  * Playback follows `active` and nothing else. The page decides which slide is current; the slide plays when it is, from the top, and stops when it is not.
  */
-/** A length the browser or the record has, or null: zero and NaN (not yet known) count as missing, as they did under `||`. */
-function measured(seconds: number | null | undefined): number | null {
-	if (!seconds) return null
-	return seconds
-}
-
 export function useSlidePlayer({
 	active,
 	muted,
@@ -135,17 +130,22 @@ export function useSlidePlayer({
 
 	function seekTo(clientX: number, track: HTMLElement) {
 		const el = video.current
-		if (!el?.duration) return
+		const total = measured(el?.duration) ?? measured(reel.durationSeconds)
+		if (!el || total === null) return
 		const box = track.getBoundingClientRect()
 		const f = Math.min(1, Math.max(0, (clientX - box.left) / box.width))
-		el.currentTime = f * el.duration
+		el.currentTime = f * total
 		if (fill.current) fill.current.style.transform = `scaleX(${f})`
-		setTime({ now: el.currentTime, total: el.duration })
+		setTime({ now: el.currentTime, total })
 	}
 
 	return {
 		fill,
-		handleLoadedMetadata: e => setTime({ now: e.currentTarget.currentTime, total: e.currentTarget.duration }),
+		handleLoadedMetadata: e =>
+			setTime({
+				now: e.currentTarget.currentTime,
+				total: measured(e.currentTarget.duration) ?? measured(reel.durationSeconds) ?? 0,
+			}),
 		handlePause: e => {
 			noteStopped(e.currentTarget)
 			setPlaying(false)
