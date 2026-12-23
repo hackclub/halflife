@@ -6,6 +6,7 @@ import { saveUnifiedReview } from "@/lib/review-platform/unified"
 import { reviewClaimsRouter } from "@/lib/rpc/routers/review-claims"
 import { reviewDecisionsRouter } from "@/lib/rpc/routers/review-decisions"
 import { reviewDisputesRouter } from "@/lib/rpc/routers/review-disputes"
+import { reviewHistoryRouter } from "@/lib/rpc/routers/review-history"
 import { reviewHoursRouter } from "@/lib/rpc/routers/review-hours"
 import { reviewNotesRouter } from "@/lib/rpc/routers/review-notes"
 import { reviewTelescreenRouter } from "@/lib/rpc/routers/review-telescreen"
@@ -55,6 +56,7 @@ export const reviewRouter = {
 	...reviewDisputesRouter,
 	...reviewDecisionsRouter,
 	...reviewTelescreenRouter,
+	...reviewHistoryRouter,
 
 	/**
 	 * T2: save an admin's fields for a website approval and write them to its Airtable row, or approve it, which also ticks `Automation - Submit to Unified YSWS`.
