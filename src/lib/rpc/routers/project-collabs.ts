@@ -397,6 +397,8 @@ export const projectCollabsRouter = {
 
 	/**
 	 * Switch the repo sync on or off. Turning it on writes the first commit before the setting takes, so a repo the token cannot push to is refused here rather than failing silently on every entry afterwards.
+	 *
+	 * When the repo already holds files the sync would replace and did not write, nothing happens and `replaces` names them. The maker agrees by sending the same request with `replace`.
 	 */
 	setRepoSync: writeProcedure.input(repoSyncSettingsSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
 		mustFound(await ownProjectQuery(db, context.gate.user.id, input.id).select("id").first(), "Project not found")
@@ -409,25 +411,33 @@ export const projectCollabsRouter = {
 				targetId: input.id,
 				targetType: "ThemeProject",
 			})
-			return getRepoSyncState(input.id, context.gate.user.id)
+			return { ...(await getRepoSyncState(input.id, context.gate.user.id)), replaces: [], synced: false }
 		}
 
 		if (!input.repo) throw new HttpError("VALIDATION_FAILED", "Pick a repository to sync to")
 
-		const { files, repo } = await enableRepoSync(input.id, context.gate.user.id, input.repo)
+		const { files, replaces, repo } = await enableRepoSync(
+			input.id,
+			context.gate.user.id,
+			input.repo,
+			input.replace ?? false,
+		)
+		if (replaces.length > 0)
+			return { ...(await getRepoSyncState(input.id, context.gate.user.id)), replaces, synced: false }
 
 		await logGateAudit(context.gate, {
 			action: AuditAction.USER_UPDATE_REPO_SYNC,
 			metadata: {
 				enabled: true,
 				files: files.map(f => ({ bytes: f.bytes, path: f.path })),
+				replaceAgreed: input.replace ?? false,
 				repo,
 			},
 			targetId: input.id,
 			targetType: "ThemeProject",
 		})
 
-		return { ...(await getRepoSyncState(input.id, context.gate.user.id)), synced: files.length > 0 }
+		return { ...(await getRepoSyncState(input.id, context.gate.user.id)), replaces, synced: files.length > 0 }
 	}),
 
 	/** Force a sync now: a different intent from switching it on or off, and (unlike the settings write) it records no audit. */

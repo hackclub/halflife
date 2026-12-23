@@ -137,6 +137,8 @@ export const REPO_URL_RE = /^(https?:\/\/)?[A-Za-z0-9.-]+\/[A-Za-z0-9._-]+(?:\/[
 export const repoSyncSettingsSchema = z
 	.object({
 		enabled: z.boolean(),
+		/** The maker has agreed to replace the files `setRepoSync` named. */
+		replace: z.boolean().optional(),
 		/** Required when turning it on, ignored when turning it off. */
 		repo: z.string().trim().regex(REPO_URL_RE, "Pick a repository to sync to").max(300).optional(),
 	})

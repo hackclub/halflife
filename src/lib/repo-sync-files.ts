@@ -224,6 +224,32 @@ function listsNoParts(current: string): boolean {
 	return csvRow(header) === csvRow(BOM_HEADER) && rows.every(([item]) => item === SHIPPING_ITEM)
 }
 
+/**
+ * The files already in a repo that turning the sync on would replace and that this project's sync did not write.
+ *
+ * The journal says whose it is. BOM.csv has no banner, so it goes by the journal beside it: a repo this project already syncs to holds both. A file the sync would leave as it is, or not touch at all, is not listed.
+ */
+export function filesReplaced(
+	projectId: string,
+	updates: readonly FileUpdate[],
+	current: { bom: string | null; journal: string | null },
+): string[] {
+	if (current.journal?.includes(`${GENERATED_MARK}${projectId}.`)) return []
+	const held = new Map([
+		[JOURNAL_PATH, current.journal],
+		[BOM_PATH, current.bom],
+	])
+	return updates
+		.filter(({ content, mayReplace, path }) => {
+			const text = held.get(path) ?? null
+			// A blank file, or a parts list with no parts, is nothing to lose.
+			if (text === null || text === content || text.trim() === "") return false
+			if (path === BOM_PATH && listsNoParts(text)) return false
+			return mayReplace?.(text) ?? true
+		})
+		.map(({ path }) => path)
+}
+
 /** BOM.csv for the sync's file set. A project with no parts yet never replaces a list already in the repo, which is often one the maker has still to import. */
 export function bomUpdate(items: BomLineForFile[], taxShippingUsd: number): FileUpdate {
 	const file = renderBom(items, taxShippingUsd)

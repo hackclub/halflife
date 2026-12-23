@@ -473,6 +473,30 @@ export async function defaultBranchOf(creds: ForgeCredentials, ref: RepoRef): Pr
 	return body.default_branch ?? "main"
 }
 
+/** The text of one file on a branch, or null when the repo has none there. An unreadable answer throws, so a caller never takes it for an absent file. */
+export async function readRepoFile(
+	creds: ForgeCredentials,
+	ref: RepoRef,
+	branch: string,
+	path: string,
+): Promise<string | null> {
+	const file = encodeURIComponent(path)
+	const at = encodeURIComponent(branch)
+	const res =
+		creds.forge.id === "gitlab"
+			? await call(creds, `projects/${encodeURIComponent(ref.fullName)}/repository/files/${file}/raw?ref=${at}`, {
+					method: "GET",
+				})
+			: await call(creds, `repos/${ref.fullName}/contents/${file}?ref=${at}`, {
+					// The raw form, because the default one leaves the content out of a file over 1 MB.
+					headers: { Accept: "application/vnd.github.raw+json" },
+					method: "GET",
+				})
+	if (res.status === 404) return null
+	if (!res.ok) await throwForgeError(creds.forge, res)
+	return res.text()
+}
+
 /* ── GitHub ─────────────────────────────────────────────────────────────── */
 
 async function commitGitHub(
