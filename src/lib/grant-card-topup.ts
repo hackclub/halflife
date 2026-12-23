@@ -1,12 +1,13 @@
 import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
+import { sleep } from "@/lib/concurrency"
 import { getTierOrThrow, isTierId } from "@/lib/config/tiers"
 import { appendLedgerEntry, type Balances, CoinBucket, getBalances, lockUserCredit } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, type Phase } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { chooseProjectCard, earlierCardSpendCents, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
 import { isIdentityVerified } from "@/lib/hca-profile"
-import { readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
+import { isHcbRefusal, readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
 import { PRE_ACTIVATION_STATUS } from "@/lib/hcb-buffer-topups"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { withCardTopUpLock } from "@/lib/locks"
@@ -264,18 +265,24 @@ export type GrantCardTopUpSend =
 	| { error: string; landed: false }
 	| { error: string; landed: null; note: string }
 
+/** How long to wait before each read back of a lost response. HCB can finish a top-up after the request has timed out, so one early read is not enough. */
+const READ_BACK_DELAYS_MS = [0, 2000, 3000, 5000]
+
 /**
  * Send one top-up to HCB and say what landed. Shared by the design and prize top-ups.
  *
- * A refusal or a lost response is read back: a grant at or past `grantedAfterCents` landed, one still at `grantedCents` did not, and any other amount is unknown.
+ * A 4xx is HCB refusing it. Any other failure is read back over about ten seconds: a grant at or past `grantedAfterCents` landed, one still at `grantedCents` on the last read did not, and any other answer is unknown.
  */
-export async function sendGrantCardTopUp(input: {
-	amountCents: number
-	cardEmail: string
-	grantHashid: string
-	grantedAfterCents: number
-	grantedCents: number
-}): Promise<GrantCardTopUpSend> {
+export async function sendGrantCardTopUp(
+	input: {
+		amountCents: number
+		cardEmail: string
+		grantHashid: string
+		grantedAfterCents: number
+		grantedCents: number
+	},
+	pause: (ms: number) => Promise<void> = sleep,
+): Promise<GrantCardTopUpSend> {
 	try {
 		const answered = await topUpCardGrant(fullGrantId(input.grantHashid), input.amountCents)
 		const ownerChanged = answered.ownerEmail !== null && !sameEmail(answered.ownerEmail, input.cardEmail)
@@ -286,15 +293,20 @@ export async function sendGrantCardTopUp(input: {
 			transactionId: answered.transactionId,
 		}
 	} catch (err) {
-		const after = await readCardGrantSpend(fullGrantId(input.grantHashid)).catch(() => null)
-		const afterAmount = after?.amountCents ?? null
-		if (afterAmount !== null && afterAmount >= input.grantedAfterCents)
-			return { error: null, landed: true, note: "Landed although HCB's response was lost", transactionId: null }
-		if (afterAmount === input.grantedCents)
-			return {
-				error: `${messageOf(err)}. No top-up landed and the maker's coins were refunded, so it is safe to retry`,
-				landed: false,
-			}
+		const notLanded = {
+			error: `${messageOf(err)}. No top-up landed and the maker's coins were refunded, so it is safe to retry`,
+			landed: false,
+		} as const
+		if (isHcbRefusal(err)) return notLanded
+		let afterAmount: number | null = null
+		for (const delay of READ_BACK_DELAYS_MS) {
+			await pause(delay)
+			const after = await readCardGrantSpend(fullGrantId(input.grantHashid)).catch(() => null)
+			afterAmount = after?.amountCents ?? null
+			if (afterAmount !== null && afterAmount >= input.grantedAfterCents)
+				return { error: null, landed: true, note: "Landed although HCB's response was lost", transactionId: null }
+		}
+		if (afterAmount === input.grantedCents) return notLanded
 		return {
 			error: `${messageOf(err)}. HCB could not confirm whether the top-up landed, and the maker's coins stay subtracted until someone checks the grant on HCB`,
 			landed: null,

@@ -329,12 +329,12 @@ Do not auto-retry the POST.
 
 #### Lost response reconciliation
 
-On timeout, network failure or 5xx:
+A 4xx is HCB refusing the create, so it is marked `FAILED` straight away. On timeout, network failure or 5xx:
 
 1. Call `listOrganizationCardGrants()`.
 2. Match on email, amount, purpose and `created_at` no earlier than the attempt minus five minutes.
 3. Exactly one match: mark `ISSUED` and record the HCB id.
-4. No match: mark `FAILED`, retryable.
+4. No match: mark `AMBIGUOUS` too, because HCB can finish a create after our request has timed out. **Check HCB** marks it `FAILED`, retryable, once five minutes have passed since the attempt and there is still no match.
 5. More than one match, a missing timestamp or an unreadable list: mark `AMBIGUOUS`.
 
 `AMBIGUOUS` requires a human or an explicit “Check again” action. It never becomes a retry.
@@ -531,7 +531,7 @@ A shop order can ask for its value as a card instead of shipping (`ShopDeliveryP
 
 - **Issue** claims a pending row under the buyer's credit lock, rechecks the order, the account and the HCB balance, creates the grant and records it. Recording the card marks the order fulfilled in the same transaction, so the buyer can no longer cancel it. Pressing Issue again resolves to the card already issued rather than making a second one.
 - **Check HCB** reconciles an ambiguous, failed or abandoned attempt the same way the project batch does. A failure that may have committed is never retried before the list has been read.
-- **Cancel** reads what the card has spent, then returns the remaining balance to the organisation and records the spend on the row. A cancelled shop card is not reissued automatically, so the part the buyer already spent cannot be paid twice. If nothing was spent, the order is reopened to pending, so it can be shipped, refunded or cancelled as usual. If anything was spent, the order stays fulfilled and an admin settles it.
+- **Cancel** reads what the card has spent, then returns the remaining balance to the organisation and records the spend on the row. A cancelled shop card is not reissued automatically, so the part the buyer already spent cannot be paid twice. If nothing was spent, the order is reopened to pending, so it can be shipped, refunded or cancelled as usual. If anything was spent, the order stays fulfilled and an admin settles it. Coins the buyer paid to top the card up come back in the same transaction when nothing was spent, to the pots that paid and once only. Coins for a top-up HCB could not confirm come back only if HCB's granted amount shows it landed. Otherwise they stay taken, and the cancel's audit row says how many (`topUpCoinsHeld`).
 
 The amount is the order's, not a BOM, so shop cards do not appear in the project preview, batch or CSV export. `claimedGrantIds` includes them, so a reconcile on either path cannot pair a shop grant with a project row or the other way round.
 
@@ -581,6 +581,6 @@ Sending is off until **Reissue refunds on returned grant cards** is ticked on `/
 
 A merchant refund can reach a grant after its maker has returned it. HCB sweeps what is left on a cancelled grant back to the organisation under its own system account, and the `hcb-buffer-sync` job then sends that amount to the maker as a new card with the returned card's email, purpose and instructions (`lib/grant-card-reissue`). Money still on the grant is not reissued until HCB has swept it. The step runs before the coin pass, which pays nothing on a project while its refund is owed. Coins the maker paid to top up the returned card are worked out as if the refund were still spent, both while it is owed and once it has gone out as a card, so the same money is never returned twice. The new row's `reissueOfId` names the returned one and is unique, so each returned card is reissued once; a reissued card that is returned and refunded is reissued in turn.
 
-Nothing is sent when the refund is under $1, was already paid as coins, the design is no longer approved, funding was declined, the maker is blocked from payouts or unverified, the project has another card, or HCB holds an active grant for the maker that the site did not issue. A create HCB refused is retried on the next run after reading HCB's grant list; an ambiguous one waits for a person. Shop cards and grants with no card row (issued by CSV before 29 Oct) are not reissued. `?dryRun=true` lists what would be sent under `reissues`.
+Nothing is sent when the refund is under $1, was already paid as coins, the design is no longer approved, funding was declined, the maker is blocked from payouts or unverified, the project has another card, or HCB holds an active grant for the maker that the site did not issue. A create that failed, whether HCB refused it or its answer was lost, is retried on a later run, at least ten minutes after the attempt and after reading HCB's grant list; an ambiguous one waits for a person. Shop cards and grants with no card row (issued by CSV before 29 Oct) are not reissued. `?dryRun=true` lists what would be sent under `reissues`.
 
 Because the sync does this, do not also pay such a refund by hand with a grant or a coin adjustment: a coin adjustment is not visible to the check.

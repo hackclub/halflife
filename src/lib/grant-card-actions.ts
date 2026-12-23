@@ -12,7 +12,13 @@ import {
 	refreshBatch,
 	toOutcome,
 } from "@/lib/grant-card-state"
-import { cancelCardGrant, listOrganizationCardGrants, readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb"
+import {
+	absenceIsSettled,
+	cancelCardGrant,
+	listOrganizationCardGrants,
+	readSpendBeforeCancel,
+	rereadSpendAfterCancel,
+} from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
@@ -35,9 +41,12 @@ export async function reconcileGrantCard(
 	if (row.status !== HcbGrantCardStatus.AMBIGUOUS && row.status !== HcbGrantCardStatus.FAILED)
 		throw new HttpError("CONFLICT", "Only an ambiguous or failed grant can be checked against HCB")
 
+	const attemptedAt = parseDbTimestamp(row.claimedAt ?? row.createdAt)
+	// Taken before the list is read, which is the moment the list speaks for.
+	const settled = absenceIsSettled(attemptedAt)
 	const reconciled = await reconcileAttemptAgainstList(await listOrganizationCardGrants(), {
 		amountCents: row.amountCents,
-		attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
+		attemptedAt,
 		email: row.email,
 		purpose: row.purpose ?? grantCardPurpose(),
 	})
@@ -59,6 +68,11 @@ export async function reconcileGrantCard(
 		)
 		await refreshBatch(row.batchId)
 		return toOutcome(row, HcbGrantCardStatus.ISSUED, null, grant.id)
+	}
+	if (reconciled.kind === "absent" && !settled && row.status === HcbGrantCardStatus.AMBIGUOUS) {
+		const reason = "HCB lists no matching grant yet, but the attempt can still land. Check again in a few minutes"
+		await markAmbiguous(row.id, reason)
+		return toOutcome(row, HcbGrantCardStatus.AMBIGUOUS, reason, null)
 	}
 	if (reconciled.kind === "absent") {
 		await markFailed(row.id, "No matching grant landed. It is safe to retry")

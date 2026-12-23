@@ -7,7 +7,13 @@ import type { HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 export type { CardGrantExpectation, HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
-export { CARD_GRANT_SKEW_MS, purposeMatches, reconcileCardGrantIssue } from "@/lib/hcb-reconcile"
+export {
+	absenceIsSettled,
+	CARD_GRANT_SKEW_MS,
+	isHcbRefusal,
+	purposeMatches,
+	reconcileCardGrantIssue,
+} from "@/lib/hcb-reconcile"
 
 /**
  * HCB's v4 API – the authenticated, write-capable one.
@@ -213,7 +219,10 @@ export async function topUpCardGrant(grantHashid: string, amountCents: number): 
 	})
 	if (!res.ok) {
 		const body = await res.text().catch(() => "")
-		throw new HttpError("INTERNAL", `HCB refused the top-up (${res.status})`, { detail: body.slice(0, 300) })
+		throw new HttpError("INTERNAL", `HCB refused the top-up (${res.status})`, {
+			detail: body.slice(0, 300),
+			hcbStatus: res.status,
+		})
 	}
 	const data = CardGrantBody.parse(await res.json())
 	return {

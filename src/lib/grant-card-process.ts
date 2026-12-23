@@ -29,6 +29,7 @@ import {
 	cancelCardGrant,
 	createCardGrant,
 	isHcbConfigured,
+	isHcbRefusal,
 	listOrganizationCardGrants,
 	reconcileCardGrantIssue,
 } from "@/lib/hcb"
@@ -39,7 +40,6 @@ import { notifyFundingIssued } from "@/lib/notifications"
 import { configuredOrigin } from "@/lib/origin"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
-import { isRecord } from "@/lib/unknown"
 
 /** A batch processes a handful at a time, so one request stays inside the route's own timeout. */
 export const GRANT_CARD_CHUNK_SIZE = 5
@@ -108,7 +108,6 @@ interface ProcessContext {
 	claimedGrants: Set<string>
 	cutoff: Date
 	isVerified(userId: string): Promise<boolean>
-	now: Date
 	request: { ip: string | null; userAgent: string | null }
 	titles: Map<string, string>
 }
@@ -134,12 +133,6 @@ interface SkippedCard {
 
 type Eligibility = PayableCard | SkippedCard
 
-function hcbStatusOf(err: unknown): number | null {
-	if (!(err instanceof HttpError) || !isRecord(err.details)) return null
-	const status = err.details.hcbStatus
-	return typeof status === "number" ? status : null
-}
-
 function identityVerifiedCheck(): (userId: string) => Promise<boolean> {
 	const verified = new Map<string, Promise<boolean>>()
 	return userId => {
@@ -163,8 +156,7 @@ export async function processCardGrantBatch(input: ProcessGrantCardBatchInput): 
 	if (!batch) throw new HttpError("NOT_FOUND", "Grant card batch not found")
 
 	const limit = Math.min(Math.max(input.limit ?? GRANT_CARD_CHUNK_SIZE, 1), 20)
-	const now = new Date()
-	const cutoff = new Date(now.getTime() - ABANDONED_CARD_ATTEMPT_MS)
+	const cutoff = new Date(Date.now() - ABANDONED_CARD_ATTEMPT_MS)
 	const candidates = await findCandidates(input.batchId, cutoff, limit)
 
 	const { ip, userAgent } = await requestInfo()
@@ -175,7 +167,6 @@ export async function processCardGrantBatch(input: ProcessGrantCardBatchInput): 
 		claimedGrants,
 		cutoff,
 		isVerified: identityVerifiedCheck(),
-		now,
 		request: { ip, userAgent },
 		titles: new Map(),
 	}
@@ -233,7 +224,8 @@ async function claimCandidate(candidate: CandidateRow, context: ProcessContext):
 		status: HcbGrantCardStatus.PENDING,
 	})
 		.where(row => or(row.claimedAt.isNull(), row.claimedAt.lt(formatDbTimestamp(context.cutoff))))
-		.updateAndCount({ claimedAt: formatDbTimestamp(context.now) })
+		// Timed per row, not per chunk: how long ago the create was sent decides when a missing grant counts as absent.
+		.updateAndCount({ claimedAt: formatDbTimestamp(new Date()) })
 	return claimed === 1
 }
 
@@ -416,10 +408,9 @@ async function recoverFailedCreate(
 	context: ProcessContext,
 ): Promise<GrantCardOutcome> {
 	const { candidate } = attempt
-	const status = hcbStatusOf(err)
 	const message = messageOf(err)
 	// A 4xx is HCB refusing the request, not losing its answer. A 5xx, timeout or network failure can have committed.
-	if (status !== null && status >= 400 && status < 500) {
+	if (isHcbRefusal(err)) {
 		await markFailed(candidate.id, message)
 		return toOutcome(candidate, HcbGrantCardStatus.FAILED, message, null)
 	}
@@ -458,11 +449,12 @@ async function recoverFailedCreate(
 			return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
 		}
 	}
-	if (reconciled.kind === "absent") {
-		await markFailed(candidate.id, `${message}. No matching grant landed`)
-		return toOutcome(candidate, HcbGrantCardStatus.FAILED, message, null)
-	}
-	await markAmbiguous(candidate.id, `${message}. Check the grant on HCB before retrying`)
+	// HCB can still finish a create it was slow to answer, so a grant it does not list yet is not a failure.
+	const next =
+		reconciled.kind === "absent"
+			? "HCB lists no matching grant yet. Check HCB again in a few minutes"
+			: "Check the grant on HCB before retrying"
+	await markAmbiguous(candidate.id, `${message}. ${next}`)
 	return toOutcome(candidate, HcbGrantCardStatus.AMBIGUOUS, message, null)
 }
 
