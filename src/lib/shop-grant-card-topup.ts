@@ -326,6 +326,8 @@ async function claimTopUp(item: ShopTopUpItem, actor: Actor | null): Promise<str
 			await lockKey(tx, `shop-grant-topup:${item.cardId}`)
 			return tx.orm.public.HcbShopGrantTopUp.create({
 				amountCents: item.amountCents,
+				// Written here rather than by the column's default, which follows the database's timezone: `settleAbandonedTopUps` compares it to a UTC time, and a local one could make a new attempt look old enough to send again.
+				createdAt: formatDbTimestamp(new Date()),
 				createdById: actor?.id ?? null,
 				fromCents: item.grantedCents,
 				grantHashid: item.grantHashid,
