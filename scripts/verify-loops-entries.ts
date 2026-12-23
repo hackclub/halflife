@@ -1,11 +1,5 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
-import {
-	AirtableListSchema,
-	type AirtableRecord,
-	airtableFetch,
-	getAirtableConfig,
-	withRateLimitRetry,
-} from "../src/lib/airtable/client"
+import { type AirtableRecord, getAirtableConfig, updateAirtableRows } from "../src/lib/airtable/client"
 import { LOOPS_FIELDS } from "../src/lib/airtable/loops"
 import { RSVP_TABLE_ID } from "../src/lib/airtable/schema"
 import { HoursSource } from "../src/lib/enums"
@@ -115,19 +109,14 @@ async function main(): Promise<void> {
 		)
 		return
 	}
-	for (let i = 0; i < matchedStale.length; i += 10) {
-		const batch = matchedStale.slice(i, i + 10)
-		await withRateLimitRetry("clearLastEntryAt", () =>
-			airtableFetch(AirtableListSchema, config, encodeURIComponent(RSVP_TABLE_ID), {
-				body: JSON.stringify({
-					records: batch.map(r => ({ fields: { [LOOPS_FIELDS.lastEntryAt]: null }, id: r.id })),
-					typecast: false,
-				}),
-				method: "PATCH",
-			}),
-		)
-	}
-	console.log(`Cleared lastEntryAt on ${matchedStale.length} matched stale rows.`)
+	const { failed, written } = await updateAirtableRows(
+		config,
+		RSVP_TABLE_ID,
+		matchedStale.map(r => ({ fields: { [LOOPS_FIELDS.lastEntryAt]: null }, id: r.id })),
+		"clearLastEntryAt",
+	)
+	console.log(`Cleared lastEntryAt on ${written} matched stale rows${failed > 0 ? `, ${failed} failed` : ""}.`)
+	if (failed > 0) process.exitCode = 1
 }
 
 await runBackfill(main)
