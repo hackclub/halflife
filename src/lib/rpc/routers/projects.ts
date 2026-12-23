@@ -12,6 +12,7 @@ import { scheduledWeekFor, themeForDesignWeek, WARMUP_THEME } from "@/lib/config
 import { Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { identityNeeded } from "@/lib/identity-reminder-needed"
+import { lockKey } from "@/lib/locks"
 import db from "@/lib/prisma8"
 import {
 	assertDesignOpen,
@@ -24,6 +25,7 @@ import {
 	projectEditLockReason,
 	SUBMISSIONS_CLOSED_MESSAGE,
 } from "@/lib/program"
+import { withoutReviewerIds } from "@/lib/project-access"
 import { deleteBlockReason } from "@/lib/project-delete"
 import { reopenedUntil, reopenProject } from "@/lib/project-reopen"
 import { createWarmupProject, ensureThemeProject } from "@/lib/provisioning"
@@ -92,18 +94,6 @@ const createWarmupSchema = z
 		title: boundedText(120, 1),
 	})
 	.strict()
-
-/**
- * The project row without its reviewer attribution columns.
- *
- * The IDs name the (often teen) reviewer who decided a phase, and nothing on the maker's side reads them – so no answer may carry them. Mirrors the stripper in the project detail GET route, which stays REST; keep the two in sync with any new reviewer-attribution column.
- */
-function withoutReviewerIds<T extends { buildReviewedById: string | null; designReviewedById: string | null }>(
-	project: T,
-): Omit<T, "buildReviewedById" | "designReviewedById"> {
-	const { buildReviewedById: _buildReviewer, designReviewedById: _designReviewer, ...safe } = project
-	return safe
-}
 
 export const projectsRouter = {
 	/**
@@ -194,6 +184,8 @@ export const projectsRouter = {
 		].filter(week => week >= 1 && week <= 10)
 
 		const deleted = await db.transaction(async tx => {
+			// The lock `createSession` holds, so an entry being saved is either swept up with the project or refused.
+			await lockKey(tx, `journal:${context.gate.user.id}`)
 			const fresh = await tx.orm.public.ThemeProject.where({
 				deletedAt: null,
 				id: input.id,

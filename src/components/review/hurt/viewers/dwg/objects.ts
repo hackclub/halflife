@@ -8,6 +8,7 @@ const BLOCK_HEADER = 49
 const MODEL_SPACE = 2
 const MAX_DEPTH = 16
 const MAX_PLACEMENTS = 10_000
+const MAX_INSERTS = 500_000
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
 const scratch = new DataView(new ArrayBuffer(8))
 
@@ -185,6 +186,7 @@ export class DwgObjects {
       else owned.set(owner, [handle])
     }
     let count = 0
+    let opened = 0
     const visit = (handle: number, matrix: number[], depth: number) => {
       if (!inserts.has(handle)) {
         if (placements.has(handle)) placements.get(handle)!.push(matrix)
@@ -192,10 +194,10 @@ export class DwgObjects {
         count++
         return
       }
-      if (depth >= MAX_DEPTH) return
+      if (depth >= MAX_DEPTH || ++opened > MAX_INSERTS) return
       const { block, transform } = this.insert(this.entity(handle), handle)
       for (const child of owned.get(block) ?? []) {
-        if (count >= MAX_PLACEMENTS) return
+        if (count >= MAX_PLACEMENTS || opened > MAX_INSERTS) return
         visit(child, compose(matrix, transform), depth + 1)
       }
     }

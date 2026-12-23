@@ -80,6 +80,7 @@ export async function listShopGrantCardBatch(): Promise<ShopGrantCardBatch> {
 		.orderBy([order => order.placedAt.asc(), order => order.id.asc()])
 		.select(
 			"deliveryPreference",
+			"fulfillmentStage",
 			"id",
 			"itemNameSnapshot",
 			"orderNumber",

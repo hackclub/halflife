@@ -11,6 +11,7 @@ import { withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db from "@/lib/prisma8"
+import { prizeTopUpNote } from "@/lib/prize-top-up-coins"
 import { buyerOwnerVerdict, prizeTopUpCoins } from "@/lib/shop-grant-card-topup-policy"
 
 /**
@@ -169,9 +170,9 @@ function prizeCharge(plan: PrizePlan): CoinCharge {
 	return {
 		coins: plan.chargedCoins,
 		makerId: plan.makerId,
-		note: `Prize card top-up of ${usd} for order #${plan.orderNumber}`,
+		note: `Prize card top-up of ${usd} ${prizeTopUpNote(plan.orderNumber)}`,
 		projectId: null,
-		refundNote: `Refund: the prize card top-up of ${usd} for order #${plan.orderNumber} did not land on HCB`,
+		refundNote: `Refund: the prize card top-up of ${usd} ${prizeTopUpNote(plan.orderNumber)} did not land on HCB`,
 		shortfall: balance =>
 			`This top-up costs ${plan.chargedCoins} coins, and the maker has ${balance}. Top up less, or not at all`,
 	}
@@ -181,8 +182,7 @@ function prizeCharge(plan: PrizePlan): CoinCharge {
 async function recordPrizeTopUp(
 	plan: PrizePlan,
 	admin: Admin,
-	transactionId: string | null,
-	note: string | null,
+	sent: { landed: boolean; note: string | null; transactionId: string | null },
 ): Promise<void> {
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(tx =>
@@ -198,11 +198,12 @@ async function recordPrizeTopUp(
 				fromCents: plan.grantedCents,
 				grantedAfterCents: plan.grantedAfterCents,
 				grantId: plan.grantHashid,
-				note,
+				landed: sent.landed,
+				note: sent.note,
 				orderNumber: plan.orderNumber,
 				ownerVerified: plan.ownerVerified,
 				scheduled: false,
-				transactionId,
+				transactionId: sent.transactionId,
 			},
 			targetId: plan.orderId,
 			targetType: "ShopOrder",
@@ -243,10 +244,10 @@ async function sendTopUp(target: PrizeCardTarget, amountCents: number, admin: Ad
 			await refundCoins(prizeCharge(plan), admin, debited)
 			throw new HttpError("INTERNAL", sent.error)
 		}
-		await recordPrizeTopUp(plan, admin, null, sent.note)
+		await recordPrizeTopUp(plan, admin, { landed: false, note: sent.note, transactionId: null })
 		throw new HttpError("CONFLICT", sent.error)
 	}
 
-	await recordPrizeTopUp(plan, admin, sent.transactionId, sent.note)
+	await recordPrizeTopUp(plan, admin, sent)
 	return { ...toPreview(plan), transactionId: sent.transactionId }
 }

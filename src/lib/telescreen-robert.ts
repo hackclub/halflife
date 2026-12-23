@@ -146,7 +146,8 @@ export async function refreshFromRobert(themeProjectId: string): Promise<void> {
 	await applyRobertProject(check, data.project)
 }
 
-async function applyRobertProject(check: CheckRow, data: RobertProject): Promise<void> {
+/** `updatedAt` keeps the row's own time: `findUnchecked` reads it as when a send last failed, and the sync runs more often than a failed send is retried. */
+async function applyRobertProject(check: CheckRow, data: RobertProject, updatedAt?: string): Promise<void> {
 	await db.orm.public.TelescreenCheck.where({ id: check.id }).updateFirst({
 		creditedSeconds: data.creditedSeconds ?? null,
 		outcomeAt: data.outcome?.at ?? null,
@@ -160,6 +161,7 @@ async function applyRobertProject(check: CheckRow, data: RobertProject): Promise
 		robertState: data.state ?? null,
 		syncedAt: nowText(),
 		trustScore: data.trustScore ?? null,
+		...(updatedAt ? { updatedAt } : {}),
 	})
 	await settleOutcome({ ...check, robertState: data.state ?? null, trustScore: data.trustScore ?? null })
 }
@@ -254,7 +256,7 @@ export async function applyRobertWebhook(body: string): Promise<void> {
 /** Pull every unresolved project's trust score and outcome from Robert. */
 export async function syncRobert(): Promise<{ failed: number; updated: number }> {
 	const rows = await db.orm.public.TelescreenCheck.where(check => check.robertId.isNotNull())
-		.select("id", "robertId", "robertState", "themeProjectId", "trustScore")
+		.select("id", "robertId", "robertState", "themeProjectId", "trustScore", "updatedAt")
 		.all()
 	const unresolved = new Map(rows.filter(row => UNRESOLVED.has(row.robertState)).map(row => [row.robertId, row]))
 	let updated = 0
@@ -270,7 +272,7 @@ export async function syncRobert(): Promise<{ failed: number; updated: number }>
 			const check = parsed.success ? unresolved.get(parsed.data.id) : undefined
 			if (!parsed.success || !check) continue
 			try {
-				await applyRobertProject(check, parsed.data)
+				await applyRobertProject(check, parsed.data, check.updatedAt)
 				updated++
 			} catch (err) {
 				failed++

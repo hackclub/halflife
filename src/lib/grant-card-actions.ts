@@ -1,5 +1,6 @@
 import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
+import { lockUserCredit } from "@/lib/currency"
 import { HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { grantCardPurpose } from "@/lib/grant-card-policy"
@@ -12,8 +13,11 @@ import {
 	refreshBatch,
 	toOutcome,
 } from "@/lib/grant-card-state"
-import { cancelCardGrant, listOrganizationCardGrants, readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb"
-import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
+import { returnCancelledTopUpCoins } from "@/lib/grant-return-coins"
+import { absenceIsSettled, cancelCardGrant, listOrganizationCardGrants } from "@/lib/hcb"
+import { readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
+import { refuseCancelOrRecordReturn } from "@/lib/hcb-grant-returns"
+import { withCardTopUpLock } from "@/lib/locks"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -35,9 +39,12 @@ export async function reconcileGrantCard(
 	if (row.status !== HcbGrantCardStatus.AMBIGUOUS && row.status !== HcbGrantCardStatus.FAILED)
 		throw new HttpError("CONFLICT", "Only an ambiguous or failed grant can be checked against HCB")
 
+	const attemptedAt = parseDbTimestamp(row.claimedAt ?? row.createdAt)
+	// Taken before the list is read, which is the moment the list speaks for.
+	const settled = absenceIsSettled(attemptedAt)
 	const reconciled = await reconcileAttemptAgainstList(await listOrganizationCardGrants(), {
 		amountCents: row.amountCents,
-		attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
+		attemptedAt,
 		email: row.email,
 		purpose: row.purpose ?? grantCardPurpose(),
 	})
@@ -60,6 +67,11 @@ export async function reconcileGrantCard(
 		await refreshBatch(row.batchId)
 		return toOutcome(row, HcbGrantCardStatus.ISSUED, null, grant.id)
 	}
+	if (reconciled.kind === "absent" && !settled && row.status === HcbGrantCardStatus.AMBIGUOUS) {
+		const reason = "HCB lists no matching grant yet, but the attempt can still land. Check again in a few minutes"
+		await markAmbiguous(row.id, reason)
+		return toOutcome(row, HcbGrantCardStatus.AMBIGUOUS, reason, null)
+	}
 	if (reconciled.kind === "absent") {
 		await markFailed(row.id, "No matching grant landed. It is safe to retry")
 		await refreshBatch(row.batchId)
@@ -75,11 +87,13 @@ export async function reconcileGrantCard(
 	)
 }
 
-/** Cancel a live grant and record the refund of its remaining balance. */
-export async function cancelGrantCard(
-	id: string,
-	admin: { email: string | null; id: string },
-): Promise<GrantCardOutcome> {
+/** Cancel a live grant, record the refund of its remaining balance, and give the maker back the unspent coins they paid to top it up. */
+export function cancelGrantCard(id: string, admin: { email: string | null; id: string }): Promise<GrantCardOutcome> {
+	// Held against a top-up of the same card, whose coins could otherwise be taken after this has worked out what to give back.
+	return withCardTopUpLock(id, () => cancelCard(id, admin))
+}
+
+async function cancelCard(id: string, admin: { email: string | null; id: string }): Promise<GrantCardOutcome> {
 	const row = await db.orm.public.HcbGrantCard.whereUnique({ id }).first()
 	if (!row) throw new HttpError("NOT_FOUND", "Card grant not found")
 	if (!row.hcbCardGrantId) throw new HttpError("CONFLICT", "This grant has no HCB id to cancel")
@@ -115,18 +129,36 @@ export async function cancelGrantCard(
 	spentCents = await rereadSpendAfterCancel(row.hcbCardGrantId, spentCents)
 	const { ip, userAgent } = await requestInfo()
 	await db.transaction(async tx => {
-		await tx.orm.public.HcbGrantCard.where({ id }).updateFirst({
-			canceledAt: formatDbTimestamp(new Date()),
-			hcbStatus: "canceled",
-			spentCents,
-			status: HcbGrantCardStatus.CANCELED,
-		})
+		await lockUserCredit(tx, row.userId)
+		const cancelled = await tx.orm.public.HcbGrantCard.where({ id })
+			.where(card => card.status.neq(HcbGrantCardStatus.CANCELED))
+			.updateAndCount({
+				canceledAt: formatDbTimestamp(new Date()),
+				hcbStatus: "canceled",
+				spentCents,
+				status: HcbGrantCardStatus.CANCELED,
+			})
+		if (cancelled === 0) return
+		const topUpCoinsReturned = row.themeProjectId
+			? await returnCancelledTopUpCoins(tx, {
+					actorId: admin.id,
+					id,
+					spentCents,
+					themeProjectId: row.themeProjectId,
+					userId: row.userId,
+				})
+			: 0
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_CANCEL_GRANT_CARD,
 			actorEmail: admin.email,
 			actorId: admin.id,
 			ip,
-			metadata: { amountCents: row.amountCents, grantId: row.hcbCardGrantId, spentCents },
+			metadata: {
+				amountCents: row.amountCents,
+				grantId: row.hcbCardGrantId,
+				spentCents,
+				...(topUpCoinsReturned > 0 ? { topUpCoinsReturned } : {}),
+			},
 			targetId: row.themeProjectId,
 			targetType: "ThemeProject",
 			userAgent,

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { IconClock, IconPlus, IconWarning, IconX } from "@/components/platform/icons"
 import { Button, inputClass, Panel } from "@/components/platform/ui"
@@ -77,11 +77,17 @@ export function HackatimeLinks({
 	const [loadedAt, setLoadedAt] = useState(0)
 	const apiPhase = phase === "build" ? "BUILD" : "DESIGN"
 
+	// Only the latest load may set state: one for the other week can land after its tab was left, and would price this week's list in that week's hours.
+	const loadSeq = useRef(0)
 	const load = useCallback(async () => {
+		const seq = ++loadSeq.current
 		try {
-			setLinks(LinkPageSchema.parse(await rpc.projects.listHackatimeLinks({ id: projectId })).links)
+			const page = LinkPageSchema.parse(await rpc.projects.listHackatimeLinks({ id: projectId }))
+			if (seq !== loadSeq.current) return
+			setLinks(page.links)
 			setLoadedAt(Date.now())
 		} catch (err) {
+			if (seq !== loadSeq.current) return
 			if (!rpcErrorCode(err)) {
 				// The request never produced a response at all (offline, DNS, abort). Both reads are unusable, so fail visibly with a retry rather than leaving the panel on "checking hackatime…" forever.
 				console.error("[hackatime] failed to load links/account:", err)
@@ -97,8 +103,10 @@ export function HackatimeLinks({
 			const { projects, unavailable, window } = HackatimeProjectsSchema.parse(
 				await rpc.projects.listHackatimeProjects({ phase: apiPhase, projectId }),
 			)
+			if (seq !== loadSeq.current) return
 			setAccount({ projects, state: "linked", unavailable, window })
 		} catch (err) {
+			if (seq !== loadSeq.current) return
 			const code = rpcErrorCode(err)
 			if (code === "HACKATIME_NOT_LINKED") setAccount({ state: "unlinked" })
 			else if (code) {

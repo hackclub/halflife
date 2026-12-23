@@ -78,21 +78,38 @@ function* statements(text: string) {
 
 function readEntities(text: string, wanted: Set<string>) {
   const entities = new Map<number, Entity>()
-  let lengthScale = 1000
+  const units = new Map<number, number>()
+  const assigned: number[] = []
+  let [converted, base]: (number | undefined)[] = []
   for (const statement of statements(text)) {
     const match = /^\s*#(\d+)\s*=\s*([A-Z_0-9]*)\s*\(/.exec(statement)
     if (!match) continue
     const type = match[2]
     if (!type && /LENGTH_UNIT/.test(statement)) {
       const si = /SI_UNIT\s*\(\s*(?:\.([A-Z]+)\.|\$)\s*,\s*\.METRE\.\s*\)/.exec(statement)
-      if (si) lengthScale = UNIT_SCALE[si[1] ?? ''] ?? lengthScale
-      else if (/INCH/i.test(statement)) lengthScale = 25.4
-      else if (/FOOT/i.test(statement)) lengthScale = 304.8
+      const scale = si
+        ? UNIT_SCALE[si[1] ?? '']
+        : /INCH/i.test(statement)
+          ? 25.4
+          : /FOOT/i.test(statement)
+            ? 304.8
+            : undefined
+      if (scale === undefined) continue
+      units.set(Number(match[1]), scale)
+      if (si) base = scale
+      else converted = scale
+      continue
+    }
+    if (!type) {
+      const list = /GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(([^)]*)/.exec(statement)?.[1] ?? ''
+      for (const [, id] of list.matchAll(/#(\d+)/g)) assigned.push(Number(id))
       continue
     }
     if (wanted.has(type)) entities.set(Number(match[1]), { type, raw: statement.slice(match[0].length) })
   }
-  return { entities, lengthScale }
+  // An inch is itself defined in millimetres, so a file in inches declares both.
+  const inUse = assigned.map((id) => units.get(id)).find((scale) => scale !== undefined)
+  return { entities, lengthScale: inUse ?? converted ?? base ?? 1000 }
 }
 
 function parseArgs(raw: string): Value[] {

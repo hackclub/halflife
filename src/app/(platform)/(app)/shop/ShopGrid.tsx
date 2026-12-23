@@ -91,6 +91,8 @@ export function ShopGrid({
 			keys.current.delete(item.id)
 			router.refresh()
 		} catch (err) {
+			// A conflict means the shelf is out of date: an earlier press went through after all.
+			if (rpcErrorCode(err) === "CONFLICT") router.refresh()
 			// The refusal is drawn under the card the reader just pressed; bring that card into view rather than leaving the message off-screen. The idempotency key stays, so a retry replays this purchase rather than minting a second order.
 			setItemError({
 				code: rpcErrorCode(err),

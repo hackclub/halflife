@@ -8,6 +8,7 @@ import db, { type DbOrTx } from "@/lib/prisma8"
 import { sanitize } from "@/lib/sanitize"
 import { recomputeStreak } from "@/lib/streak"
 import { formatDbTimestamp } from "@/lib/time"
+import { isObjectReferenced } from "@/lib/uploads/in-use"
 import { deleteObject } from "@/lib/uploads/r2"
 
 /** Soft-delete your own reel. */
@@ -33,7 +34,7 @@ export async function deleteOwnPost(postId: string, userId: string): Promise<voi
 				.where(other => or(other.objectKey.eq(key), other.thumbnailKey.eq(key)))
 				.select("id")
 				.first()
-			if (!stillUsed) removable.push(key)
+			if (!stillUsed && !(await isObjectReferenced(tx, userId, key))) removable.push(key)
 		}
 		return { unshared: removable }
 	})
@@ -80,6 +81,8 @@ export async function autoHidePost(tx: DbOrTx, postId: string, reportCount: numb
 	return count > 0
 }
 
+const AUTHOR_BANNED_MESSAGE = "Its author is banned. Lift the ban before restoring this."
+
 export async function restorePost(postId: string): Promise<void> {
 	// A reel a ban hid comes back through the unban, not here: restoring it now would republish a banned member's reel.
 	const count = await db.orm.public.Post.where({
@@ -88,8 +91,15 @@ export async function restorePost(postId: string): Promise<void> {
 		status: PostStatus.HIDDEN,
 	})
 		.where(post => post.hiddenByBanAt.isNull())
+		.where(post => post.user.some(author => author.bannedAt.isNull()))
 		.updateAndCount(postUnhideFields)
-	if (count === 0) throw new HttpError("NOT_FOUND", "Post not found")
+	if (count > 0) return
+	const banned = await db.orm.public.Post.where({ deletedAt: null, id: postId, status: PostStatus.HIDDEN })
+		.where(post => post.user.some(author => author.bannedAt.isNotNull()))
+		.select("id")
+		.first()
+	if (banned) throw new HttpError("CONFLICT", AUTHOR_BANNED_MESSAGE)
+	throw new HttpError("NOT_FOUND", "Post not found")
 }
 
 export async function hideComment(commentId: string, moderatorId: string, reason: string): Promise<void> {
@@ -136,8 +146,17 @@ export async function restoreComment(commentId: string): Promise<void> {
 		const count = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId })
 			.where(target => target.hiddenAt.isNotNull())
 			.where(target => target.hiddenByBanAt.isNull())
+			.where(target => target.user.some(author => author.bannedAt.isNull()))
 			.updateAndCount(commentUnhideFields)
-		if (count === 0) throw new HttpError("NOT_FOUND", "Comment not found")
+		if (count === 0) {
+			const banned = await tx.orm.public.PostComment.where({ deletedAt: null, id: commentId })
+				.where(target => target.hiddenAt.isNotNull())
+				.where(target => target.user.some(author => author.bannedAt.isNotNull()))
+				.select("id")
+				.first()
+			if (banned) throw new HttpError("CONFLICT", AUTHOR_BANNED_MESSAGE)
+			throw new HttpError("NOT_FOUND", "Comment not found")
+		}
 		const comment = await tx.orm.public.PostComment.whereUnique({ id: commentId }).select("postId").firstOrThrow()
 		await bumpPostCount(tx, comment.postId, "commentCount", count)
 	})

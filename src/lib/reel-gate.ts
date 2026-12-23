@@ -8,6 +8,7 @@ import { HttpError } from "@/lib/errors"
 import { statusFor } from "@/lib/phase"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { isWeekOpen } from "@/lib/program"
+import { warmupPhaseOf } from "@/lib/warmup"
 
 /**
  * Deleting a reel, and the debt it leaves.
@@ -19,6 +20,8 @@ import { isWeekOpen } from "@/lib/program"
 
 /** Idea and progress reels. The closing reel lives inside Submit, not on its own node. */
 const REDOABLE = /^w([1-9]|10)-reel-(idea|\d{1,2})$/
+
+const WARMUP_KEY = /^wu-([A-Za-z0-9_]+)-reel-/
 
 function weekOfKey(key: string): number | null {
 	const m = /^w(\d{1,2})-reel-/.exec(key)
@@ -57,17 +60,20 @@ export async function reelLockReason(
 	checkpointKey: string,
 ): Promise<string | null> {
 	const week = weekOfKey(checkpointKey)
-	if (!week || !themeProjectId) return null
-	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
-		.select("buildStatus", "designStatus")
+	// A warm-up's key names its project rather than a week.
+	const warmupId = WARMUP_KEY.exec(checkpointKey)?.[1]
+	const projectId = warmupId ?? (week ? themeProjectId : null)
+	if (!projectId) return null
+	const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id: projectId, userId })
+		.select("buildStatus", "designStatus", "warmupPhase")
 		.first()
 	if (!project) return null
-	const phase = week > DESIGN_WEEKS ? Phase.BUILD : Phase.DESIGN
+	const phase = warmupId ? warmupPhaseOf(project) : week && week > DESIGN_WEEKS ? Phase.BUILD : Phase.DESIGN
 	const status = statusFor(project, phase)
 	if (status === PhaseStatus.in_review) return "This week is in review. Unsubmit it to delete its reels."
 	if (status === PhaseStatus.approved || status === PhaseStatus.rejected)
 		return "This week has been reviewed, so its reels stay as the record."
-	if (!(await isWeekOpen(userId, themeProjectId, week))) return "This week has passed, so its reels stay."
+	if (week && !(await isWeekOpen(userId, projectId, week))) return "This week has passed, so its reels stay."
 	return null
 }
 
@@ -82,6 +88,14 @@ export async function getOwedReelKeys(userId: string): Promise<string[]> {
 		if (p.checkpointKey && REDOABLE.test(p.checkpointKey)) projectByKey.set(p.checkpointKey, p.themeProjectId)
 	if (projectByKey.size === 0) return []
 
+	// A wiped project's reels are owed to nobody: holding the trail for one would ask for a reel of work that no longer exists.
+	const projectIds = [...new Set([...projectByKey.values()].filter(id => id !== null))]
+	const standing = await db.orm.public.ThemeProject.where({ deletedAt: null, userId })
+		.where(project => project.id.in(projectIds))
+		.select("id")
+		.all()
+	const standingIds = new Set(standing.map(project => project.id))
+
 	const live = await db.orm.public.Post.where({ deletedAt: null, userId })
 		.where(post => post.checkpointKey.in([...projectByKey.keys()]))
 		.select("checkpointKey")
@@ -91,7 +105,8 @@ export async function getOwedReelKeys(userId: string): Promise<string[]> {
 	const owed: string[] = []
 	// Only a reel that can still be re-recorded holds anything up.
 	for (const [key, projectId] of projectByKey)
-		if (projectId && (await reelLockReason(userId, projectId, key)) === null) owed.push(key)
+		if (projectId && standingIds.has(projectId) && (await reelLockReason(userId, projectId, key)) === null)
+			owed.push(key)
 
 	return owed.toSorted()
 }

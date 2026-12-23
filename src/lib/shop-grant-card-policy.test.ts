@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
+import { ShopDeliveryPreference, ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
 import {
 	shopGrantCardBatchBlockReason,
 	shopGrantCardBlockReason,
@@ -11,6 +11,7 @@ import {
 
 const order = (overrides: Partial<Parameters<typeof shopGrantCardBlockReason>[0]> = {}) => ({
 	deliveryPreference: ShopDeliveryPreference.GRANT_CARD,
+	fulfillmentStage: ShopFulfillmentStage.UNFULFILLED,
 	status: ShopOrderStatus.PENDING,
 	totalCredits: 18,
 	...overrides,
@@ -35,6 +36,16 @@ describe("shopGrantCardBlockReason", () => {
 			"did not ask",
 		)
 		expect(shopGrantCardBlockReason(order({ deliveryPreference: null }), null, true)).toContain("did not ask")
+	})
+
+	test("an order already bought or sent is not paid a second time by card", () => {
+		for (const fulfillmentStage of [ShopFulfillmentStage.ORDERED_TO_HQ, ShopFulfillmentStage.SENT_FOR_DELIVERY]) {
+			expect(shopGrantCardBlockReason(order({ fulfillmentStage }), null, true)).toContain(
+				"already been ordered or sent",
+			)
+			const batched = { ...order({ fulfillmentStage }), hasLiveCard: false, hasSettledCard: false }
+			expect(shopGrantCardBatchBlockReason(batched, null)).toContain("already been ordered or sent")
+		}
 	})
 
 	test("an order with no coins cannot be paid", () => {

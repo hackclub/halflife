@@ -31,6 +31,9 @@ beforeEach(() => {
 	claimState.result = { expiresAt: new Date("2026-01-01T00:30:00.000Z"), ok: true }
 	finalizeState.calls = []
 	finalizeState.deferNext = false
+	finalizeState.refuseReplacement = false
+	finalizeState.reversedPhase = null
+	finalizeState.takeBacks = 0
 	adjustState.calls = []
 	unifiedState.calls = []
 	disputesState.calls = []
@@ -86,6 +89,30 @@ describe("review procedures", () => {
 		expect("outcome" in decided).toBe(true)
 		expect(finalizeState.calls[0]?.result).toBe("APPROVED")
 		expect(afterState.count).toBeGreaterThan(0)
+	})
+
+	test("decide leaves the old decision standing when its replacement would be refused", async () => {
+		const replacement = { feedback: "Better", id: "sub-1", result: "APPROVED", takeBack: true } as const
+		finalizeState.refuseReplacement = true
+		expect(orpcCode(await capture(() => client.review.decide(replacement)))).toBe("NOT_VERIFIED")
+		expect(finalizeState.takeBacks).toBe(0)
+
+		finalizeState.refuseReplacement = false
+		await client.review.decide(replacement)
+		expect(finalizeState.takeBacks).toBe(1)
+	})
+
+	test("decide tells the maker about a paid approval reversed by a replacement that failed", async () => {
+		finalizeState.reversedPhase = "DESIGN"
+		const silent = await capture(() => client.review.decide({ feedback: "", id: "sub-1", result: "APPROVED" }))
+		expect(orpcCode(silent)).toBe("VALIDATION_FAILED")
+		expect(finalizeState.calls).toEqual([])
+
+		await client.review.decide({ feedback: "Fix the board", id: "sub-1", result: "RETURNED" })
+		expect(finalizeState.calls[0]?.feedback).toContain(
+			"The coins and parts grant from that approval have been taken back.",
+		)
+		expect(finalizeState.calls[0]?.feedback).toContain("Fix the board")
 	})
 
 	test("decide defers a build approval made before its design", async () => {

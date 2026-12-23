@@ -45,9 +45,12 @@ export const reviewNotesRouter = {
 	 */
 	removeNote: reviewWrite.input(idInput).handler(async ({ context, input }) => {
 		const note = await db.orm.public.ReviewNote.whereUnique({ id: input.id })
-			.select("authorId", "clearedAt", "flag")
+			.select("authorId", "clearedAt", "flag", "makerId")
 			.first()
 		if (!note || note.clearedAt) throw new HttpError("NOT_FOUND", "Note not found")
+
+		// Notes about your own work are never shown to you, so this reads as not found, as the review screen does.
+		if (note.makerId === context.gate.user.id) throw new HttpError("NOT_FOUND", "Note not found")
 
 		const own = note.authorId === context.gate.user.id
 		if (note.flag) {

@@ -19,4 +19,22 @@ describe("renderReviewMarkdown", () => {
 		expect(html).toContain("https://example.com/y.png 2x")
 		expect(html).not.toContain("x.png 1x")
 	})
+
+	test("drops inline styles and backgrounds, which could cover the page or load an address", () => {
+		const html = renderReviewMarkdown(
+			[
+				'<a href="https://example.com" style="position:fixed;inset:0;z-index:99999">x</a>',
+				'<p style="background:url(/api/x)">y</p>',
+				'<table background="/api/y"><tr><td background="/api/z">t</td></tr></table>',
+			].join("\n\n"),
+		)
+		expect(html).not.toMatch(/style=|background|url\(/)
+		expect(html).toContain('href="https://example.com"')
+	})
+
+	test("keeps table alignment and code language classes", () => {
+		const html = renderReviewMarkdown("| a |\n| --: |\n| 1 |\n\n```ts\nlet a\n```")
+		expect(html).toContain('align="right"')
+		expect(html).toContain('class="language-ts"')
+	})
 })

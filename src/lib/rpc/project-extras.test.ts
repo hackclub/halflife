@@ -22,6 +22,7 @@ beforeEach(() => {
 		skipped: [],
 	}
 	projectsState.repoBomError = null
+	profileState.repoReplaces = []
 	projectsState.repoSyncFull = {
 		enabled: true,
 		error: null,
@@ -359,6 +360,18 @@ describe("repo sync", () => {
 	test("setRepoSync enable without a repo is refused", async () => {
 		const err = await capture(() => client.projects.setRepoSync({ enabled: true, id: "project-1" }))
 		expect(orpcCode(err)).toBe("VALIDATION_FAILED")
+	})
+
+	test("setRepoSync names the files it would replace, and turns on once the maker agrees", async () => {
+		profileState.repoReplaces = ["JOURNAL.md"]
+		const request = { enabled: true, id: "project-1", repo: "https://github.com/x/y" }
+		expect(await client.projects.setRepoSync(request)).toMatchObject({ replaces: ["JOURNAL.md"], synced: false })
+		expect(auditState.entries).toEqual([])
+		expect(await client.projects.setRepoSync({ ...request, replace: true })).toMatchObject({
+			replaces: [],
+			synced: true,
+		})
+		expect(auditState.entries).toHaveLength(1)
 	})
 
 	test("syncRepoNow runs the sync and reports synced", async () => {

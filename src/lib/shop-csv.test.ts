@@ -53,6 +53,21 @@ describe("parseShopCsv", () => {
 		])
 	})
 
+	test("refuses a number it would have to guess at", () => {
+		const header = "slug,name,description,price,cost"
+		for (const [price, cost, field] of [
+			["$", "2", "price"],
+			[",", "2", "price"],
+			["1e3", "2", "price"],
+			["5", '"18,50"', "cost"],
+			["5", '"1,2500"', "cost"],
+		]) {
+			const { items, problems } = parseShopCsv([header, `k,Kit,Desc,"${price}",${cost}`].join("\n"))
+			expect(items).toEqual([])
+			expect(problems.map(p => p.message.split(":")[0])).toEqual([field ?? ""])
+		}
+	})
+
 	test("reads prices the way spreadsheets write them", () => {
 		const header = "slug,name,description,price"
 		const { items } = parseShopCsv([header, 'k,Kit,Desc,"$1,250.00"'].join("\n"))

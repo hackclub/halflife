@@ -1,16 +1,10 @@
-import {
-	AirtableListSchema,
-	type AirtableRecord,
-	airtableFetch,
-	getAirtableConfig,
-	withRateLimitRetry,
-} from "../src/lib/airtable/client"
+import { type AirtableRecord, getAirtableConfig, updateAirtableRows } from "../src/lib/airtable/client"
 import { existingColumns } from "../src/lib/airtable/field-probe"
-import { LOOPS_FIELDS, resolveSignupRow } from "../src/lib/airtable/loops"
-import { fieldKey, RSVP, RSVP_TABLE_ID } from "../src/lib/airtable/schema"
+import { drainedRecordRows, LOOPS_FIELDS, listSignupRecords, resolveSignupRow } from "../src/lib/airtable/loops"
+import { RSVP_TABLE_ID } from "../src/lib/airtable/schema"
 import { scheduledWeekFor } from "../src/lib/config/program"
 import db from "../src/lib/prisma8"
-import { listTableCells, runBackfill } from "./lib/airtable-backfill"
+import { runBackfill } from "./lib/airtable-backfill"
 
 /**
  * Backfill the `Loops - halfLifeWeek{n}ProjectSubmitted` checkboxes on the Signups table.
@@ -26,22 +20,15 @@ const commit = process.argv.includes("--commit")
 const WEEKS = Array.from({ length: 10 }, (_, i) => i + 1)
 
 /** Every Signups row, indexed by every key the sync resolves with. */
-async function signupRows(
-	config: NonNullable<ReturnType<typeof getAirtableConfig>>,
-	columns: string[],
-): Promise<{ byEmail: Map<string, AirtableRecord>; byUserId: Map<string, AirtableRecord> }> {
-	const rows = await listTableCells(config, RSVP_TABLE_ID, columns, "listSignupsSubmitted")
+function indexSignups(rows: readonly AirtableRecord[]) {
 	const byEmail = new Map<string, AirtableRecord>()
 	const byUserId = new Map<string, AirtableRecord>()
-	const emailKey = LOOPS_FIELDS.email
-	const userIdKey = fieldKey(RSVP.fields.userId)
-	for (const [id, fields] of rows) {
-		const record: AirtableRecord = { fields, id }
-		const email = fields[emailKey]
+	for (const row of rows) {
+		const email = row.fields[LOOPS_FIELDS.email]
 		if (typeof email === "string" && !byEmail.has(email.trim().toLowerCase()))
-			byEmail.set(email.trim().toLowerCase(), record)
-		const userId = fields[userIdKey]
-		if (typeof userId === "string" && !byUserId.has(userId.trim())) byUserId.set(userId.trim(), record)
+			byEmail.set(email.trim().toLowerCase(), row)
+		const userId = row.fields[LOOPS_FIELDS.userId]
+		if (typeof userId === "string" && !byUserId.has(userId.trim())) byUserId.set(userId.trim(), row)
 	}
 	return { byEmail, byUserId }
 }
@@ -83,15 +70,8 @@ async function main() {
 	const submitters = users.filter(u => (wantByUser.get(u.id)?.size ?? 0) > 0)
 	console.log(`Users: ${users.length} (${submitters.length} with at least one hand-in)`)
 
-	const listed = await signupRows(config, [LOOPS_FIELDS.email, fieldKey(RSVP.fields.userId), ...columns])
-	const drained = await db.orm.public.RsvpBuffer.where(user => user.airtableRecordId.isNotNull())
-		.where(row => row.userId.isNotNull())
-		.select("airtableRecordId", "userId")
-		.all()
-	const byRecordId = new Map<string, AirtableRecord>()
-	for (const row of drained)
-		if (row.userId && row.airtableRecordId && !byRecordId.has(row.userId))
-			byRecordId.set(row.userId, { fields: {}, id: row.airtableRecordId })
+	const records = await listSignupRecords(config, [LOOPS_FIELDS.email, LOOPS_FIELDS.userId, ...columns])
+	const rows = { ...indexSignups(records), byRecordId: await drainedRecordRows(records) }
 
 	const updates = new Map<string, { [_: string]: boolean }>()
 	let matched = 0
@@ -101,18 +81,17 @@ async function main() {
 		const want = wantByUser.get(u.id) ?? new Set<number>()
 		// Nobody to heal for someone who never handed anything in and whose row (if any) the listing already shows as clear – the hourly sync owns that steady state.
 		if (want.size === 0) continue
-		const hit = resolveSignupRow(u, { ...listed, byRecordId })
+		const hit = resolveSignupRow(u, rows)
 		if (!hit) {
 			unmatched++
 			continue
 		}
 		matched++
-		// A drained placeholder carries no fields to compare against, so its want-state is written blind – checkbox writes are idempotent, and the hourly sync converges anything this over-writes.
 		const fields: { [_: string]: boolean } = {}
 		for (const c of columns) {
 			const n = Number(/Week(\d+)ProjectSubmitted/.exec(c)?.[1])
 			const value = want.has(n)
-			if (Object.keys(hit.row.fields).length === 0 || (hit.row.fields[c] === true) !== value) fields[c] = value
+			if ((hit.row.fields[c] === true) !== value) fields[c] = value
 		}
 		if (Object.keys(fields).length === 0) aligned++
 		else {
@@ -132,29 +111,13 @@ async function main() {
 		return
 	}
 
-	let updated = 0
-	let failed = 0
-	const entries = [...updates]
-	for (let i = 0; i < entries.length; i += 10) {
-		const batch = entries.slice(i, i + 10)
-		try {
-			await withRateLimitRetry("updateSignupsSubmitted", () =>
-				airtableFetch(AirtableListSchema, config, encodeURIComponent(RSVP_TABLE_ID), {
-					body: JSON.stringify({
-						records: batch.map(([id, fields]) => ({ fields, id })),
-						typecast: false,
-					}),
-					method: "PATCH",
-				}),
-			)
-			updated += batch.length
-			if (updated % 100 === 0) console.log(`updated ${updated}/${entries.length}…`)
-		} catch (err) {
-			failed += batch.length
-			console.error(`  batch failed: ${err instanceof Error ? err.message : String(err)}`)
-		}
-	}
-	console.log(`updated: ${updated}, failed: ${failed}`)
+	const { failed, written } = await updateAirtableRows(
+		config,
+		RSVP_TABLE_ID,
+		[...updates].map(([id, fields]) => ({ fields, id })),
+		"updateSignupsSubmitted",
+	)
+	console.log(`updated: ${written}, failed: ${failed}`)
 	if (failed > 0) process.exitCode = 1
 }
 

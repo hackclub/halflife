@@ -73,7 +73,7 @@ async function cookieFor(userId: string): Promise<string> {
 
 /** Surfaces a participant is signed in for. */
 const PARTICIPANT_PAGES = ["/", "/explore", "/reels", "/doomscroller", "/shop", "/projects", "/docs"]
-const PARTICIPANT_APIS = ["/api/program", "/api/projects"]
+const PARTICIPANT_APIS = ["/api/program"]
 
 /** Everything that shows another person's data or moves money. */
 const STAFF_SURFACES: [string, string][] = [

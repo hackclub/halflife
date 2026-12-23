@@ -1,11 +1,9 @@
 import "../src/lib/auth"
 import {
 	type AirtableConfig,
-	AirtableListSchema,
 	type AirtableRecord,
-	airtableFetch,
 	getAirtableConfig,
-	withRateLimitRetry,
+	updateAirtableRows,
 } from "../src/lib/airtable/client"
 import { existingColumns } from "../src/lib/airtable/field-probe"
 import { drainedRecordRows, LOOPS_FIELDS, listSignupRecords, resolveSignupRow } from "../src/lib/airtable/loops"
@@ -89,35 +87,6 @@ function indexSignups(rows: AirtableRecord[]) {
 		allByUserId.set(key, rowsForUser)
 	}
 	return { allByUserId, byEmail, byUserId }
-}
-
-/** Write tick corrections in Airtable's ten-record batches. */
-async function writeTickUpdates(
-	config: AirtableConfig,
-	updates: Map<string, { [_: string]: boolean }>,
-): Promise<{ failed: number; written: number }> {
-	let failed = 0
-	let written = 0
-	const entries = [...updates]
-	for (let i = 0; i < entries.length; i += 10) {
-		const batch = entries.slice(i, i + 10)
-		try {
-			await withRateLimitRetry("reconcileSignupTicks", () =>
-				airtableFetch(AirtableListSchema, config, encodeURIComponent(RSVP_TABLE_ID), {
-					body: JSON.stringify({
-						records: batch.map(([id, fields]) => ({ fields, id })),
-						typecast: false,
-					}),
-					method: "PATCH",
-				}),
-			)
-			written += batch.length
-		} catch (err) {
-			failed += batch.length
-			console.error(`  batch failed: ${err instanceof Error ? err.message : String(err)}`)
-		}
-	}
-	return { failed, written }
 }
 
 async function main() {
@@ -228,7 +197,7 @@ async function main() {
 
 	const signupRows = await listSignupRecords(config, [LOOPS_FIELDS.email, LOOPS_FIELDS.userId, ...tickColumns])
 	const { allByUserId, byEmail, byUserId } = indexSignups(signupRows)
-	const byRecordId = await drainedRecordRows()
+	const byRecordId = await drainedRecordRows(signupRows)
 
 	const weeksByUser = new Map<string, Set<number>>()
 	for (const project of projects) {
@@ -247,7 +216,6 @@ async function main() {
 	let boxesCleared = 0
 	let boxesSet = 0
 	let matched = 0
-	let placeholderRows = 0
 	let unmatched = 0
 	for (const user of users) {
 		const hit = resolveSignupRow(user, { byEmail, byRecordId, byUserId })
@@ -259,18 +227,15 @@ async function main() {
 		matched++
 		const want = weeksByUser.get(user.id) ?? new Set<number>()
 		const current = hit.row.fields
-		// A drained placeholder carries no fields to compare against, so its boxes are written blind. Checkbox writes are idempotent, and the hourly sync converges anything this overwrites.
-		const placeholder = Object.keys(current).length === 0
-		if (placeholder) placeholderRows++
 		const fields: { [_: string]: boolean } = {}
 		for (const column of tickColumns) {
 			const week = weekNumberOf(column)
 			const wantValue = want.has(week)
 			const have = current[column] === true
-			if (placeholder || have !== wantValue) fields[column] = wantValue
-			if (!placeholder && have !== wantValue)
-				if (have) boxesCleared++
-				else boxesSet++
+			if (have === wantValue) continue
+			fields[column] = wantValue
+			if (have) boxesCleared++
+			else boxesSet++
 		}
 		if (Object.keys(fields).length > 0) updates.set(hit.row.id, { ...updates.get(hit.row.id), ...fields })
 	}
@@ -279,7 +244,6 @@ async function main() {
 	console.log(`  users checked: ${users.length}`)
 	console.log(`  matched to a Signups row: ${matched}`)
 	console.log(`  unmatched (no Signups row): ${unmatched}`)
-	console.log(`  rows the join cannot see: ${placeholderRows} (will be written blind)`)
 	console.log(`  boxes to clear (ticked, no live submission): ${boxesCleared}`)
 	console.log(`  boxes to set (live submission, not ticked): ${boxesSet}`)
 	console.log(`  rows to update: ${updates.size}`)
@@ -326,7 +290,12 @@ async function main() {
 			console.error(`  ${ghost.recordId} failed: ${err instanceof Error ? err.message : String(err)}`)
 		}
 
-	const ticks = await writeTickUpdates(config, updates)
+	const ticks = await updateAirtableRows(
+		config,
+		RSVP_TABLE_ID,
+		[...updates].map(([id, fields]) => ({ fields, id })),
+		"reconcileSignupTicks",
+	)
 	console.log(
 		`\nDeleted ${deleted}/${ghosts.length} ghost rows (${deleteFailed} failed). Updated ${ticks.written}/${updates.size} Signups rows (${ticks.failed} failed).`,
 	)

@@ -48,6 +48,11 @@ export class AirtableError extends Error {
 		return this.status === 429
 	}
 
+	/** The record the request named is not in the table: deleted, or merged into another. */
+	get isRowGone(): boolean {
+		return this.status === 404 || this.body.includes("ROW_DOES_NOT_EXIST")
+	}
+
 	get isPermission(): boolean {
 		return this.status === 403 || this.status === 401
 	}
@@ -218,4 +223,56 @@ export function chunk<T>(items: T[], size = 10): T[][] {
 	const out: T[][] = []
 	for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
 	return out
+}
+
+/** One row's new cell values, addressed by record id. */
+export interface AirtableRowUpdate {
+	fields: { [_: string]: unknown }
+	id: string
+}
+
+/** After this many batches in a row write nothing, Airtable is down or refusing everything, so the rest are not tried. */
+const MAX_DEAD_BATCHES = 3
+
+/**
+ * PATCH many rows of one table, ten per request.
+ *
+ * Airtable refuses a whole batch for one bad row, so a refused batch is sent again row by row and only the bad row is lost. A failure is logged and counted, never thrown: the caller decides what a partial run means.
+ */
+export async function updateAirtableRows(
+	config: AirtableConfig,
+	tableId: string,
+	updates: readonly AirtableRowUpdate[],
+	operation: string,
+): Promise<{ failed: number; written: number }> {
+	const send = (rows: readonly AirtableRowUpdate[]) =>
+		withRateLimitRetry(operation, () =>
+			airtableFetch(AirtableListSchema, config, encodeURIComponent(tableId), {
+				body: JSON.stringify({ records: rows.map(({ fields, id }) => ({ fields, id })), typecast: false }),
+				method: "PATCH",
+			}),
+		)
+	const trySend = async (rows: readonly AirtableRowUpdate[]): Promise<number> => {
+		try {
+			await send(rows)
+			return rows.length
+		} catch (err) {
+			console.error(`[airtable] ${operation} failed for ${rows.map(row => row.id).join(", ")}: ${messageOf(err)}`)
+			const refused = err instanceof AirtableError && (err.status === 404 || err.status === 422)
+			if (!refused || rows.length === 1) return 0
+			let landed = 0
+			for (const row of rows) landed += await trySend([row])
+			return landed
+		}
+	}
+
+	let written = 0
+	let dead = 0
+	for (const batch of chunk([...updates])) {
+		const landed = await trySend(batch)
+		written += landed
+		dead = landed === 0 ? dead + 1 : 0
+		if (dead >= MAX_DEAD_BATCHES) break
+	}
+	return { failed: updates.length - written, written }
 }

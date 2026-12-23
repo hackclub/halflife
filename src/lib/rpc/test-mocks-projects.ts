@@ -86,12 +86,14 @@ export function installProjectsMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/airtable/sync", () => ({
+		createPendingRow: () => Promise.resolve(null),
 		lastRecordId: () => Promise.resolve(undefined),
 		recordIdsFromSyncEvents: () => Promise.resolve(undefined),
 		removeSubmissionFromYsws: () => Promise.resolve(),
 		syncProjectCoverToYsws: () => Promise.resolve(),
 		syncSubmissionToYsws: () =>
 			Promise.resolve(projectsState.airtableSkipped ? { skipped: "unconfigured" } : { ok: true }),
+		withYswsWriteLock: <T>(_id: string, _phase: string, fn: () => Promise<T>) => fn(),
 	}))
 	void mock.module("@/lib/airtable/loops", () => ({
 		syncLoopsWeekSubmitted: () => Promise.resolve(),

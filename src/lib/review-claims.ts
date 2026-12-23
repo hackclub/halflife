@@ -66,7 +66,8 @@ export async function releaseClaim(submissionId: string, reviewerId: string): Pr
 	const claim = await db.orm.public.ReviewClaim.where({ submissionId }).select("reviewerId").first()
 	if (!claim) return
 	if (claim.reviewerId !== reviewerId) throw new HttpError("FORBIDDEN", "That claim belongs to another reviewer")
-	await db.orm.public.ReviewClaim.where({ submissionId }).deleteAndCount()
+	// By holder as well: the claim can expire and be taken by someone else after the read above.
+	await db.orm.public.ReviewClaim.where({ reviewerId, submissionId }).deleteAndCount()
 }
 
 export function sweepExpiredClaims(): Promise<number> {

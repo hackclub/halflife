@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { draftedOverride } from "@/components/review/decision-hours"
 import { secondsToHours } from "@/components/review/format"
 import { useDraft } from "@/components/review/hooks"
 import { useHoursJustification, useProjectDeflation } from "@/components/review/ProjectDeflation"
@@ -12,9 +13,8 @@ export interface DecisionDraft {
 	/** The total the approval will freeze. */
 	approvedHours: number
 	awardUsd: number | null
-	clearFeedback(): void
-	clearHoursJustification(): void
-	clearTechnicalFeatures(): void
+	/** Forget everything typed, once the decision it was for is recorded. */
+	clearDraft(): void
 	/** Whether any journal entry was cut, or the whole project's time. Without one, the hours justification is required to approve. */
 	deflated: boolean
 	editJustification(field: HTMLTextAreaElement): void
@@ -57,8 +57,8 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 
 	const draft = (field: string): string => `submission:${ship.id}:${field}`
 	const [tier, setTier] = useState<string>(String(project.tier ?? project.requestedTier ?? ""))
-	const [grant, setGrant] = useDraft(draft("grant"))
-	const [hoursOverride, setHoursOverride] = useDraft(draft("hours"))
+	const [grant, setGrant, clearGrant] = useDraft(draft("grant"))
+	const [hoursOverride, setHoursOverride, clearHoursOverride] = useDraft(draft("hours"))
 	const [feedback, setFeedback, clearFeedback] = useDraft(draft("feedback"))
 	const [technicalFeatures, setTechnicalFeatures, clearTechnicalFeatures] = useDraft(draft("features"))
 	const [hoursJustification, setHoursJustification, clearHoursJustification] = useHoursJustification(detail)
@@ -77,9 +77,7 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 		? projectDeflation.seconds === null
 			? null
 			: secondsToHours(projectDeflation.seconds)
-		: hoursOverride.trim() === ""
-			? null
-			: Number(hoursOverride)
+		: draftedOverride(hoursOverride, detail.breakdown)
 	const hoursInvalid = hoursValue !== null && (!Number.isFinite(hoursValue) || hoursValue < 0)
 	const funded = design && !ship.fundingDeclined
 	const awardUsd = grantUsd ?? picked?.grantUsd ?? null
@@ -146,12 +144,20 @@ export function useDecisionDraft(detail: ReviewDetail, viewer: ReviewViewer): De
 		clearJustificationText()
 	}
 
+	function clearDraft(): void {
+		clearFeedback()
+		clearGrant()
+		clearHoursJustification()
+		clearHoursOverride()
+		clearTechnicalFeatures()
+		projectDeflation.clear()
+		revertJustification()
+	}
+
 	return {
 		approvedHours,
 		awardUsd,
-		clearFeedback,
-		clearHoursJustification,
-		clearTechnicalFeatures,
+		clearDraft,
 		deflated,
 		editJustification,
 		feedback,

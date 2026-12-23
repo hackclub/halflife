@@ -77,6 +77,7 @@ export function ProjectDetail({
 	const {
 		projects,
 		weekOf,
+		designClosed,
 		warmupWeekOf,
 		weekHours,
 		hoursOf,
@@ -134,7 +135,11 @@ export function ProjectDetail({
 	// Where the phase about to be handed in stands against the submit gates, from the same fields and floors the sheet reads – said here, where the fixes are, instead of discovered one refusal at a time inside the modal. The repo checks keep their own panel below and the reel is gated live in the sheet, so neither is mirrored here.
 	const readinessWeek = warmup ? week : weekOf(hackatimeDefaultPhase === "build" ? buildWeekId : project.weekId)
 	const readinessStatus = statusOf(readinessWeek)
-	const showReadiness = readinessStatus === "draft" || readinessStatus === "update_requested"
+	// False for a warm-up, which the design deadline does not close.
+	const projectDesignClosed = designClosed(project.weekId)
+	const showReadiness =
+		(readinessStatus === "draft" || readinessStatus === "update_requested")
+		&& !(projectDesignClosed && hackatimeDefaultPhase === "design")
 	// The snapshot's tier is already the gated one (the requested tier until a decision, the decision after), so the floor reads it directly.
 	const readinessTierId = project.tier
 	const readinessFloor =
@@ -204,6 +209,7 @@ export function ProjectDetail({
 
 			{/* ---------- what a decision asks for, first ---------- */}
 			<DecisionNotice
+				designClosed={projectDesignClosed}
 				hasCover={Boolean(project.coverImageKey)}
 				phases={data.phases}
 				projectId={project.id}
@@ -304,6 +310,7 @@ export function ProjectDetail({
 					<SubmissionBudgetPanel phases={data.phases} />
 					<div className="mt-4">
 						<ReviewState
+							designClosed={projectDesignClosed}
 							hasCover={Boolean(project.coverImageKey)}
 							phases={data.phases}
 							projectId={project.id}

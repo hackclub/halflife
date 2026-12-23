@@ -8,7 +8,8 @@ import { ProgramSettingsForm } from "@/app/components/forms/ProgramSettingsForm"
 import { ProgramStartForm } from "@/app/components/forms/ProgramStartForm"
 import { Badge, EmptyState, PageHeader, Panel, Table } from "@/app/components/ui"
 import { getAirtableConfig } from "@/lib/airtable/client"
-import { YSWS_SUBMISSION } from "@/lib/airtable/schema"
+import { findOutstandingDecisions } from "@/lib/airtable/decision-replay"
+import { YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { findUnsyncedSubmissions } from "@/lib/airtable/sync"
 import { PRINTERS, submitFloorFor } from "@/lib/config/printers"
 import { scheduleForWeek, TOTAL_WEEKS, themeLabel } from "@/lib/config/program"
@@ -21,7 +22,7 @@ import { currentWeekNumber, getProgramSettings, scheduledCloseFor, weekOpensAt }
 import { getOpenDisputes } from "@/lib/queries/review"
 import { requestTime } from "@/lib/request-time"
 import { firstValues, type SearchParamValue } from "@/lib/search-params"
-import { AirtableSyncButton } from "./AirtableSyncButton"
+import { AirtableSyncButton, DecisionRetryButton } from "./AirtableSyncButton"
 
 export const metadata: Metadata = {
 	title: "Program settings",
@@ -220,9 +221,13 @@ function ImportsTab() {
 	)
 }
 
-/** Queue: hand-ins that never reached Airtable, and disputes waiting on a second look. */
+/** Queue: hand-ins and decisions that never reached Airtable, and disputes waiting on a second look. */
 async function QueueTab() {
-	const [unsynced, disputes] = await Promise.all([findUnsyncedSubmissions(), getOpenDisputes()])
+	const [unsynced, decisions, disputes] = await Promise.all([
+		findUnsyncedSubmissions(),
+		findOutstandingDecisions(),
+		getOpenDisputes(),
+	])
 
 	return (
 		<>
@@ -237,6 +242,33 @@ async function QueueTab() {
 								<td>{item.phase.toLowerCase()}</td>
 								<td>
 									<AirtableSyncButton phase={item.phase} themeProjectId={item.themeProjectId} />
+								</td>
+							</tr>
+						))}
+					</Table>
+				)}
+			</Panel>
+
+			<Panel title="Decisions that never reached Airtable">
+				{decisions.length === 0 ? (
+					<EmptyState>Every review decision is on its Airtable row.</EmptyState>
+				) : (
+					<Table head={["Project", "Phase", "Failed", "Why", ""]}>
+						{decisions.map(item => (
+							<tr key={`${item.themeProjectId}-${item.phase}`}>
+								<td className="hl-mono">{item.themeProjectId}</td>
+								<td>{item.phase.toLowerCase()}</td>
+								<td className="hl-mono">{formatUtcDate(item.failedAt)}</td>
+								<td>
+									{item.error}
+									{item.stuck ? " (no longer retried automatically)" : ""}
+								</td>
+								<td>
+									<DecisionRetryButton
+										checkOnly={item.stuck && item.status === YSWS_REVIEW_STATUS.approved}
+										phase={item.phase}
+										themeProjectId={item.themeProjectId}
+									/>
 								</td>
 							</tr>
 						))}

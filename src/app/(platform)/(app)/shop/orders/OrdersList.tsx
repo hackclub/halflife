@@ -131,7 +131,9 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 									{order.deliveryPreference === "GRANT_CARD" ? (
 										<p>
 											You asked for a grant card instead of shipping.
-											{order.grantCardIssuedAt && (
+											{order.grantCardStatus === "CANCELED" && " That card was cancelled."}
+											{order.grantCardStatus === "RETURNED" && " You returned that card."}
+											{order.grantCardStatus === "ISSUED" && order.grantCardIssuedAt && (
 												<>
 													{" "}
 													Issued {when(order.grantCardIssuedAt)} –{" "}
@@ -153,6 +155,7 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 									) : order.deliveryPreference === "SHIP" ? (
 										<p>You asked for this to be shipped to your Hack Club address.</p>
 									) : null}
+									{order.status === "ON_HOLD" && order.holdReason ? <p>On hold: “{order.holdReason}”</p> : null}
 									{order.status === "PENDING" || order.status === "ON_HOLD" ? (
 										<p>
 											{stage === "UNFULFILLED"

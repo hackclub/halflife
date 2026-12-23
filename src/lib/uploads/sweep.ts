@@ -1,6 +1,7 @@
 import "server-only"
 import db from "@/lib/prisma8"
 import { DAY_MS } from "@/lib/time"
+import { PENDING_PREFIX } from "@/lib/uploads/folders"
 import { deleteObject, listUploadedObjects, UPLOAD_FOLDERS, type UploadedObjectSummary } from "@/lib/uploads/r2"
 
 /**
@@ -12,6 +13,8 @@ import { deleteObject, listUploadedObjects, UPLOAD_FOLDERS, type UploadedObjectS
  * branding, and unbounded storage at 30 presigns a minute. The confirmed-upload record is the line between
  * evidence and debris, so this hourly job deletes listed objects that have no record once they are a day old –
  * long past the 5-minute presign TTL and any plausible upload-then-confirm gap on a slow connection.
+ *
+ * Uploads now land under `pending/` and are copied out once checked, so most debris is there: files never confirmed, or sent again after they were. The upload folders are still swept for objects whose record was never written.
  *
  * Deletions per run are capped, so a listing gone wrong (a new prefix full of history, say) removes at most one
  * capped batch and reports the rest as deferred for the next run rather than emptying the bucket in one pass.
@@ -51,10 +54,11 @@ export async function sweepUnconfirmedUploads(options: { dryRun: boolean }): Pro
 	const result: SweepResult = { deferred: 0, deleted: 0, dryRun: options.dryRun, examined: 0 }
 	let budget = MAX_SWEEP_DELETIONS_PER_RUN
 
-	for (const folder of UPLOAD_FOLDERS) {
+	// Nothing under `pending/` is ever recorded, so all of it goes once it is past the grace.
+	for (const prefix of [...UPLOAD_FOLDERS.map(folder => `${folder}/`), PENDING_PREFIX]) {
 		let cursor: string | undefined
 		do {
-			const page = await listUploadedObjects({ cursor, limit: 1000, prefix: `${folder}/` })
+			const page = await listUploadedObjects({ cursor, limit: 1000, prefix })
 			result.examined += page.objects.length
 
 			const records =

@@ -9,6 +9,8 @@ import {
 	updateCardGrantOneTimeUse,
 } from "../src/lib/hcb"
 import db from "../src/lib/prisma8"
+import { loadPrizeTopUps } from "../src/lib/prize-top-up-coins"
+import { coinPaidCents } from "../src/lib/prize-top-up-coins-policy"
 import {
 	type OneTimeCandidate,
 	type OneTimeDecision,
@@ -70,6 +72,9 @@ async function assess(
 	const order = orders.get(card.shopOrderId)
 	const grantId = card.hcbCardGrantId
 	const grant = grantId === null ? undefined : grants.get(grantId)
+	const orderCents = order ? shopCardTargetCents(order.totalCredits) : null
+	// Coins the buyer paid on top are not part of what the order owes, the same as the sweep counts them.
+	const topUps = (await loadPrizeTopUps(db, [card.shopOrderId])).get(card.id) ?? []
 	const base = {
 		balance: null,
 		cardId: card.id,
@@ -77,7 +82,7 @@ async function assess(
 		grantId,
 		orderNumber: order?.orderNumber ?? null,
 		spent: null,
-		target: order ? shopCardTargetCents(order.totalCredits) : null,
+		target: orderCents === null ? null : orderCents + coinPaidCents(topUps),
 	}
 	if (!order) return { ...base, decision: { flip: false, reason: "The order no longer exists" } }
 	if (grantId === null) return { ...base, decision: { flip: false, reason: "The card has no HCB grant" } }

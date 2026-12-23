@@ -3,7 +3,7 @@ import { or } from "@prisma/orm-postgres/orm-client"
 import { FIRST_REVIEW_TARGET_DAYS, REVIEW_PUSHES, type ReviewPush, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
-import { median } from "@/lib/numbers"
+import { median, percentile } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
 import { ANONYMOUS_ARI, SYSTEM_ARI } from "@/lib/site/review-store"
@@ -128,13 +128,6 @@ export interface ResubmissionMetrics {
 	resubmitted: ResubmissionOutcome
 }
 
-/** The nearest-rank 90th percentile of a set of waits, or null for none. */
-const p90Wait = (waits: number[]): number | null => {
-	if (waits.length === 0) return null
-	const sorted = waits.toSorted((a, b) => a - b)
-	return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] ?? null
-}
-
 /**
  * The review queues as they stand, and how fast they are moving.
  *
@@ -200,7 +193,7 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 			claimed: rows.filter(row => row.claim && parseDbTimestamp(row.claim.expiresAt).getTime() > nowMs).length,
 			firstMedianWaitMs: median(firstWaits),
 			firstOverTarget: firstWaits.filter(wait => wait >= FIRST_REVIEW_TARGET_DAYS * DAY_MS).length,
-			firstP90WaitMs: p90Wait(firstWaits),
+			firstP90WaitMs: percentile(firstWaits, 90),
 			medianWaitMs: median(waits),
 			oldestWaitMs: waits.length === 0 ? null : Math.max(...waits),
 			open: rows.length,
@@ -271,13 +264,6 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 	const queueAt = (atMs: number, phase: Phase) =>
 		openRows.filter(row => row.phase === phase && row.from.getTime() <= atMs).length
 		+ resolvedRows.filter(row => row.phase === phase && row.from.getTime() <= atMs && row.at.getTime() > atMs).length
-	const endOfDay = (day: string) => {
-		const [year, month, date] = day.split("-").map(Number)
-		return Math.min(
-			nowMs,
-			zonedWallTime(Date.UTC(year ?? 0, (month ?? 1) - 1, (date ?? 1) + 1), programTimezone).getTime(),
-		)
-	}
 
 	// How the two rounds fare against each other over the resolved hand-ins already fetched, and how long makers took to come back after a changes-requested decision. The gap is read off consecutive hand-ins in the same project and phase, and only a resubmission handed in during the last 30 days counts toward the median, so an old hand-in from before the budget existed cannot move it.
 	const outcomeOf = (rows: typeof resolvedRows): ResubmissionOutcome => ({
@@ -315,7 +301,7 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 		openFlags: flags.count,
 		phases,
 		queue: dayKeys.map(day => {
-			const at = endOfDay(day)
+			const at = Math.min(nowMs, dayEnd(day, programTimezone).getTime())
 			return { build: queueAt(at, Phase.BUILD), day, design: queueAt(at, Phase.DESIGN) }
 		}),
 		resubmissions: {

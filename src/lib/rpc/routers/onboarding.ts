@@ -57,7 +57,8 @@ export const onboardingRouter = {
 			const { repo } = result.repoRequest
 			after(async () => {
 				try {
-					await enableRepoSync(result.state.project.id, context.gate.user.id, repo)
+					// Nobody is there to ask, so a repo with a JOURNAL.md or BOM.csv of its own is left alone: the project page asks.
+					await enableRepoSync(result.state.project.id, context.gate.user.id, repo, false)
 				} catch (err) {
 					console.error("[onboarding] repo sync setup failed:", err)
 				}

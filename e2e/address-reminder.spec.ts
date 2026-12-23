@@ -4,7 +4,7 @@ const DIALOG = "Add a mailing address"
 
 test("the address reminder is closeable, and comes back once its hour has passed", async ({ openAs }) => {
 	const { page } = await openAs({ onboarding: "complete" })
-	// The dashboard's NPS prompt would rightfully own the screen first; this test is about the reminder behind it.
+	// The NPS card is left out: this test is about the reminder.
 	await page.route("**/api/rpc/me/npsState", route =>
 		route.fulfill({ json: { json: { score: null, skipped: "unconfigured", textsDone: true } } }),
 	)
@@ -19,7 +19,7 @@ test("the address reminder is closeable, and comes back once its hour has passed
 		"https://auth.hackclub.com/addresses",
 	)
 
-	// Unlike the NPS prompt, closing works and is remembered.
+	// Closing works and is remembered.
 	await dialog.getByRole("button", { name: "Remind me later" }).click()
 	await expect(dialog).toHaveCount(0)
 

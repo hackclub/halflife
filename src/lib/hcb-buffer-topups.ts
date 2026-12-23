@@ -1,5 +1,4 @@
 import "server-only"
-import { HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import {
 	type GrantDisbursement,
@@ -7,16 +6,30 @@ import {
 	listCardGrantDisbursements,
 	listOrganizationCardGrants,
 	listOrganizationUserIds,
-	readCardGrantSpend,
 } from "@/lib/hcb"
 import { type CardTable, type LegacyProjectKey, type LiveCardRef, loadCardIndexes } from "@/lib/hcb-buffer-indexes"
+import {
+	BUFFER_TOPUP_MEMO_PREFIX,
+	grantedCentsFromDisbursements,
+	issuedGrantCents,
+	MAKER_RETURN_STATUS,
+	memoKind,
+	moneyBackCents,
+	type ReturnedBy,
+	refundSweptCents,
+	returnedBy,
+	returnedById,
+	spentFromReturn,
+} from "@/lib/hcb-disbursements"
+import { classifyReturn, markCardReturned } from "@/lib/hcb-grant-returns"
 import { bareGrantId } from "@/lib/hcb-grant-url"
 import db from "@/lib/prisma8"
+import type { PrizeCardReturn } from "@/lib/prize-top-up-coins"
 import { formatDbTimestamp } from "@/lib/time"
 
 export type { LegacyProjectKey } from "@/lib/hcb-buffer-indexes"
 export { legacyProjectKeys } from "@/lib/hcb-buffer-indexes"
-export { bareGrantId } from "@/lib/hcb-grant-url"
+export { refuseCancelOrRecordReturn } from "@/lib/hcb-grant-returns"
 
 /**
  * Buffer top-ups: money added by hand on HCB straight into an existing card grant, outside Half Life.
@@ -24,203 +37,12 @@ export { bareGrantId } from "@/lib/hcb-grant-url"
  * A buffer top-up never blocks a card and never counts against a maker's entitlement, so nothing pays from it. It is recorded so the reconciler can tell that a grant's HCB amount is bigger than the amount it was issued for. Money Half Life sent itself (`HcbGrantTopUp`) is a payment and is left to that table.
  */
 
-/** HCB's memo for a top-up into a grant. Withdrawals and returns use other memos and are not buffer top-ups. */
-export const BUFFER_TOPUP_MEMO_PREFIX = "Topup of grant to "
-
-/** HCB's memo for the disbursement that funded a grant, before any top-up or withdrawal. */
-export const GRANT_ISSUE_MEMO_PREFIX = "Grant to "
-
-/** HCB's memo for the balance going back to the organisation, after the grant was cancelled. */
-export const GRANT_RETURN_MEMO_PREFIX = "Returning canceled grant to "
-
-/**
- * When a grant's unspent balance went back to the organisation, or null when it did not.
- *
- * The money has left the card, so the card is finished either way. Who cancelled it is HCB's business; the site records that the grant was returned, and that the project has been paid once.
- */
-export function grantReturnedAt(disbursements: readonly GrantDisbursement[]): string | null {
-	const found = grantReturn(disbursements)
-	return found !== null && !found.expired ? (found.disbursement.createdAt ?? null) : null
-}
-
-/** HCB's memo for the balance going back to the organisation, after the grant expired. Seen in the sync's report, never acted on. */
-export const GRANT_EXPIRY_MEMO_PREFIX = "Returning expired grant to "
-
-export interface GrantReturn {
-	disbursement: GrantDisbursement
-	/** True when the money came back because the grant expired, not because the maker handed it back. */
-	expired: boolean
-}
-
-/** HCB's memo for a balance returned without a cancel, as an admin cancelling a grant before it was activated sees it. */
-export const GRANT_FUNDS_RETURN_MEMO_PREFIX = "Return of funds from grant to "
-
-/** HCB's memo for a balance returned from a grant that was already cancelled, as an admin withdrawal on a cancelled grant sees it. */
-export const GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX = "Return of funds from canceled grant to "
-
-/** HCB's memo for someone moving part of a grant out, before any cancel. Whether it was money back or paid out depends on who requested it. */
-export const GRANT_WITHDRAWAL_MEMO_PREFIX = "Withdrawal from grant to "
-
-/**
- * HCB accounts that grants pay for parts, by id: a withdrawal they requested is spend, not money back.
- *
- * Printing Legion's account is a manager of YSWS - Half Life, so the team check alone would take the money paid to it back out of the maker's coins. Matched by id: a name is not something an account can be trusted to keep.
- */
-export const FULFILMENT_PAYEE_USER_IDS: ReadonlySet<string> = new Set(["usr_RKt626g"])
-
-/**
- * Whether a withdrawal took money back to the organisation, rather than paying it out. A member of the organisation's HCB team requests an admin takeback; a withdrawal by anyone else, such as a fulfilment payee, paid for parts.
- *
- * One HCB gives no requester for is not taken as money back, so it is never paid as coins.
- */
-export function isAdminTakeback(disbursement: GrantDisbursement, teamUserIds: ReadonlySet<string>): boolean {
-	const { senderId } = disbursement
-	return senderId !== null && teamUserIds.has(senderId) && !FULFILMENT_PAYEE_USER_IDS.has(senderId)
-}
-
-/** The status a grant's row takes when the maker themselves handed the balance back. Only a maker's own return is paid. */
-export const MAKER_RETURN_STATUS = "canceled by maker"
-
-/**
- * The status a returned grant's row takes. A grant cancelled before activation and a maker's own return are payable.
- * Anything else, such as an admin cancel or a conversion to a reimbursement, keeps HCB's own status and is held.
- */
-export function returnHcbStatus(input: {
-	grantStatus: string | null
-	makerRequested: boolean
-	preActivation: boolean
-	emptyCancel?: boolean
-}): string | null {
-	if (input.preActivation) return PRE_ACTIVATION_STATUS
-	if (input.emptyCancel) return EMPTY_CANCEL_STATUS
-	if (input.makerRequested && input.grantStatus === "canceled") return MAKER_RETURN_STATUS
-	return input.grantStatus
-}
-
-/** The status a grant's row takes when HCB cancelled it before its card was activated, so nothing was ever spent. */
-export const PRE_ACTIVATION_STATUS = "canceled before activation"
-
-/**
- * The status an activated grant's row takes when it was cancelled with nothing left on it. HCB only sends money back when there is a balance, so there is no disbursement to say who cancelled it. It cannot have been a conversion to a reimbursement, which needs a balance.
- */
-export const EMPTY_CANCEL_STATUS = "canceled with nothing left"
-
-/** The disbursement that returned a grant's balance under HCB's funds-return memo, or null when there is none. */
-export function fundsReturn(disbursements: readonly GrantDisbursement[]): GrantDisbursement | null {
-	return (
-		disbursements.find(
-			d =>
-				typeof d.createdAt === "string"
-				&& (d.memo?.startsWith(GRANT_FUNDS_RETURN_MEMO_PREFIX)
-					// oxlint-disable-next-line typescript/prefer-nullish-coalescing -- boolean or: ?? would stop at false and miss the second prefix
-					|| d.memo?.startsWith(GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX)),
-		) ?? null
-	)
-}
-
-/**
- * Everything HCB sent back to the organisation from a grant, in cents: hand-backs, expiries, funds returns and admin withdrawals, each counted once by magnitude.
- *
- * A withdrawal lowers the grant's amount on HCB without a cancel, and a balance can come back in more than one disbursement, so spend measured from what was granted has to take every one of them off.
- * A withdrawal that paid for parts rather than going back to the organisation is spend, not money back (see `isAdminTakeback`).
- */
-export function moneyBackCents(disbursements: readonly GrantDisbursement[], teamUserIds: ReadonlySet<string>): number {
-	const prefixes = [
-		GRANT_RETURN_MEMO_PREFIX,
-		GRANT_EXPIRY_MEMO_PREFIX,
-		GRANT_FUNDS_RETURN_MEMO_PREFIX,
-		GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX,
-		GRANT_WITHDRAWAL_MEMO_PREFIX,
-	]
-	let total = 0
-	for (const disbursement of disbursements) {
-		if (!prefixes.some(prefix => disbursement.memo?.startsWith(prefix))) continue
-		if (disbursement.memo?.startsWith(GRANT_WITHDRAWAL_MEMO_PREFIX) && !isAdminTakeback(disbursement, teamUserIds))
-			continue
-		total += Math.abs(disbursement.amountCents)
-	}
-	return total
-}
-
-/**
- * Money that reached a grant after its maker returned it, such as a merchant's refund, and has since gone back to the organisation. HCB sweeps what is left on a cancelled grant under its own system account, so only a sweep later than the maker's return counts. Money still on the grant is not counted until it is swept.
- */
-export function refundSweptCents(disbursements: readonly GrantDisbursement[]): number {
-	const returnedAt = grantReturnedAt(disbursements)
-	if (returnedAt === null) return 0
-	const after = Date.parse(returnedAt)
-	const prefixes = [GRANT_RETURN_MEMO_PREFIX, GRANT_FUNDS_RETURN_MEMO_PREFIX, GRANT_FUNDS_RETURN_CANCELED_MEMO_PREFIX]
-	let total = 0
-	for (const d of disbursements) {
-		if (d.senderId !== HCB_SYSTEM_USER_ID || d.createdAt === null || Date.parse(d.createdAt) <= after) continue
-		if (prefixes.some(prefix => d.memo?.startsWith(prefix))) total += Math.abs(d.amountCents)
-	}
-	return total
-}
-
 /** A returned project card with a refund HCB has swept back, which is owed to the maker as a new card. */
 export interface SweptRefund {
 	cardRowId: string
 	refundCents: number
 	/** What the returned card spent once the refund is taken off, or null when the sync could not work it out. */
 	spentCents: number | null
-}
-
-/**
- * The disbursement that returned a grant's balance, preferring a hand-back to an expiry. HCB reports the amount
- * unsigned, with the direction only in the memo, so the memo is what tells a return apart.
- */
-export function grantReturn(disbursements: readonly GrantDisbursement[]): GrantReturn | null {
-	const dated = disbursements.filter(d => typeof d.createdAt === "string")
-	const canceled = dated.find(d => d.memo?.startsWith(GRANT_RETURN_MEMO_PREFIX))
-	if (canceled) return { disbursement: canceled, expired: false }
-	const expired = dated.find(d => d.memo?.startsWith(GRANT_EXPIRY_MEMO_PREFIX))
-	return expired ? { disbursement: expired, expired: true } : null
-}
-
-export type ReturnedBy = "maker" | "other" | "unknown"
-
-/**
- * The same question as `returnedBy`, asked of HCB's user ids rather than emails. An email is only present when HCB sends
- * one, so this is the check to trust once the ids are seen to match.
- */
-export function returnedById(senderId: string | null, ownerId: string | null): ReturnedBy {
-	if (senderId === null || ownerId === null) return "unknown"
-	return senderId === ownerId ? "maker" : "other"
-}
-
-/**
- * HCB's own system account. HCB sends a return under this account whenever a cancel names no user: a conversion to a
- * reimbursement, a card burned by its cardholder, and the weekly sweep of a cancelled grant's leftover balance. The same
- * account therefore cannot show that the maker asked for the return, so its returns are held. Matched by id: the name
- * "HCB" is not something an account can be trusted to keep.
- */
-export const HCB_SYSTEM_USER_ID = "usr_ZBtVvG"
-
-/**
- * Whether a return counts as the maker's: only one sent from the grant's own account. A return from HCB's system account
- * is held, and so is an admin's own account.
- */
-export function returnedByMaker(senderId: string | null, ownerId: string | null): boolean {
-	return returnedById(senderId, ownerId) === "maker"
-}
-
-/**
- * Who asked HCB for the return: the maker themselves, someone else, or HCB did not say. Only the email is compared, so
- * nothing else about the sender is kept.
- */
-export function returnedBy(senderEmail: string | null, grantEmail: string | null): ReturnedBy {
-	if (senderEmail === null) return "unknown"
-	return senderEmail.trim().toLowerCase() === grantEmail?.trim().toLowerCase() ? "maker" : "other"
-}
-
-/**
- * A disbursement's kind for the report: its memo without the name after "to" or "from", so "Grant to Ellie" reads as
- * "Grant". Null memos read as "no memo".
- */
-export function memoKind(memo: string | null): string {
-	if (memo === null) return "no memo"
-	return memo.replace(/ (to|from) .*$/, "")
 }
 
 /** A canceled grant with no return disbursement. Carries no names or emails. */
@@ -298,16 +120,6 @@ export function selectBufferTopUps(
 }
 
 /**
- * What a card spent, from HCB's own totals: everything the grant was given (its original amount, every top-up, and any
- * amount above the tier) less the balance HCB sent back. Spend cannot be read from the card once it is returned, so this
- * is the figure the coin pass uses. Null when the totals do not add up, so the design is skipped rather than guessed at.
- */
-export function spentFromReturn(grantedCents: number, returnedCents: number): number | null {
-	const spent = grantedCents - returnedCents
-	return spent < 0 ? null : spent
-}
-
-/**
  * One HCB grant that belongs to a legacy project. `returnedCents` is null while HCB still holds the balance, so the project
  * cannot be paid until every copy has come back. `returnSenderId` is who HCB recorded as sending the balance back.
  */
@@ -337,150 +149,6 @@ export function matchLegacyProject(
 	return matches.length === 1 ? (matches[0]?.themeProjectId ?? null) : null
 }
 
-/**
- * Record that the maker handed a card back. The money has left the card, so the row is finished either way: it is no
- * longer live, and a returned card is never reissued by the system (both issue paths refuse a settled card).
- */
-export async function markCardReturned(
-	table: CardTable,
-	id: string,
-	returnedAt: string,
-	hcbStatus: string | null,
-	spentCents: number | null,
-): Promise<void> {
-	const error = "The maker returned this grant on HCB; its balance went back to the organisation"
-	const update = {
-		error,
-		hcbStatus: hcbStatus ?? "returned",
-		status: HcbGrantCardStatus.RETURNED,
-	}
-	if (table === "shop") {
-		await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst(update)
-		return
-	}
-	await db.orm.public.HcbGrantCard.where({ id }).updateFirst({
-		...update,
-		returnedAt: formatDbTimestamp(new Date(returnedAt)),
-		...(spentCents === null ? {} : { spentCents }),
-	})
-}
-
-/**
- * Whether HCB shows this grant's balance going back to the organisation, read straight off the grant rather than
- * from the last sync. Null when it did not. Throws when HCB's disbursements cannot be read, so the caller can tell
- * "not returned" from "could not check".
- */
-export async function returnedAtForGrant(grantHashid: string): Promise<string | null> {
-	const read = await listCardGrantDisbursements(grantHashid)
-	if (read.kind === "unreadable")
-		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grantHashid)} could not be read`)
-	return grantReturnedAt(read.rows)
-}
-
-/** What HCB shows going back from a grant: when, how much, and the status the site's own row should carry. */
-export interface GrantReturnFacts {
-	/** True when the balance came back because the grant expired, not because anyone handed it back. */
-	expired: boolean
-	/** The status to store on the site's card row, by the same rules the buffer sync uses. */
-	hcbStatus: string | null
-	returnedAt: string
-	/** What went back to the organisation, in cents. */
-	returnedCents: number
-}
-
-/**
- * Read what went back from one grant, or null when nothing did. This is one HCB request per grant, so the caller
- * decides which grants are worth asking about.
- *
- * A grant issued from a CSV file has no card row of its own, and its return is the only evidence it was paid and
- * spent from. Throws when the disbursements cannot be read: a grant that may have paid must never be recorded as
- * one that did not.
- */
-export async function readGrantReturn(grant: HcbCardGrantSummary): Promise<GrantReturnFacts | null> {
-	const read = await listCardGrantDisbursements(grant.id)
-	if (read.kind === "unreadable")
-		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read`)
-	// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance
-	// under its own memo, which a hand-back and a conversion never use.
-	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
-	const found =
-		grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
-	const returnedAt = found?.disbursement.createdAt ?? null
-	if (found === null || returnedAt === null) return null
-	return {
-		expired: found.expired,
-		hcbStatus: returnHcbStatus({
-			grantStatus: grant.status,
-			makerRequested: !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
-			preActivation: beforeActivation !== null && found.disbursement === beforeActivation,
-		}),
-		returnedAt,
-		returnedCents: found.disbursement.amountCents,
-	}
-}
-
-/**
- * What HCB first gave a grant: the amount on its "Grant to …" disbursement, before any top-up or withdrawal. A
- * withdrawal lowers the grant's amount and a top-up raises it, so the list's figure can stop matching the CSV row the
- * grant was issued for. Null when the disbursement is not there, so nothing is guessed.
- *
- * One request per grant: the caller decides which grants are worth asking about.
- */
-/** What HCB first gave a grant, from disbursements already read: the amount on its "Grant to …" disbursement. */
-export const issuedGrantCents = (disbursements: readonly GrantDisbursement[]): number | null =>
-	disbursements.find(d => d.memo?.startsWith(GRANT_ISSUE_MEMO_PREFIX) && d.amountCents > 0)?.amountCents ?? null
-
-/**
- * Everything HCB granted a card, from disbursements already read: what it first gave the grant plus every top-up
- * that landed on it, whether the top-up came from the buffer or from Half Life itself, since both land under the
- * same memo. Purchases, withdrawals and returns are not granted money and never count here.
- *
- * The card row's amount cannot stand in for the first figure: a row written for the amount a grant was planned at,
- * such as a CSV export row, already includes top-ups HCB added later (a $10 PCB grant since topped up to its $28.53
- * planned total carries $28.53 on its row), so adding those top-ups to the row amount counts them twice. Null when
- * HCB names no amount first given, so the caller falls back rather than guessing.
- */
-export function grantedCentsFromDisbursements(disbursements: readonly GrantDisbursement[]): number | null {
-	const issued = issuedGrantCents(disbursements)
-	if (issued === null) return null
-	const topUps = disbursements
-		.filter(d => d.amountCents > 0 && d.memo?.startsWith(BUFFER_TOPUP_MEMO_PREFIX))
-		.reduce((sum, d) => sum + d.amountCents, 0)
-	return issued + topUps
-}
-
-export async function readGrantIssuedCents(grant: HcbCardGrantSummary): Promise<number | null> {
-	const read = await listCardGrantDisbursements(grant.id)
-	if (read.kind === "unreadable")
-		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read`)
-	return issuedGrantCents(read.rows)
-}
-
-/**
- * What to do when HCB refuses to cancel a card grant. HCB's refusal does not say why, so the grant is read back: if its
- * disbursements show the maker already handed the balance back, the return is recorded and the caller is told that,
- * and the row stops being live. Any other refusal, or a grant that cannot be read back, is rethrown unchanged.
- */
-export async function refuseCancelOrRecordReturn(
-	error: unknown,
-	table: CardTable,
-	id: string,
-	grantHashid: string,
-): Promise<never> {
-	let returnedAt: string | null
-	try {
-		returnedAt = await returnedAtForGrant(grantHashid)
-	} catch {
-		throw error
-	}
-	if (returnedAt === null) throw error
-	await markCardReturned(table, id, returnedAt, null, null)
-	throw new HttpError(
-		"CONFLICT",
-		"The maker already returned this grant on HCB, so it cannot be cancelled. It is now marked returned",
-	)
-}
-
 /** A project card a live run would mark RETURNED, with the HCB status it would store. A dry run hands these to the coin pass as a preview. */
 export interface PendingReturn {
 	hcbStatus: string | null
@@ -500,6 +168,8 @@ export interface BufferTopUpSyncResult {
 	legacyCopies: LegacyCopy[]
 	/** The project cards a dry run would mark RETURNED, so the coin pass can preview what a live run pays. Empty on a live run, which writes them first. */
 	pendingReturns: PendingReturn[]
+	/** Prize cards HCB shows as handed back, whose unspent top-up coins `syncPrizeTopUpReturns` pays. */
+	prizeReturns: PrizeCardReturn[]
 	recorded: number
 	/** Returned project cards whose refund has been swept back to the organisation. */
 	refunds: SweptRefund[]
@@ -538,6 +208,7 @@ async function classifyGrant(
 	canceledWithoutReturn: CanceledWithoutReturn | null
 	freshTopUps: FreshBufferTopUp[]
 	legacyCopy: LegacyCopy | null
+	prizeReturn: PrizeCardReturn | null
 	refund: SweptRefund | null
 	returnSeen: ReturnSeen | null
 	returned: {
@@ -556,23 +227,7 @@ async function classifyGrant(
 			"INTERNAL",
 			`HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read, so nothing was synced`,
 		)
-	// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance under
-	// its own memo, which a hand-back and a conversion never use.
-	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
-	const found: GrantReturn | null =
-		grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
-	// HCB makes no return transfer for a card cancelled with a zero balance, so only the balance shows that nothing is still held. An unreported balance is not zero.
-	const emptyCancel =
-		found === null
-		&& grant.status === "canceled"
-		&& grant.cardId !== null
-		&& (await readCardGrantSpend(grant.id)).balanceCents === 0
-	const hcbStatus = returnHcbStatus({
-		emptyCancel,
-		grantStatus: grant.status,
-		makerRequested: found !== null && !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
-		preActivation: beforeActivation !== null && found?.disbursement === beforeActivation,
-	})
+	const { emptyCancel, found, hcbStatus } = await classifyReturn(grant, read.rows)
 	const returnSeen: ReturnSeen | null = found?.disbursement.createdAt
 		? {
 				byId: returnedById(found.disbursement.senderId, grant.ownerId),
@@ -635,6 +290,7 @@ async function classifyGrant(
 		spentCents: number | null
 		table: CardTable
 	} | null = null
+	let prizeReturn: PrizeCardReturn | null = null
 	if (returnedAt !== null && liveCardId) {
 		// Granted is read off HCB's own disbursements (see grantedCentsFromDisbursements): the row's amount may
 		// already include a top-up, so the row plus every top-up would count it twice and take it out of the
@@ -655,6 +311,13 @@ async function classifyGrant(
 		let spentCents: number | null = null
 		if (liveCardId.table === "project" && liveCardId.amountCents !== null)
 			spentCents = fromDisbursements === null ? (liveCardId.spentCents ?? computedCents) : computedCents
+		if (liveCardId.table === "shop" && fromDisbursements !== null && computedCents !== null)
+			prizeReturn = {
+				cardId: liveCardId.id,
+				grantedCents: fromDisbursements,
+				hcbStatus,
+				spentCents: computedCents,
+			}
 		returnedEntry = { hcbStatus, id: liveCardId.id, returnedAt, spentCents, table: liveCardId.table }
 	}
 	const refundCents =
@@ -685,6 +348,7 @@ async function classifyGrant(
 		canceledWithoutReturn,
 		freshTopUps,
 		legacyCopy,
+		prizeReturn,
 		refund,
 		returned: returnedEntry,
 		returnSeen,
@@ -733,6 +397,7 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 	const grantStatuses: { [_: string]: number } = {}
 	const returnsSeen: ReturnSeen[] = []
 	const refunds: SweptRefund[] = []
+	const prizeReturns: PrizeCardReturn[] = []
 	const canceledWithoutReturn: CanceledWithoutReturn[] = []
 	for (const grant of list.rows) {
 		const statusKey = grant.status ?? "unreported"
@@ -752,12 +417,15 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 		if (classified.canceledWithoutReturn) canceledWithoutReturn.push(classified.canceledWithoutReturn)
 		if (classified.legacyCopy) legacyCopies.push(classified.legacyCopy)
 		if (classified.returned) returned.push(classified.returned)
+		if (classified.prizeReturn) prizeReturns.push(classified.prizeReturn)
 		if (classified.refund) refunds.push(classified.refund)
 	}
 
-	if (!input.dryRun && returned.length > 0)
+	let returnedMarked = 0
+	if (!input.dryRun)
 		for (const card of returned)
-			await markCardReturned(card.table, card.id, card.returnedAt, card.hcbStatus, card.spentCents)
+			if (await markCardReturned(card.table, card.id, card.returnedAt, card.hcbStatus, card.spentCents))
+				returnedMarked += 1
 
 	if (!input.dryRun && fresh.length > 0)
 		await db.orm.public.HcbBufferTopUp.createAll(
@@ -782,9 +450,10 @@ export async function syncBufferTopUps(input: { dryRun: boolean }): Promise<Buff
 					.filter(r => r.table === "project")
 					.map(r => ({ hcbStatus: r.hcbStatus, id: r.id, spentCents: r.spentCents }))
 			: [],
+		prizeReturns,
 		recorded: input.dryRun ? 0 : fresh.length,
 		refunds,
-		returnedMarked: input.dryRun ? 0 : returned.length,
+		returnedMarked,
 		returnsSeen: input.dryRun ? returnsSeen : [],
 		topUpsFound,
 	}

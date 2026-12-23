@@ -8,6 +8,7 @@ import { COINS_PER_HOUR } from "@/lib/config/printers"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { photosRequired } from "@/lib/curriculum"
 import { cx } from "@/lib/cx"
+import { draftIdFor } from "@/lib/draft-scope"
 import { ParticipantGoal } from "@/lib/enums"
 import { countImages, proseLength } from "@/lib/markdown"
 import { round2 } from "@/lib/money"
@@ -125,8 +126,13 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		weekOfCheckpoint,
 		hoursOf,
 		participantGoal,
+		projectIdByWeek,
+		viewer,
 	} = useStore()
 	const { setOpenCheckpoint } = useStoreUi()
+	// Pinned for as long as the sheet is open, so a refresh cannot move a draft being typed.
+	// oxlint-disable-next-line react/hook-use-state
+	const [draftId] = useState(() => draftIdFor({ projectIdByWeek, viewer }, checkpoint.id))
 
 	const week = weekOfCheckpoint(checkpoint)
 
@@ -158,16 +164,16 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		setPinned,
 		setPreview,
 		setTab,
+		setWorkedOn,
 		tab,
-	} = useJournalDraft(checkpoint.id, existing)
+		workedOn,
+	} = useJournalDraft(draftId, existing, journalWindow)
 
 	const { addJournalImages, dragHandlers, dragging, entry, imageError, uploading } = useJournalImages({ body, setBody })
 
 	const imageInput = useRef<HTMLInputElement>(null)
 	const [saving, setSaving] = useState(false)
 	const [saveError, setSaveError] = useState<string | null>(null)
-	// The day the work was done. A new entry starts on today; an edit starts on the day it already has.
-	const [workedOn, setWorkedOn] = useState(() => existing?.day ?? journalWindow.today)
 
 	// The fallback is for a season sheet opened before its project row landed; it must never pick the warm-up project, which has no season week.
 	const project =
@@ -273,13 +279,15 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 	}
 
 	async function signInWithLapse() {
-		stashJournalDraft(checkpoint.id, {
+		stashJournalDraft(draftId, {
 			body: cleanBodyForAutosave(body),
+			clipsSettled: !seeding || clipsTouchedRef.current,
 			hoursText,
 			legacy: legacyKept,
 			picked,
 			pinned,
 			tab: "timelapse",
+			workedOn: workedOn === (existing?.day ?? journalWindow.today) ? undefined : workedOn,
 		})
 		await linkLapse(`${window.location.pathname}?journal=${encodeURIComponent(checkpoint.id)}`)
 	}

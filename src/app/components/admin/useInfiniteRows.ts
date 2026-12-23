@@ -1,27 +1,14 @@
 "use client"
 
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
-
-/** One page as the API sends it. */
-export interface RowsPage<T> {
-	items: T[]
-	nextCursor: string | null
-}
-
-/**
- * The rows the reader has, with a fresh first page put in front of them. A row on the fresh page takes its fresh copy, so an edit the page was refreshed for shows; a row only loaded further down keeps what the reader already had.
- */
-function mergeFreshRows<T>(loaded: T[], fresh: T[], keyOf: (row: T) => string): T[] {
-	const freshKeys = new Set(fresh.map(keyOf))
-	return [...fresh, ...loaded.filter(row => !freshKeys.has(keyOf(row)))]
-}
+import { firstPageCovers, mergeFreshRows, type RowsPage, reloadRows } from "./infinite-rows"
 
 /**
  * Rows that grow as the bottom of a list scrolls into view. The caller renders `rows` and puts `sentinel` under the last one.
  *
  * `baseUrl` is the API address for the list with its filters already in it. The cursor is added to it, so a new filter means a new base URL, and the caller remounts the list rather than appending to the old one.
  *
- * When the server re-renders the page with a new first page (after an action on a row refreshes it), `keyOf` says how to tell the rows apart, so the fresh page is merged in rather than ignored. Without it the rows stay as they were first loaded.
+ * When the server re-renders the page with a new first page (after an action on a row refreshes it), `keyOf` says how to tell the rows apart, so the fresh page is taken in rather than ignored. The later pages the reader had loaded are then read again too, so a row the action changed or moved out of the filter does not linger there. Without it the rows stay as they were first loaded.
  */
 export function useInfiniteRows<T>({
 	baseUrl,
@@ -54,38 +41,86 @@ export function useInfiniteRows<T>({
 	const [fresh, setFresh] = useState(initialRows)
 	const sentinel = useRef<HTMLDivElement>(null)
 	const busy = useRef(false)
+	// Counts the fresh first pages seen, so a page asked for before the latest one is dropped rather than appended to a newer list.
+	const generation = useRef(0)
+	const [reload, setReload] = useState<{ count: number; first: RowsPage<T> } | null>(null)
 
 	// A new array from the server is a new first page. This is the one place state follows a prop, and only when the caller can match rows up.
 	if (fresh !== initialRows) {
 		setFresh(initialRows)
-		if (keyOf) setRows(current => mergeFreshRows(current, initialRows, keyOf))
+		if (keyOf) {
+			const first = { items: initialRows, nextCursor: initialCursor }
+			const covered = firstPageCovers(rows, first)
+			setRows(covered ? initialRows : mergeFreshRows(rows, initialRows, keyOf))
+			if (covered) setCursor(initialCursor)
+			setReload({ count: covered ? 0 : rows.length, first })
+		}
 	}
+
+	const readPage = useCallback(
+		async (from: string): Promise<RowsPage<T>> => {
+			if (fetchPage) return fetchPage(from)
+			const separator = (baseUrl ?? "").includes("?") ? "&" : "?"
+			const res = await fetch(`${baseUrl}${separator}cursor=${encodeURIComponent(from)}`)
+			if (!res.ok) throw new Error(`HTTP ${res.status}`)
+			const raw: unknown = await res.json()
+			if (!isPage?.(raw)) throw new Error("Unexpected response")
+			return raw
+		},
+		[baseUrl, fetchPage, isPage],
+	)
 
 	const loadMore = useCallback(async (): Promise<void> => {
 		if (busy.current || cursor === null) return
+		const started = generation.current
 		busy.current = true
 		setLoading(true)
 		setFailed(false)
 		try {
-			let page: RowsPage<T>
-			if (fetchPage) page = await fetchPage(cursor)
-			else {
-				const separator = (baseUrl ?? "").includes("?") ? "&" : "?"
-				const res = await fetch(`${baseUrl}${separator}cursor=${encodeURIComponent(cursor)}`)
-				if (!res.ok) throw new Error(`HTTP ${res.status}`)
-				const raw: unknown = await res.json()
-				if (!isPage?.(raw)) throw new Error("Unexpected response")
-				page = raw
-			}
+			const page = await readPage(cursor)
+			if (generation.current !== started) return
 			setRows(current => [...current, ...page.items])
 			setCursor(page.nextCursor)
 		} catch {
-			setFailed(true)
+			if (generation.current === started) setFailed(true)
 		} finally {
-			busy.current = false
-			setLoading(false)
+			if (generation.current === started) {
+				busy.current = false
+				setLoading(false)
+			}
 		}
-	}, [baseUrl, cursor, fetchPage, isPage])
+	}, [cursor, readPage])
+
+	// The latest reader, so a reload runs once per fresh page and not again whenever the caller passes a new function.
+	const reader = useRef(readPage)
+	useEffect(() => {
+		reader.current = readPage
+	}, [readPage])
+
+	useEffect(() => {
+		if (!reload) return
+		generation.current += 1
+		const started = generation.current
+		const run = async (): Promise<void> => {
+			busy.current = true
+			setLoading(true)
+			setFailed(false)
+			try {
+				const page = await reloadRows(reload.first, reload.count, from => reader.current(from))
+				if (generation.current !== started) return
+				setRows(page.items)
+				setCursor(page.nextCursor)
+			} catch {
+				if (generation.current === started) setFailed(true)
+			} finally {
+				if (generation.current === started) {
+					busy.current = false
+					setLoading(false)
+				}
+			}
+		}
+		void run()
+	}, [reload])
 
 	// The sentinel sits under the last row. Loading starts a screen early, so the next page is usually there before the reader reaches the end.
 	useEffect(() => {

@@ -150,6 +150,8 @@ export interface Ctx {
 	/** The whole balance. Every coin counts toward the printer goal. */
 	printerFund: number
 	progress: { [_: string]: CheckpointState }
+	/** Every season project's id, by its design week. Warm-ups are not in it. */
+	projectIdByWeek: StoreSnapshot["projectIdByWeek"]
 	projects: Project[]
 	setBypassLocks(on: boolean): void
 	/**
@@ -188,6 +190,8 @@ export interface Ctx {
 	viewer: StoreSnapshot["viewer"]
 	/** When warm-ups stop taking work: 11:59 PM the night before week 1 opens. */
 	warmupDeadline: string
+	/** Every warm-up project, by id. */
+	warmups: StoreSnapshot["warmups"]
 	/**
 	 * A warm-up project's own week, or null. Never drawn on the trail, but its entries and its one submit are real checkpoints (`wu-<id>-…`), so the season's journal and submit sheets serve it from its project page. A maker may hold several, which is why these are found by project, not number.
 	 */

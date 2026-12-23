@@ -70,7 +70,10 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
 			items: [
 				...pages(can(Permission.VIEW_AUDIT_LOG), [{ href: "/admin/audit", label: "Audit" }]),
 				...pages(can(Permission.VIEW_UPLOADS), [{ href: "/admin/uploads", label: "Uploads" }]),
-				...pages(can(Permission.REVIEW_SUBMISSIONS), [{ hard: true, href: "/reviews", label: "Reviews" }]),
+				...pages(can(Permission.REVIEW_SUBMISSIONS), [
+					{ hard: true, href: "/reviews", label: "Reviews" },
+					{ href: uncheckedRoute("/admin/reviews"), label: "Past reviews" },
+				]),
 			],
 			label: "System",
 		},

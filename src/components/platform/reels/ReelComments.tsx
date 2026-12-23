@@ -9,6 +9,7 @@ import { ReportButton } from "@/components/platform/report/ReportButton"
 import { cx } from "@/lib/cx"
 import type { FeedItem } from "@/lib/feed"
 import { rpc, rpcErrorCode, rpcErrorMessage } from "@/lib/rpc/client"
+import { type Thread, withItems, withPage } from "./comment-thread"
 import { ago, compact } from "./format"
 
 const CommentSchema = z.object({
@@ -25,12 +26,6 @@ const CommentPageSchema = z.object({
 	nextCursor: z.string().nullable(),
 })
 const CommentMutationSchema = z.object({ comment: CommentSchema, commentCount: z.number() })
-
-interface Thread {
-	items: Comment[]
-	nextCursor: string | null
-	status: "loading" | "ready" | "error"
-}
 
 const PAGE = 20
 const MAX_LENGTH = 1000
@@ -57,10 +52,11 @@ export function ReelComments({
 }) {
 	// Two ReelComments can be mounted at once (the side panel and the narrow sheet), so fixed ids would collide; useId scopes them to this instance.
 	const uid = useId()
-	const [threads, setThreads] = useState<{ [_: string]: Thread }>({})
+	const [threads, setThreads] = useState<{ [_: string]: Thread<Comment> }>({})
 	const [draft, setDraft] = useState("")
 	const [sending, setSending] = useState(false)
-	const [sendError, setSendError] = useState<string | null>(null)
+	// Kept with the reel it was for: the reader may have moved on to another by the time a send fails.
+	const [sendError, setSendError] = useState<{ message: string; reelId: string } | null>(null)
 	const list = useRef<HTMLOListElement>(null)
 	// Comments with a delete in flight: a second remove of the same comment would read the already-decremented
 	// count as its base and restore the wrong number on failure.
@@ -70,7 +66,7 @@ export function ReelComments({
 	// No entry yet reads as loading: the first fetch for a reel is started by the effect below, which must not set state before its await.
 	const thread = reelId ? threads[reelId] : undefined
 
-	const patchThread = useCallback((id: string, next: (prev: Thread | undefined) => Thread) => {
+	const patchThread = useCallback((id: string, next: (prev: Thread<Comment> | undefined) => Thread<Comment>) => {
 		setThreads(all => ({ ...all, [id]: next(all[id]) }))
 	}, [])
 
@@ -81,20 +77,7 @@ export function ReelComments({
 				const page = CommentPageSchema.parse(
 					await rpc.feed.listComments({ id, limit: PAGE, ...(cursor ? { cursor } : {}) }),
 				)
-				patchThread(id, prev => {
-					const seen = new Set((prev?.items ?? []).map(c => c.id))
-					// A first page landing after a comment was sent mid-load must not discard it: comments sent
-					// locally that the page (fetched before they existed) does not carry stay at the top, newest
-					// first as they were prepended. Later pages append below whatever is already here.
-					const localNew = (prev?.items ?? []).filter(c => !page.items.some(p => p.id === c.id))
-					return {
-						items: cursor
-							? [...(prev?.items ?? []), ...page.items.filter(c => !seen.has(c.id))]
-							: [...localNew, ...page.items],
-						nextCursor: page.nextCursor,
-						status: "ready",
-					}
-				})
+				patchThread(id, prev => withPage(prev, page, cursor))
 			} catch {
 				patchThread(id, prev => ({
 					items: prev?.items ?? [],
@@ -141,24 +124,22 @@ export function ReelComments({
 		try {
 			const { comment, commentCount } = CommentMutationSchema.parse(await rpc.feed.createComment({ body, id: reel.id }))
 			// Newest first, so the new comment goes to the top of the thread, not the end of it.
-			patchThread(reel.id, prev => ({
-				items: [comment, ...(prev?.items ?? [])],
-				nextCursor: prev?.nextCursor ?? null,
-				status: "ready",
-			}))
+			patchThread(reel.id, prev => withItems(prev, items => [comment, ...items]))
 			// The server's count, not this panel's captured one plus one: with the side panel and the sheet both
 			// mounted, each holds its own copy and increments from it would lose-update each other.
 			onPatch(reel.id, { commentCount })
-			setDraft("")
+			// Whatever was typed while it was sending, here or on the next reel, is another comment.
+			setDraft(current => (current.trim() === body ? "" : current))
 			// The new comment is at the top of the thread; take the reader to it.
 			requestAnimationFrame(() => list.current?.firstElementChild?.scrollIntoView({ block: "nearest" }))
 		} catch (err) {
 			// A refusal carries the server's reason; anything without a code never arrived.
-			setSendError(
-				rpcErrorCode(err)
+			setSendError({
+				message: rpcErrorCode(err)
 					? rpcErrorMessage(err, "That comment did not post. Try again.")
 					: "Could not reach the server. Your comment is still here. Try again.",
-			)
+				reelId: reel.id,
+			})
 		} finally {
 			setSending(false)
 		}
@@ -172,9 +153,8 @@ export function ReelComments({
 		// Gone at once; put back where it was if the server says no.
 		let at = -1
 		patchThread(id, prev => {
-			const items = prev?.items ?? []
-			at = items.findIndex(x => x.id === c.id)
-			return { items: items.filter(x => x.id !== c.id), nextCursor: prev?.nextCursor ?? null, status: "ready" }
+			at = (prev?.items ?? []).findIndex(x => x.id === c.id)
+			return withItems(prev, items => items.filter(x => x.id !== c.id))
 		})
 		onPatch(id, { commentCount: Math.max(0, count - 1) })
 		try {
@@ -182,11 +162,7 @@ export function ReelComments({
 			const { commentCount } = await rpc.feed.deleteComment({ id: c.id })
 			onPatch(id, { commentCount })
 		} catch {
-			patchThread(id, prev => {
-				const items = [...(prev?.items ?? [])]
-				items.splice(at < 0 ? items.length : at, 0, c)
-				return { items, nextCursor: prev?.nextCursor ?? null, status: "ready" }
-			})
+			patchThread(id, prev => withItems(prev, items => items.toSpliced(at < 0 ? items.length : at, 0, c)))
 			onPatch(id, { commentCount: count })
 		} finally {
 			removing.current.delete(c.id)
@@ -287,14 +263,18 @@ export function ReelComments({
 									</li>
 								))}
 							</ol>
-							{thread.nextCursor && (
+							{(thread.nextCursor || thread.status === "error") && (
 								<button
 									className="hand mt-5 text-[0.84rem] text-violet-deep underline decoration-dashed underline-offset-4 transition-colors hover:text-navy"
 									disabled={thread.status === "loading"}
 									onClick={() => fetchAgain(reel.id, thread.nextCursor)}
 									type="button"
 								>
-									{thread.status === "loading" ? "loading…" : "show older comments"}
+									{thread.status === "loading"
+										? "loading…"
+										: thread.status === "error"
+											? "older comments did not load. try again"
+											: "show older comments"}
 								</button>
 							)}
 						</>
@@ -331,9 +311,9 @@ export function ReelComments({
 						<IconSend className="text-[1.1rem]" />
 					</button>
 				</div>
-				{sendError && (
+				{sendError && sendError.reelId === reelId && (
 					<p className="hand mt-2 pl-12 text-[0.78rem] text-coral-deep" role="alert">
-						{sendError}
+						{sendError.message}
 					</p>
 				)}
 			</form>

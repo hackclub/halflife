@@ -2,6 +2,7 @@
  * The pure rules for an admin topping up a maker's grant card by hand.
  *
  * The card's entitlement is its tier's grant, so a top-up that stays within that grant is the org's money the card was already owed, usually because the BOM priced below the cap at issue.
+ * What the project's cancelled and returned cards already spent comes out of that same grant.
  * A $3 margin over the tier is forgiven as well, because parts carts land a little over a round number and chasing three dollars of coins over them costs more goodwill than it is worth.
  * Past that, the maker is spending their own coins on parts money at a dollar a coin, charged only on the excess, rounded up to a whole coin.
  * Kept out of the send path so the rules can be tested without a database or an HCB connection.
@@ -23,20 +24,37 @@ export interface GrantCardTopUpCharge {
 	limitCents: number
 }
 
-/** What a top-up of `amountCents` costs the maker, given what HCB has already granted the card and the tier's grant. */
+/** What a project's earlier cards spent between them, or null when one of them has no recorded spend. */
+export function earlierCardSpendCents(spends: readonly (number | null)[]): number | null {
+	let total = 0
+	for (const spentCents of spends) {
+		if (spentCents === null) return null
+		total += spentCents
+	}
+	return total
+}
+
+/**
+ * What a top-up of `amountCents` costs the maker, given what HCB has already granted the card, what the project's earlier cards spent, and the tier's grant.
+ *
+ * A top-up never costs more than the money it adds: whatever an earlier one put past the limit was charged for then.
+ */
 export function grantCardTopUpCharge({
 	amountCents,
+	earlierSpentCents,
 	grantedCents,
 	tierGrantUsd,
 }: {
 	amountCents: number
+	earlierSpentCents: number
 	grantedCents: number
 	tierGrantUsd: number
 }): GrantCardTopUpCharge {
 	const limitCents = tierGrantUsd * 100
 	const freeLimitCents = limitCents + GRANT_CARD_TOP_UP_MARGIN_CENTS
 	const grantedAfterCents = grantedCents + amountCents
-	const excessCents = Math.max(0, grantedAfterCents - freeLimitCents)
+	const pastLimitCents = Math.max(0, grantedAfterCents + earlierSpentCents - freeLimitCents)
+	const excessCents = Math.min(amountCents, pastLimitCents)
 	return {
 		chargedCoins: Math.ceil(excessCents / 100),
 		excessCents,

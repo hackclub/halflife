@@ -29,6 +29,16 @@ describe("selectUnconfirmedForDeletion", () => {
 		expect(selectUnconfirmedForDeletion(objects, new Set(["sessions/u/confirmed.mp4"]), now)).toEqual([])
 	})
 
+	test("takes a stale pending upload even when its final key is confirmed", () => {
+		const objects = [
+			object("pending/sessions/u/a.mp4", UNCONFIRMED_GRACE_MS + 1),
+			object("pending/sessions/u/new.mp4", 1000),
+		]
+		expect(selectUnconfirmedForDeletion(objects, new Set(["sessions/u/a.mp4"]), now)).toEqual([
+			"pending/sessions/u/a.mp4",
+		])
+	})
+
 	test("never deletes on an unknown age", () => {
 		expect(selectUnconfirmedForDeletion([object("sessions/u/x.mp4", null)], new Set(), now)).toEqual([])
 	})

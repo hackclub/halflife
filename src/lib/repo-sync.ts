@@ -1,22 +1,13 @@
 import "server-only"
 import { AuditAction, logAudit } from "@/lib/audit"
-import { listBom } from "@/lib/bom"
 import { sleep } from "@/lib/concurrency"
-import { getThemeDef, themeLabel, WARMUP_WEEK_ID } from "@/lib/config/program"
-import { projectTierId } from "@/lib/config/tiers"
-import { Theme } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import { ALL_FORGES } from "@/lib/forge"
-import { commitFiles, defaultBranchOf, forgeCredentials, type WrittenFile } from "@/lib/forge-write"
+import { commitFiles, defaultBranchOf, forgeCredentials, readRepoFile, type WrittenFile } from "@/lib/forge-write"
 import db from "@/lib/prisma8"
 import { parseRepoRef, repoRefFromLink, repoRefToUrl } from "@/lib/repo-ref"
-import {
-	type BomLineForFile,
-	type JournalEntry,
-	legacyBomDeletion,
-	renderBom,
-	renderJournal,
-} from "@/lib/repo-sync-files"
+import { BOM_PATH, filesReplaced, JOURNAL_PATH } from "@/lib/repo-sync-files"
+import { loadSyncProject, syncFilesFor, syncTitle } from "@/lib/repo-sync-project"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
@@ -148,16 +139,7 @@ async function waitForFree(themeProjectId: string): Promise<boolean> {
 
 /** One commit: read the project, render its files, write them. */
 async function syncOnce(themeProjectId: string, manual: boolean, force = false): Promise<WrittenFile[]> {
-	const project = await db.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
-		.include("user", user => user.select("email", "id"))
-		.include("workSessions", sessions =>
-			sessions
-				.orderBy(session => session.createdAt.asc())
-				.select("content", "createdAt", "effectiveDate", "hoursClaimed", "id", "phase", "title")
-				.where({ deletedAt: null })
-				.include("timelapses", timelapse => timelapse.select("externalId", "playbackUrl")),
-		)
-		.first()
+	const project = await loadSyncProject(themeProjectId)
 	if (!project?.user) return []
 
 	// Off, or switched off by staff, between the schedule and now. `force` is the first write of an enable, which runs before the switch is set.
@@ -189,52 +171,9 @@ async function syncOnce(themeProjectId: string, manual: boolean, force = false):
 	const run = await db.orm.public.RepoSyncRun.create({ manual, repo, themeProjectId: project.id })
 
 	try {
-		const isWarmup = project.theme === Theme.WARMUP
-		const themeDef = getThemeDef(project.theme)
-		const weekId = isWarmup ? WARMUP_WEEK_ID : themeDef.designWeek
-		const tier = projectTierId(project)
-
-		const meta = {
-			description: project.description,
-			id: project.id,
-			isWarmup,
-			repoUrl: project.githubRepo,
-			themeLabel: themeLabel(project.theme),
-			tier,
-			title: project.title || themeLabel(project.theme),
-			weekId,
-		}
-
-		const entries: JournalEntry[] = project.workSessions.map(s => ({
-			content: s.content,
-			createdAt: parseDbTimestamp(s.createdAt),
-			effectiveDate: s.effectiveDate,
-			hoursClaimed: s.hoursClaimed,
-			id: s.id,
-			phase: s.phase,
-			timelapses: s.timelapses.map(t => ({ url: t.playbackUrl })),
-			title: s.title,
-		}))
-		const bom = await listBom(project.id)
-		const bomLines: BomLineForFile[] = bom.map(l => ({
-			link: l.link,
-			name: l.name,
-			purpose: l.purpose,
-			quantity: l.quantity,
-			unitCostUsd: l.unitCostUsd,
-			updatedAt: l.updatedAt,
-			vendor: l.vendor,
-		}))
-
-		const files = [
-			renderJournal(meta, entries),
-			renderBom(bomLines, project.bomTaxShippingUsd ?? 0),
-			// The BOM used to be markdown at BOM.md; the CSV replaces it, and the old file is deleted so a repo never carries both.
-			legacyBomDeletion(),
-		]
-
+		const files = await syncFilesFor(project)
 		const branch = await defaultBranchOf(creds, parsed)
-		const written = await commitFiles(creds, parsed, branch, files, `Sync ${meta.title} from Half Life`)
+		const written = await commitFiles(creds, parsed, branch, files, `Sync ${syncTitle(project)} from Half Life`)
 
 		const changed = written.filter(f => !f.unchanged)
 		await db.transaction(async tx => {
@@ -315,12 +254,15 @@ async function recordFailure(
  * Refuses rather than half-applying. Switching the sync on against a repo the caller cannot push to would leave every later write failing with a 403 they cannot fix from the platform, so the first commit is done here and its failure means the setting never takes.
  *
  * `repoUrl` is the full URL of the chosen repo, which is what gets pinned. A URL rather than a slug because the forge then stays inferable from the stored value on its own – the sync later reads the pin without having to remember which service the picker was listing.
+ *
+ * A repo that already holds a JOURNAL.md or BOM.csv Half Life did not write is left alone until `mayReplace` says the maker agreed: `replaces` then names those files, and nothing has been written or saved.
  */
 export async function enableRepoSync(
 	themeProjectId: string,
 	userId: string,
 	repoUrl: string,
-): Promise<{ repo: string; files: WrittenFile[] }> {
+	mayReplace: boolean,
+): Promise<{ files: WrittenFile[]; replaces: string[]; repo: string }> {
 	const project = await db.orm.public.ThemeProject.where({ deletedAt: null, id: themeProjectId, userId })
 		.select("githubRepo", "id")
 		.first()
@@ -333,6 +275,19 @@ export async function enableRepoSync(
 	if (!creds) throw new HttpError("FORBIDDEN", `Connect your ${ref.forge.label} account first`)
 
 	const repo = ref.fullName
+	if (!mayReplace) {
+		const syncProject = await loadSyncProject(themeProjectId)
+		if (!syncProject) throw new HttpError("NOT_FOUND", "Project not found")
+		const branch = await defaultBranchOf(creds, ref)
+		const [updates, journal, bom] = await Promise.all([
+			syncFilesFor(syncProject),
+			readRepoFile(creds, ref, branch, JOURNAL_PATH),
+			readRepoFile(creds, ref, branch, BOM_PATH),
+		])
+		const replaces = filesReplaced(themeProjectId, updates, { bom, journal })
+		if (replaces.length > 0) return { files: [], replaces, repo }
+	}
+
 	// Pin the target and clear any stale error before the first commit, so a failure here is recorded against the project the maker is looking at.
 	await db.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({
 		repoSyncError: null,
@@ -346,7 +301,7 @@ export async function enableRepoSync(
 
 		// Only now is it on, and only after a commit succeeded: `repoSyncEnabled` is what the after-write job reads, so setting it before the first write would leave a project that looks synced and is not.
 		await db.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({ repoSyncEnabled: true })
-		return { files, repo }
+		return { files, replaces: [], repo }
 	} catch (err) {
 		await db.orm.public.ThemeProject.where({ id: themeProjectId })
 			.updateFirst({ repoSyncEnabled: false, repoSyncRepo: null })

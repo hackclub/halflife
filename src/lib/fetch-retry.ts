@@ -26,6 +26,8 @@ const MAX_BODY_CHARS = 4 * 1024 * 1024
 export interface FetchRetryOptions extends RequestInit {
 	/** Attempts after the first. Defaults to `RETRY_DELAYS_MS.length`. */
 	retries?: number
+	/** How long each attempt may take, body included. A `signal` made with `AbortSignal.timeout` would cover every attempt at once, so a timeout could never be retried. */
+	timeoutMs?: number
 }
 
 function unreachable(err: unknown): boolean {
@@ -60,20 +62,28 @@ async function boundedBody(res: Response): Promise<ArrayBuffer | null> {
 	return read.body ?? null
 }
 
+/** A fresh deadline for one attempt, joined to the caller's own signal when there is one. */
+function attemptSignal(signal: AbortSignal | null | undefined, timeoutMs: number | undefined): AbortSignal | null {
+	const signals = [signal, timeoutMs === undefined ? null : AbortSignal.timeout(timeoutMs)].filter(
+		s => s instanceof AbortSignal,
+	)
+	return signals.length > 0 ? AbortSignal.any(signals) : null
+}
+
 /**
  * `fetch`, but a transport failure or a 5xx gets another attempt, and a response too large to be real is turned into one too.
  *
  * Resolves to the final `Response` for any status the server chose, including a 4xx and a 5xx that survived every retry – a non-2xx is a finding the caller decides about, not an exception. Throws when there is genuinely no answer to be had, with a message naming the endpoint.
  */
 export async function fetchWithRetry(url: string | URL, options: FetchRetryOptions = {}): Promise<Response> {
-	// `retries` is not a RequestInit field; it is taken out here so fetch is not handed an option it does not know.
-	const { retries = RETRY_DELAYS_MS.length, ...init } = options
+	// `retries` and `timeoutMs` are not RequestInit fields; they are taken out here so fetch is not handed options it does not know.
+	const { retries = RETRY_DELAYS_MS.length, signal, timeoutMs, ...init } = options
 	let lastError: unknown = null
 
 	for (let attempt = 0; attempt <= retries; attempt++) {
 		if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1] ?? 1000)
 		try {
-			const res = await fetch(url, init)
+			const res = await fetch(url, { ...init, signal: attemptSignal(signal, timeoutMs) })
 			// A 5xx is worth another go; a 4xx is a real answer. The discarded body is cancelled rather than
 			// left dangling on its connection.
 			if (res.status >= 500 && attempt < retries) {
@@ -89,7 +99,7 @@ export async function fetchWithRetry(url: string | URL, options: FetchRetryOptio
 			return new Response(body, { headers: res.headers, status: res.status, statusText: res.statusText })
 		} catch (err) {
 			lastError = err
-			if (attempt < retries && unreachable(err)) continue
+			if (attempt < retries && !signal?.aborted && unreachable(err)) continue
 			throw err
 		}
 	}

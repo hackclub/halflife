@@ -5,6 +5,7 @@ import type { S3Client as BunS3Client } from "bun"
 import { sleep } from "@/lib/concurrency"
 import { HttpError, messageOf } from "@/lib/errors"
 import { isRecord } from "@/lib/unknown"
+import { pendingKey } from "@/lib/uploads/folders"
 
 export { isUploadFolder, UPLOAD_FOLDERS, type UploadFolder } from "@/lib/uploads/folders"
 
@@ -300,13 +301,19 @@ export interface PresignedUpload {
  *
  * Every upload used to travel through this app first, and Cloudflare gives an origin about 100 seconds to answer. A reel is 14 MiB at the median here, which is already past that budget on a school uplink – so the edge returns 524 while the origin is still reading the body. A signed URL moves the transfer to R2, where no such timer exists, and leaves the origin free to serve pages.
  *
+ * The URL writes to `pending/<key>`, never to the key itself: it stays good for minutes after the upload is confirmed, and a client that could still write to the final key could swap the file once it had been checked. `/confirm` copies the checked bytes across (`publishStoredUpload`).
+ *
  * The key is minted by the caller from the session's own user id, so a URL can only ever write inside that user's prefix. What the URL cannot do is bound the size or pin the type: R2 accepts any Content-Type on a presigned PUT (measured - the signed value is not enforced), so `/confirm` checks the stored type and the real size afterwards and deletes anything that fails.
  */
 export async function presignUpload(key: string, contentType: string): Promise<PresignedUpload> {
 	if (!isUploadConfigured()) throw new HttpError("NOT_CONFIGURED", "File uploads are not configured on this deployment")
 	try {
 		const s3 = await client()
-		const uploadUrl = s3.presign(key, { expiresIn: PRESIGN_TTL_SECONDS, method: "PUT", type: contentType })
+		const uploadUrl = s3.presign(pendingKey(key), {
+			expiresIn: PRESIGN_TTL_SECONDS,
+			method: "PUT",
+			type: contentType,
+		})
 		return { expiresAt: new Date(Date.now() + PRESIGN_TTL_SECONDS * 1000), objectKey: key, uploadUrl }
 	} catch (err) {
 		throw asUploadError(err)
@@ -314,12 +321,23 @@ export async function presignUpload(key: string, contentType: string): Promise<P
 }
 
 export interface StoredObjectStat {
+	/** Names these exact bytes, quotes included, for a later read or copy that must not see any others. */
+	etag: string
 	size: number
 	type: string | null
 }
 
+/** No object at the key: the browser thought it had sent something, or the URL expired first. */
+export class MissingUploadError extends HttpError {
+	constructor() {
+		super("VALIDATION_FAILED", "That upload did not arrive. Try sending it again.")
+		this.name = "MissingUploadError"
+	}
+}
+
 function isMissingObject(err: unknown): boolean {
-	if (!isRecord(err)) return false
+	// A missing bucket is a 404 as well, and is the deployment's fault rather than the upload's.
+	if (!isRecord(err) || err.code === "NoSuchBucket") return false
 	return err.code === "NoSuchKey" || err.code === "NotFound" || (err.status ?? err.statusCode) === 404
 }
 
@@ -332,10 +350,9 @@ export async function statObject(key: string): Promise<StoredObjectStat> {
 	try {
 		const s3 = await client()
 		const stat = await withBucketRetry(() => s3.stat(key))
-		return { size: stat.size, type: stat.type || null }
+		return { etag: stat.etag, size: stat.size, type: stat.type || null }
 	} catch (err) {
-		if (isMissingObject(err))
-			throw new HttpError("VALIDATION_FAILED", "That upload did not arrive. Try sending it again.")
+		if (isMissingObject(err)) throw new MissingUploadError()
 		throw asUploadError(err)
 	}
 }
@@ -346,23 +363,51 @@ export async function objectExists(key: string): Promise<boolean> {
 		await statObject(key)
 		return true
 	} catch (err) {
-		if (err instanceof HttpError && err.code === "VALIDATION_FAILED") return false
+		if (err instanceof MissingUploadError) return false
 		throw err
 	}
 }
 
-/** The first `bytes` of an object, fetched with a Range request so a video's header does not cost a whole reel. */ export async function readObjectHead(
+/** A refusal from the bucket's HTTP API, in the shape Bun's own S3 errors have, so the retry and the wording treat both alike. */
+async function s3Refusal(res: Response): Promise<Error> {
+	const detail = (await res.text()).slice(0, 500)
+	const code = /<Code>(\w+)<\/Code>/.exec(detail)?.[1]
+	return Object.assign(new Error(`${res.status} ${res.statusText}: ${detail}`), {
+		code,
+		name: "S3Error",
+		status: res.status,
+	})
+}
+
+const CHANGED = "That upload changed while it was being checked. Send it again."
+
+/** Read an object only if it still holds the bytes `etag` names. Bun's own reads take no conditions, so this goes through a signed URL. */
+async function readUnchanged<T>(
 	key: string,
-	bytes: number,
-): Promise<Buffer> {
+	etag: string,
+	read: (res: Response) => Promise<T>,
+	range?: string,
+): Promise<T> {
 	try {
 		const s3 = await client()
-		return Buffer.from(await withBucketRetry(() => s3.file(key).slice(0, bytes).arrayBuffer()))
+		return await withBucketRetry(async () => {
+			const res = await fetch(s3.presign(key, { expiresIn: 60, method: "GET" }), {
+				headers: { "if-match": etag, ...(range ? { range } : {}) },
+				signal: AbortSignal.timeout(BUCKET_TIMEOUT_MS),
+			})
+			if (res.status === 412) throw new HttpError("CONFLICT", CHANGED)
+			if (!res.ok) throw await s3Refusal(res)
+			return read(res)
+		})
 	} catch (err) {
-		if (isMissingObject(err))
-			throw new HttpError("VALIDATION_FAILED", "That upload did not arrive. Try sending it again.")
+		if (isMissingObject(err)) throw new MissingUploadError()
 		throw asUploadError(err)
 	}
+}
+
+/** The first `bytes` of an object, fetched with a Range request so a video's header does not cost a whole reel. */
+export function readObjectHead(key: string, bytes: number, etag: string): Promise<Buffer> {
+	return readUnchanged(key, etag, async res => Buffer.from(await res.arrayBuffer()), `bytes=0-${bytes - 1}`)
 }
 
 /**
@@ -370,29 +415,17 @@ export async function objectExists(key: string): Promise<boolean> {
  *
  * Pictures are named after their hash (see `contentHash`), which is what makes re-picking one idempotent and stops a single picture counting twice in the journal. A direct upload cannot hash the bytes before they are stored, so the client sends the hash it named the key with and this checks it against the bytes that actually landed. The first chunk comes back too, for the format sniff.
  */
-export async function hashObject(key: string): Promise<{ head: Buffer; sha256: string }> {
-	try {
-		const s3 = await client()
-		// A retry starts the hash over: the bytes from a failed attempt may be half a file, and the digest has to be of the whole object.
-		const readAll = async () => {
-			const reader = s3.file(key).stream().getReader()
-			const hash = createHash("sha256")
-			let head = Buffer.alloc(0)
-			while (true) {
-				const { done, value } = await reader.read()
-				if (done) break
-				const chunk = Buffer.from(value)
-				hash.update(chunk)
-				if (head.length < 4096) head = Buffer.concat([head, chunk.subarray(0, 4096 - head.length)])
-			}
-			return { head, sha256: hash.digest("hex") }
+export function hashObject(key: string, etag: string): Promise<{ head: Buffer; sha256: string }> {
+	return readUnchanged(key, etag, async res => {
+		const hash = createHash("sha256")
+		let head = Buffer.alloc(0)
+		for await (const value of res.body ?? []) {
+			const chunk = Buffer.from(value)
+			hash.update(chunk)
+			if (head.length < 4096) head = Buffer.concat([head, chunk.subarray(0, 4096 - head.length)])
 		}
-		return await withBucketRetry(readAll)
-	} catch (err) {
-		if (isMissingObject(err))
-			throw new HttpError("VALIDATION_FAILED", "That upload did not arrive. Try sending it again.")
-		throw asUploadError(err)
-	}
+		return { head, sha256: hash.digest("hex") }
+	})
 }
 
 /**
@@ -406,6 +439,9 @@ const TRANSIENT_S3_CODES = new Set(["InternalError", "RequestTimeout", "ServiceU
 
 /** Long enough for the bucket to move past a bad moment, short enough not to hold the request open while it does. */
 const BUCKET_RETRY_DELAY_MS = 250
+
+/** The longest one read or copy may take, body included. */
+const BUCKET_TIMEOUT_MS = 60_000
 
 /** A bucket fault the caller can do nothing about except try the same request again. */
 export function isTransientS3Error(err: unknown): boolean {
@@ -503,9 +539,11 @@ function encodeKey(key: string): string {
 /**
  * Copy an object inside the bucket without moving its bytes through this process.
  *
- * Used to put a legacy `<bucket>/<key>` twin back at its root key after the upload sweep deleted the root object. The copy is server-side, so restoring a multi-megabyte picture is one small PUT.
+ * Used to publish a checked upload under its real key, and to put a legacy `<bucket>/<key>` twin back at its root key after the upload sweep deleted the root object. The copy is server-side, so a multi-megabyte file is one small PUT.
+ *
+ * With `ifMatch`, only the bytes that ETag names are copied; anything else at the source by then is refused.
  */
-export async function copyObject(sourceKey: string, destinationKey: string): Promise<void> {
+export async function copyObject(sourceKey: string, destinationKey: string, ifMatch?: string): Promise<void> {
 	if (!isUploadConfigured()) throw new HttpError("NOT_CONFIGURED", "File uploads are not configured on this deployment")
 	const rawEndpoint = endpoint()
 	const bucket = process.env.S3_BUCKET_NAME ?? ""
@@ -520,8 +558,16 @@ export async function copyObject(sourceKey: string, destinationKey: string): Pro
 	const now = new Date()
 	const amzDate = now.toISOString().replaceAll(/[:-]|\.\d{3}/g, "")
 	const dateStamp = amzDate.slice(0, 8)
-	const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${EMPTY_SHA256}\nx-amz-copy-source:${copySource}\nx-amz-date:${amzDate}\n`
-	const signedHeaders = "host;x-amz-content-sha256;x-amz-copy-source;x-amz-date"
+	// In name order, which is the order SigV4 signs them in.
+	const headers: [string, string][] = [
+		["x-amz-content-sha256", EMPTY_SHA256],
+		["x-amz-copy-source", copySource],
+		...(ifMatch ? [["x-amz-copy-source-if-match", ifMatch] satisfies [string, string]] : []),
+		["x-amz-date", amzDate],
+	]
+	const signed = [["host", host], ...headers]
+	const canonicalHeaders = signed.map(([name, value]) => `${name}:${value}\n`).join("")
+	const signedHeaders = signed.map(([name]) => name).join(";")
 	const canonicalRequest = `PUT\n${destinationPath}\n\n${canonicalHeaders}\n${signedHeaders}\n${EMPTY_SHA256}`
 	const scope = `${dateStamp}/auto/s3/aws4_request`
 	const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`
@@ -532,26 +578,27 @@ export async function copyObject(sourceKey: string, destinationKey: string): Pro
 	const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex")
 	const authorization = `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
 
-	for (let attempt = 1; attempt <= 3; attempt += 1) {
-		try {
-			const response = await fetch(`${base}${destinationPath}`, {
-				headers: {
-					authorization,
-					"x-amz-content-sha256": EMPTY_SHA256,
-					"x-amz-copy-source": copySource,
-					"x-amz-date": amzDate,
-				},
-				method: "PUT",
-			})
-			if (response.ok) return
-			const detail = (await response.text()).slice(0, 500)
-			if (response.status < 500 && response.status !== 429)
-				throw new Error(`${response.status} ${response.statusText}: ${detail}`)
-			if (attempt === 3) throw new Error(`${response.status} ${response.statusText}: ${detail}`)
-		} catch (err) {
-			if (attempt === 3) throw err
-		}
+	for (let attempt = 1; ; attempt += 1) {
+		const refusal = await sendCopy(`${base}${destinationPath}`, [["authorization", authorization], ...headers])
+		if (!refusal) return
+		if (refusal.status === 412) throw new HttpError("CONFLICT", CHANGED)
+		if (isMissingObject(refusal)) throw new MissingUploadError()
+		const final = refusal.status !== undefined && refusal.status < 500 && refusal.status !== 429
+		if (final || attempt === 3) throw asUploadError(refusal)
 		await sleep(250 * 2 ** (attempt - 1))
+	}
+}
+
+/** One copy request: null once it is done, or what went wrong. A copy that fails part-way is a 200 with an error for a body, so the status alone does not say it worked. */
+async function sendCopy(url: string, headers: [string, string][]): Promise<(Error & { status?: number }) | null> {
+	try {
+		const res = await fetch(url, { headers, method: "PUT", signal: AbortSignal.timeout(BUCKET_TIMEOUT_MS) })
+		if (!res.ok) return await s3Refusal(res)
+		const answer = await res.text()
+		if (!answer.includes("<Error>")) return null
+		return Object.assign(new Error(answer.slice(0, 500)), { name: "S3Error", status: 500 })
+	} catch (err) {
+		return err instanceof Error ? err : new Error(String(err))
 	}
 }
 

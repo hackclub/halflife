@@ -10,6 +10,7 @@ import {
 	writeDetail,
 	writeViewer,
 } from "@/components/review/offline/store"
+import { isProxiedMediaUrl } from "@/lib/media-hosts"
 import { repoFileUrl } from "@/lib/review-platform/repo"
 import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 import { jsonOrNull } from "@/lib/unknown"
@@ -58,10 +59,6 @@ const RISKY = new Set([
 const ATTACHMENT =
 	/https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi
 const IMG_SRC = /<(?:img|video|source)\b[^>]*\ssrc="(https:\/\/[^"]+)"/gi
-const PROXIED_HOSTS: readonly RegExp[] = Object.freeze([
-	/^([a-z0-9-]+\.)*hackclub-assets\.com$/,
-	/^lookout\.hackclub\.com$/,
-])
 const CONVERT_POLL_MS = 3000
 const CONVERT_LIMIT_MS = 10 * 60 * 1000
 
@@ -160,16 +157,6 @@ async function keepOrCount(
 	}
 }
 
-function proxied(url: string): boolean {
-	try {
-		const { hostname } = new URL(url)
-		const upload = process.env.NEXT_PUBLIC_UPLOAD_HOST?.trim().toLowerCase()
-		return PROXIED_HOSTS.some(host => host.test(hostname)) || hostname === upload
-	} catch {
-		return false
-	}
-}
-
 /** A picture or video from anywhere: straight from its host when CORS allows, through `/api/reviews/media` for Hack Club's own hosts, and otherwise as an opaque copy, which still shows in an <img>. */
 async function keepMedia(cache: Cache, url: string, tally: Tally): Promise<void> {
 	if (await cache.match(url)) return
@@ -180,7 +167,7 @@ async function keepMedia(cache: Cache, url: string, tally: Tally): Promise<void>
 			return
 		}
 		await direct?.body?.cancel()
-		if (proxied(url)) {
+		if (isProxiedMediaUrl(url)) {
 			await keep(
 				cache,
 				url,

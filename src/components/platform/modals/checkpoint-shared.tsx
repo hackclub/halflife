@@ -36,6 +36,8 @@ export const BomResponseSchema = z.object({
 
 export const JournalDraftSchema = z.object({
 	body: z.string(),
+	/** Whether `picked` and `pinned` are the entry's working set, even when empty. False on a draft saved before an edited entry's own clips had been read back. */
+	clipsSettled: z.boolean().optional(),
 	hoursText: z.string(),
 	/** Older non-Lapse clips, preserved untouched. */
 	legacy: z.array(z.string()).optional(),
@@ -43,6 +45,8 @@ export const JournalDraftSchema = z.object({
 	/** Lapse clips kept from the original entry that Lapse would not re-verify. */
 	pinned: z.array(z.string()).optional(),
 	tab: z.enum(["journal", "timelapse"]),
+	/** The day the maker picked. Left out while the entry is on its own day, so a draft picked up tomorrow is not filed under yesterday unasked. */
+	workedOn: z.string().optional(),
 })
 
 export type JournalDraft = z.infer<typeof JournalDraftSchema>
@@ -53,12 +57,13 @@ export const LapseResolveBodySchema = z.object({
 	resolved: z.array(LapseTimelapseSchema).optional(),
 })
 
-export const draftKey = (checkpointId: string) => `halflife.journal-draft.${checkpointId}`
+/** Drafts are stored by draft id: the maker, the project and the checkpoint together (see `draftIdFor`). */
+export const draftKey = (draftId: string) => `halflife.journal-draft.${draftId}`
 
 /** Held for the sign-in round trip to Lapse, which leaves the page. */
-export function stashJournalDraft(checkpointId: string, draft: JournalDraft) {
+export function stashJournalDraft(draftId: string, draft: JournalDraft) {
 	try {
-		window.sessionStorage.setItem(draftKey(checkpointId), JSON.stringify(draft))
+		window.sessionStorage.setItem(draftKey(draftId), JSON.stringify(draft))
 	} catch {
 		// Private mode or storage off: the trip still works, the draft just does not survive it.
 	}
@@ -68,10 +73,10 @@ export function isJournalDraft(value: unknown): value is JournalDraft {
 	return JournalDraftSchema.safeParse(value).success
 }
 
-export function peekJournalTrip(checkpointId: string): JournalDraft | null {
+export function peekJournalTrip(draftId: string): JournalDraft | null {
 	if (typeof window === "undefined") return null
 	try {
-		const raw = window.sessionStorage.getItem(draftKey(checkpointId))
+		const raw = window.sessionStorage.getItem(draftKey(draftId))
 		if (!raw) return null
 		const parsed: unknown = JSON.parse(raw)
 		return isJournalDraft(parsed) ? parsed : null
@@ -80,7 +85,7 @@ export function peekJournalTrip(checkpointId: string): JournalDraft | null {
 	}
 }
 
-export const autosaveKey = (checkpointId: string) => `halflife.journal-autosave.${checkpointId}`
+export const autosaveKey = (draftId: string) => `halflife.journal-autosave.${draftId}`
 
 /** Placeholders for images still uploading: never persisted, their upload dies with the page. */
 export const UPLOADING_PLACEHOLDER = /!\[Uploading .*?\]\(uploading:\d+\)/g
@@ -99,10 +104,10 @@ export function clampToContentLimit(body: string): string {
 }
 
 /** A draft that survives closing the sheet, reloading, or navigating away. Cleared on save. */
-export function readJournalAutosave(checkpointId: string): JournalDraft | null {
+export function readJournalAutosave(draftId: string): JournalDraft | null {
 	if (typeof window === "undefined") return null
 	try {
-		const raw = window.localStorage.getItem(autosaveKey(checkpointId))
+		const raw = window.localStorage.getItem(autosaveKey(draftId))
 		if (!raw) return null
 		const parsed: unknown = JSON.parse(raw)
 		return isJournalDraft(parsed) ? parsed : null
@@ -111,19 +116,19 @@ export function readJournalAutosave(checkpointId: string): JournalDraft | null {
 	}
 }
 
-export function writeJournalAutosave(checkpointId: string, draft: JournalDraft | null) {
+export function writeJournalAutosave(draftId: string, draft: JournalDraft | null) {
 	try {
-		if (draft) window.localStorage.setItem(autosaveKey(checkpointId), JSON.stringify(draft))
-		else window.localStorage.removeItem(autosaveKey(checkpointId))
+		if (draft) window.localStorage.setItem(autosaveKey(draftId), JSON.stringify(draft))
+		else window.localStorage.removeItem(autosaveKey(draftId))
 	} catch {
 		// Storage off: the sheet still works, it just cannot keep the draft.
 	}
 }
 
-export function clearJournalAutosave(checkpointId: string) {
+export function clearJournalAutosave(draftId: string) {
 	try {
-		window.localStorage.removeItem(autosaveKey(checkpointId))
-		window.sessionStorage.removeItem(draftKey(checkpointId))
+		window.localStorage.removeItem(autosaveKey(draftId))
+		window.sessionStorage.removeItem(draftKey(draftId))
 	} catch {
 		// Storage off or already cleared.
 	}
@@ -215,15 +220,15 @@ export const ReelDraftSchema = z.object({
 
 export type ReelDraft = z.infer<typeof ReelDraftSchema>
 
-export const reelDraftKey = (checkpointId: string) => `halflife.reel-draft.${checkpointId}`
+export const reelDraftKey = (draftId: string) => `halflife.reel-draft.${draftId}`
 
 /**
  * A reel's draft is the clip already sitting in the bucket plus its caption. The upload is the expensive half and it has already happened by the time Save draft is on offer, so keeping the draft is keeping a key and a line of text – in this browser, like the rest of the ceremony, and cleared on post.
  */
-export function readReelDraft(checkpointId: string): ReelDraft | null {
+export function readReelDraft(draftId: string): ReelDraft | null {
 	if (typeof window === "undefined") return null
 	try {
-		const raw = window.localStorage.getItem(reelDraftKey(checkpointId))
+		const raw = window.localStorage.getItem(reelDraftKey(draftId))
 		const parsed = raw ? ReelDraftSchema.safeParse(JSON.parse(raw)) : null
 		return parsed?.success ? parsed.data : null
 	} catch {
@@ -231,10 +236,10 @@ export function readReelDraft(checkpointId: string): ReelDraft | null {
 	}
 }
 
-export function writeReelDraft(checkpointId: string, draft: ReelDraft | null) {
+export function writeReelDraft(draftId: string, draft: ReelDraft | null) {
 	try {
-		if (draft) window.localStorage.setItem(reelDraftKey(checkpointId), JSON.stringify(draft))
-		else window.localStorage.removeItem(reelDraftKey(checkpointId))
+		if (draft) window.localStorage.setItem(reelDraftKey(draftId), JSON.stringify(draft))
+		else window.localStorage.removeItem(reelDraftKey(draftId))
 	} catch {
 		// Storage off: Save draft still closes the sheet, it just cannot keep it.
 	}

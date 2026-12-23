@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 /**
  * Smoke-test the R2 wiring, end to end, with no database involved.
  *
@@ -47,6 +49,7 @@ async function unreadableReason(res: Response, url: string, key: string, body: B
 }
 
 async function main() {
+	const { publishStoredUpload } = await import("../src/lib/uploads/verify")
 	const { isUploadConfigured, putObject, presignUpload, publicUrlFor, deleteObject, MAX_UPLOAD_BYTES } = await import(
 		"../src/lib/uploads/r2"
 	)
@@ -145,6 +148,26 @@ async function main() {
 
 	// ── Round trip ─────────────────────────────────────────────────────────────
 	const body = Buffer.from(PNG_BASE64, "base64")
+
+	// The path a browser takes: a signed PUT under pending/, checked and then copied to its key only if it has not changed since.
+	const directKey = `posts/_smoketest/${createHash("sha256").update(body).digest("hex")}.png`
+	try {
+		await deleteObject(directKey)
+		const direct = await presignUpload(directKey, "image/png")
+		const sent = await fetch(direct.uploadUrl, {
+			body: new Uint8Array(body),
+			headers: { "content-type": "image/png" },
+			method: "PUT",
+		})
+		check("the bucket takes a presigned PUT", sent.ok, `${sent.status}`)
+		const published = await publishStoredUpload(directKey, "image", "image/png")
+		check("a checked upload is copied to its key", published.size === body.byteLength, `${published.size} bytes`)
+	} catch (err) {
+		check("a direct upload can be published", false, err instanceof Error ? err.message : String(err))
+	} finally {
+		await deleteObject(directKey).catch(() => undefined)
+	}
+
 	const key = `posts/_smoketest/${crypto.randomUUID()}.png`
 
 	console.log(`\nUploading ${body.byteLength} bytes to ${key} …`)

@@ -3,7 +3,8 @@ import { AuditAction } from "@/lib/audit"
 import { lockUserCredit } from "@/lib/currency"
 import { Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { getHoursBreakdown } from "@/lib/hours"
+import { getHoursBreakdown, type MakerRecordings } from "@/lib/hours"
+import { decisionRecordings } from "@/lib/hours-decision"
 import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { hasPermission, Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
@@ -46,6 +47,17 @@ export const reviewHoursRouter = {
 		const now = new Date()
 
 		const nowText = formatDbTimestamp(now)
+		// Lapse is asked before the transaction, never inside it.
+		const coverage = new Map<string, MakerRecordings>()
+		if (linkIds.length > 0) {
+			const phases = await db.orm.public.HackatimeLink.where(link => link.id.in(linkIds))
+				.select("phase", "themeProjectId")
+				.all()
+			for (const { phase, themeProjectId } of phases) {
+				const key = `${themeProjectId}:${phase}`
+				if (!coverage.has(key)) coverage.set(key, await decisionRecordings(themeProjectId, phase, { reuse: true }))
+			}
+		}
 		const applied = await db.transaction(async tx => {
 			const [sessions, links] = await Promise.all([
 				sessionIds.length > 0
@@ -115,6 +127,10 @@ export const reviewHoursRouter = {
 					&& submission.claim.reviewerId !== context.gate.user.id
 					&& parseDbTimestamp(submission.claim.expiresAt) > now,
 			)
+			// A website approval waiting at T2 leaves the phase `in_review` with its submission resolved and its payout frozen. Its hours change only through `adjustHours`, which re-pays the decision.
+			const open = new Set(openSubmissions.map(row => `${row.themeProjectId}:${row.phase}`))
+			if (pairs.some(row => !open.has(`${row.themeProjectId}:${row.phase}`)))
+				throw new HttpError("PHASE_LOCKED", "This phase has already been decided. Adjust the decision's hours instead")
 			if (blocked) throw new HttpError("CLAIMED_BY_OTHER", "Another reviewer is deciding this phase right now")
 
 			const changes: { kind: string; id: string; before: number | null; after: number }[] = []
@@ -127,7 +143,10 @@ export const reviewHoursRouter = {
 			const claimedAtReview = new Map<string, number>()
 			for (const row of links) {
 				if (row.cachedSeconds === null || claimedAtReview.has(row.id)) continue
-				const { hackatimeLinks } = await getHoursBreakdown(row.themeProjectId, row.phase, { client: tx })
+				const { hackatimeLinks } = await getHoursBreakdown(row.themeProjectId, row.phase, {
+					client: tx,
+					recordings: coverage.get(`${row.themeProjectId}:${row.phase}`),
+				})
 				for (const link of hackatimeLinks) claimedAtReview.set(link.id, Math.round(link.claimedSeconds))
 			}
 

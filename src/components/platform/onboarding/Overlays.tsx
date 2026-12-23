@@ -13,6 +13,7 @@ import {
 } from "@/components/platform/modals/CheckpointModals"
 import { FirstCheckpoint } from "@/components/platform/modals/FirstCheckpoint"
 import { GoalModal } from "@/components/platform/modals/GoalModal"
+import { settleOldDrafts } from "@/lib/draft-scope"
 import { PLATFORM_HOME } from "@/lib/routes"
 import { useStore, useStoreUi } from "@/lib/store"
 import { Cinematic } from "./Cinematic"
@@ -116,7 +117,16 @@ function CheckpointModal({ id }: { id: string }) {
 }
 
 export function Overlays() {
-	const { currentCheckpointId, isPassed, weekStarted, onboardingDone, participantGoal } = useStore()
+	const {
+		currentCheckpointId,
+		isPassed,
+		weekStarted,
+		onboardingDone,
+		participantGoal,
+		projectIdByWeek,
+		viewer,
+		warmups,
+	} = useStore()
 	const { hydrated, phase, setPhase, openCheckpoint, setOpenCheckpoint, tourStep, setTourStep, finishTour } =
 		useStoreUi()
 	const pathname = usePathname()
@@ -137,6 +147,17 @@ export function Overlays() {
 	useEffect(() => {
 		if (phase === "checkpoint" && !openCheckpoint) setPhase("aim")
 	}, [phase, openCheckpoint, setPhase])
+
+	// Before the effect below, so a draft left by a trip to Lapse is at its new address when its entry reopens.
+	useEffect(() => {
+		if (!hydrated) return
+		for (const name of ["localStorage", "sessionStorage"] as const)
+			try {
+				settleOldDrafts(window[name], { projectIdByWeek, viewer, warmups })
+			} catch {
+				// Storage off: there is nothing to settle.
+			}
+	}, [hydrated, projectIdByWeek, viewer, warmups])
 
 	// Coming back from signing in with Lapse: reopen the entry that sent you, on the tab you left from. The param is dropped straight away so a refresh or a shared link does not keep reopening it.
 	useEffect(() => {

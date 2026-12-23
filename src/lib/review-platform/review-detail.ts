@@ -6,8 +6,8 @@ import { listBom } from "@/lib/bom"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
 import { displayName } from "@/lib/display-name"
-import { type HoursSource, Phase, PhaseStatus, type ReviewResult, TimelineCommentTargetKind } from "@/lib/enums"
-import { getHoursBreakdown } from "@/lib/hours"
+import { type HoursSource, Phase, PhaseStatus, ReviewResult, TimelineCommentTargetKind } from "@/lib/enums"
+import { reviewBreakdown } from "@/lib/hours-decision"
 import { countsTowardJournalHours } from "@/lib/hours-rollup"
 import { lapseTimelapseUrl } from "@/lib/lapse"
 import { statusFor } from "@/lib/phase"
@@ -302,7 +302,7 @@ export async function getReviewDetail(
 		telescreen,
 		resolver,
 	] = await Promise.all([
-		getHoursBreakdown(row.themeProjectId, row.phase, { live: false }),
+		reviewBreakdown(row.themeProjectId, row.phase, { asDecided: row.resolvedResult === ReviewResult.APPROVED }),
 		journalSessions(row.themeProjectId, row.phase),
 		row.phase === Phase.BUILD ? journalSessions(row.themeProjectId, Phase.DESIGN) : Promise.resolve([]),
 		db.orm.public.PhaseSubmission.where({ themeProjectId: row.themeProjectId })

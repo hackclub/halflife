@@ -76,6 +76,8 @@ export function RepoSyncSettings({
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string | null>(null)
 	const [picked, setPicked] = useState<string | null>(null)
+	/** The repo the server would not write to yet, and its files the sync would replace. */
+	const [asking, setAsking] = useState<{ files: string[]; repo: string } | null>(null)
 	const [linking, setLinking] = useState(false)
 	const [linked, setLinked] = useState(false)
 
@@ -127,6 +129,18 @@ export function RepoSyncSettings({
 		} finally {
 			setBusy(false)
 		}
+	}
+
+	/** Turn the sync on. A repo with files of its own comes back with their names instead, and `replace` is the maker's answer. */
+	async function turnOn(repo: string, replace: boolean) {
+		let files: string[] = []
+		const sent = await send(async () => {
+			const { replaces } = await rpc.projects.setRepoSync({ enabled: true, id: projectId, replace, repo })
+			files = replaces
+		})
+		if (!sent) return
+		setAsking(files.length > 0 ? { files, repo } : null)
+		if (files.length === 0) onEnabled?.()
 	}
 
 	/**
@@ -275,7 +289,7 @@ export function RepoSyncSettings({
 			<p className="text-[0.9rem] leading-relaxed text-navy-soft">
 				{compact
 					? "Keep your devlogs and parts list in your project's repo."
-					: "Pick the repository to mirror this project into. Your journal entries become JOURNAL.md and your parts list becomes BOM.csv, updated automatically as you log work."}
+					: "Pick the repository to mirror this project into. Your journal entries become JOURNAL.md and your parts list becomes BOM.csv, updated automatically as you log work. If the repo already has files of your own under those names, you'll be asked before they're replaced."}
 			</p>
 
 			{state.reposError ? (
@@ -297,7 +311,11 @@ export function RepoSyncSettings({
 					<span className="label text-violet-deep">Repository</span>
 					<select
 						className="block w-full rounded-xl border-2 border-field bg-white px-3.5 py-2.5 text-[0.9rem] text-navy outline-none transition-colors hover:border-navy-soft focus:border-violet"
-						onChange={e => setPicked(e.target.value || null)}
+						disabled={busy}
+						onChange={e => {
+							setPicked(e.target.value || null)
+							setAsking(null)
+						}}
 						value={picked ?? ""}
 					>
 						<option value="">Choose a repo…</option>
@@ -317,18 +335,21 @@ export function RepoSyncSettings({
 				</p>
 			)}
 
+			{asking && (
+				<ReplacePrompt
+					busy={busy}
+					files={asking.files}
+					onCancel={() => setAsking(null)}
+					onReplace={() => void turnOn(asking.repo, true)}
+					repo={asking.repo}
+				/>
+			)}
+
 			<div className="flex flex-wrap gap-2">
 				<Button
-					disabled={busy || !picked}
+					disabled={busy || !picked || asking !== null}
 					onClick={() => {
-						void (async () => {
-							if (
-								await send(() =>
-									rpc.projects.setRepoSync({ enabled: true, id: projectId, ...(picked ? { repo: picked } : {}) }),
-								)
-							)
-								onEnabled?.()
-						})()
+						if (picked) void turnOn(picked, false)
 					}}
 					size="sm"
 					variant="solid"
@@ -357,6 +378,46 @@ export function RepoSyncSettings({
 			<p className={cx("hand text-[0.8rem] text-navy-soft", compact && "hidden")}>
 				it writes JOURNAL.md and BOM.csv to the repo&apos;s default branch, with one commit per update.
 			</p>
+		</div>
+	)
+}
+
+/**
+ * Asked before the sync replaces files the maker already keeps in the repo. Nothing has been written while this shows.
+ */
+function ReplacePrompt({
+	repo,
+	files,
+	busy,
+	onReplace,
+	onCancel,
+}: {
+	repo: string
+	files: string[]
+	busy: boolean
+	onReplace(): void
+	onCancel(): void
+}) {
+	const them = files.length > 1 ? "them" : "it"
+	return (
+		<div className="grid gap-2.5 rounded-xl bg-gold-pale/60 px-3.5 py-3 text-[0.85rem] text-navy" role="alert">
+			<p className="flex items-start gap-2 leading-relaxed">
+				<IconWarning className="mt-0.5 shrink-0" />
+				<span>
+					<span className="font-semibold">{displayRepo(repo)}</span> already has its own{" "}
+					<code className="hand">{files.join(" and ")}</code>. Turning on syncing replaces {them} with this
+					project&apos;s, and each sync after that does the same. The old{" "}
+					{files.length > 1 ? "versions stay" : "version stays"} in the repo&apos;s history.
+				</span>
+			</p>
+			<div className="flex flex-wrap gap-2">
+				<Button disabled={busy} onClick={onReplace} size="sm" variant="solid">
+					{busy ? "Writing to the repo…" : `Replace ${them} and turn on`}
+				</Button>
+				<Button disabled={busy} onClick={onCancel} size="sm" variant="ghost">
+					Keep my {files.length > 1 ? "files" : "file"}
+				</Button>
+			</div>
 		</div>
 	)
 }

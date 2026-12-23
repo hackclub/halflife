@@ -37,6 +37,7 @@ function headerData(bytes: Uint8Array) {
 }
 
 export function decompress(input: Uint8Array, size: number) {
+  if (size > MAX_SECTION) throw new DwgError('This drawing is too big for the in-browser reader.')
   const out = new Uint8Array(size)
   let [at, to] = [0, 0]
   const next = () => {

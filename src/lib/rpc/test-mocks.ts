@@ -104,6 +104,10 @@ export const finalizeState = {
 		themeProjectId: "project-1",
 		tier: 2,
 	} as { [_: string]: unknown },
+	refuseReplacement: false,
+	/** The phase of a paid approval whose take-back has not been explained yet. */
+	reversedPhase: null as "DESIGN" | null,
+	takeBacks: 0,
 }
 
 export const adjustState = { calls: [] as { [_: string]: unknown }[] }
@@ -503,6 +507,10 @@ function installReviewMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/review-finalize", () => ({
+		assertReplacementAllowed: () =>
+			finalizeState.refuseReplacement
+				? Promise.reject(new HttpError("NOT_VERIFIED", "This maker has not verified their identity"))
+				: Promise.resolve(),
 		finalizeReview: (decision: { [_: string]: unknown }) => {
 			finalizeState.calls.push(decision)
 			return finalizeState.deferNext
@@ -520,7 +528,11 @@ function installReviewMocks(): void {
 	}))
 	void mock.module("@/lib/review-reversal", () => ({
 		reopenPhase: () => Promise.resolve(),
-		takeBackDecision: () => Promise.resolve({ phase: "DESIGN", takenBack: "APPROVED" }),
+		reversedPaidApproval: () => Promise.resolve(finalizeState.reversedPhase),
+		takeBackDecision: () => {
+			finalizeState.takeBacks++
+			return Promise.resolve({ phase: "DESIGN", takenBack: "APPROVED" })
+		},
 		unapprovePhase: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/program", () => ({
@@ -549,12 +561,12 @@ function installReviewMocks(): void {
 		isPhaseDecided: () => false,
 		isTimeZone: (zone: string) => zone === "Europe/London" || zone === "UTC",
 		isWeekOpen: () => Promise.resolve(programState.weekOpen),
+		makerWeekClose: () => Promise.resolve(new Date(Date.now() + 86_400_000)),
 		projectDescriptionLockReason: () => null,
 		projectEditLockReason: () => programState.editLock,
 		SUBMISSIONS_CLOSED_MESSAGE: "Submissions are closed",
 		startOfDay: (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()),
 		WEEK_CLOSED_MESSAGE: "That week is closed",
-		weekCloseFor: () => new Date(Date.now() + 86_400_000),
 		workedDayFor: () => "2026-01-01",
 	}))
 	void mock.module("@/lib/airtable/client", () => {

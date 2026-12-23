@@ -1,7 +1,7 @@
 import { isTruthy } from "@/lib/truthy"
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
-import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
+import { fieldKey, YSWS_PENDING_REVIEW, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { yswsFieldsFor } from "@/lib/airtable/submission-fields"
 import { deleteUnifiedRecords, deleteYswsRecord, updateYswsRecord, writeYswsRecord } from "@/lib/airtable/ysws"
 import { Phase, PhaseStatus } from "@/lib/enums"
@@ -67,12 +67,25 @@ export function recordIdsFromSyncEvents(events: { targetId: string | null; metad
  *
  * An advisory xact lock releases with the transaction. The work inside is HTTP, so the transaction gets a generous timeout rather than the default 5 seconds, which would release the lock in the middle of Airtable's own retry backoff.
  */
-function withYswsWriteLock<T>(themeProjectId: string, phase: Phase, fn: () => Promise<T>): Promise<T> {
+export function withYswsWriteLock<T>(themeProjectId: string, phase: Phase, fn: () => Promise<T>): Promise<T> {
 	// P8 transactions take no timeout options; the lock releases with the transaction either way.
 	return db.transaction(async tx => {
 		await lockKey(tx, `ysws:${themeProjectId}:${phase}`)
 		return fn()
 	})
+}
+
+/**
+ * Write a row for a hand-in that was decided before it had one, as `Pending Review`, and return its id.
+ *
+ * Not its real status: the decision goes on in one write afterwards, with its note, so Loops sees one change and the maker gets one email. The caller holds the write lock and records the id.
+ */
+export async function createPendingRow(themeProjectId: string, phase: Phase): Promise<string | null> {
+	const fields = await yswsFieldsFor(themeProjectId, phase)
+	if (!fields) return null
+	const pending = { ...fields, [fieldKey(YSWS_SUBMISSION.fields.reviewStatus)]: YSWS_PENDING_REVIEW }
+	const written = await writeYswsRecord(pending, null, { themeProjectId })
+	return "recordId" in written ? written.recordId : null
 }
 
 /**

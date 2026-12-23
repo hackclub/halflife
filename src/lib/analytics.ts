@@ -224,7 +224,7 @@ export function recomputeWeek(userId: string, week: number | null, at = new Date
 }
 
 /**
- * Fill the markers in from what the database already holds, for everyone who was here before they were tracked. Safe to run again: every write only fills what is still empty (or, for weeks, recounts).
+ * Fill the markers in from what the database already holds, for everyone who was here before they were tracked. Safe to run again: a project or first-project date already held is kept, and weeks and submission dates are recounted. The one thing it takes away is the start of a project that has not been started.
  *
  * Approximations, said plainly: a project's naming time is taken from the first audit entry that touched it, else when it was last updated; a week's milestones are stamped at the time of the session that crossed them, in order. Past page views were never recorded, so `lastActiveAt` is filled from the last sign-in, session, post or submission.
  */
@@ -264,6 +264,7 @@ export async function backfillAnalytics(): Promise<{ [_: string]: number }> {
 		])
 
 		for (const p of projects) {
+			if (p.namedAt && isCreated(p)) continue
 			if (!isCreated(p)) {
 				// Not started yet, whatever an earlier backfill said.
 				if (p.namedAt) await db.orm.public.ThemeProject.where({ id: p.id }).updateFirst({ namedAt: null })
@@ -287,7 +288,9 @@ export async function backfillAnalytics(): Promise<{ [_: string]: number }> {
 			.orderBy(project => project.namedAt.asc())
 			.select("namedAt")
 			.first()
-		await db.orm.public.User.where({ id: userId }).updateFirst({ firstProjectAt: first?.namedAt ?? null })
+		if (first)
+			await db.orm.public.User.where({ firstProjectAt: null, id: userId }).updateAll({ firstProjectAt: first.namedAt })
+		else await db.orm.public.User.where({ id: userId }).updateFirst({ firstProjectAt: null })
 
 		if (posts[0]) await markReel(userId, parseDbTimestamp(posts[0].createdAt))
 		// The first and last of the list, named rather than indexed twice: the narrowing is what keeps the write off `undefined` without an assertion.

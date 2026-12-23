@@ -1,5 +1,7 @@
+import { HttpError } from "@/lib/errors"
 import { GRANT_CARD_PURPOSE, merchantIdsEqual, PRIZE_GRANT_CARD_PURPOSE } from "@/lib/grant-card-policy"
 import { bareGrantId } from "@/lib/hcb-grant-url"
+import { isRecord } from "@/lib/unknown"
 
 /**
  * Whether a card grant whose create response was lost actually landed: the pure matching of HCB's grant list
@@ -31,6 +33,20 @@ export type HcbCardGrantList = { kind: "listed"; rows: HcbCardGrantSummary[] } |
 
 /** Allowance for clock skew between our attempt time and HCB's record. */
 export const CARD_GRANT_SKEW_MS = 5 * 60_000
+
+/** How long a create with no answer can still land at HCB. Until then, a list without the grant does not show that it failed. */
+export const CREATE_SETTLE_MS = 5 * 60_000
+
+/** Whether enough time has passed since an attempt for a missing grant to mean that it never landed. */
+export const absenceIsSettled = (attemptedAt: Date, now = new Date()): boolean =>
+	now.getTime() - attemptedAt.getTime() >= CREATE_SETTLE_MS
+
+/** Whether HCB refused a request outright (a 4xx). A 5xx, a timeout or a network failure can still have moved the money. */
+export function isHcbRefusal(err: unknown): boolean {
+	if (!(err instanceof HttpError) || !isRecord(err.details)) return false
+	const { hcbStatus } = err.details
+	return typeof hcbStatus === "number" && hcbStatus >= 400 && hcbStatus < 500
+}
 
 export interface CardGrantExpectation {
 	amountCents: number

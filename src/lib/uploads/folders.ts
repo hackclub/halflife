@@ -6,3 +6,9 @@ export type UploadFolder = (typeof UPLOAD_FOLDERS)[number]
 export function isUploadFolder(value: string): value is UploadFolder {
 	return (UPLOAD_FOLDERS as readonly string[]).includes(value)
 }
+
+/** Where a direct upload lands until `/confirm` has checked it. Not an upload folder: nothing under it may be named by a row, and the sweep empties it. */
+export const PENDING_PREFIX = "pending/"
+
+/** Where the bytes for a key wait to be checked. */
+export const pendingKey = (key: string): string => `${PENDING_PREFIX}${key}`

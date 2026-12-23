@@ -46,6 +46,7 @@ import {
   type Shape,
 } from '../model'
 import { cutAway } from './planes'
+import { repeatSteps } from './stepRepeat'
 
 const DRAWING_LAYER = /\.(gdd|gdl)$/i
 const OUTLINE_LAYER = /\.gm$/i
@@ -225,7 +226,11 @@ function readLayers(files: { name: string; bytes: ArrayBuffer }[]): Parsed {
       if (!isLayerText(name, text)) return []
       const tree = parseLayer(text)
       if (tree.filetype === DRILL) keepCommentFormat(tree)
-      else markPolarity(tree)
+      else {
+        // Steps are copied first, while each still carries the polarity it starts with.
+        repeatSteps(tree)
+        markPolarity(tree)
+      }
       return [{ id: `layer-${i}`, filename: name, tree, x2: x2Identity(text) }]
     } catch {
       return []

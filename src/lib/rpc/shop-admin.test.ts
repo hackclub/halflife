@@ -182,6 +182,23 @@ describe("shop fulfilment admin", () => {
 		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_UPDATE_ORDER_FULFILLMENT"])
 	})
 
+	test("decideOrder rejects and changes a hold reason with their own audit rows, and refuses a lost race", async () => {
+		await client.admin.shop.decideOrder({ action: "REJECT", id: "order-1", reason: "out of stock" })
+		expect(projectsState.propagateCalls).toContain("reject:order-1")
+		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_REJECT_ORDER"])
+
+		auditState.entries = []
+		dbState.staffOrder = { ...dbState.staffOrder, holdReason: "old", status: "ON_HOLD" }
+		await client.admin.shop.decideOrder({ action: "UPDATE_HOLD", id: "order-1", reason: "new" })
+		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_UPDATE_ORDER_FULFILLMENT"])
+
+		auditState.entries = []
+		dbState.updateCount = 0
+		const raced = await capture(() => client.admin.shop.decideOrder({ action: "RELEASE_HOLD", id: "order-1" }))
+		expect(orpcCode(raced)).toBe("CONFLICT")
+		expect(auditState.entries).toEqual([])
+	})
+
 	test("updateFulfillment refuses to mark a cancelled order as shipping", async () => {
 		dbState.staffOrder = {
 			fulfillmentMethod: null,
@@ -192,6 +209,15 @@ describe("shop fulfilment admin", () => {
 		}
 		const err = await capture(() => client.admin.shop.updateFulfillment({ id: "order-1", stage: "ORDERED_TO_HQ" }))
 		expect(orpcCode(err)).toBe("CONFLICT")
+	})
+
+	test("staff cannot decide or move their own order", async () => {
+		dbState.staffOrder = { ...dbState.staffOrder, userId: "user-admin" }
+		const decided = await capture(() => client.admin.shop.decideOrder({ action: "FULFILL", id: "order-1" }))
+		expect(orpcCode(decided)).toBe("FORBIDDEN")
+		const moved = await capture(() => client.admin.shop.updateFulfillment({ id: "order-1", stage: "UNFULFILLED" }))
+		expect(orpcCode(moved)).toBe("FORBIDDEN")
+		expect(auditState.entries).toEqual([])
 	})
 
 	test("grant card issue, batch, top-up and settle delegate", async () => {

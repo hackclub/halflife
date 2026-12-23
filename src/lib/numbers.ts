@@ -43,6 +43,10 @@ export const median = (values: number[]): number | null => {
 	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
 }
 
+/** The nearest-rank percentile: the smallest value with at least `percent`% of the set at or below it, or null for none. */
+export const percentile = (values: number[], percent: number): number | null =>
+	values.toSorted((a, b) => a - b)[Math.ceil((values.length * percent) / 100) - 1] ?? null
+
 /**
  * A byte count as a person reads it: `512 B`, `1.5 KB`, `12 MB`, `1.2 TB`.
  *

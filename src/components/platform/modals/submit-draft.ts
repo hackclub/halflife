@@ -33,10 +33,10 @@ export interface SubmitDraftState {
  *
  * Closing the sheet, reloading, or navigating away restores the same draft next time it opens, so a long write-up is not lost to a stray click. A successful submission clears it.
  */
-export function useSubmitDraft(checkpointId: string, submissionsUsed: number): SubmitDraftState {
+export function useSubmitDraft(draftId: string, submissionsUsed: number): SubmitDraftState {
 	// Peeked during render; the stored draft is only a seed for state after that.
 	// oxlint-disable-next-line react/hook-use-state
-	const [draft] = useState(() => readSubmitDraft(checkpointId, submissionsUsed))
+	const [draft] = useState(() => readSubmitDraft(draftId, submissionsUsed))
 	const draftRestored = draft !== null
 	const [works, setWorks] = useState<Works>(draft?.works ?? null)
 	const [failureWhatBroke, setFailureWhatBroke] = useState(() =>
@@ -62,10 +62,10 @@ export function useSubmitDraft(checkpointId: string, submissionsUsed: number): S
 	useEffect(() => {
 		if (clearedRef.current) return
 		if (!hasDraft) {
-			clearSubmitDraft(checkpointId)
+			clearSubmitDraft(draftId)
 			return
 		}
-		writeSubmitDraft(checkpointId, {
+		writeSubmitDraft(draftId, {
 			changesSinceLast,
 			extraNotes,
 			failureHowToFix,
@@ -73,12 +73,12 @@ export function useSubmitDraft(checkpointId: string, submissionsUsed: number): S
 			submissionsUsed,
 			works,
 		})
-	}, [checkpointId, submissionsUsed, changesSinceLast, extraNotes, failureHowToFix, failureWhatBroke, works, hasDraft])
+	}, [draftId, submissionsUsed, changesSinceLast, extraNotes, failureHowToFix, failureWhatBroke, works, hasDraft])
 
 	const clearDraft = useCallback(() => {
 		clearedRef.current = true
-		clearSubmitDraft(checkpointId)
-	}, [checkpointId])
+		clearSubmitDraft(draftId)
+	}, [draftId])
 
 	const discardDraft = useCallback(() => {
 		clearedRef.current = false
@@ -87,8 +87,8 @@ export function useSubmitDraft(checkpointId: string, submissionsUsed: number): S
 		setFailureHowToFix("")
 		setExtraNotes("")
 		setChangesSinceLast("")
-		clearSubmitDraft(checkpointId)
-	}, [checkpointId])
+		clearSubmitDraft(draftId)
+	}, [draftId])
 
 	return {
 		changesSinceLast,

@@ -7,6 +7,7 @@ import {
 	escapeAirtableValue,
 	getAirtableConfig,
 	listAllAirtableRecords,
+	updateAirtableRows,
 	withRateLimitRetry,
 } from "@/lib/airtable/client"
 import { columnExists, existingColumns } from "@/lib/airtable/field-probe"
@@ -202,18 +203,19 @@ export function resolveSignupRow(
 /**
  * The rows this app itself created, indexed by Half Life user id.
  *
- * `RsvpBuffer.airtableRecordId` is the Airtable record for a signup this app drained, and `RsvpBuffer.userId` is whose it is. Together they are an exact mapping that costs one indexed read and needs no column added to the base.
+ * `RsvpBuffer.airtableRecordId` is the Airtable record for a signup this app drained, and `RsvpBuffer.userId` is whose it is. Together they are an exact mapping that costs one indexed read and needs no column added to the base. An id the listing does not hold is a row since deleted or merged, so it is left out and the email match gets its turn.
  */
-export async function drainedRecordRows(): Promise<Map<string, AirtableRecord>> {
+export async function drainedRecordRows(listed: readonly AirtableRecord[]): Promise<Map<string, AirtableRecord>> {
+	const byId = new Map(listed.map(row => [row.id, row]))
 	const byRecordId = new Map<string, AirtableRecord>()
 	const rows = await db.orm.public.RsvpBuffer.where(row => row.airtableRecordId.isNotNull())
 		.where(row => row.userId.isNotNull())
 		.select("airtableRecordId", "userId")
 		.all()
-	// The row id in the listing and the one the drain recorded are the same thing, so this needs no second request: a placeholder is enough for the join, and the write below addresses the real record by that id.
-	for (const row of rows)
-		if (row.userId && row.airtableRecordId && !byRecordId.has(row.userId))
-			byRecordId.set(row.userId, { fields: {}, id: row.airtableRecordId })
+	for (const { airtableRecordId, userId } of rows) {
+		const row = airtableRecordId ? byId.get(airtableRecordId) : undefined
+		if (row && userId && !byRecordId.has(userId)) byRecordId.set(userId, row)
+	}
 
 	return byRecordId
 }
@@ -290,7 +292,8 @@ async function signupRows(config: NonNullable<ReturnType<typeof getAirtableConfi
 	]
 	const writable = await existingColumns(config, TABLE, all)
 	const want = all.filter(c => writable.has(c))
-	for (const r of await listSignupRecords(config, want)) {
+	const records = await listSignupRecords(config, want)
+	for (const r of records) {
 		const email = r.fields[LOOPS_FIELDS.email]
 		// First row wins if the list has the same address twice.
 		if (typeof email === "string" && !byEmail.has(email.trim().toLowerCase()))
@@ -298,7 +301,7 @@ async function signupRows(config: NonNullable<ReturnType<typeof getAirtableConfi
 		const userId = r.fields[LOOPS_FIELDS.userId]
 		if (typeof userId === "string" && !byUserId.has(userId.trim())) byUserId.set(userId.trim(), r)
 	}
-	return { byEmail, byUserId, writable }
+	return { byEmail, byUserId, records, writable }
 }
 
 export interface LoopsSyncResult {
@@ -307,6 +310,8 @@ export interface LoopsSyncResult {
 	 */
 	degraded: boolean
 	dryRun: boolean
+	/** Rows Airtable did not take; the next run sends them again. */
+	failed: number
 	matched: number
 	/** Rows found only by email, because the row had no user id on it. */
 	matchedByEmail: number
@@ -334,8 +339,8 @@ export async function syncLoopsProperties(
 	const config = getAirtableConfig()
 	if (!config) return { skipped: "not_configured" }
 
-	const [values, listed, byRecordId] = await Promise.all([loopsValues(), signupRows(config), drainedRecordRows()])
-	// The drained rows are the join, not a fallback for it: a record id addresses the row directly, so a person the listing never held is still writable.
+	const [values, listed] = await Promise.all([loopsValues(), signupRows(config)])
+	const byRecordId = await drainedRecordRows(listed.records)
 	const rows = { ...listed, byRecordId }
 	// A dry run promises no writes, so it must not persist links either – it reports the match as-is.
 	const relinked = opts.dryRun ? 0 : await persistRecordLinks(values, listed.byEmail, byRecordId)
@@ -368,6 +373,7 @@ export async function syncLoopsProperties(
 	const result: LoopsSyncResult = {
 		degraded,
 		dryRun: Boolean(opts.dryRun),
+		failed: 0,
 		matched,
 		matchedByEmail,
 		matchedById,
@@ -396,19 +402,10 @@ export async function syncLoopsProperties(
 		return result
 	}
 
-	for (let i = 0; i < updates.length; i += 10) {
-		const batch = updates.slice(i, i + 10)
-		await withRateLimitRetry("updateSignups", () =>
-			airtableFetch(AirtableListSchema, config, encodeURIComponent(TABLE), {
-				body: JSON.stringify({
-					records: batch.map(({ id, fields }) => ({ fields, id })),
-					typecast: false,
-				}),
-				method: "PATCH",
-			}),
-		)
-	}
-	return result
+	const { failed, written } = await updateAirtableRows(config, TABLE, updates, "updateSignups")
+	// Nothing landed at all, so this is not a run to record as one.
+	if (failed > 0 && written === 0) throw new Error(`Airtable took none of the ${failed} Signups rows this sync sent`)
+	return { ...result, failed, updated: written }
 }
 
 /**

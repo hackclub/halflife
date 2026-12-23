@@ -148,6 +148,7 @@ function fundingLine(phase: ProjectPageData["phases"][number]): string | null {
 }
 
 export function ReviewState({
+	designClosed,
 	projectId,
 	phases,
 	weekFor,
@@ -157,6 +158,8 @@ export function ReviewState({
 	projectId: string
 	phases: ProjectPageData["phases"]
 	weekFor(phase: "DESIGN" | "BUILD"): number
+	/** The design deadline has closed this project's design, so a returned one is final. */
+	designClosed: boolean
 	/** A warm-up project's submit sheet lives on week 0, whichever its phase. */
 	warmup: boolean
 	/** No cover image, no hand-in: the same gate the submit sheet and the server hold. */
@@ -170,6 +173,7 @@ export function ReviewState({
 				{phases.map(p => {
 					const negative = p.status === "update_requested" || p.status === "rejected"
 					const remaining = Math.max(0, p.submissionLimit - p.submissionsUsed)
+					const closed = designClosed && p.phase === "DESIGN"
 					const waiting = waitingLine(p)
 					const funding = fundingLine(p)
 					return (
@@ -216,7 +220,12 @@ export function ReviewState({
 
 							{negative && (
 								<div className="flex flex-wrap items-center gap-2">
-									{p.status === "update_requested" && remaining > 0 && (
+									{p.status === "update_requested" && closed && (
+										<p className="text-[0.88rem] leading-snug font-semibold text-coral-deep">
+											The design deadline has passed, so this design can&apos;t be submitted again.
+										</p>
+									)}
+									{p.status === "update_requested" && !closed && remaining > 0 && (
 										<>
 											<Button
 												aria-describedby={hasCover ? undefined : `review-cover-hint-${p.phase}`}
@@ -236,7 +245,7 @@ export function ReviewState({
 											)}
 										</>
 									)}
-									{p.status === "update_requested" && remaining === 0 && (
+									{p.status === "update_requested" && !closed && remaining === 0 && (
 										<p className="text-[0.88rem] font-semibold leading-snug text-coral-deep">
 											All {p.submissionLimit} submissions are used. If you think this review is wrong, open a ticket in{" "}
 											<a

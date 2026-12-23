@@ -35,17 +35,17 @@ describe.skipIf(!scratch)("return coins", () => {
 			totalCents: 12_000,
 		})
 		batchId = batch.id
-		for (const [id, title] of [
-			[takeBackId, "Take back"],
-			[noPayUpId, "No pay up"],
-			[plainId, "Plain"],
-			[heldId, "Held"],
+		for (const [id, title, theme] of [
+			[takeBackId, "Take back", Theme.CAD],
+			[noPayUpId, "No pay up", Theme.DISPLAYS],
+			[plainId, "Plain", Theme.PCB],
+			[heldId, "Held", Theme.SYNTH],
 		] as const)
 			await db.orm.public.ThemeProject.create({
 				designStatus: PhaseStatus.approved,
 				grantUsd: 30,
 				id,
-				theme: Theme.PCB,
+				theme,
 				tier: 1,
 				title,
 				userId,
@@ -60,7 +60,7 @@ describe.skipIf(!scratch)("return coins", () => {
 				amountCents: 3000,
 				batchId,
 				email,
-				hcbCardGrantId: `cdg_${themeProjectId}`,
+				hcbCardGrantId: `cdg_${themeProjectId}-${status}`,
 				hcbStatus,
 				purpose: "Half Life parts",
 				spentCents,

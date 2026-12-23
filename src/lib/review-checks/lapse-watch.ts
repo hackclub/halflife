@@ -3,12 +3,12 @@ import { open, readdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import sharp from "sharp"
 import { z } from "zod"
+import { isProxiedMediaUrl } from "@/lib/media-hosts"
 import { type Approval, type ApprovalEntry, clockOf, type Recording } from "@/lib/review-checks/approval"
 import { askClaude, type ContentBlock, jpegBlock, textBlock } from "@/lib/review-checks/claude"
 import { command } from "@/lib/review-checks/command"
 import { LAPSE_SCHEMA, LAPSE_SYSTEM, SAMPLE_SECONDS } from "@/lib/review-checks/lapse-prompt"
 import { type WatchResult, type WatchSegment, WatchSegmentSchema } from "@/lib/review-checks/results"
-import { isProxiedMediaUrl } from "@/lib/review-platform/offline"
 import { preview } from "@/lib/text"
 
 /**

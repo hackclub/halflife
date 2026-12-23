@@ -222,6 +222,30 @@ describe("sessions", () => {
 		expect(orpcCode(err)).toBe("PHASE_LOCKED")
 	})
 
+	test("createSession refuses when the project is deleted after the first check", async () => {
+		const row = dbState.projectFull
+		let reads = 0
+		Object.defineProperty(dbState, "projectFull", {
+			configurable: true,
+			get: () => {
+				reads += 1
+				return reads === 1 ? row : null
+			},
+		})
+		const err = await capture(() =>
+			client.projects.createSession({
+				hoursClaimed: 1,
+				id: "project-1",
+				phase: Phase.DESIGN,
+				timelapses: [],
+				title: "Worked",
+			}),
+		)
+		Object.defineProperty(dbState, "projectFull", { configurable: true, enumerable: true, value: row, writable: true })
+		expect(orpcCode(err)).toBe("NOT_FOUND")
+		expect(dbState.createdSessions).toEqual([])
+	})
+
 	test("updateSession edits the entry and wires its dates to ISO", async () => {
 		const result = await client.projects.updateSession({
 			hoursClaimed: 2,

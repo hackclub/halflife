@@ -16,6 +16,7 @@ import { PhaseHours, SubmissionMeter } from "./ReviewState"
  * A rejection is the other half of that: it has no resubmit action, because the phase cannot be handed in again until an admin reopens it, but it still needs its reason and its state at the top. Leaving it only in the Review block made a rejected project look like one nobody had looked at.
  */
 export function DecisionNotice({
+	designClosed,
 	phases,
 	projectId,
 	warmup,
@@ -24,6 +25,8 @@ export function DecisionNotice({
 }: {
 	phases: ProjectPageData["phases"]
 	projectId: string
+	/** The design deadline has closed this project's design, so a returned one is final. */
+	designClosed: boolean
 	/** A warm-up project's submit sheet lives on week 0, whichever its phase. */
 	warmup: boolean
 	weekFor(phase: "DESIGN" | "BUILD"): number
@@ -73,7 +76,11 @@ export function DecisionNotice({
 									<span className="label text-gold-ink">Submissions</span>
 									<SubmissionMeter limit={p.submissionLimit} used={p.submissionsUsed} />
 								</div>
-								{remaining > 0 ? (
+								{designClosed && p.phase === "DESIGN" ? (
+									<p className="mt-3 rounded-xl bg-white/60 px-3.5 py-3 text-[0.9rem] leading-relaxed text-navy">
+										The design deadline has passed, so this design can&apos;t be submitted again.
+									</p>
+								) : remaining > 0 ? (
 									<div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
 										<Button
 											aria-describedby={hasCover ? undefined : `decision-cover-hint-${p.phase}`}

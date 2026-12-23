@@ -15,6 +15,8 @@ export const profileState = {
 	npsState: { score: 7, textsDone: false } as { [_: string]: unknown },
 	npsWrites: [] as { [_: string]: unknown }[],
 	onboardingRaw: { reached: 2 } as { [_: string]: unknown },
+	/** The files the maker has yet to agree to replace. */
+	repoReplaces: [] as string[],
 	repoSyncCalls: [] as string[],
 	resetCalls: [] as string[],
 	signupResult: { ok: true, referralCode: "ABC123" } as { [_: string]: unknown },
@@ -61,11 +63,7 @@ export function installProfileMocks(): void {
 	}))
 	void mock.module("@/lib/airtable/nps", () => ({
 		readNpsState: () => Promise.resolve(profileState.npsState),
-		writeNpsScore: (userId: string, score: number) => {
-			profileState.npsWrites.push({ score, userId })
-			return Promise.resolve(profileState.npsSkipped ? { skipped: "unconfigured" } : {})
-		},
-		writeNpsTexts: (userId: string, data: unknown) => {
+		writeNpsAnswer: (userId: string, data: unknown) => {
 			profileState.npsWrites.push({ data, userId })
 			return Promise.resolve(profileState.npsSkipped ? { skipped: "unconfigured" } : {})
 		},
@@ -99,9 +97,10 @@ export function installProfileMocks(): void {
 			projectsState.notifyCalls.push(`disable:${id}`)
 			return Promise.resolve()
 		},
-		enableRepoSync: (projectId: string) => {
+		enableRepoSync: (projectId: string, _userId: string, repo: string, mayReplace: boolean) => {
 			profileState.repoSyncCalls.push(projectId)
-			return Promise.resolve()
+			const replaces = mayReplace ? [] : profileState.repoReplaces
+			return Promise.resolve({ files: replaces.length > 0 ? [] : [{ bytes: 1, path: "JOURNAL.md" }], replaces, repo })
 		},
 		getRepoSyncState: () => Promise.resolve(projectsState.repoSyncFull),
 		runProjectSync: () => Promise.resolve([{ path: "JOURNAL.md" }]),

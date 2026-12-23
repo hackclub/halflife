@@ -5,6 +5,7 @@ import { type Phase, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { lockKey } from "@/lib/locks"
 import db, { type DbOrTx } from "@/lib/prisma8"
+import { cappedWarmupCount } from "@/lib/warmup-writer"
 
 /**
  * Create one themed project row, when its week's "create a project" checkpoint is opened – never ahead of time.
@@ -82,12 +83,7 @@ export function createWarmupProject(input: WarmupProjectInput): Promise<ThemePro
 		await lockWarmupProjects(tx, input.userId)
 
 		// Only the rows that still exist count. A warm-up that has been approved, funded or earned a coin cannot be deleted at all (see `deleteBlockReason`), so a project that could carry a grant is always in this count: deleting a draft never buys another one.
-		const { count: existing } = await tx.orm.public.ThemeProject.where({
-			deletedAt: null,
-			theme: Theme.WARMUP,
-			userId: input.userId,
-		}).aggregate(a => ({ count: a.count() }))
-		if (existing >= MAX_WARMUP_PROJECTS)
+		if ((await cappedWarmupCount(tx, input.userId)) >= MAX_WARMUP_PROJECTS)
 			throw new HttpError(
 				"CONFLICT",
 				`You already have ${MAX_WARMUP_PROJECTS} warm-up projects. Delete one to start another.`,

@@ -44,7 +44,7 @@ export function Timeline({
 		if (split && phase && phase !== running) {
 			running = phase
 			rows.push(
-				<li className="relative grid grid-cols-[32px_minmax(0,1fr)] gap-x-4" key={`week-${phase}`}>
+				<li className="relative grid grid-cols-[32px_minmax(0,1fr)] gap-x-4" key={`week-${item.id}`}>
 					<span
 						aria-hidden="true"
 						className="relative z-10 mx-auto mt-1.5 size-2.5 rounded-full bg-violet ring-4 ring-paper"

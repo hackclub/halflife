@@ -180,7 +180,7 @@ export async function writeYswsRecord(
 		} catch (err) {
 			if (!(err instanceof AirtableError)) throw err
 			// The row was deleted in the base since we wrote it: start a new one.
-			if (id && (err.status === 404 || err.body.includes("ROW_DOES_NOT_EXIST"))) {
+			if (id && err.isRowGone) {
 				console.warn(`[airtable] YSWS row ${id} is gone; creating a new one`)
 				id = null
 				continue
@@ -217,8 +217,7 @@ export async function updateYswsRecord(
 		)
 		return { ok: true }
 	} catch (err) {
-		if (err instanceof AirtableError && (err.status === 404 || err.body.includes("ROW_DOES_NOT_EXIST")))
-			return { ok: false, reason: "row_gone" }
+		if (err instanceof AirtableError && err.isRowGone) return { ok: false, reason: "row_gone" }
 		return {
 			ok: false,
 			reason: err instanceof AirtableError ? `${err.status}: ${err.body.slice(0, 200)}` : "unknown",
@@ -246,7 +245,7 @@ export async function deleteYswsRecord(
 		)
 		return { deleted: true, unifiedRecordId: typeof twin === "string" && twin ? twin : null }
 	} catch (err) {
-		if (err instanceof AirtableError && (err.status === 404 || err.body.includes("ROW_DOES_NOT_EXIST")))
+		if (err instanceof AirtableError && err.isRowGone)
 			return { deleted: false, skipped: "already_gone", unifiedRecordId: null }
 
 		// A missing write grant is an ops problem, not a reason to fail the participant's unsubmit.

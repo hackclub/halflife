@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { replayDecisionByHand } from "@/lib/airtable/decision-replay"
 import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { importMacondoProjects } from "@/lib/macondo-projects-csv"
@@ -8,11 +9,11 @@ import { getProgramSettings, startOfDay } from "@/lib/program"
 import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { programEventCreateSchema, programEventUpdateSchema, programSettingsSchema } from "@/lib/schemas/admin"
-import { cuid, idInput } from "@/lib/schemas/common"
+import { cuid, idInput, phaseBodySchema } from "@/lib/schemas/common"
 import { addWeeksInZone, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
- * The programme calendar and settings the admin console edits, plus the Macondo CSV import.
+ * The programme calendar and settings the admin console edits, plus the Macondo CSV import and the retry of a decision Airtable missed.
  *
  * The Airtable import stays REST deliberately: it runs for minutes under its own 300s budget, which the shared RPC route's 60s does not grant, and raising the shared budget for one import would loosen it for every procedure. The CSV import here is a JSON body (the file's text, read in the browser), not multipart, so it fits a procedure; its per-line problems ride back in the refusal's error data, as the route's envelope carried them.
  */
@@ -133,6 +134,24 @@ export const adminProgramRouter = {
 		.handler(({ context, input }) =>
 			importMacondoProjects({ email: context.gate.user.email, id: context.gate.user.id }, input.csv),
 		),
+
+	/**
+	 * Send one review decision to Airtable again, after its first write failed. The hourly job does the same, but only where it is sure the maker has not been emailed yet; an admin asking is what overrides that.
+	 */
+	retryReviewDecision: manageProgram
+		.input(phaseBodySchema.extend({ id: cuid }).strict())
+		.handler(async ({ context, input }) => {
+			const outcome = await replayDecisionByHand(input.id, input.phase)
+			if (outcome && "detail" in outcome)
+				throw new HttpError("UNAVAILABLE", `Airtable did not take the decision: ${outcome.detail}`)
+			await logGateAudit(context.gate, {
+				action: AuditAction.AIRTABLE_SYNC_SUCCESS,
+				metadata: { decisionPhase: input.phase, manual: true, verdict: outcome?.verdict ?? "not_outstanding" },
+				targetId: input.id,
+				targetType: "ThemeProject",
+			})
+			return { ok: true }
+		}),
 
 	/**
 	 * Move, retitle or cancel one occurrence. The end is checked against the row's other field, which a partial update may not carry.

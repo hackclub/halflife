@@ -6,8 +6,8 @@ import { messageOf } from "@/lib/errors"
 import { fetchWithRetry } from "@/lib/fetch-retry"
 import { parseCachedPairOverlap } from "@/lib/hours-overlap"
 import db from "@/lib/prisma8"
-import { getProgramSettings, weekCloseFor, weekDateRange } from "@/lib/program"
-import { formatDbTimestamp, parseNullableTimestamp } from "@/lib/time"
+import { getProgramSettings, loadWeekExtensions, type WeekExtensions, weekCloseFor, weekDateRange } from "@/lib/program"
+import { formatDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 
 const BASE = process.env.HACKATIME_API_BASE ?? "https://hackatime.hackclub.com"
@@ -99,7 +99,7 @@ export async function fetchProjectSeconds(
 	try {
 		const res = await fetchWithRetry(statsUrl(hackatimeUserId, window), {
 			cache: "no-store",
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			timeoutMs: TIMEOUT_MS,
 		})
 		if (!res.ok) return { error: `HTTP ${res.status}`, seconds: 0, stale: true }
 
@@ -128,7 +128,7 @@ export async function listUserProjects(
 	try {
 		const res = await fetchWithRetry(statsUrl(hackatimeUserId, window), {
 			cache: "no-store",
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			timeoutMs: TIMEOUT_MS,
 		})
 		if (!res.ok) return { projects: [], unavailable: true }
 		const parsed = StatsProjectsBody.safeParse(await res.json())
@@ -152,12 +152,6 @@ export function projectsByName(
 	return [...merged].map(([name, totalSeconds]) => ({ name, totalSeconds }))
 }
 
-export interface PhaseWeekExtensions {
-	projectUntil?: Date | null
-	userUntil?: Date | null
-	weekUntil?: Date | null
-}
-
 /**
  * The seconds window a Hackatime link counts, `[fromSeconds, toSeconds]`, in the program timezone.
  *
@@ -173,7 +167,7 @@ export function phaseWeekWindowSeconds(
 	},
 	theme: Theme,
 	phase: Phase,
-	extensions: PhaseWeekExtensions,
+	extensions: WeekExtensions,
 ): { fromSeconds: number; toSeconds: number } | null {
 	const week = scheduledWeekFor(theme, phase)
 	if (week < 1) return null
@@ -244,20 +238,8 @@ export async function phaseWeekWindow(
 ): Promise<{ fromSeconds: number; toSeconds: number } | null> {
 	const settings = await getProgramSettings()
 	if (!userId || !projectId) return phaseWeekWindowSeconds(settings, theme, phase, {})
-	const [user, project, weekExtension] = await Promise.all([
-		db.orm.public.User.whereUnique({ id: userId }).select("submissionExtensionUntil").first(),
-		db.orm.public.ThemeProject.whereUnique({ id: projectId }).select("submissionExtensionUntil").first(),
-		db.orm.public.WeekExtension.whereUnique({ userId, week: scheduledWeekFor(theme, phase) })
-			.select("submissionExtensionUntil")
-			.first(),
-	])
-	return phaseWeekWindowSeconds(settings, theme, phase, {
-		projectUntil: project?.submissionExtensionUntil ? parseNullableTimestamp(project.submissionExtensionUntil) : null,
-		userUntil: user?.submissionExtensionUntil ? parseNullableTimestamp(user.submissionExtensionUntil) : null,
-		weekUntil: weekExtension?.submissionExtensionUntil
-			? parseNullableTimestamp(weekExtension.submissionExtensionUntil)
-			: null,
-	})
+	const extensions = await loadWeekExtensions(db, userId, projectId, scheduledWeekFor(theme, phase))
+	return phaseWeekWindowSeconds(settings, theme, phase, extensions)
 }
 
 /** Refresh one link's cached total. Used by the sync job and on demand. */

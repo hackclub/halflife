@@ -17,7 +17,7 @@ import {
 	reconcileAttemptAgainstList,
 	refreshBatch,
 } from "@/lib/grant-card-state"
-import { grantReturnCoins } from "@/lib/grant-return-coins"
+import { grantReturnCoins, refundPaidAsTopUpCoins } from "@/lib/grant-return-coins"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { createCardGrant, type HcbCardGrantSummary, listOrganizationCardGrants } from "@/lib/hcb"
 import type { SweptRefund } from "@/lib/hcb-buffer-topups"
@@ -42,6 +42,8 @@ export interface ReissueOutcome {
 export interface ReissueResult {
 	/** Projects owed a refund that has no card yet, which the coin pass must not pay. */
 	held: Set<string>
+	/** The refund owed on each of those projects' returned cards, by card row id. */
+	heldRefunds: Map<string, number>
 	outcomes: ReissueOutcome[]
 }
 
@@ -107,6 +109,9 @@ async function blockedReason(project: Project, returned: CardRow, refund: SweptR
 		.all()
 	if (live.some(card => card.reissueOfId !== returned.id)) return "The project already has another card"
 	if (await refundPaidAsCoins(project, returned, refund)) return "The refund was already paid as coins"
+	const spentCents = refund.spentCents ?? returned.spentCents
+	if (await refundPaidAsTopUpCoins(project.id, { id: returned.id, spentCents }, refund.refundCents))
+		return "The refund was already paid as coins"
 	if (!(await isIdentityVerified(project.user.id))) return "Maker's identity is not verified"
 	return null
 }
@@ -233,7 +238,7 @@ export async function reissueRefundedCards(input: {
 	dryRun: boolean
 	refunds: readonly SweptRefund[]
 }): Promise<ReissueResult> {
-	const result: ReissueResult = { held: new Set(), outcomes: [] }
+	const result: ReissueResult = { held: new Set(), heldRefunds: new Map(), outcomes: [] }
 	for (const refund of input.refunds) {
 		if (refund.refundCents < MIN_REISSUE_CENTS) continue
 		const returned = await findCard(refund.cardRowId)
@@ -252,6 +257,7 @@ export async function reissueRefundedCards(input: {
 		}
 		// Held even on success: the coin pass must not run ahead of the new row.
 		result.held.add(returned.themeProjectId)
+		result.heldRefunds.set(returned.id, refund.refundCents)
 		if (existing?.status === HcbGrantCardStatus.AMBIGUOUS) {
 			report("Needs a person to check HCB")
 			continue
@@ -268,7 +274,10 @@ export async function reissueRefundedCards(input: {
 		}
 		const claim = await claimRow(returned, refund.refundCents, existing)
 		if (!claim) continue
-		report(await sendCard(claim.row, claim.attemptedAt, project.title))
+		const unsent = await sendCard(claim.row, claim.attemptedAt, project.title)
+		// Once sent, the new card's own row says where the refund went.
+		if (unsent === null) result.heldRefunds.delete(returned.id)
+		report(unsent)
 		await refreshBatch(claim.row.batchId)
 	}
 	return result

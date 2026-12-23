@@ -2,15 +2,8 @@ import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { THEMES_REQUIRED_FOR_PRINTER } from "@/lib/config/program"
-import { appendLedgerEntry, type Balances, getBalances, lockUserCredit, spendableFor } from "@/lib/currency"
-import {
-	CoinBucket,
-	LedgerKind,
-	PhaseStatus,
-	ShopDeliveryPreference,
-	ShopItemCategory,
-	ShopOrderStatus,
-} from "@/lib/enums"
+import { appendLedgerEntry, type Balances, getBalances, lockUserCredit, spendableFor, splitDebit } from "@/lib/currency"
+import { LedgerKind, PhaseStatus, ShopDeliveryPreference, ShopItemCategory, ShopOrderStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { assertPayoutAllowed } from "@/lib/moderation"
@@ -23,15 +16,25 @@ import { type ShopOrderPublic, shopOrderPublicFields, toShopOrderPublic } from "
 import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /**
- * The order a retried purchase already made, if there is one. Read ahead of the shop, item and qualification gates as well as inside the transaction: a retry after the shop has closed, or the item has been retired, must still get back the order whose coins were spent. A key whose order was refused afterwards is not a success to hand back.
+ * The order a retried purchase already made, if there is one. Read ahead of the shop, item and qualification gates as well as inside the transaction: a retry after the shop has closed, or the item has been retired, must still get back the order whose coins were spent. A key whose order was refused afterwards is not a success to hand back, and neither is one placed with another delivery choice: the buyer would be told their new choice went through.
  */
-async function replayPurchase(conn: DbOrTx, userId: string, idempotencyKey: string): Promise<ShopOrderPublic | null> {
+async function replayPurchase(
+	conn: DbOrTx,
+	userId: string,
+	idempotencyKey: string,
+	deliveryPreference: ShopDeliveryPreference,
+): Promise<ShopOrderPublic | null> {
 	const existing = await conn.orm.public.ShopOrder.where({ idempotencyKey, userId })
 		.select(...shopOrderPublicFields)
 		.first()
 	if (!existing) return null
 	if (existing.status === ShopOrderStatus.REJECTED || existing.status === ShopOrderStatus.CANCELLED)
 		throw new HttpError("CONFLICT", "That order has already been rejected or cancelled")
+	if (existing.deliveryPreference !== deliveryPreference)
+		throw new HttpError(
+			"CONFLICT",
+			`This already went through as order #${existing.orderNumber}, with the other delivery choice. Change its delivery on your orders page`,
+		)
 	return toShopOrderPublic(existing)
 }
 
@@ -100,12 +103,10 @@ async function debitPurchase(
 	tx: DbOrTx,
 	args: { balances: Balances; name: string; orderId: string; quantity: number; totalCredits: number; userId: string },
 ): Promise<void> {
-	let remaining = args.totalCredits
-	for (const bucket of [CoinBucket.SPENDABLE, CoinBucket.BANKED]) {
-		if (remaining <= 0) break
-		const available = bucket === CoinBucket.SPENDABLE ? args.balances.spendable : args.balances.banked
-		const amount = Math.min(Math.max(available, 0), remaining)
-		if (amount <= 0) continue
+	const { parts, short } = splitDebit(args.balances, args.totalCredits)
+	// Only reachable when a pot is already negative, which the combined check above cannot see. The purchase is refused rather than deepening the hole.
+	if (short > 0) throw new HttpError("INSUFFICIENT_CREDIT", `You need ${short} more to buy this`)
+	for (const { amount, bucket } of parts)
 		await appendLedgerEntry(tx, {
 			amount: -amount,
 			bucket,
@@ -115,10 +116,6 @@ async function debitPurchase(
 			shopOrderId: args.orderId,
 			userId: args.userId,
 		})
-		remaining -= amount
-	}
-	// Only reachable when a pot is already negative, which the combined check above cannot see. The purchase is refused rather than deepening the hole.
-	if (remaining > 0) throw new HttpError("INSUFFICIENT_CREDIT", `You need ${remaining} more to buy this`)
 }
 
 /** Conditional, so stock cannot go negative even if two people buy the last unit at once – the loser matches no row and rolls back. */
@@ -147,7 +144,7 @@ export async function purchase(
 	note?: string | null,
 ): Promise<ShopOrderPublic> {
 	if (idempotencyKey) {
-		const replay = await replayPurchase(db, userId, idempotencyKey)
+		const replay = await replayPurchase(db, userId, idempotencyKey, deliveryPreference)
 		if (replay) return replay
 	}
 
@@ -184,7 +181,7 @@ export async function purchase(
 		// Read before the gates below, exactly as the replay outside the transaction is: a retry of a purchase that
 		// already went through must hand back that order even if the shop has since closed or a qualification lapsed.
 		if (idempotencyKey) {
-			const replay = await replayPurchase(tx, userId, idempotencyKey)
+			const replay = await replayPurchase(tx, userId, idempotencyKey, deliveryPreference)
 			if (replay) return replay
 		}
 

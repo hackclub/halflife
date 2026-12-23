@@ -7,7 +7,13 @@ import type { HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
 
 export type { CardGrantExpectation, HcbCardGrantList, HcbCardGrantSummary } from "@/lib/hcb-reconcile"
-export { CARD_GRANT_SKEW_MS, purposeMatches, reconcileCardGrantIssue } from "@/lib/hcb-reconcile"
+export {
+	absenceIsSettled,
+	CARD_GRANT_SKEW_MS,
+	isHcbRefusal,
+	purposeMatches,
+	reconcileCardGrantIssue,
+} from "@/lib/hcb-reconcile"
 
 /**
  * HCB's v4 API – the authenticated, write-capable one.
@@ -213,7 +219,10 @@ export async function topUpCardGrant(grantHashid: string, amountCents: number): 
 	})
 	if (!res.ok) {
 		const body = await res.text().catch(() => "")
-		throw new HttpError("INTERNAL", `HCB refused the top-up (${res.status})`, { detail: body.slice(0, 300) })
+		throw new HttpError("INTERNAL", `HCB refused the top-up (${res.status})`, {
+			detail: body.slice(0, 300),
+			hcbStatus: res.status,
+		})
 	}
 	const data = CardGrantBody.parse(await res.json())
 	return {
@@ -310,8 +319,7 @@ export async function readCardGrantSpend(grantHashid: string): Promise<CardGrant
 
 /**
  * The spend figure one `readCardGrantSpend` answer supports: the card's own total spent when HCB has a card,
- * else what the grant's amount less its balance implies, else null. Shared by the pre-cancel read and the
- * post-cancel re-read, so both derive the number the same way.
+ * else what the grant's amount less its balance implies, else null. Only for a grant that is not cancelled yet.
  */
 export function spentCentsFromSpend(spend: CardGrantSpend | null | undefined): number | null {
 	return (
@@ -320,30 +328,6 @@ export function spentCentsFromSpend(spend: CardGrantSpend | null | undefined): n
 			? Math.max(0, spend.amountCents - spend.balanceCents)
 			: null)
 	)
-}
-
-/**
- * What a card has spent, for the cancel paths: the figure already recorded on the row when there is one (a retry reuses it), else a fresh read from HCB. Null when HCB cannot say, which both callers refuse on rather than cancelling blind.
- *
- * The caller persists a fresh figure before cancelling, on its own table: HCB cannot be un-cancelled, so recording first means a failure between the two steps leaves the spend known.
- */
-export async function readSpendBeforeCancel(
-	knownSpentCents: number | null,
-	hcbCardGrantId: string,
-): Promise<number | null> {
-	return knownSpentCents ?? spentCentsFromSpend(await readCardGrantSpend(hcbCardGrantId))
-}
-
-/**
- * The post-cancel spend re-read: spend can land between the pre-cancel read and HCB executing the cancel, and the recorded figure is what reissue and refund netting trust, so the larger of the two stands. An unreadable re-read keeps the pre-cancel figure rather than failing a cancel that has already happened.
- */
-export async function rereadSpendAfterCancel(hcbCardGrantId: string, spentCents: number): Promise<number> {
-	try {
-		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(hcbCardGrantId))
-		return afterCancel === null ? spentCents : Math.max(spentCents, afterCancel)
-	} catch {
-		return spentCents
-	}
 }
 
 export interface GrantDisbursement {

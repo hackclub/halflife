@@ -10,6 +10,8 @@ import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 /**
  * Serialize every credit mutation for one user.
  *
+ * The balance is `SUM(amount)` over an append-only table, so there is no row to lock and READ COMMITTED lets two concurrent transactions both read the same pre-existing balance and both commit – a double-spend, not a theoretical race: the window spans several round trips, and the goods on the other side are physical.
+ *
  * MUST be the first statement inside any transaction that reads a balance and then writes against it; see `lockKey`.
  */
 export function lockUserCredit(tx: DbOrTx, userId: string): Promise<void> {
@@ -71,6 +73,32 @@ export async function getBalances(tx: DbOrTx, userId: string): Promise<Balances>
  */
 export function spendableFor(balances: Balances, _category: ShopItemCategory): number {
 	return balances.total
+}
+
+/** Coins taken from, or given back to, one pot. */
+export interface PotAmount {
+	amount: number
+	bucket: CoinBucket
+}
+
+/**
+ * Which pots a debit of `coins` comes out of: spendable first, then the legacy banked pot for whatever is left. `short` is what the pots cannot cover, which a caller must refuse.
+ *
+ * A pot that is already negative gives nothing, so a debit never deepens it. That is also why `short` can be above zero when the combined balance looked large enough.
+ */
+export function splitDebit(balances: Balances, coins: number): { parts: PotAmount[]; short: number } {
+	const parts: PotAmount[] = []
+	let short = coins
+	for (const [bucket, held] of [
+		[CoinBucket.SPENDABLE, balances.spendable],
+		[CoinBucket.BANKED, balances.banked],
+	] as const) {
+		const amount = Math.min(Math.max(held, 0), short)
+		if (amount <= 0) continue
+		parts.push({ amount, bucket })
+		short -= amount
+	}
+	return { parts, short }
 }
 
 /** Lifetime earnings, ignoring spending. For progress displays. */

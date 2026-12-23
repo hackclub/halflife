@@ -3,26 +3,11 @@ import { useState } from "react"
 import { Button, Callout, Field, TextInput } from "@/app/components/ui"
 import { rpc, rpcResult } from "@/lib/rpc/client"
 import { useAction } from "@/lib/use-action"
+import { changedSettings, type ProgramSettingsValues } from "./program-settings"
 
-export function ProgramSettingsForm({
-	initial,
-}: Readonly<{
-	initial: {
-		autoTakedownReportThreshold: number
-		programTimezone: string
-		submissionsOpen: boolean
-		submissionsCloseAt: string | null
-		buildSubmissionsLastDay: string | null
-		designSubmissionsLastDay: string | null
-		shopOpen: boolean
-		shopClosesAt: string | null
-		shopGraceDays: number
-		reviewClaimTtlMinutes: number
-		airtableSyncEnabled: boolean
-		grantReissueEnabled: boolean
-		repoSyncEnabled: boolean
-	}
-}>) {
+export function ProgramSettingsForm({ initial }: Readonly<{ initial: ProgramSettingsValues }>) {
+	// What the server held when this form last loaded or saved, so a save sends only what has changed since.
+	const [loaded, setLoaded] = useState(initial)
 	const [form, setForm] = useState(initial)
 	const [saved, setSaved] = useState(false)
 	const { busy, error, run } = useAction()
@@ -32,26 +17,12 @@ export function ProgramSettingsForm({
 		setSaved(false)
 		void run(
 			"submit",
-			() =>
-				rpcResult(() =>
-					rpc.admin.updateProgramSettings({
-						// The start date has its own form (ProgramStartForm): moving it moves every week's lock, so it is not something to change in passing.
-						airtableSyncEnabled: form.airtableSyncEnabled,
-						autoTakedownReportThreshold: form.autoTakedownReportThreshold,
-						buildSubmissionsLastDay: form.buildSubmissionsLastDay,
-						designSubmissionsLastDay: form.designSubmissionsLastDay,
-						grantReissueEnabled: form.grantReissueEnabled,
-						programTimezone: form.programTimezone,
-						repoSyncEnabled: form.repoSyncEnabled,
-						reviewClaimTtlMinutes: form.reviewClaimTtlMinutes,
-						shopClosesAt: form.shopClosesAt ? new Date(`${form.shopClosesAt}Z`).toISOString() : null,
-						shopGraceDays: form.shopGraceDays,
-						shopOpen: form.shopOpen,
-						submissionsCloseAt: form.submissionsCloseAt ? new Date(`${form.submissionsCloseAt}Z`).toISOString() : null,
-						submissionsOpen: form.submissionsOpen,
-					}),
-				),
-			() => setSaved(true),
+			// The start date has its own form (ProgramStartForm): moving it moves every week's lock, so it is not something to change in passing.
+			() => rpcResult(() => rpc.admin.updateProgramSettings(changedSettings(loaded, form))),
+			() => {
+				setLoaded(form)
+				setSaved(true)
+			},
 		)
 	}
 

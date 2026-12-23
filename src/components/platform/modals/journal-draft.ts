@@ -14,6 +14,7 @@ import {
 	readJournalAutosave,
 	writeJournalAutosave,
 } from "./checkpoint-shared"
+import { clipHours, draftClipsSettled, draftDay, hoursBesideClips } from "./journal-draft-model"
 
 type JournalTab = "journal" | "timelapse"
 
@@ -48,7 +49,10 @@ export interface JournalDraft {
 	setPinned: Dispatch<SetStateAction<string[]>>
 	setPreview: Dispatch<SetStateAction<boolean>>
 	setTab: Dispatch<SetStateAction<JournalTab>>
+	setWorkedOn: Dispatch<SetStateAction<string>>
 	tab: JournalTab
+	/** The day the work was done. */
+	workedOn: string
 }
 
 /**
@@ -56,12 +60,16 @@ export interface JournalDraft {
  *
  * A Lapse sign-in leaves the page and comes back: that trip's draft is restored once. Anything else typed is autosaved to this browser and restored next time the sheet opens, so clicking out cannot lose it. A saved entry clears it.
  */
-export function useJournalDraft(checkpointId: string, existing: SessionLog | undefined): JournalDraft {
+export function useJournalDraft(
+	draftId: string,
+	existing: SessionLog | undefined,
+	journalWindow: { earliest: string; today: string },
+): JournalDraft {
 	const editing = existing !== undefined
 
 	// Peeked (not taken) during render so StrictMode's double-invoked initializer cannot consume it before state is set.
 	// oxlint-disable-next-line react/hook-use-state
-	const [draft] = useState(() => peekJournalTrip(checkpointId) ?? readJournalAutosave(checkpointId))
+	const [draft] = useState(() => peekJournalTrip(draftId) ?? readJournalAutosave(draftId))
 	const draftRestored = draft !== null && draft !== undefined
 
 	// An edit re-opens the picker with this entry's clips selected: Lapse clips that still verify resolve into items, ones Lapse no longer vouches for stay pinned by id, and older non-Lapse uploads stay untouched. The resolve below seeds all three; a returning draft already holds the working set.
@@ -73,11 +81,13 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 	// Resolve runs once per open; anything the maker toggles after that wins over the seed, whenever it lands.
 	const seededRef = useRef(false)
 	const [seeding, setSeeding] = useState((existing?.clips.length ?? 0) > 0)
-	const clipsTouchedRef = useRef(
-		(draft?.picked.length ?? 0) > 0 || (draft?.pinned?.length ?? 0) > 0 || (draft?.legacy?.length ?? 0) > 0,
-	)
+	const clipsTouchedRef = useRef(draftClipsSettled(draft))
 
 	const [tab, setTab] = useState<JournalTab>(editing ? "journal" : (draft?.tab ?? "journal"))
+	// A new entry starts on today; an edit starts on the day it already has. Pinned, because `today` can turn over while the sheet is open.
+	// oxlint-disable-next-line react/hook-use-state
+	const [ownDay] = useState(existing?.day ?? journalWindow.today)
+	const [workedOn, setWorkedOn] = useState(() => draftDay(draft, ownDay, journalWindow))
 	// A draft is cut to the box's own ceiling: autosave wrote whatever was typed, including entries past a limit the server refuses, so a draft from before `maxLength` existed restores to something that can be typed on and saved. The saved entry is not cut, because it came from the server and is already within bounds.
 	const [body, setBody] = useState(draft ? clampToContentLimit(draft.body) : (existing?.body ?? ""))
 	const [preview, setPreview] = useState(false)
@@ -95,11 +105,11 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 	// The trip draft has been restored into state: consume it so it cannot resurrect an entry days later. Autosave below keeps it from here on.
 	useEffect(() => {
 		try {
-			window.sessionStorage.removeItem(draftKey(checkpointId))
+			window.sessionStorage.removeItem(draftKey(draftId))
 		} catch {
 			// Storage off.
 		}
-	}, [checkpointId])
+	}, [draftId])
 
 	// Seed the picker's working set from what the entry was saved with. The seed never overwrites anything already picked – a returning draft, or a toggle that beat the read back, always wins.
 	useEffect(() => {
@@ -128,26 +138,24 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			setSeeding(false)
 			setClipSeed(seed)
 			setLegacyKept(legacy)
-			if (!clipsTouchedRef.current) {
-				setPicked(seed.picked)
-				setPinned(seed.pinned)
-				// The saved figure was logged under the old arithmetic, so restate the box as the part the timelapses do not cover: the total is unchanged unless the maker edits it. The baseline moves with the box – autosave, discard and "matches saved" all compare against it, and leaving it at the old total would restore that total as a residual on discard and count the timelapses twice.
-				const seedLapseHours = Math.round((seed.picked.reduce((n, t) => n + t.durationSeconds, 0) / 3600) * 100) / 100
-				if (seedLapseHours > 0) {
-					const baseHours = round2(existing.minutes / 60)
-					const restated = String(Math.max(0, Math.round((baseHours - seedLapseHours) * 100) / 100))
-					setHoursText(restated)
-					setBaselineHours(restated)
-					if (seedLapseHours > baseHours) setLegacyBump({ from: baseHours, lapse: seedLapseHours })
-				}
-			}
+			// The saved figure was logged under the old arithmetic, so restate it as the part the timelapses do not cover: the total is unchanged unless the maker edits it. The baseline is restated for a returning draft too – autosave, discard and "matches saved" all compare against it, and leaving it at the old total would restore that total as a residual on discard and count the timelapses twice.
+			const seedLapseHours = clipHours(seed.picked)
+			const baseHours = round2(existing.minutes / 60)
+			const restated = hoursBesideClips(existing.minutes, seed.picked)
+			setBaselineHours(restated)
+			if (clipsTouchedRef.current) return
+			setPicked(seed.picked)
+			setPinned(seed.pinned)
+			if (seedLapseHours <= 0) return
+			setHoursText(restated)
+			if (seedLapseHours > baseHours) setLegacyBump({ from: baseHours, lapse: seedLapseHours })
 		})()
 		return () => {
 			live = false
 		}
 		// `existing` is the entry this sheet opened on: it never changes mid-edit.
-		// oxlint-disable-next-line react/exhaustive-effect-dependencies -- moving to another checkpoint re-seeds the sheet, so checkpointId is the trigger; the body does not read it
-	}, [editing, existing, checkpointId])
+		// oxlint-disable-next-line react/exhaustive-effect-dependencies -- moving to another checkpoint re-seeds the sheet, so draftId is the trigger; the body does not read it
+	}, [editing, existing, draftId])
 
 	useEffect(() => {
 		const cleanBody = cleanBodyForAutosave(body)
@@ -161,19 +169,44 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 		const workingIds = [...picked.map(t => t.id), ...pinned].toSorted()
 		const seedIds = [...clipSeed.picked.map(t => t.id), ...clipSeed.pinned].toSorted()
 		const clipsMatch = workingIds.length === seedIds.length && workingIds.every((id, i) => seedIds[i] === id)
-		const matchesSaved = editing && cleanBody === baselineBody && hoursText === baselineHours && clipsMatch
+		const matchesSaved =
+			editing && cleanBody === baselineBody && hoursText === baselineHours && clipsMatch && workedOn === ownDay
 		if (!hasContent || matchesSaved) {
-			writeJournalAutosave(checkpointId, null)
+			writeJournalAutosave(draftId, null)
 			return
 		}
-		writeJournalAutosave(checkpointId, { body: cleanBody, hoursText, legacy: legacyKept, picked, pinned, tab })
-	}, [checkpointId, tab, body, hoursText, picked, pinned, legacyKept, clipSeed, editing, baselineBody, baselineHours])
+		writeJournalAutosave(draftId, {
+			body: cleanBody,
+			clipsSettled: !seeding || clipsTouchedRef.current,
+			hoursText,
+			legacy: legacyKept,
+			picked,
+			pinned,
+			tab,
+			workedOn: workedOn === ownDay ? undefined : workedOn,
+		})
+	}, [
+		draftId,
+		tab,
+		body,
+		hoursText,
+		picked,
+		pinned,
+		legacyKept,
+		clipSeed,
+		editing,
+		baselineBody,
+		baselineHours,
+		seeding,
+		workedOn,
+		ownDay,
+	])
 
 	const hasUnsavedWork =
 		cleanBodyForAutosave(body).trim() !== "" || hoursText.trim() !== "" || picked.length > 0 || pinned.length > 0
 
 	function clearDraft() {
-		clearJournalAutosave(checkpointId)
+		clearJournalAutosave(draftId)
 	}
 
 	function discardDraft() {
@@ -190,7 +223,8 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			setPicked([])
 		}
 		setTab("journal")
-		writeJournalAutosave(checkpointId, null)
+		setWorkedOn(ownDay)
+		writeJournalAutosave(draftId, null)
 	}
 
 	return {
@@ -218,6 +252,8 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 		setPinned,
 		setPreview,
 		setTab,
+		setWorkedOn,
 		tab,
+		workedOn,
 	}
 }

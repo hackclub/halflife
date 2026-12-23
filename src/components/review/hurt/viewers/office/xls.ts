@@ -217,8 +217,10 @@ function parseXls(buffer: ArrayBuffer): Sheet[] {
 
   const byOffset = new Map(list.map((r, i) => [r.offset, i]))
   const result: Sheet[] = []
+  const opened = new Set<number>()
   for (const meta of sheets) {
-    if (meta.kind !== 0) continue
+    if (meta.kind !== 0 || opened.has(meta.offset)) continue
+    opened.add(meta.offset)
     let i = byOffset.get(meta.offset)
     if (i === undefined) continue
     const rows: string[][] = []

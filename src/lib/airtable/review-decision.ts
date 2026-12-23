@@ -16,7 +16,7 @@ import {
 	reviewerTechnicalFeaturesCell,
 } from "@/lib/airtable/justification"
 import { fieldKey, LOOPS_REVIEW_OVERRIDE, YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "@/lib/airtable/schema"
-import { lastRecordId } from "@/lib/airtable/sync"
+import { lastRecordId, withYswsWriteLock } from "@/lib/airtable/sync"
 import { reviewOverrideValues } from "@/lib/airtable/sync-labels"
 import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { projectUrl } from "@/lib/app-url"
@@ -29,6 +29,7 @@ import { round2 } from "@/lib/money"
 import type { DecryptedAddress } from "@/lib/pii"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { isRecord } from "@/lib/unknown"
 
 /** The cells the decision mirror needs from a submission's row. */
 interface ReviewRowValues {
@@ -179,7 +180,12 @@ async function wroteOverrideJustification(themeProjectId: string, phase: Phase):
  *
  * The reviewer's technical features come from the standing review (`SubmissionReview.technicalFeatures`). `Justification - Specific Technical Features` carries those words and nothing else – a decision overwrites whatever an earlier account or journal text put there, and a decision made without them writes an empty cell. A refresh never re-adds the maker's account.
  */
-export async function syncReviewDecisionToYsws(
+export function syncReviewDecisionToYsws(...decision: DecisionWrite): Promise<DecisionWritten> {
+	// The same lock the hand-in write and the replay take, so a replay that read the state before this decision cannot land after it.
+	return withYswsWriteLock(decision[0], decision[1], () => writeReviewDecision(...decision))
+}
+
+export type DecisionWrite = [
 	themeProjectId: string,
 	phase: Phase,
 	status: string,
@@ -188,7 +194,28 @@ export async function syncReviewDecisionToYsws(
 	deflationReason?: string | null,
 	justificationNotes?: string | null,
 	overrideJustification?: string | null,
-): Promise<{ updated: boolean; reason?: string; noteFailed?: string; reviewerFailed?: string }> {
+]
+
+export interface DecisionWritten {
+	noteFailed?: string
+	reason?: string
+	reviewerFailed?: string
+	updated: boolean
+}
+
+/** `syncReviewDecisionToYsws` for a caller already holding the write lock. */
+export async function writeReviewDecision(
+	...[
+		themeProjectId,
+		phase,
+		status,
+		note,
+		reviewerEmail,
+		deflationReason,
+		justificationNotes,
+		overrideJustification,
+	]: DecisionWrite
+): Promise<DecisionWritten> {
 	const settings = await getProgramSettings()
 	if (!settings.airtableSyncEnabled) return { reason: "sync_disabled", updated: false }
 	// The id lives in the audit row each successful write left (see lastRecordId), not in a column of ours.
@@ -374,58 +401,75 @@ export async function syncReviewDecisionToYsws(
  *
  * Never throws: the review is already committed when this runs, so a failure is logged rather than raised. That is load-bearing – a throw would surface as an error on a decision that has already been applied.
  */
-export async function mirrorReviewDecision(
-	themeProjectId: string,
-	phase: Phase,
-	status: string,
-	note: string | null,
-	reviewerEmail?: string | null,
-	deflationReason?: string | null,
-	justificationNotes?: string | null,
-	overrideJustification?: string | null,
-): Promise<void> {
-	let mirrored: Awaited<ReturnType<typeof syncReviewDecisionToYsws>>
+export async function mirrorReviewDecision(...decision: DecisionWrite): Promise<void> {
+	const [themeProjectId, phase, status] = decision
+	let mirrored: DecisionWritten
 	try {
-		mirrored = await syncReviewDecisionToYsws(
-			themeProjectId,
-			phase,
-			status,
-			note,
-			reviewerEmail,
-			deflationReason,
-			justificationNotes,
-			overrideJustification,
-		)
+		mirrored = await syncReviewDecisionToYsws(...decision)
 	} catch (err) {
 		// The reads before the write can fail too (settings, the row's id), and the promise above is that nothing here reaches the caller: a throw would surface as a 5xx on a decision that has already been applied.
-		const message = messageOf(err)
-		await recordMirrorFailure(themeProjectId, phase, status, `could not set the review status: ${message}`, false)
+		mirrored = { reason: `could not set the review status: ${messageOf(err)}`, updated: false }
+	}
+	// Not a failure: a switched-off sync means the base is deliberately not the one to update.
+	if (mirrored.reason === "sync_disabled") return
+	if (mirrored.reason === "no_row") {
+		// A decision needs a hand-in, so its missing row is one whose own write failed. A phase back in review is the hand-in retry's to write.
+		if (getAirtableConfig() && status !== YSWS_REVIEW_STATUS.pending)
+			await recordMirrorFailure(themeProjectId, phase, status, "the hand-in has no Airtable row yet", false)
 		return
 	}
-	// Not failures: no row was ever written (or it was taken back), and a switched-off sync means the base is deliberately not the one to update.
-	if (!mirrored.updated && mirrored.reason !== "no_row" && mirrored.reason !== "sync_disabled")
-		await recordMirrorFailure(themeProjectId, phase, status, mirrored.reason ?? "unknown", false)
-	else if (mirrored.noteFailed)
-		await recordMirrorFailure(
-			themeProjectId,
-			phase,
-			status,
-			`moved the status but could not write the reviewer's note: ${mirrored.noteFailed}`,
-			true,
-		)
-	else if (mirrored.reviewerFailed)
-		await recordMirrorFailure(
-			themeProjectId,
-			phase,
-			status,
-			`moved the status but could not write the pass 1 reviewer: ${mirrored.reviewerFailed}`,
-			true,
-		)
+	const failure = describeFailure(mirrored)
+	if (failure) await recordMirrorFailure(themeProjectId, phase, status, failure.detail, failure.partial)
+	else await settleOutstanding(themeProjectId, phase, status)
 }
 
-/**
- * Log a decision that did not reach the base, and write an `AIRTABLE_SYNC_FAILURE` row so an admin can see it on `/admin/audit`. `partial` is set when the status did land and only a column behind it did not. The audit write is itself best-effort: a failure to record a failure must not reach the caller either.
- */
+/** What of a decision did not land, or null when all of it did. `partial` is set when its status is on the row. */
+export function describeFailure(written: DecisionWritten): { detail: string; partial: boolean } | null {
+	if (!written.updated) return { detail: written.reason ?? "unknown", partial: false }
+	if (written.noteFailed)
+		return { detail: `moved the status but could not write the reviewer's note: ${written.noteFailed}`, partial: true }
+	if (written.reviewerFailed)
+		return {
+			detail: `moved the status but could not write the pass 1 reviewer: ${written.reviewerFailed}`,
+			partial: true,
+		}
+	return null
+}
+
+/** Whether an audit row's metadata is about this decision mirror, and for which phase. */
+export function mirroredPhase(metadata: unknown): Phase | null {
+	if (!isRecord(metadata) || metadata.kind !== "review_decision") return null
+	// A success names the phase under its own key: `lastRecordId` reads `phase` as "this row wrote the submission".
+	const phase = metadata.phase ?? metadata.decisionPhase
+	return phase === Phase.DESIGN || phase === Phase.BUILD ? phase : null
+}
+
+/** Record that a phase's row shows where the phase stands, which takes its earlier failures off the retry list. */
+export async function markDecisionSettled(themeProjectId: string, phase: Phase, status: string): Promise<void> {
+	await logAudit({
+		action: AuditAction.AIRTABLE_SYNC_SUCCESS,
+		metadata: { decisionPhase: phase, kind: "review_decision", status },
+		targetId: themeProjectId,
+		targetType: "ThemeProject",
+	})
+}
+
+/** After a mirror that landed: settle the phase if an earlier one had failed. Never throws, as the mirror promises. */
+async function settleOutstanding(themeProjectId: string, phase: Phase, status: string): Promise<void> {
+	try {
+		const failures = await db.orm.public.AuditLog.where({
+			action: AuditAction.AIRTABLE_SYNC_FAILURE,
+			targetId: themeProjectId,
+		})
+			.select("metadata")
+			.all()
+		if (failures.some(row => mirroredPhase(row.metadata) === phase))
+			await markDecisionSettled(themeProjectId, phase, status)
+	} catch (err) {
+		console.error(`[airtable] could not settle the earlier failures of ${themeProjectId} (${phase}):`, err)
+	}
+}
+
 /** What a held approval decided at T1, for the columns its row shows before T2 sends it on. */
 export interface HeldDecision {
 	/** The approval's frozen total, which the project has not taken yet. */
@@ -447,27 +491,34 @@ export async function markHeldApproval(themeProjectId: string, phase: Phase, dec
 	const status = YSWS_REVIEW_STATUS.t1Approved
 	try {
 		if (!(await getProgramSettings()).airtableSyncEnabled) return
-		const recordId = await lastRecordId(themeProjectId, phase)
-		if (!recordId) return
-		const statusField = { [fieldKey(YSWS_SUBMISSION.fields.reviewStatus)]: status }
-		const t1 = decision ? await heldDecisionColumns(themeProjectId, phase, recordId, decision) : {}
-		const moved = await updateYswsRecord(recordId, { ...statusField, ...t1 })
-		if (moved.ok) return
-		if (Object.keys(t1).length === 0) {
-			await recordMirrorFailure(themeProjectId, phase, status, moved.reason, false)
-			return
-		}
-		const statusOnly = await updateYswsRecord(recordId, statusField)
-		await recordMirrorFailure(
-			themeProjectId,
-			phase,
-			status,
-			statusOnly.ok ? `marked T1 Approved but could not write the T1 columns: ${moved.reason}` : statusOnly.reason,
-			statusOnly.ok,
+		const written = await withYswsWriteLock(themeProjectId, phase, () =>
+			writeHeldApproval(themeProjectId, phase, decision),
 		)
+		// No row yet: the hand-in retry writes one, and its status reads `T1 Approved` from the phase.
+		if (written.reason === "no_row") return
+		const failure = describeFailure(written)
+		if (failure) await recordMirrorFailure(themeProjectId, phase, status, failure.detail, failure.partial)
+		else await settleOutstanding(themeProjectId, phase, status)
 	} catch (err) {
 		await recordMirrorFailure(themeProjectId, phase, status, messageOf(err), false)
 	}
+}
+
+/** `markHeldApproval`'s write, for a caller already holding the write lock. */
+export async function writeHeldApproval(
+	themeProjectId: string,
+	phase: Phase,
+	decision?: HeldDecision,
+): Promise<DecisionWritten> {
+	const recordId = await lastRecordId(themeProjectId, phase)
+	if (!recordId) return { reason: "no_row", updated: false }
+	const statusField = { [fieldKey(YSWS_SUBMISSION.fields.reviewStatus)]: YSWS_REVIEW_STATUS.t1Approved }
+	const t1 = decision ? await heldDecisionColumns(themeProjectId, phase, recordId, decision) : {}
+	const moved = await updateYswsRecord(recordId, { ...statusField, ...t1 })
+	if (moved.ok) return { updated: true }
+	if (Object.keys(t1).length === 0) return { reason: moved.reason, updated: false }
+	const statusOnly = await updateYswsRecord(recordId, statusField)
+	return statusOnly.ok ? { reviewerFailed: moved.reason, updated: true } : { reason: statusOnly.reason, updated: false }
 }
 
 /** The T1 columns of a held approval's row, leaving out any the base does not have. Empty when they cannot be built, so the status still lands. */
@@ -545,17 +596,28 @@ async function heldDecisionColumns(
 	}
 }
 
-async function recordMirrorFailure(
+/**
+ * Log a decision that did not reach the base, and write an `AIRTABLE_SYNC_FAILURE` row so an admin can see it on `/admin/audit`. `partial` is set when the status did land and only a column behind it did not. The audit write is itself best-effort: a failure to record a failure must not reach the caller either.
+ */
+export async function recordMirrorFailure(
 	themeProjectId: string,
 	phase: Phase,
 	status: string,
 	detail: string,
 	partial: boolean,
+	replay?: { stuck: boolean },
 ): Promise<void> {
 	console.error(`[airtable] ${themeProjectId} (${phase}) to "${status}": ${detail}`)
 	await logAudit({
 		action: AuditAction.AIRTABLE_SYNC_FAILURE,
-		metadata: { error: detail, kind: "review_decision", partial, phase, status },
+		metadata: {
+			error: detail,
+			kind: "review_decision",
+			partial,
+			phase,
+			status,
+			...(replay ? { replay: true, ...replay } : {}),
+		},
 		targetId: themeProjectId,
 		targetType: "ThemeProject",
 	})

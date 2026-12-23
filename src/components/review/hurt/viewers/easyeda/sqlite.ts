@@ -128,6 +128,8 @@ export function openSqlite(bytes: Uint8Array) {
   function* scan(root: number): Generator<{ rowid: number; values: SqlValue[] }> {
     const stack = [root]
     const visited = new Set<number>()
+    // Rows never share bytes in a real database, so together they cannot outgrow it.
+    let room = bytes.length
     while (stack.length) {
       const page = stack.pop()!
       if (visited.has(page)) continue
@@ -150,7 +152,9 @@ export function openSqlite(bytes: Uint8Array) {
             const [total, a] = varint(bytes, o)
             o += a
             const [rowid, b] = varint(bytes, o)
+            if (total > room) throw new RangeError('SQLite rows overlap.')
             row = { rowid, values: decodeRecord(payloadOf(o + b, total)) }
+            room -= total
           } catch {
             row = null
           }

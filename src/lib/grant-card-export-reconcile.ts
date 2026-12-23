@@ -1,5 +1,5 @@
 import { HcbGrantCardStatus, Phase } from "@/lib/enums"
-import { GRANT_CARD_PURPOSE } from "@/lib/grant-card-policy"
+import { GRANT_CARD_PURPOSE, grantCardPurpose } from "@/lib/grant-card-policy"
 import type { HcbCardGrantSummary } from "@/lib/hcb"
 import { bareGrantId } from "@/lib/hcb-grant-url"
 import { formatDbTimestamp } from "@/lib/time"
@@ -9,7 +9,7 @@ import { formatDbTimestamp } from "@/lib/time"
  *
  * A row is recorded as paid as soon as its CSV is generated, but HCB only creates the cards when someone uploads the file. So a row can be live for a grant that was never made, and it then blocks its project from ever being paid. This decides, row by row, whether HCB confirms the payment, whether no grant can be it, or whether the evidence is too thin to say.
  *
- * A canceled grant is only no evidence when nothing came back from it. A maker's return and an expiry both leave HCB's status at canceled while the balance went back to the organisation, and that card was paid and spent from before it did; the caller names those grants, so they confirm a row like any live one instead of having it superseded and paid a second time.
+ * A canceled grant is only no evidence when nothing came back from it. A maker's return and an expiry both leave HCB's status at canceled while the balance went back to the organisation, and that card was paid and spent from before it did; the caller names those grants, along with any cancelled after being spent to nothing, so they confirm a row like any live one instead of having it superseded and paid a second time.
  *
  * Pure, so the rules can be tested without HCB or the database. It fails closed: a row is only `missing` when no grant at all could have paid it, and anything that could be read two ways is `ambiguous` and left alone.
  */
@@ -18,6 +18,8 @@ export interface ExportRowForReconcile {
 	amountCents: number
 	email: string
 	id: string
+	/** The project's title, which the grant's purpose names. */
+	title: string
 }
 
 export interface ExportRowVerdict {
@@ -39,7 +41,36 @@ export function isHalfLifePurpose(purpose: string): boolean {
 	return purpose === GRANT_CARD_PURPOSE || purpose.startsWith(`${GRANT_CARD_PURPOSE} – `)
 }
 
+const isCanceled = (grant: HcbCardGrantSummary): boolean => grant.status?.toLowerCase() === "canceled"
+
 const normalEmail = (email: string | null): string | null => email?.trim().toLowerCase() ?? null
+
+/**
+ * Which grant paid each of one maker's rows for the same amount, or null for a row no single grant can be pinned to.
+ *
+ * A grant's purpose names its project, so that decides. A last row and a last grant left over pair up, since a project can be renamed after its card is issued, unless the grant names another of the rows.
+ */
+function pairByPurpose(
+	rows: readonly ExportRowForReconcile[],
+	grants: readonly HcbCardGrantSummary[],
+): Map<string, HcbCardGrantSummary | null> {
+	const pairs = new Map<string, HcbCardGrantSummary | null>()
+	const purposes = rows.map(row => grantCardPurpose(row.title))
+	// A live grant before a returned one: a project paid again after a return is on the newer card.
+	const left = grants.toSorted((a, b) => Number(isCanceled(a)) - Number(isCanceled(b)))
+	for (const [index, row] of rows.entries()) {
+		const purpose = purposes[index]
+		const twins = purposes.filter(other => other === purpose).length > 1
+		const at = twins ? -1 : left.findIndex(grant => grant.purpose === purpose)
+		pairs.set(row.id, at === -1 ? null : (left.splice(at, 1)[0] ?? null))
+	}
+	const unpaired = rows.filter(row => pairs.get(row.id) === null)
+	const [lastRow] = unpaired
+	const [lastGrant] = left
+	if (unpaired.length !== 1 || left.length !== 1 || !lastRow || !lastGrant) return pairs
+	if (!purposes.includes(lastGrant.purpose ?? "")) pairs.set(lastRow.id, lastGrant)
+	return pairs
+}
 
 /**
  * `rows` are the live export rows; `grants` are every card grant the organisation holds, as HCB lists them; `claimed` are the bare HCB ids Half Life already tracks through its own API cards, which a CSV row cannot be; `returnedGrantIds` are the bare ids of canceled grants HCB returned the balance of, which paid and are evidence all the same. A grant's amount here is its original amount, so the caller takes buffer top-ups off first.
@@ -53,7 +84,7 @@ export function reconcileExportRows(
 	returnedGrantIds: ReadonlySet<string> = new Set(),
 ): ExportReconciliation {
 	const evidence = (grant: HcbCardGrantSummary): boolean =>
-		grant.status?.toLowerCase() !== "canceled" || returnedGrantIds.has(bareGrantId(grant.id))
+		!isCanceled(grant) || returnedGrantIds.has(bareGrantId(grant.id))
 	const live = grants.filter(grant => evidence(grant) && !claimed.has(bareGrantId(grant.id)))
 	const groups = new Map<string, { amountCents: number; email: string; rows: ExportRowForReconcile[] }>()
 	for (const row of rows) {
@@ -90,9 +121,8 @@ export function reconcileExportRows(
 		const sameMaker = grants.filter(
 			grant => grant.amountCents === group.amountCents && normalEmail(grant.email) === group.email && evidence(grant),
 		)
-		const judge = (kind: ExportRowVerdict["kind"], reason: string, grantIds: readonly string[] = []): void => {
-			for (const [index, row] of group.rows.entries())
-				verdicts.push({ grantId: kind === "landed" ? (grantIds[index] ?? null) : null, kind, reason, rowId: row.id })
+		const judge = (kind: "ambiguous" | "missing", reason: string): void => {
+			for (const row of group.rows) verdicts.push({ grantId: null, kind, reason, rowId: row.id })
 		}
 
 		if (hidden) {
@@ -100,7 +130,15 @@ export function reconcileExportRows(
 			continue
 		}
 		if (mine.length === 0 && sameMaker.length === 0) {
-			judge("missing", "HCB holds no card grant at all for this maker and amount")
+			const cancelled = grants.some(
+				grant => grant.amountCents === group.amountCents && normalEmail(grant.email) === group.email,
+			)
+			judge(
+				"missing",
+				cancelled
+					? "HCB holds only a cancelled card grant for this maker and amount, and shows nothing coming back from it"
+					: "HCB holds no card grant at all for this maker and amount",
+			)
 			continue
 		}
 		if (mine.length === 0) {
@@ -118,13 +156,29 @@ export function reconcileExportRows(
 			)
 			continue
 		}
-		judge(
-			"landed",
-			"HCB holds a card grant for this maker and amount",
-			mine.slice(0, group.rows.length).map(grant => grant.id),
-		)
-		for (const grant of mine.slice(0, group.rows.length)) used.add(bareGrantId(grant.id))
-		surplus.push(...mine.slice(group.rows.length))
+		const pairs = pairByPurpose(group.rows, mine)
+		const paired = new Set<string>()
+		for (const row of group.rows) {
+			const grant = pairs.get(row.id) ?? null
+			if (grant === null) {
+				verdicts.push({
+					grantId: null,
+					kind: "ambiguous",
+					reason: `HCB holds ${mine.length} grant(s) for this maker and amount, and their purposes do not say which paid this project`,
+					rowId: row.id,
+				})
+				continue
+			}
+			paired.add(bareGrantId(grant.id))
+			used.add(bareGrantId(grant.id))
+			verdicts.push({
+				grantId: grant.id,
+				kind: "landed",
+				reason: "HCB holds a card grant for this maker and amount",
+				rowId: row.id,
+			})
+		}
+		if (paired.size === group.rows.length) surplus.push(...mine.filter(grant => !paired.has(bareGrantId(grant.id))))
 	}
 	return { surplus, verdicts }
 }

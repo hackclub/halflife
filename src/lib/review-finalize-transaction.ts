@@ -2,9 +2,10 @@ import "server-only"
 import type { PrinterGoal } from "@/lib/config/printers"
 import { Phase, PhaseStatus, ReviewPass, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
+import { getHoursBreakdown, type HoursBreakdown, type MakerRecordings } from "@/lib/hours"
 import { statusFor } from "@/lib/phase"
 import type { DbOrTx } from "@/lib/prisma8"
+import { assertHackatimeCurrent } from "@/lib/review-finalize-computation"
 import type { DecidedValues, FinalizeInput } from "@/lib/review-finalize-types"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -49,6 +50,12 @@ export async function assertDecisionStillOpen(
 	}
 }
 
+/** Hours are coins: one approved hour mints five of them, and the design tier's funded block is measured against the same number. A reviewer may cut the claimed total, but paying above what was logged is a credit decision – otherwise REVIEW_SUBMISSIONS quietly carries the authority MANAGE_CREDIT withholds, up to MAX_APPROVED_HOURS per phase plus the grant that tier buys. */
+export function assertWithinClaim(input: FinalizeInput, breakdown: HoursBreakdown): void {
+	if (input.enforceClaimCeiling && (input.hoursOverride ?? 0) > breakdown.computedTotal)
+		throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
+}
+
 /**
  * The hours a decision approves: the reviewer's own number, or the logged total read under the lock.
  */
@@ -58,20 +65,48 @@ export async function decisionHours(
 	themeProjectId: string,
 	phase: Phase,
 	approving: boolean,
+	/** The coverage the live check was made with. */
+	recordings?: MakerRecordings,
 ): Promise<DecisionHours> {
 	// The hours, read under the lock rather than before it. The hours-approval route takes this same lock before it rewrites a session or a link, so a batch that rewrote them while this decision was waiting for Hackatime is already in this read, and one still waiting cannot commit until this decision has. The total the decision freezes is the total the rows hold at the moment it is made.
-	const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx })
-	// Hours are coins: one approved hour mints five of them, and the design tier's funded block is measured against the same number. A reviewer may cut the claimed total, but paying above what was logged is a credit decision – otherwise REVIEW_SUBMISSIONS quietly carries the authority MANAGE_CREDIT withholds, up to MAX_APPROVED_HOURS per phase plus the grant that tier buys.
-	if (
-		approving
-		&& input.enforceClaimCeiling
-		&& input.hoursOverride !== null
-		&& input.hoursOverride !== undefined
-		&& input.hoursOverride > breakdown.computedTotal
-	)
-		throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
+	const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx, recordings })
+	// Checked again here because this is the breakdown that is frozen: a sync can have replaced what the live check stored.
+	assertHackatimeCurrent(input, approving, breakdown)
+	if (approving) assertWithinClaim(input, breakdown)
 	const approvedHours = approving ? (input.hoursOverride ?? breakdown.computedTotal) : null
 	return { approvedHours, breakdown }
+}
+
+/**
+ * Record on each Hackatime link what this approval counted for it, so a later change to the approval's hours leaves out time tracked since (`asDecided` in `getHoursBreakdown`).
+ *
+ * A link whose time could not be measured is left without a record: the approval went out on hours set by hand, and its own figure is not one to pay later.
+ */
+export async function settleHackatimeLinks(
+	tx: DbOrTx,
+	themeProjectId: string,
+	phase: Phase,
+	breakdown: HoursBreakdown,
+): Promise<void> {
+	const settled =
+		!breakdown.hackatimeStale && !breakdown.hackatimeOverlapUnknown && !breakdown.hackatimePairOverlapUnknown
+	const counted = new Map(breakdown.hackatimeLinks.map(link => [link.id, link]))
+	const links = await tx.orm.public.HackatimeLink.where({ phase, themeProjectId })
+		.select("claimedSecondsAtReview", "hoursApproved", "id")
+		.all()
+	for (const { claimedSecondsAtReview, hoursApproved, id } of links) {
+		const link = counted.get(id)
+		if (!link) continue
+		const seconds = Math.round(link.claimedSeconds)
+		if (hoursApproved === null)
+			await tx.orm.public.HackatimeLink.where({ id }).updateFirst({ claimedSecondsAtReview: settled ? seconds : null })
+		// Work done after the reviewer's cut was counted on top of it, so it becomes part of the approved figure.
+		else if (settled && claimedSecondsAtReview !== null && seconds > claimedSecondsAtReview)
+			await tx.orm.public.HackatimeLink.where({ id }).updateFirst({
+				claimedSecondsAtReview: seconds,
+				hoursApproved: (link.approvedSeconds ?? 0) / 3600,
+			})
+	}
 }
 
 export async function acceptUnreviewedSessions(

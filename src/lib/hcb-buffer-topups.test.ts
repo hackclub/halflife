@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { GrantDisbursement } from "@/lib/hcb"
+import { bufferTopUpKey, legacyProjectKeys, matchLegacyProject, selectBufferTopUps } from "@/lib/hcb-buffer-topups"
 import {
-	bareGrantId,
-	bufferTopUpKey,
 	EMPTY_CANCEL_STATUS,
 	fundsReturn,
 	grantedCentsFromDisbursements,
@@ -10,9 +9,7 @@ import {
 	grantReturnedAt,
 	HCB_SYSTEM_USER_ID,
 	issuedGrantCents,
-	legacyProjectKeys,
 	MAKER_RETURN_STATUS,
-	matchLegacyProject,
 	memoKind,
 	moneyBackCents,
 	refundSweptCents,
@@ -20,9 +17,9 @@ import {
 	returnedById,
 	returnedByMaker,
 	returnHcbStatus,
-	selectBufferTopUps,
 	spentFromReturn,
-} from "@/lib/hcb-buffer-topups"
+} from "@/lib/hcb-disbursements"
+import { bareGrantId } from "@/lib/hcb-grant-url"
 
 const disbursement = (overrides: Partial<GrantDisbursement> = {}): GrantDisbursement => ({
 	amountCents: 200,

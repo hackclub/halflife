@@ -3,6 +3,7 @@
 import { useState } from "react"
 import type { DecisionBody } from "@/components/review/api"
 import { ClaimTimer } from "@/components/review/ClaimTimer"
+import { hackatimeUnsettledReason } from "@/components/review/decision-hours"
 import { useDraft } from "@/components/review/hooks"
 import { MarkdownEditor } from "@/components/review/MarkdownEditor"
 import { useReviewRuntime } from "@/components/review/runtime"
@@ -31,15 +32,6 @@ const projectFields = (
 	note: string,
 ): { deflationReason?: string; projectHours?: number } =>
 	on && hours !== null ? { deflationReason: note.trim(), projectHours: hours } : {}
-
-/** Why the decision route refuses to approve on the computed Hackatime figure without an override (see `assertHackatimeCurrent`), or null when it doesn't. */
-function hackatimeUnsettledReason(breakdown: ReviewDetail["breakdown"]): string | null {
-	if (breakdown.hackatimeStale) return "Hackatime is stale"
-	if (breakdown.hackatimeOverlapUnknown) return "Hackatime's overlap with Lapse recordings couldn't be checked"
-	if (breakdown.hackatimePairOverlapUnknown)
-		return "Hackatime time the design phase also counts couldn't be measured apart"
-	return null
-}
 
 /** What the hours justification is for, and whether approving needs it. */
 function hoursJustificationHint(
@@ -114,9 +106,7 @@ export function DecisionPanel({
 	const {
 		approvedHours,
 		awardUsd,
-		clearFeedback,
-		clearHoursJustification,
-		clearTechnicalFeatures,
+		clearDraft,
 		deflated,
 		editJustification,
 		feedback,
@@ -214,12 +204,8 @@ export function DecisionPanel({
 				setSavedNote("Saved. It applies when the design is approved.")
 				return
 			}
-			clearFeedback()
+			clearDraft()
 			clearReplaces()
-			clearTechnicalFeatures()
-			clearHoursJustification()
-			projectDeflation.clear()
-			revertJustification()
 			runtime.push(nextHref)
 			runtime.refresh()
 		} catch (err) {

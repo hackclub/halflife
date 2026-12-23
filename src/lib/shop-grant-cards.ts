@@ -7,20 +7,23 @@ import { merchantIdsEqual, normalizeMerchantIds } from "@/lib/grant-card-policy"
 import { ABANDONED_CARD_ATTEMPT_MS, reconcileAttemptAgainstList } from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import {
+	absenceIsSettled,
 	cancelCardGrant,
 	createCardGrant,
 	isHcbConfigured,
+	isHcbRefusal,
 	listOrganizationCardGrants,
 	readOrganizationBalanceCents,
-	readSpendBeforeCancel,
-	rereadSpendAfterCancel,
 } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
-import { lockKey } from "@/lib/locks"
+import { readGrantMovements, readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
+import { lockKey, withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { configuredOrigin } from "@/lib/origin"
+import { assertNotOwn } from "@/lib/own-work"
 import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
+import { loadPrizeTopUps, returnPrizeTopUpCoins } from "@/lib/prize-top-up-coins"
 import {
 	NO_AMOUNT_REASON,
 	shopGrantCardBlockReason,
@@ -32,7 +35,6 @@ import {
 import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
 import { isLiveShopCard, isSettledShopCard } from "@/lib/shop-order"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
-import { isRecord } from "@/lib/unknown"
 
 /**
  * Issue the HCB card grant an order asked for instead of shipping.
@@ -66,6 +68,7 @@ function loadOrder(client: DbOrTx, orderId: string) {
 	return client.orm.public.ShopOrder.whereUnique({ id: orderId })
 		.select(
 			"deliveryPreference",
+			"fulfillmentStage",
 			"grantCardMerchantIds",
 			"id",
 			"itemNameSnapshot",
@@ -89,12 +92,6 @@ type ShopGrantCardRow = Awaited<ReturnType<typeof listCards>>[number]
 
 function assertReadyToIssue(): void {
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
-}
-
-function hcbStatusOf(err: unknown): number | null {
-	if (!(err instanceof HttpError) || !isRecord(err.details)) return null
-	const status = err.details.hcbStatus
-	return typeof status === "number" ? status : null
 }
 
 function toOutcome(row: {
@@ -230,6 +227,7 @@ export async function issueShopGrantCard(
 	const order = await loadOrder(db, orderId)
 	if (!order) throw new HttpError("NOT_FOUND", "Order not found")
 	if (!order.user) throw new HttpError("CONFLICT", "The buyer's account no longer exists")
+	assertNotOwn(order.userId, admin.id, "You cannot issue a grant card for your own order")
 
 	const cards = await listCards(db, orderId)
 	const issued = cards.find(card => card.status === HcbGrantCardStatus.ISSUED)
@@ -352,9 +350,8 @@ async function handleCreateFailure(
 	request: RequestInfo,
 	expectedPurpose: string,
 ): Promise<ShopGrantCardOutcome> {
-	const status = hcbStatusOf(err)
 	const message = messageOf(err)
-	if (status !== null && status >= 400 && status < 500) {
+	if (isHcbRefusal(err)) {
 		await markFailed(claimed.id, message)
 		return toOutcome({ ...claimed, error: message, status: HcbGrantCardStatus.FAILED })
 	}
@@ -380,12 +377,12 @@ async function handleCreateFailure(
 			return toOutcome({ ...claimed, hcbCardGrantId: grant.id, status: HcbGrantCardStatus.ISSUED })
 		}
 	}
-	if (reconciled.kind === "absent") {
-		const reason = `${message}. No matching grant landed`
-		await markFailed(claimed.id, reason)
-		return toOutcome({ ...claimed, error: reason, status: HcbGrantCardStatus.FAILED })
-	}
-	const reason = `${message}. Check the grant on HCB before retrying`
+	// HCB can still finish a create it was slow to answer, so a grant it does not list yet is not a failure.
+	const next =
+		reconciled.kind === "absent"
+			? "HCB lists no matching grant yet. Check HCB again in a few minutes"
+			: "Check the grant on HCB before retrying"
+	const reason = `${message}. ${next}`
 	await markAmbiguous(claimed.id, reason)
 	return toOutcome({ ...claimed, error: reason, status: HcbGrantCardStatus.AMBIGUOUS })
 }
@@ -417,9 +414,12 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
 			? await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("itemNameSnapshot").first()
 			: null
 	const purpose = row.purpose ?? shopGrantCardPurpose(order?.itemNameSnapshot ?? "")
+	const attemptedAt = parseDbTimestamp(row.claimedAt ?? row.createdAt)
+	// Taken before the list is read, which is the moment the list speaks for.
+	const settled = absenceIsSettled(attemptedAt)
 	const reconciled = await reconcileAttemptAgainstList(await listOrganizationCardGrants(), {
 		amountCents: row.amountCents,
-		attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
+		attemptedAt,
 		email: row.email,
 		merchantIds: row.grantCardMerchantIds,
 		purpose,
@@ -430,6 +430,11 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
 		const { ip, userAgent } = await requestInfo()
 		await markIssued(row, row.shopOrderId, grant, purpose, admin, { ip, userAgent })
 		return toOutcome({ ...row, hcbCardGrantId: grant.id, status: HcbGrantCardStatus.ISSUED })
+	}
+	if (reconciled.kind === "absent" && !settled && row.status === HcbGrantCardStatus.AMBIGUOUS) {
+		const reason = "HCB lists no matching grant yet, but the attempt can still land. Check again in a few minutes"
+		await markAmbiguous(row.id, reason)
+		return toOutcome({ ...row, error: reason, status: HcbGrantCardStatus.AMBIGUOUS })
 	}
 	if (reconciled.kind === "absent") {
 		const reason = "No matching grant landed. It is safe to retry"
@@ -447,8 +452,23 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
  * A cancelled shop card is never reissued automatically: the issue path refuses an order with a cancelled card, so
  * the part the buyer already spent cannot be paid a second time. Deciding what an order is owed after that is a
  * human's call, on the order itself.
+ *
+ * The unspent coins its buyer paid to top it up go back in the same transaction.
  */
-export async function cancelShopGrantCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
+export function cancelShopGrantCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
+	// Held against a top-up of the same card, whose coins could otherwise be taken after this has worked out what to give back.
+	return withCardTopUpLock(id, () => cancelCard(id, admin))
+}
+
+/** Everything HCB ever put on a card, read only when its buyer paid for a top-up. Null when there is no need, or HCB did not say. */
+async function grantedCentsIfToppedUp(card: { id: string; shopOrderId: string }, grantId: string) {
+	const topUps = (await loadPrizeTopUps(db, [card.shopOrderId])).get(card.id) ?? []
+	if (topUps.every(topUp => topUp.chargedCoins === 0)) return null
+	const read = await readGrantMovements(grantId).catch(() => null)
+	return read?.grantedCents ?? null
+}
+
+async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
 	const row = await db.orm.public.HcbShopGrantCard.whereUnique({ id }).first()
 	if (!row) throw new HttpError("NOT_FOUND", "Card grant not found")
 	if (!row.hcbCardGrantId) throw new HttpError("CONFLICT", "This grant has no HCB id to cancel")
@@ -469,6 +489,8 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 		)
 	if (knownSpent === null) await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({ spentCents })
 
+	const grantedCents = await grantedCentsIfToppedUp(row, row.hcbCardGrantId)
+
 	try {
 		await cancelCardGrant(row.hcbCardGrantId)
 	} catch (err) {
@@ -480,7 +502,9 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 	// cancel that has already happened.
 	spentCents = await rereadSpendAfterCancel(row.hcbCardGrantId, spentCents)
 	const { ip, userAgent } = await requestInfo()
-	const { userId } = await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("userId").firstOrThrow()
+	const { orderNumber, userId } = await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId })
+		.select("orderNumber", "userId")
+		.firstOrThrow()
 	await db.transaction(async tx => {
 		await lockUserCredit(tx, userId)
 		await tx.orm.public.HcbShopGrantCard.where({ id }).updateFirst({
@@ -494,8 +518,23 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 			spentCents === 0
 				? await tx.orm.public.ShopOrder.where({ id: row.shopOrderId, status: ShopOrderStatus.FULFILLED })
 						.where(order => order.trackingNumber.isNull())
-						.updateAndCount({ fulfilledAt: null, lastActorId: admin.id, status: ShopOrderStatus.PENDING })
+						.updateAndCount({
+							fulfilledAt: null,
+							heldAt: null,
+							holdReason: null,
+							lastActorId: admin.id,
+							status: ShopOrderStatus.PENDING,
+						})
 				: 0
+		const topUpCoins = await returnPrizeTopUpCoins(tx, {
+			actorId: admin.id,
+			cardId: id,
+			grantedCents,
+			orderId: row.shopOrderId,
+			orderNumber,
+			spentCents,
+			userId,
+		})
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_CANCEL_GRANT_CARD,
 			actorEmail: admin.email,
@@ -507,6 +546,13 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 				orderId: row.shopOrderId,
 				orderReopened: reopened === 1,
 				spentCents,
+				...(topUpCoins.returnedCoins > 0 ? { topUpCoinsReturned: topUpCoins.returnedCoins } : {}),
+				...(topUpCoins.heldCoins > 0
+					? {
+							note: "Some top-up coins were not returned, because HCB could not confirm a top-up or say what the card was given. Check the grant on HCB",
+							topUpCoinsHeld: topUpCoins.heldCoins,
+						}
+					: {}),
 			},
 			targetId: row.shopOrderId,
 			targetType: "ShopOrder",

@@ -2,7 +2,7 @@ import "server-only"
 import { after } from "next/server"
 import { getAirtableConfig } from "@/lib/airtable/client"
 import { columnExists } from "@/lib/airtable/field-probe"
-import { syncReviewDecisionToYsws } from "@/lib/airtable/review-decision"
+import { recordMirrorFailure, syncReviewDecisionToYsws } from "@/lib/airtable/review-decision"
 import { fieldKey, YSWS_REVIEW_STATUS, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { lastRecordId } from "@/lib/airtable/sync"
 import {
@@ -16,7 +16,7 @@ import {
 } from "@/lib/airtable/unified-overrides"
 import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { supersedeOpenDisputesOnApproval } from "@/lib/disputes"
-import { PhaseStatus, ReviewResult } from "@/lib/enums"
+import { type Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { notifyApprovalSentOn } from "@/lib/notifications"
 import { statusFor } from "@/lib/phase"
@@ -41,6 +41,42 @@ export interface UnifiedSaveInput {
 	approve: boolean
 	fields: { [_: string]: string }
 	screenshots: string[]
+}
+
+const TAKEN_BACK = "This approval was taken back while it was being sent, so it was not sent to Unified"
+/** Recorded as a failed decision write, which has the hourly replay set the row's status to where the phase now stands. */
+const recordTakenBack = (themeProjectId: string, phase: Phase, detail: string): Promise<void> =>
+	recordMirrorFailure(
+		themeProjectId,
+		phase,
+		YSWS_REVIEW_STATUS.approved,
+		`the approval was taken back while it was being sent${detail}`,
+		false,
+	)
+
+const stillStands = async (reviewId: string): Promise<boolean> =>
+	(await db.orm.public.SubmissionReview.where({ id: reviewId, invalidated: false }).select("id").first()) !== null
+
+/**
+ * Take the tick back off a row whose approval was withdrawn while it was being written.
+ *
+ * Airtable's automation runs on the tick, so it may already have copied the row, which only a person can check.
+ */
+async function undoSend(recordId: string, themeProjectId: string, phase: Phase): Promise<never> {
+	const undone = await updateYswsRecord(recordId, { [fieldKey(YSWS_SUBMISSION.fields.submitToUnified)]: false })
+	await recordTakenBack(
+		themeProjectId,
+		phase,
+		undone.ok
+			? ". The Submit to Unified tick was removed; check the row did not reach Unified"
+			: `, and the Submit to Unified tick could not be removed (${undone.reason}). Untick it and check the row did not reach Unified`,
+	)
+	throw new HttpError(
+		"CONFLICT",
+		undone.ok
+			? "This approval was taken back while it was being sent. The row was unticked, but check it did not reach Unified"
+			: "This approval was taken back while it was being sent, and the row could not be unticked. Untick it in Airtable and check it did not reach Unified",
+	)
 }
 
 /**
@@ -155,6 +191,7 @@ export async function saveUnifiedReview(
 
 	// The status and the note travel with the send, so the decision the maker hears is the one that was checked. On a held approval the row moves from Pending Review to Approved here and Loops sends the email; on a legacy row the values already stand, so this only refreshes them and sends nothing new. Written before the send so a refusal leaves the approval waiting rather than half-sent.
 	if (input.approve) {
+		if (!(await stillStands(review.id))) throw new HttpError("CONFLICT", TAKEN_BACK)
 		const mirrored = await syncReviewDecisionToYsws(
 			submission.themeProjectId,
 			submission.phase,
@@ -185,6 +222,11 @@ export async function saveUnifiedReview(
 			cells[fieldKey(YSWS_SUBMISSION.fields.t2Reviewer)] = admin?.email ?? ""
 		}
 	}
+	// Asked again right before the tick, which starts a copy into the unified database that nothing here can undo.
+	if (input.approve && !(await stillStands(review.id))) {
+		await recordTakenBack(submission.themeProjectId, submission.phase, ". It was not sent to Unified")
+		throw new HttpError("CONFLICT", TAKEN_BACK)
+	}
 	const written = await updateYswsRecord(recordId, cells)
 	if (!written.ok)
 		throw new HttpError(
@@ -199,7 +241,18 @@ export async function saveUnifiedReview(
 			}`,
 		)
 
-	// The approval was applied by this save, so it is published now – after the row write above, so a refusal
+	if (!input.approve) return { sent: false }
+	// This phase is approved now (applied above, or already standing on a legacy approval), so a dispute still open on it questions a decision that no longer stands: T2 closes it as superseded by the system, after the row write that publishes the approval and before the stamp below, so a refusal earlier in this save leaves the dispute for the retry that completes the send.
+	await supersedeOpenDisputesOnApproval(submission.themeProjectId, submission.phase)
+
+	const stamped = await db.orm.public.SubmissionReview.where({ id: review.id, invalidated: false })
+		.where(row => row.unifiedApprovedAt.isNull())
+		.updateAndCount({ unifiedApprovedAt: formatDbTimestamp(new Date()), unifiedApprovedById: adminId })
+	// Nothing stamped means another admin's send got there first, or the approval was taken back during the write.
+	if (stamped === 0 && !(await stillStands(review.id)))
+		await undoSend(recordId, submission.themeProjectId, submission.phase)
+
+	// The approval was applied by this save, so it is published now – after the row write and the stamp above, so a refusal
 	// there leaves the approval unstamped and unpublished for a retry (which finds it already applied, writes
 	// the row, stamps it and sends the maker's notice through `notifyApprovalSentOn` below). Publishing first
 	// would tell Robert and the row's followers about a send that had not reached Airtable. It and the maker's
@@ -219,13 +272,6 @@ export async function saveUnifiedReview(
 			),
 		)
 
-	// This phase is approved now (applied above, or already standing on a legacy approval), so a dispute still open on it questions a decision that no longer stands: T2 closes it as superseded by the system, after the row write that publishes the approval and before the stamp below, so a refusal earlier in this save leaves the dispute for the retry that completes the send.
-	if (input.approve) await supersedeOpenDisputesOnApproval(submission.themeProjectId, submission.phase)
-
-	if (!input.approve) return { sent: false }
-	const stamped = await db.orm.public.SubmissionReview.where({ id: review.id })
-		.where(row => row.unifiedApprovedAt.isNull())
-		.updateAndCount({ unifiedApprovedAt: formatDbTimestamp(new Date()), unifiedApprovedById: adminId })
 	if (stamped > 0) after(() => notifyApprovalSentOn([review.id]))
 	return { sent: true }
 }
