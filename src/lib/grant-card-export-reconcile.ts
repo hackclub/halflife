@@ -9,7 +9,7 @@ import { formatDbTimestamp } from "@/lib/time"
  *
  * A row is recorded as paid as soon as its CSV is generated, but HCB only creates the cards when someone uploads the file. So a row can be live for a grant that was never made, and it then blocks its project from ever being paid. This decides, row by row, whether HCB confirms the payment, whether no grant can be it, or whether the evidence is too thin to say.
  *
- * A canceled grant is only no evidence when nothing came back from it. A maker's return and an expiry both leave HCB's status at canceled while the balance went back to the organisation, and that card was paid and spent from before it did; the caller names those grants, so they confirm a row like any live one instead of having it superseded and paid a second time.
+ * A canceled grant is only no evidence when nothing came back from it. A maker's return and an expiry both leave HCB's status at canceled while the balance went back to the organisation, and that card was paid and spent from before it did; the caller names those grants, along with any cancelled after being spent to nothing, so they confirm a row like any live one instead of having it superseded and paid a second time.
  *
  * Pure, so the rules can be tested without HCB or the database. It fails closed: a row is only `missing` when no grant at all could have paid it, and anything that could be read two ways is `ambiguous` and left alone.
  */
@@ -130,7 +130,15 @@ export function reconcileExportRows(
 			continue
 		}
 		if (mine.length === 0 && sameMaker.length === 0) {
-			judge("missing", "HCB holds no card grant at all for this maker and amount")
+			const cancelled = grants.some(
+				grant => grant.amountCents === group.amountCents && normalEmail(grant.email) === group.email,
+			)
+			judge(
+				"missing",
+				cancelled
+					? "HCB holds only a cancelled card grant for this maker and amount, and shows nothing coming back from it"
+					: "HCB holds no card grant at all for this maker and amount",
+			)
 			continue
 		}
 		if (mine.length === 0) {

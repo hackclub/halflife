@@ -396,6 +396,33 @@ export interface GrantReturnFacts {
 }
 
 /**
+ * How a grant came back, from disbursements already read: the disbursement that returned its balance, whether it was cancelled with nothing left to return, and the status the site stores for either.
+ */
+async function classifyReturn(
+	grant: HcbCardGrantSummary,
+	disbursements: readonly GrantDisbursement[],
+): Promise<{ emptyCancel: boolean; found: GrantReturn | null; hcbStatus: string | null }> {
+	// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance under its own memo, which a hand-back and a conversion never use.
+	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(disbursements) : null
+	const found: GrantReturn | null =
+		grantReturn(disbursements)
+		?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
+	// HCB makes no return transfer for a card cancelled with a zero balance, so only the balance shows that nothing is still held. An unreported balance is not zero.
+	const emptyCancel =
+		found === null
+		&& grant.status === "canceled"
+		&& grant.cardId !== null
+		&& (await readCardGrantSpend(grant.id)).balanceCents === 0
+	const hcbStatus = returnHcbStatus({
+		emptyCancel,
+		grantStatus: grant.status,
+		makerRequested: found !== null && !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
+		preActivation: beforeActivation !== null && found?.disbursement === beforeActivation,
+	})
+	return { emptyCancel, found, hcbStatus }
+}
+
+/**
  * Read what went back from one grant, or null when nothing did. This is one HCB request per grant, so the caller
  * decides which grants are worth asking about.
  *
@@ -407,23 +434,12 @@ export async function readGrantReturn(grant: HcbCardGrantSummary): Promise<Grant
 	const read = await listCardGrantDisbursements(grant.id)
 	if (read.kind === "unreadable")
 		throw new HttpError("INTERNAL", `HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read`)
-	// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance
-	// under its own memo, which a hand-back and a conversion never use.
-	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
-	const found =
-		grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
+	const { emptyCancel, found, hcbStatus } = await classifyReturn(grant, read.rows)
+	// HCB makes no return for an empty cancel, so it is dated to the read that saw it.
+	if (emptyCancel) return { expired: false, hcbStatus, returnedAt: new Date().toISOString(), returnedCents: 0 }
 	const returnedAt = found?.disbursement.createdAt ?? null
 	if (found === null || returnedAt === null) return null
-	return {
-		expired: found.expired,
-		hcbStatus: returnHcbStatus({
-			grantStatus: grant.status,
-			makerRequested: !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
-			preActivation: beforeActivation !== null && found.disbursement === beforeActivation,
-		}),
-		returnedAt,
-		returnedCents: found.disbursement.amountCents,
-	}
+	return { expired: found.expired, hcbStatus, returnedAt, returnedCents: found.disbursement.amountCents }
 }
 
 /**
@@ -563,23 +579,7 @@ async function classifyGrant(
 			"INTERNAL",
 			`HCB's disbursements for grant ${bareGrantId(grant.id)} could not be read, so nothing was synced`,
 		)
-	// A grant cancelled before its card was activated never had a card, so nothing was spent. HCB returns its balance under
-	// its own memo, which a hand-back and a conversion never use.
-	const beforeActivation = grant.status === "canceled" && grant.cardId === null ? fundsReturn(read.rows) : null
-	const found: GrantReturn | null =
-		grantReturn(read.rows) ?? (beforeActivation === null ? null : { disbursement: beforeActivation, expired: false })
-	// HCB makes no return transfer for a card cancelled with a zero balance, so only the balance shows that nothing is still held. An unreported balance is not zero.
-	const emptyCancel =
-		found === null
-		&& grant.status === "canceled"
-		&& grant.cardId !== null
-		&& (await readCardGrantSpend(grant.id)).balanceCents === 0
-	const hcbStatus = returnHcbStatus({
-		emptyCancel,
-		grantStatus: grant.status,
-		makerRequested: found !== null && !found.expired && returnedByMaker(found.disbursement.senderId, grant.ownerId),
-		preActivation: beforeActivation !== null && found?.disbursement === beforeActivation,
-	})
+	const { emptyCancel, found, hcbStatus } = await classifyReturn(grant, read.rows)
 	const returnSeen: ReturnSeen | null = found?.disbursement.createdAt
 		? {
 				byId: returnedById(found.disbursement.senderId, grant.ownerId),

@@ -55,7 +55,9 @@ describe("reconcileExportRows", () => {
 	})
 
 	test("a canceled grant pays nothing, and alone it does not block a missing verdict", () => {
-		expect(reconcileExportRows([row("r1")], [grant({ status: "canceled" })], none).verdicts[0]?.kind).toBe("missing")
+		const [verdict] = reconcileExportRows([row("r1")], [grant({ status: "canceled" })], none).verdicts
+		expect(verdict?.kind).toBe("missing")
+		expect(verdict?.reason).toContain("only a cancelled card grant")
 	})
 
 	test("a canceled grant HCB returned the balance of is a payment, so the row is not superseded and reissued", () => {
