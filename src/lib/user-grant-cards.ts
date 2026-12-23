@@ -11,6 +11,8 @@ export interface UserProjectGrantCard {
 	amountCents: number
 	createdAt: string
 	error: string | null
+	/** HCB's grant id, bare. Null until HCB has issued the card. */
+	hcbCardGrantId: string | null
 	id: string
 	issuedAt: string | null
 	phase: string
@@ -24,6 +26,8 @@ export interface UserShopGrantCard {
 	amountCents: number
 	createdAt: string
 	error: string | null
+	/** HCB's grant id, bare. Null until HCB has issued the card. */
+	hcbCardGrantId: string | null
 	id: string
 	issuedAt: string | null
 	itemName: string
@@ -41,11 +45,24 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 	const [projectCards, orders] = await Promise.all([
 		db.orm.public.HcbGrantCard.where({ userId })
 			.orderBy([card => card.createdAt.desc()])
-			.select("amountCents", "createdAt", "error", "id", "issuedAt", "phase", "returnedAt", "status", "themeProjectId")
+			.select(
+				"amountCents",
+				"createdAt",
+				"error",
+				"hcbCardGrantId",
+				"id",
+				"issuedAt",
+				"phase",
+				"returnedAt",
+				"status",
+				"themeProjectId",
+			)
 			.all(),
 		db.orm.public.ShopOrder.where({ userId })
 			.select("id", "itemNameSnapshot", "orderNumber")
-			.include("grantCards", cards => cards.select("amountCents", "createdAt", "error", "id", "issuedAt", "status"))
+			.include("grantCards", cards =>
+				cards.select("amountCents", "createdAt", "error", "hcbCardGrantId", "id", "issuedAt", "status"),
+			)
 			.all(),
 	])
 
@@ -62,6 +79,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 		amountCents: card.amountCents,
 		createdAt: card.createdAt,
 		error: card.error,
+		hcbCardGrantId: card.hcbCardGrantId,
 		id: card.id,
 		issuedAt: card.issuedAt,
 		phase: card.phase,
@@ -77,6 +95,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 				amountCents: card.amountCents,
 				createdAt: card.createdAt,
 				error: card.error,
+				hcbCardGrantId: card.hcbCardGrantId,
 				id: card.id,
 				issuedAt: card.issuedAt,
 				itemName: order.itemNameSnapshot,

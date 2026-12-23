@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { Badge, EmptyState, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
+import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { formatUsd } from "@/lib/money"
 import { parseDbTimestamp } from "@/lib/time"
 import type { UserGrantCards as GrantCards, UserProjectGrantCard, UserShopGrantCard } from "@/lib/user-grant-cards"
@@ -18,6 +19,16 @@ const STATUS: { [_: string]: { label: string; tone: "danger" | "muted" | "succes
 const when = (issuedAt: string | null, createdAt: string): string =>
 	formatUtcDateTime(parseDbTimestamp(issuedAt ?? createdAt))
 
+/** The card's HCB grant, linked to its page there. A card HCB has not issued yet has none. */
+function GrantLink({ id }: Readonly<{ id: string | null }>) {
+	if (!id) return <span className="hl-hint">-</span>
+	return (
+		<a className="hl-mono" href={hcbGrantUrl(id)} rel="noopener noreferrer" target="_blank">
+			{id}
+		</a>
+	)
+}
+
 function StatusBadge({ status }: Readonly<{ status: string }>) {
 	const entry = STATUS[status] ?? { label: status.toLowerCase(), tone: "muted" as const }
 	return <Badge tone={entry.tone}>{entry.label}</Badge>
@@ -33,7 +44,7 @@ export function UserGrantCards({ cards, userId }: Readonly<{ cards: GrantCards; 
 				{cards.shop.length === 0 ? (
 					<EmptyState>No shop order has asked for a grant card.</EmptyState>
 				) : (
-					<Table head={["Order", "Item", "Amount", "Status", "When", "Error"]}>
+					<Table head={["Order", "Item", "Amount", "Status", "HCB grant", "When", "Error"]}>
 						{cards.shop.map(card => (
 							<ShopRow card={card} key={card.id} />
 						))}
@@ -45,7 +56,7 @@ export function UserGrantCards({ cards, userId }: Readonly<{ cards: GrantCards; 
 				{cards.project.length === 0 ? (
 					<EmptyState>No project has a grant card.</EmptyState>
 				) : (
-					<Table head={["Project", "Phase", "Amount", "Status", "When", "Error"]}>
+					<Table head={["Project", "Phase", "Amount", "Status", "HCB grant", "When", "Error"]}>
 						{cards.project.map(card => (
 							<ProjectRow card={card} key={card.id} userId={userId} />
 						))}
@@ -69,6 +80,9 @@ function ShopRow({ card }: Readonly<{ card: UserShopGrantCard }>) {
 			<td>
 				<StatusBadge status={card.status} />
 			</td>
+			<td>
+				<GrantLink id={card.hcbCardGrantId} />
+			</td>
 			<td className="hl-mono">{when(card.issuedAt, card.createdAt)}</td>
 			<td className="hl-hint">{card.error ?? ""}</td>
 		</tr>
@@ -86,6 +100,9 @@ function ProjectRow({ card, userId }: Readonly<{ card: UserProjectGrantCard; use
 			<td>
 				<StatusBadge status={card.status} />
 				{card.returnedAt ? <div className="hl-hint">Returned {when(card.returnedAt, card.createdAt)}</div> : null}
+			</td>
+			<td>
+				<GrantLink id={card.hcbCardGrantId} />
 			</td>
 			<td className="hl-mono">{when(card.issuedAt, card.createdAt)}</td>
 			<td className="hl-hint">{card.error ?? ""}</td>
