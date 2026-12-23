@@ -98,6 +98,10 @@ function sniff(file: HurtFile, bytes: Uint8Array): HurtFile {
 
 const confirmedLfs = new Set<string>()
 
+export function confirmLargeFile(source: FileSource, path: string) {
+  confirmedLfs.add(`${source.id}|${path}`)
+}
+
 function LargeLfsGate({ file, source, children }: { file: HurtFile; source: FileSource; children: ReactNode }) {
   const key = `${source.id}|${file.path}`
   const [, setConfirmed] = useState(0)

@@ -140,7 +140,9 @@ export function SubmissionTab({
 												.join(" · ")}
 								</dd>
 							</div>
-						) : null}
+						) : (
+							<BuildFacts ship={ship} />
+						)}
 					</dl>
 					<ImageGallery urls={ship.imageUrls} />
 				</div>
@@ -158,7 +160,7 @@ export function SubmissionTab({
 			) : null}
 			{hasWriteup(ship) ? <WriteupPaper ship={ship} /> : null}
 
-			{design && detail.bom.length > 0 ? (
+			{detail.bom.length > 0 ? (
 				<Paper title="BOM">
 					<BomSnapshot lines={detail.bom} taxShippingUsd={detail.bomTaxShippingUsd} />
 				</Paper>
@@ -221,6 +223,34 @@ type Ship = ReviewDetail["ship"]
 /** A build handed in as not working yet: its write-up in two halves, or, from before the split, whole in its notes. */
 const hasWriteup = (ship: Ship): boolean =>
 	ship.kind === "build" && Boolean(ship.failureWhatBroke || ship.failureHowToFix || (!ship.demoVideoUrl && ship.notes))
+
+/** What a build says of itself, as Fabricate's overview lists it. The submit sheet takes a demo video from a build that works and a write-up from one that doesn't. */
+function BuildFacts({ ship }: { ship: Ship }) {
+	const mediaSrc = useMediaSrc()
+	const writeup = hasWriteup(ship)
+	return (
+		<>
+			<div>
+				<dt>Demo video</dt>
+				<dd>
+					{ship.demoVideoUrl ? (
+						<a href={mediaSrc(ship.demoVideoUrl)} rel="noopener noreferrer" target="_blank">
+							Open video
+						</a>
+					) : (
+						"None"
+					)}
+				</dd>
+			</div>
+			{ship.demoVideoUrl || writeup ? (
+				<div>
+					<dt>Works</dt>
+					<dd>{writeup ? "Not yet" : "Yes"}</dd>
+				</div>
+			) : null}
+		</>
+	)
+}
 
 /** The write-up stands in for the demo video, so it sits where the video would: a panel of its own under the overview. */
 function WriteupPaper({ ship }: { ship: Ship }) {

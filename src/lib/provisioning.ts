@@ -30,6 +30,7 @@ export type ThemeProjectRow = Omit<
 	| "ledgerEntries"
 	| "bomItems"
 	| "repoSyncRuns"
+	| "reviewChecks"
 	| "reviewNotes"
 	| "timelineComments"
 	| "reports"

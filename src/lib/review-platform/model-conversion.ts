@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { extname, join } from "node:path"
 import { pipeline } from "node:stream/promises"
 import { sleep } from "@/lib/concurrency"
+import { fartAvailable, fartEndpoint, fartToken } from "@/lib/review-platform/fart"
 import { HOUR_MS, MINUTE_MS } from "@/lib/time"
 import { isRecord, jsonOrNull } from "@/lib/unknown"
 
@@ -60,12 +61,8 @@ interface Pending {
 const pending = new Map<string, Pending>()
 let queue: Promise<void> = Promise.resolve()
 
-const fartUrl = (): string => (process.env.FART_URL ?? "").trim().replace(/\/+$/, "")
-
-const fartToken = (): string => (process.env.FART_TOKEN ?? "").trim()
-
 /** Whether FART is configured; without it, conversion answers that it is not set up. */
-export const conversionAvailable = (): boolean => fartUrl() !== "" && fartToken() !== ""
+export const conversionAvailable = fartAvailable
 
 export const isConvertible = (path: string): boolean => EXTENSIONS.has(extname(path).slice(1).toLowerCase())
 
@@ -222,9 +219,7 @@ export class ModelConversion {
 	}
 
 	private remoteUrl(action: "convert" | "converted"): string {
-		// FART names a repo on another host by its domain, and its actions then follow a `-`.
-		const target = this.repo.split("/")[0]?.includes(".") ? `${this.repo}/-` : this.repo
-		return `${fartUrl()}/api/repos/${target}/${action}?${new URLSearchParams({ path: this.path, sha: this.sha })}`
+		return fartEndpoint(this.repo, action, { path: this.path, sha: this.sha })
 	}
 }
 

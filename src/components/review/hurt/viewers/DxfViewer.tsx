@@ -7,6 +7,7 @@ import type { ViewerProps } from '../types'
 import { errorMessage } from '../core/useLoad'
 import { formatBytes } from '../core/format'
 import { Failure, Loading, ToolButton, ToolDivider, Toolbar } from '../ui/parts'
+import { useEscape } from '../ui/useEscape'
 
 const UNITS: Record<number, { name: string; mm: number }> = {
   1: { name: 'in', mm: 25.4 },
@@ -38,6 +39,10 @@ export default function DxfViewer({ file, source }: ViewerProps) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [measuring, setMeasuring] = useState(false)
   const [points, setPoints] = useState<Point[]>([])
+  useEscape(measuring, () => {
+    setMeasuring(false)
+    setPoints([])
+  })
   const [, setTick] = useState(0)
 
   useEffect(() => {

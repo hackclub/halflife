@@ -4,6 +4,7 @@ import "server-only"
 import { readBoundedBody } from "@/lib/bounded-body"
 import { FORGES } from "@/lib/forge"
 import { ForgeUnavailableError, forgeGet } from "@/lib/github"
+import { fartAvailable, fartJson } from "@/lib/review-platform/fart"
 import { isGithubRepo, isReviewRepo, repoSite } from "@/lib/review-platform/repo"
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@/lib/time"
 import { isRecordObject as isRecord } from "@/lib/unknown"
@@ -190,6 +191,20 @@ export class RepoFiles {
 		})
 		// A page that failed to load leaves a short list: shown this time, but not kept for the day.
 		return history ?? (commits.length > 0 ? { commits, complete: false } : null)
+	}
+
+	/** When each file and folder directly inside `dir` was last committed to, by name, from FART. */
+	async commitDates(dir: string): Promise<{ [_: string]: string } | null> {
+		const head = await this.head()
+		if (!head || !fartAvailable()) return null
+		return cached(`dates:${this.repo}:${head.sha}:${dir}`, SNAPSHOT_TTL_MS, async () => {
+			const answer = await fartJson(this.repo, "dates", { dir })
+			if (answer?.status !== 200 || !isRecord(answer.body) || !isRecord(answer.body.dates)) return null
+			const dates = Object.entries(answer.body.dates).filter(
+				(entry): entry is [string, string] => typeof entry[1] === "string",
+			)
+			return dates.length > 0 ? Object.fromEntries(dates) : null
+		})
 	}
 
 	compare(

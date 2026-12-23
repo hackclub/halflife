@@ -151,3 +151,40 @@ button.lapse__dim {
 	cursor: default;
 	border: 0;
 }
+
+/* The experience check's headline and folds, from Fabricate's check cards. */
+.check-headline {
+	font-weight: 700;
+}
+
+.check-fold {
+	margin-top: 0.5em;
+}
+
+.check-fold summary {
+	display: flex;
+	gap: 0.6em;
+	align-items: center;
+	font-size: var(--text-small);
+	font-weight: 400;
+	cursor: pointer;
+}
+
+.check-fold summary::before {
+	color: var(--color-grey-3);
+	content: "▸";
+}
+
+.check-fold[open] summary::before {
+	content: "▾";
+}
+
+.check-fold summary span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.check-fold[open] summary {
+	margin-bottom: 0.4em;
+}

@@ -17,6 +17,7 @@ import { projectsRouter } from "@/lib/rpc/routers/projects"
 import { reportsRouter } from "@/lib/rpc/routers/reports"
 import { reviewRouter } from "@/lib/rpc/routers/review"
 import { shopRouter } from "@/lib/rpc/routers/shop"
+import { unifiedChecksRouter } from "@/lib/rpc/routers/unified-checks"
 import { unifiedNotesRouter } from "@/lib/rpc/routers/unified-notes"
 
 /**
@@ -41,7 +42,7 @@ export const appRouter = {
 	onboarding: onboardingRouter,
 	projects: { ...projectsRouter, ...projectSessionsRouter, ...projectBomRouter, ...projectCollabsRouter },
 	reports: reportsRouter,
-	review: { ...reviewRouter, ...unifiedNotesRouter },
+	review: { ...reviewRouter, ...unifiedChecksRouter, ...unifiedNotesRouter },
 	shop: shopRouter,
 }
 

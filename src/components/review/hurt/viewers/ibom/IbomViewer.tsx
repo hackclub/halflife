@@ -1,50 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { HurtFile, ViewerProps } from '../../types'
 import { useLoad } from '../../core/useLoad'
-import { Failure, Gate, TextToggle, ToolButton, ToolDivider, Toolbar } from '../../ui/parts'
+import { Failure, Gate, TextToggle, ToolButton, ToolDivider } from '../../ui/parts'
 import HurtIcon from '../../ui/HurtIcon'
-import PanZoom, { type PanZoomHandle } from '../../ui/PanZoom'
+import PcbViewer from '../../pcb/PcbViewer'
+import type { Design } from '../../pcb/model'
 import TextViewer from '../TextViewer'
-import { prepareIbom, type IbomFrame, type IbomPart, type IbomView } from './load'
-import { svgDataUrl } from '../../core/svg'
+import { prepareIbom, type IbomView } from './load'
+import { useEscape } from '../../ui/useEscape'
 import { useCopied } from '../../core/useCopied'
-import { partAt, type Side } from './geometry'
 
-type Layer = keyof IbomView['layers']
-type Target = { row: number } | { part: number }
-
-const LAYERS: { id: Layer; label: string }[] = [
-  { id: 'tracks', label: 'Tracks' },
-  { id: 'silk', label: 'Silkscreen' },
-  { id: 'fab', label: 'Fabrication' },
-  { id: 'refs', label: 'References' },
-  { id: 'values', label: 'Values' },
-]
-const SIDE_NAME: Record<Side, string> = { F: 'Front', B: 'Back' }
+const SIDE_NAME = { F: 'Front', B: 'Back' }
 const REF_LIMIT = 12
-const BOARD_TOKENS = [
-  '--color-ink',
-  '--color-deep',
-  '--color-mat-line',
-  '--color-bone',
-  '--color-grey-2',
-  '--color-grey-3',
-  '--color-warn',
-]
-const BOARD_CSS = `
-.track{fill:none;stroke:var(--color-mat-line);stroke-linecap:round;stroke-linejoin:round}
-.track.fill{fill:var(--color-deep);stroke:none}
-.zone{fill:var(--color-deep);stroke:var(--color-deep);stroke-linejoin:round}
-.silk{fill:none;stroke:var(--color-bone);stroke-linecap:round;stroke-linejoin:round}
-.silk.fill{fill:var(--color-bone);stroke:none}
-.fab{fill:none;stroke:var(--color-grey-3);stroke-linecap:round;stroke-linejoin:round}
-.fab.fill{fill:var(--color-grey-3);stroke:none}
-.pad{fill:var(--color-grey-2);stroke:none}
-.pad.is-excluded{opacity:.45}
-.pin1{fill:var(--color-warn)}
-.hole{fill:var(--color-ink)}
-.edge{fill:none;stroke:var(--color-warn);stroke-linecap:round;stroke-linejoin:round}
-.edge.fill{fill:var(--color-warn);stroke:none}`
 
 export default function IbomViewer(props: ViewerProps) {
   const { file, source } = props
@@ -75,16 +42,22 @@ export default function IbomViewer(props: ViewerProps) {
   return <Gate state={state}>{(view) => <Bom view={view} file={file} tools={toggle} />}</Gate>
 }
 
+// A row picked in the table selects its parts on the board; a part clicked on the board picks its row, and the board
+// keeps its own selection so what that copper connects to still shows.
+interface Chosen {
+  row: number
+  from: 'table' | 'board'
+}
+
 function Bom({ view, file, tools }: { view: IbomView; file: HurtFile; tools: ReactNode }) {
-  const partSides = useMemo(() => new Set(view.parts.filter((p) => p.row >= 0).map((p) => p.side)), [view])
-  const [sides, setSides] = useState<Side[]>(partSides.has('B') ? (partSides.has('F') ? ['F', 'B'] : ['B']) : ['F'])
-  const [hidden, setHidden] = useState<Set<Layer>>(new Set(['fab']))
   const [filter, setFilter] = useState('')
-  const [selected, setSelected] = useState<number | null>(null)
-  const [hover, setHover] = useState<Target | null>(null)
+  const [chosen, setChosen] = useState<Chosen | null>(null)
+  useEscape(chosen !== null, () => setChosen(null))
+  const [list, setList] = useState(true)
   const [copied, copy] = useCopied()
-  const stages = useRef<Partial<Record<Side, PanZoomHandle | null>>>({})
   const table = useRef<HTMLDivElement>(null)
+  const design = useMemo<Design>(() => ({ board: view.board, schematic: null }), [view])
+  const selected = chosen?.row ?? null
 
   const rows = useMemo(
     () =>
@@ -115,21 +88,15 @@ function Bom({ view, file, tools }: { view: IbomView; file: HurtFile; tools: Rea
     [view],
   )
   const total = rows.reduce((sum, r) => sum + r.ids.length, 0)
+  const selectedParts = useMemo(
+    () => (chosen?.from === 'table' ? (view.rows[chosen.row]?.ids ?? null) : null),
+    [chosen, view],
+  )
 
   useEffect(() => {
     if (selected === null) return
     table.current?.querySelector(`[data-row="${selected}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [selected])
-
-  const idsOf = (target: Target | null) =>
-    !target ? [] : 'row' in target ? (view.rows[target.row]?.ids ?? []) : [target.part]
-  const marks = { selected: selected === null ? [] : idsOf({ row: selected }), hover: idsOf(hover) }
-  const hoverRow = hover && 'row' in hover ? hover.row : null
-
-  const pick = (id: number) => {
-    const part = view.parts[id]
-    if (part && part.row >= 0) setSelected(part.row)
-  }
 
   const copyCsv = async () => {
     const { unparse } = (await import('papaparse')).default
@@ -145,74 +112,47 @@ function Bom({ view, file, tools }: { view: IbomView; file: HurtFile; tools: Rea
 
   const meta = [
     view.generator,
-    `${rows.length} ${rows.length === 1 ? 'line' : 'lines'}`,
-    `${total} ${total === 1 ? 'part' : 'parts'}`,
+    `${rows.length} BOM ${rows.length === 1 ? 'line' : 'lines'} of ${total}`,
     excluded.length ? `${excluded.length} ${view.excludedLabel[0].toLowerCase()}${view.excludedLabel.slice(1)}` : '',
     view.metadata.title,
     view.metadata.revision ? `rev ${view.metadata.revision}` : '',
     view.metadata.date,
   ]
-  const stacked = view.frames.F.width > view.frames.F.height * 1.2
-  const available = (layer: Layer) => {
-    const on = view.layers[layer]
-    return Array.isArray(on) ? on.some((source) => !hidden.has(source)) : on
-  }
 
   return (
     <div
       className="hurt-ibom"
       tabIndex={-1}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') return setSelected(null)
+        if ((event.target as HTMLElement).tagName === 'INPUT') return
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
         event.preventDefault()
         const at = visible.findIndex((r) => r.index === selected)
         const next = event.key === 'ArrowDown' ? Math.min(visible.length - 1, at + 1) : Math.max(0, at - 1)
-        if (visible[next]) setSelected(visible[next].index)
+        if (visible[next]) setChosen({ row: visible[next].index, from: 'table' })
       }}
     >
-      <Toolbar title={file.name} meta={meta.filter(Boolean).join(' · ')}>
-        {(['F', 'B'] as const).map((side) => (
-          <TextToggle key={side} active={sides.length === 1 && sides[0] === side} onClick={() => setSides([side])}>
-            {SIDE_NAME[side]}
-          </TextToggle>
-        ))}
-        <TextToggle active={sides.length === 2} onClick={() => setSides(['F', 'B'])}>
-          Both
-        </TextToggle>
-        <ToolDivider />
-        {LAYERS.filter((layer) => available(layer.id)).map((layer) => (
-          <TextToggle
-            key={layer.id}
-            active={!hidden.has(layer.id)}
-            onClick={() =>
-              setHidden((current) => {
-                const next = new Set(current)
-                if (!next.delete(layer.id)) next.add(layer.id)
-                return next
-              })
-            }
-          >
-            {layer.label}
-          </TextToggle>
-        ))}
-        <ToolDivider />
-        <ToolButton
-          icon="minus"
-          label="Zoom out"
-          onClick={() => sides.forEach((side) => stages.current[side]?.zoom(1 / 1.5))}
-        />
-        <ToolButton
-          icon="plus"
-          label="Zoom in"
-          onClick={() => sides.forEach((side) => stages.current[side]?.zoom(1.5))}
-        />
-        <ToolButton icon="fit" label="Fit" onClick={() => sides.forEach((side) => stages.current[side]?.fit())} />
-        <ToolButton icon={copied ? 'check' : 'copy'} label="Copy BOM as CSV" onClick={() => void copyCsv()} />
-        {tools}
-      </Toolbar>
-      <div className="hurt-ibom__body">
-        <div className="hurt-ibom__list">
+      <PcbViewer
+        design={design}
+        title={file.name}
+        meta={meta.filter(Boolean).join(' · ')}
+        selectedParts={selectedParts}
+        onPickPart={(part) => {
+          const row = part === null ? -1 : (view.parts[part]?.row ?? -1)
+          setChosen(row >= 0 ? { row, from: 'board' } : null)
+        }}
+        tools={
+          <>
+            <ToolDivider />
+            <TextToggle active={list} onClick={() => setList(!list)}>
+              BOM
+            </TextToggle>
+            <ToolButton icon={copied ? 'check' : 'copy'} label="Copy BOM as CSV" onClick={() => void copyCsv()} />
+            {tools}
+          </>
+        }
+      >
+        <div className="hurt-ibom__list" hidden={!list}>
           <label className="hurt-ibom__filter">
             <HurtIcon name="search" />
             <input
@@ -236,14 +176,13 @@ function Bom({ view, file, tools }: { view: IbomView; file: HurtFile; tools: Rea
                   ))}
                 </tr>
               </thead>
-              <tbody onMouseLeave={() => setHover(null)}>
+              <tbody>
                 {visible.map((row) => (
                   <tr
                     key={row.index}
                     data-row={row.index}
-                    className={row.index === selected ? 'is-selected' : row.index === hoverRow ? 'is-hover' : undefined}
-                    onMouseEnter={() => setHover({ row: row.index })}
-                    onClick={() => setSelected(row.index === selected ? null : row.index)}
+                    className={row.index === selected ? 'is-selected' : undefined}
+                    onClick={() => setChosen(row.index === selected ? null : { row: row.index, from: 'table' })}
                   >
                     <td className="hurt-grid__n">{row.index + 1}</td>
                     <td
@@ -273,120 +212,7 @@ function Bom({ view, file, tools }: { view: IbomView; file: HurtFile; tools: Rea
             </p>
           )}
         </div>
-        <div className="hurt-ibom__boards">
-          {view.fontText && <p className="hurt-note">Text drawn with KiCad's built-in font isn't shown.</p>}
-          <div className={stacked ? 'hurt-ibom__stages is-stacked' : 'hurt-ibom__stages'}>
-            {sides.map((side) => (
-              <Stage
-                key={side}
-                ref={(handle) => {
-                  stages.current[side] = handle
-                }}
-                side={side}
-                frame={view.frames[side]}
-                parts={view.parts}
-                hidden={hidden}
-                marks={marks}
-                onHover={(id) =>
-                  setHover(id < 0 ? null : view.parts[id].row >= 0 ? { row: view.parts[id].row } : { part: id })
-                }
-                onPick={pick}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function boardStyle(hidden: Set<Layer>) {
-  const css = getComputedStyle(document.documentElement)
-  const tokens = BOARD_TOKENS.map((t) => `${t}:${css.getPropertyValue(t).trim()}`).join(';')
-  const hide = hidden.size ? `${[...hidden].map((layer) => `.l-${layer}`).join(',')}{display:none}` : ''
-  return `<style>svg{${tokens}}${BOARD_CSS}${hide}</style>`
-}
-
-function Stage({
-  ref,
-  side,
-  frame,
-  parts,
-  hidden,
-  marks,
-  onHover,
-  onPick,
-}: {
-  ref: (handle: PanZoomHandle | null) => void
-  side: Side
-  frame: IbomFrame
-  parts: IbomPart[]
-  hidden: Set<Layer>
-  marks: { selected: number[]; hover: number[] }
-  onHover: (id: number) => void
-  onPick: (id: number) => void
-}) {
-  const longest = Math.max(frame.width, frame.height, 1)
-  const scale = Math.min(Math.max(8, 1600 / longest), 6000 / longest)
-  const width = Math.max(1, Math.round(frame.width * scale))
-  const height = Math.max(1, Math.round(frame.height * scale))
-  const viewBox = `${frame.x} ${frame.y} ${frame.width} ${frame.height}`
-  const svg = useMemo(
-    () =>
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}">${boardStyle(hidden)}${frame.body}</svg>`,
-    [frame, hidden, viewBox, width, height],
-  )
-  const [url, setUrl] = useState<string | null>(null)
-  useEffect(() => {
-    const created = svgDataUrl(svg)
-    setUrl(created)
-    return () => URL.revokeObjectURL(created)
-  }, [svg])
-
-  const last = useRef(-1)
-  const markup = (ids: number[]) => ids.map((id) => (parts[id]?.side === side ? parts[id].mark : '')).join('')
-  const overlay = `<g${side === 'B' ? ' transform="scale(-1 1)"' : ''}><g class="is-selected">${markup(marks.selected)}</g><g class="is-hover">${markup(marks.hover)}</g></g>`
-  const hit = (point: { x: number; y: number }) => {
-    const x = frame.x + point.x / scale
-    return partAt(parts, side, side === 'B' ? -x : x, frame.y + point.y / scale)
-  }
-
-  return (
-    <div
-      className="hurt-ibom__stage"
-      onPointerLeave={() => {
-        last.current = -1
-        onHover(-1)
-      }}
-    >
-      <span className="hurt-ibom__side">{SIDE_NAME[side]}</span>
-      <PanZoom
-        ref={ref}
-        width={width}
-        height={height}
-        className="hurt-board-bg"
-        onPointerMove={(point) => {
-          const id = hit(point)
-          if (id === last.current) return
-          last.current = id
-          onHover(id)
-        }}
-        onPointerClick={(point) => {
-          const id = hit(point)
-          if (id >= 0) onPick(id)
-        }}
-      >
-        {url && (
-          <img src={url} alt={`${SIDE_NAME[side]} of the board`} width={width} height={height} draggable={false} />
-        )}
-        <svg
-          className="hurt-ibom__overlay"
-          viewBox={viewBox}
-          width={width}
-          height={height}
-          dangerouslySetInnerHTML={{ __html: overlay }}
-        />
-      </PanZoom>
+      </PcbViewer>
     </div>
   )
 }

@@ -328,11 +328,14 @@ async function packRepo(cache: Cache, id: string, tally: Tally): Promise<void> {
 	})
 }
 
+/** Every journal entry the screen shows: the ship's own, and a build's design journal under them. */
+const shownEntries = (detail: ReviewDetail) => [...detail.entries, ...(detail.design?.entries ?? [])]
+
 /** Every picture and video the screen shows outside the file viewer. */
 function mediaOf(detail: ReviewDetail): string[] {
 	const urls = new Set<string>(detail.ship.imageUrls)
 	if (detail.ship.demoVideoUrl) urls.add(detail.ship.demoVideoUrl)
-	for (const entry of detail.entries) {
+	for (const entry of shownEntries(detail)) {
 		for (const url of entry.imageUrls) urls.add(url)
 		for (const url of entry.timelapseUrls) if (!lapseId(url)) urls.add(url)
 		for (const match of entry.bodyHtml.matchAll(IMG_SRC)) urls.add((match[1] ?? "").replaceAll("&amp;", "&"))
@@ -341,7 +344,11 @@ function mediaOf(detail: ReviewDetail): string[] {
 }
 
 async function packLapses(cache: Cache, detail: ReviewDetail, options: PackOptions, tally: Tally): Promise<void> {
-	const ids = new Set(detail.entries.flatMap(entry => entry.timelapseUrls.map(lapseId)).filter(id => id !== null))
+	const ids = new Set(
+		shownEntries(detail)
+			.flatMap(entry => entry.timelapseUrls.map(lapseId))
+			.filter(id => id !== null),
+	)
 	for (const id of ids) {
 		const api = `${LAPSE_API}?id=${encodeURIComponent(id)}`
 		const blob = await keepOrCount(cache, api, () => patient(api, { credentials: "omit" }), tally)

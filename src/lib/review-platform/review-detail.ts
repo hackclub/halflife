@@ -49,6 +49,14 @@ const submissionRows = () =>
 			.include("user", user => user.select("displayName", "fraudFlagged", "id", "name")),
 	)
 
+/** One phase's journal, oldest first, with what each entry draws. */
+const journalSessions = (themeProjectId: string, phase: Phase) =>
+	db.orm.public.WorkSession.where({ deletedAt: null, phase, themeProjectId })
+		.include("media", media => media.orderBy(m => m.sortOrder.asc()))
+		.include("timelapses")
+		.orderBy(session => session.createdAt.asc())
+		.all()
+
 /** The timelapse links a reviewer can open: on Lapse by id, or at the playback URL a row without one carries. */
 function timelapseLinks(timelapses: readonly { externalId: string | null; playbackUrl: string | null }[]): string[] {
 	return timelapses.flatMap(t => {
@@ -282,6 +290,7 @@ export async function getReviewDetail(
 	const [
 		breakdown,
 		sessions,
+		designSessions,
 		history,
 		makerSubmissions,
 		bom,
@@ -294,11 +303,8 @@ export async function getReviewDetail(
 		resolver,
 	] = await Promise.all([
 		reviewBreakdown(row.themeProjectId, row.phase, { asDecided: row.resolvedResult === ReviewResult.APPROVED }),
-		db.orm.public.WorkSession.where({ deletedAt: null, phase: row.phase, themeProjectId: row.themeProjectId })
-			.include("media", media => media.orderBy(m => m.sortOrder.asc()))
-			.include("timelapses")
-			.orderBy(session => session.createdAt.asc())
-			.all(),
+		journalSessions(row.themeProjectId, row.phase),
+		row.phase === Phase.BUILD ? journalSessions(row.themeProjectId, Phase.DESIGN) : Promise.resolve([]),
 		db.orm.public.PhaseSubmission.where({ themeProjectId: row.themeProjectId })
 			.where(submission => submission.id.neq(row.id))
 			.include("reviews", reviews =>
@@ -386,7 +392,7 @@ export async function getReviewDetail(
 
 	const origin = process.env.S3_PUBLIC_URL ?? ""
 	const imageKeysBySession = new Map(
-		sessions.map(session => [
+		[...sessions, ...designSessions].map(session => [
 			session.id,
 			reviewImageKeys(
 				session.content,
@@ -410,11 +416,13 @@ export async function getReviewDetail(
 	const missingImageCount = (sessionId: string): number =>
 		(imageKeysBySession.get(sessionId) ?? []).filter(key => !recordedImageKeys.has(key)).length
 
-	const entries: ReviewEntry[] = sessions.map(session =>
-		entryOf(session, row.createdAt.slice(0, 10), missingImageCount(session.id)),
-	)
+	const toEntry = (session: (typeof sessions)[number]): ReviewEntry =>
+		entryOf(session, row.createdAt.slice(0, 10), missingImageCount(session.id))
+	const entries: ReviewEntry[] = sessions.map(toEntry)
 
 	const earlier: ReviewHistoryItem[] = historyOf(history, viewer)
+	const designs = earlier.filter(item => item.kind === "design")
+	const approvedDesign = designs.find(item => item.status === "approved")
 
 	const dispute: ReviewDispute | null = disputeOf(row.dispute, resolver)
 
@@ -430,6 +438,15 @@ export async function getReviewDetail(
 		bom,
 		bomTaxShippingUsd: project.bomTaxShippingUsd ?? 0,
 		breakdown,
+		design:
+			row.phase === Phase.BUILD
+				? {
+						approvedAt: approvedDesign?.reviewedAt ?? null,
+						approvedHours: project.designApprovedHours ?? null,
+						entries: designSessions.map(toEntry),
+						submissionId: (approvedDesign ?? designs[0])?.id ?? null,
+					}
+				: null,
 		dispute,
 		entries,
 		history: earlier,

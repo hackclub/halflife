@@ -392,6 +392,7 @@ namespace public {
     publicReels              PublicReel[]
     reports                  ContentReport[]
     repoSyncRuns             RepoSyncRun[]
+    reviewChecks             ReviewCheck[]
     reviewNotes              ReviewNote[]
     timelineComments      TimelineComment[]
     ireShips              IreShip[]
@@ -1089,6 +1090,29 @@ namespace public {
   }
 
   /// Telescreen's checks on a project, as Fabricate keeps them: its Robert fraud review (one Robert project per Half Life project, externalId `halflife-project-<id>`) and the latest direct Spork screen of its repo, with a reviewer's call on a Spork flag. See lib/telescreen.
+  /// Claude's drafts for the T2 page (see lib/review-checks), written by the review-checks job. No row means the job has yet to get to it, and deleting one has it done again.
+  model ReviewCheck {
+    id             String             @id @onCreate(cuid(2))
+    themeProjectId String
+    /// `features`, `deflation` or `lapse_watch`.
+    kind           String
+    /// What the draft was made from, so a changed journal or prompt gets a new one.
+    inputDigest    String
+    model          String
+    result         Jsonb?
+    /// Why Claude couldn't do it. Null with a result.
+    error          String?
+    /// An admin's `good` or `bad`, with who and when.
+    verdict        Jsonb?
+    /// Who swapped the deflation in, when, and the reviewer's deflation it replaced. Null once restored.
+    applied        Jsonb?
+    createdAt      TimestampString(3) @default(now())
+    themeProject   ThemeProject       @relation(fields: [themeProjectId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([themeProjectId, kind, inputDigest], map: "review_check_themeProjectId_kind_inputDigest_key", unique: true)
+    @@map("review_check")
+  }
+
   model TelescreenCheck {
     id              String              @id @onCreate(cuid(2))
     themeProjectId  String

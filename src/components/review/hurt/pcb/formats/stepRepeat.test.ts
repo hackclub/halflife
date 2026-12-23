@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test"
 import { createParser } from "@tracespace/parser"
 import { plot } from "@tracespace/plotter"
-import { repeatSteps } from "@/components/review/hurt/viewers/gerber/stepRepeat"
+import { readGerbers } from "@/components/review/hurt/pcb/formats/gerber"
+import { repeatSteps } from "@/components/review/hurt/pcb/formats/stepRepeat"
+import { shapeBounds } from "@/components/review/hurt/pcb/model"
 
 const HEAD = "%FSLAX24Y24*%%MOIN*%%ADD10C,0.1*%%ADD11C,0.2*%%LPD*%"
 
@@ -47,4 +49,12 @@ test("leaves a layer with no panel alone", () => {
 
 test("refuses a panel that repeats without end", () => {
 	expect(() => drawn("%SRX100000Y100000I1.0J1.0*%D10*X0Y0D03*%SR*%")).toThrow("too many times")
+})
+
+test("the board reader draws every step of a panel, and clears inside each", () => {
+	const text = `${HEAD}%SRX3Y1I1.0J0*%%LPD*%D11*X0Y0D03*%LPC*%D10*X0Y0D03*%LPD*%%SR*%M02*`
+	const board = readGerbers([{ bytes: new TextEncoder().encode(text).buffer, name: "board.gtl" }], "Panel")
+	const boxes = board.items.map((item) => shapeBounds(item.shape))
+	expect(boxes.map((box) => Math.round((box.minX + box.maxX) / 2 / 25.4))).toEqual([0, 1, 2])
+	expect(board.items.every((item) => item.shape.t === "poly" && item.shape.rings.length === 2)).toBe(true)
 })

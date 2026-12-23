@@ -252,10 +252,21 @@ export interface ReviewTier {
 	name: string
 }
 
+/** A build's design phase, shown under the build's own journal and never counted with it. */
+export interface ReviewDesignJournal {
+	approvedAt: string | null
+	approvedHours: number | null
+	entries: ReviewEntry[]
+	/** The design hand-in to link to: the approved one, or the latest while none is. Null when the project has none. */
+	submissionId: string | null
+}
+
 export interface ReviewDetail {
 	bom: BomLine[]
 	bomTaxShippingUsd: number
 	breakdown: HoursBreakdown
+	/** Null for a design. Missing from offline packs saved before it was sent. */
+	design?: ReviewDesignJournal | null
 	dispute: ReviewDispute | null
 	entries: ReviewEntry[]
 	history: ReviewHistoryItem[]

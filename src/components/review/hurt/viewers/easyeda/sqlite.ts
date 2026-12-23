@@ -173,6 +173,9 @@ export function openSqlite(bytes: Uint8Array) {
   }
 
   return {
+    has(table: string) {
+      return tables.has(table)
+    },
     *rows(table: string): Generator<Row> {
       const t = tables.get(table)
       if (!t) return

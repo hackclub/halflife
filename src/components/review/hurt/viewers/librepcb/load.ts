@@ -1,62 +1,51 @@
-// Half Life: Next bundles a worker only when it sees `new Worker(new URL(...))` written out, so this is a factory rather than Vite's `?worker&url` import.
-const librepcbWorker = (name: string) => new Worker(new URL('./librepcb.worker.ts', import.meta.url), { name, type: 'module' })
 import type { FileSource, HurtFile } from '../../types'
-import { cacheGet, cachePut, sizeOf } from '../../core/cache'
 import { archiveSource } from '../../core/source'
-import { WorkerClient } from '../../core/workers'
-import type { LibrePcbRender } from './render'
+import { readDesign, type DesignFile } from '../../pcb/load'
 
-export type { LibrePcbRender, LibrePcbView, LibrePcbViewKind } from './render'
+// Bumped when the reader changes what it makes of a file, so designs cached by an older one are read again.
+const READER = 2
+import type { Design } from '../../pcb/model'
 
 export interface LibrePcbOpened {
-  render: LibrePcbRender
+  design: Design
+  kind: 'project' | 'symbol' | 'package'
+  // Each board.lp in the project, relative to its root, and the one read into the design.
+  boards: string[]
+  board: string | null
+  // The file that was opened, relative to the project's root, when it is a board or a schematic.
   entry: string | null
 }
 
 interface LoadOptions {
   signal?: AbortSignal
   onProgress?: (fraction: number | null, message: string) => void
+  board?: string | null
 }
 
-const VERSION = 1
 const MAX_BYTES = 64 * 1024 * 1024
 const MAX_FILES = 6000
 const PARALLEL = 8
 const PROJECT_FILE = /^(boards|schematics|circuit|project|library)\/.+\.lp$/
+const BOARD_FILE = /^boards\/[^/]+\/board\.lp$/
 const PROJECT_ROOT = /^\s*\(librepcb_(board|schematic)\s/
 const ELEMENT_ROOT = /^\s*\(librepcb_(symbol|package)\s/
-const worker = new WorkerClient(librepcbWorker, 'LibrePCB reader')
-const jobs = new Map<string, Promise<LibrePcbRender>>()
 
-function once(key: string, run: () => Promise<LibrePcbRender>) {
-  let job = jobs.get(key)
-  if (!job) {
-    job = (async () => {
-      const cached = await cacheGet<LibrePcbRender>(key)
-      if (cached) return cached
-      const result = await run()
-      await cachePut(key, result, sizeOf(result))
-      return result
-    })()
-    jobs.set(key, job)
-    void job.finally(() => jobs.delete(key)).catch(() => undefined)
-  }
-  return job
-}
-
-async function readProject(source: FileSource, root: string, options: LoadOptions) {
+async function readProject(source: FileSource, root: string, options: LoadOptions): Promise<DesignFile[]> {
   const wanted = source.files
     .filter((f) => f.path.startsWith(root) && PROJECT_FILE.test(f.path.slice(root.length)))
     .slice(0, MAX_FILES)
   const total = wanted.reduce((sum, f) => sum + f.size, 0)
   if (total > MAX_BYTES) throw new Error('This LibrePCB project is too large to draw in the browser.')
-  const files: Record<string, ArrayBuffer> = {}
+  const files: DesignFile[] = []
   let next = 0
   let done = 0
   const pull = async () => {
     while (next < wanted.length) {
       const file = wanted[next++]
-      files[file.path] = await source.read(file.path, { signal: options.signal })
+      files.push({
+        name: file.path.slice(root.length),
+        bytes: await source.read(file.path, { signal: options.signal }),
+      })
       options.onProgress?.(++done / wanted.length, 'Downloading the project')
     }
   }
@@ -64,15 +53,43 @@ async function readProject(source: FileSource, root: string, options: LoadOption
   return files
 }
 
-function loadProject(source: FileSource, root: string, options: LoadOptions) {
-  return once(`librepcb@${VERSION}|${source.id}|${root}`, async () => {
-    const files = await readProject(source, root, options)
-    return worker.call<LibrePcbRender>(
-      'project',
-      { files, root },
-      { signal: options.signal, onProgress: (message) => options.onProgress?.(null, message) },
-    )
-  })
+// The project's boards in the order boards/boards.lp lists them, then any it doesn't.
+async function boardsOf(source: FileSource, root: string, signal?: AbortSignal) {
+  const found = source.files
+    .map((f) => f.path)
+    .filter((p) => p.startsWith(root) && BOARD_FILE.test(p.slice(root.length)))
+    .map((p) => p.slice(root.length))
+    .sort()
+  const index = source.byPath.get(`${root}boards/boards.lp`)
+  if (!index || found.length < 2) return found
+  const text = new TextDecoder().decode(await source.read(index.path, { signal }))
+  const listed = [...text.matchAll(/\(board\s+"([^"]+)"\)/g)].map((m) => m[1]).filter((p) => found.includes(p))
+  return [...new Set([...listed, ...found])]
+}
+
+async function openProject(
+  source: FileSource,
+  key: string,
+  root: string,
+  entry: string | null,
+  options: LoadOptions,
+): Promise<LibrePcbOpened> {
+  const boards = await boardsOf(source, root, options.signal)
+  const board =
+    (options.board && boards.includes(options.board) ? options.board : null) ??
+    (entry && boards.includes(entry) ? entry : (boards[0] ?? null))
+  const design = await readDesign(
+    'librepcb',
+    `${READER}|${key}|${board ?? ''}`,
+    () => readProject(source, root, options),
+    {
+      title: root.replace(/\/$/, '').split('/').pop() || 'LibrePCB project',
+      signal: options.signal,
+      onProgress: (message) => options.onProgress?.(null, message),
+      params: board ? { board } : {},
+    },
+  )
+  return { design, kind: 'project', boards, board, entry }
 }
 
 function projectRoot(files: HurtFile[]) {
@@ -87,16 +104,15 @@ export async function loadLibrePcb(
   file: HurtFile,
   options: LoadOptions = {},
 ): Promise<LibrePcbOpened | null> {
+  const key = `${source.id}|${file.path}`
   if (file.ext === 'lppz') {
     const { source: inner } = await archiveSource(source, file.path, {
       signal: options.signal,
       onProgress: (loaded, total) => options.onProgress?.(total ? loaded / total : null, 'Downloading'),
     })
-    return { render: await loadProject(inner, projectRoot(inner.files), options), entry: null }
+    return openProject(inner, key, projectRoot(inner.files), null, options)
   }
-  if (file.ext === 'lpp') {
-    return { render: await loadProject(source, file.dir ? `${file.dir}/` : '', options), entry: null }
-  }
+  if (file.ext === 'lpp') return openProject(source, key, file.dir ? `${file.dir}/` : '', null, options)
   const bytes = await source.read(file.path, {
     signal: options.signal,
     onProgress: (loaded, total) => options.onProgress?.(total ? loaded / total : null, 'Downloading'),
@@ -105,11 +121,13 @@ export async function loadLibrePcb(
   if (PROJECT_ROOT.test(head)) {
     const parts = file.path.split('/')
     const root = parts.length > 3 ? `${parts.slice(0, -3).join('/')}/` : ''
-    return { render: await loadProject(source, root, options), entry: file.path }
+    return openProject(source, `${source.id}|${root}`, root, file.path.slice(root.length), options)
   }
-  if (!ELEMENT_ROOT.test(head)) return null
-  const render = await once(`librepcb@${VERSION}|${source.id}|${file.path}`, () =>
-    worker.call<LibrePcbRender>('element', { bytes }, { signal: options.signal }),
-  )
-  return { render, entry: null }
+  const element = ELEMENT_ROOT.exec(head)
+  if (!element) return null
+  const design = await readDesign('librepcb', `${READER}|${key}`, async () => [{ name: file.name, bytes }], {
+    title: file.name,
+    signal: options.signal,
+  })
+  return { design, kind: element[1] === 'symbol' ? 'symbol' : 'package', boards: [], board: null, entry: null }
 }

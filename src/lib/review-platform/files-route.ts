@@ -66,16 +66,29 @@ export async function submissionRepo(
 export const missing = (files: RepoFiles): string => `Couldn't read this repository from ${files.site}.`
 
 /**
- * The conversion a `convert` or `converted` request names, checked the way Fabricate checks it: the file must be a convertible model in the repository as it stands, and the page must have loaded that same commit – a model converted from an older one would not be the one the reviewer is looking at.
+ * The file a request to FART names, checked the way Fabricate checks it: it must be one the action `accepts` in the repository as it stands, and the page must have loaded that same commit – a result from an older one would not be for the file the reviewer is looking at.
  */
-export async function conversionFor(files: RepoFiles, query: URLSearchParams): Promise<ModelConversion | NextResponse> {
+export async function snapshotFile(
+	files: RepoFiles,
+	query: URLSearchParams,
+	{ accepts, refusal, verb }: { accepts(path: string): boolean; refusal: string; verb: string },
+): Promise<{ path: string; repo: string; sha: string } | NextResponse> {
 	const path = query.get("path") ?? ""
 	const sha = query.get("sha") ?? ""
 	const snapshot = await files.snapshot()
 	if (!snapshot) return filesError(missing(files), 404)
-	if (!isConvertible(path) || !snapshot.files.some(file => file.path === path))
-		return filesError("That file can't be converted.", 422)
+	if (!accepts(path) || !snapshot.files.some(file => file.path === path)) return filesError(refusal, 422)
 	if (snapshot.sha !== sha)
-		return filesError("The repository changed since this page loaded. Reload it to convert the latest version.", 409)
-	return new ModelConversion(snapshot.repo, sha, path)
+		return filesError(`The repository changed since this page loaded. Reload it to ${verb} the latest version.`, 409)
+	return { path, repo: snapshot.repo, sha }
+}
+
+/** The conversion a `convert` or `converted` request names. */
+export async function conversionFor(files: RepoFiles, query: URLSearchParams): Promise<ModelConversion | NextResponse> {
+	const file = await snapshotFile(files, query, {
+		accepts: isConvertible,
+		refusal: "That file can't be converted.",
+		verb: "convert",
+	})
+	return file instanceof NextResponse ? file : new ModelConversion(file.repo, file.sha, file.path)
 }

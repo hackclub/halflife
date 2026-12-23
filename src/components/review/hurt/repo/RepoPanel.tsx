@@ -1,14 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { FileSource, HurtFile } from '../types'
-import { loadCommits, type RepoEndpoints } from '../core/api'
+import { loadCommits, loadDates, type RepoEndpoints } from '../core/api'
 import { useLoad } from '../core/useLoad'
 import { useSizeVersion } from '../core/source'
-import { formatBytes, plural, relativeTime } from '../core/format'
+import { age, formatBytes, plural } from '../core/format'
 import { useCopied } from '../core/useCopied'
 import { ToolButton } from '../ui/parts'
 import HurtIcon, { type HurtIconName } from '../ui/HurtIcon'
 import Viewer from '../viewers/Viewer'
 import { kindIcon, kindLabel } from '../explorer/icons'
+import { useEscape } from '../ui/useEscape'
 
 const FIND_LIMIT = 20
 const TYPE_LIMIT = 8
@@ -82,6 +83,12 @@ export default function RepoPanel({
   const file = source.byPath.get(path)
   const dir = file ? file.dir : path
   const listing = useMemo(() => (file ? null : listDir(source.files, dir)), [source, dir, file])
+  const loaded = useLoad(
+    async ({ signal }) => (file ? null : loadDates(endpoints, dir, signal)),
+    [endpoints.dates, dir, !file],
+  )
+  const dates = loaded.status === 'ready' ? loaded.value : null
+  const dated = loaded.status === 'loading' || !!dates?.size
   const parts = path ? path.split('/') : []
   const [copied, copy] = useCopied()
 
@@ -143,12 +150,13 @@ export default function RepoPanel({
               {bar}
               {listing && (listing.folders.length > 0 || listing.files.length > 0) ? (
                 <>
-                  <div className="hurt-repo__table">
+                  <div className={dated ? 'hurt-repo__table is-dated' : 'hurt-repo__table'}>
                     {dir ? (
                       <div className="hurt-repo__columns" aria-hidden="true">
                         <span>Name</span>
                         <span>Type</span>
                         <span>Size</span>
+                        {dated && <span>Last commit</span>}
                       </div>
                     ) : (
                       <LatestCommit endpoints={endpoints} />
@@ -174,6 +182,7 @@ export default function RepoPanel({
                         <HurtIcon name="folder" className="hurt-repo__folder" />
                         <span className="hurt-repo__name">{name}</span>
                         <span className="hurt-repo__kind">Folder</span>
+                        <CommitDate date={dates?.get(name.split('/')[0])} />
                       </button>
                     ))}
                     {listing.files.map((f) => (
@@ -187,6 +196,7 @@ export default function RepoPanel({
                         <span className="hurt-repo__name">{f.name}</span>
                         <span className="hurt-repo__kind">{kindLabel(f)}</span>
                         <span className="hurt-repo__size">{f.kind === 'submodule' ? 'link' : formatBytes(f.size)}</span>
+                        <CommitDate date={dates?.get(f.name)} />
                       </button>
                     ))}
                   </div>
@@ -203,6 +213,15 @@ export default function RepoPanel({
         </div>
       </div>
     </div>
+  )
+}
+
+function CommitDate({ date }: { date?: string }) {
+  if (!date) return null
+  return (
+    <time className="hurt-repo__date" dateTime={date} title={new Date(date).toLocaleString('en-US')}>
+      {age(date)}
+    </time>
   )
 }
 
@@ -301,7 +320,7 @@ function LatestCommit({ endpoints }: { endpoints: RepoEndpoints }) {
         {latest.message.split('\n')[0]}
       </span>
       <span>
-        {latest.sha.slice(0, 7)} · {relativeTime(latest.date)}
+        {latest.sha.slice(0, 7)} · {age(latest.date)}
       </span>
       <span className="hurt-repo__count">
         <HurtIcon name="clock" />
@@ -317,6 +336,10 @@ function FindFile({ source, onOpen, hotkey }: { source: FileSource; onOpen: (pat
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [open, setOpen] = useState(false)
+  useEscape(open, () => {
+    setQuery('')
+    input.current?.blur()
+  })
   const needle = query.trim().toLowerCase()
   const matches = useMemo(
     () => (needle ? source.files.filter((f) => f.path.toLowerCase().includes(needle)).slice(0, FIND_LIMIT) : []),
@@ -349,10 +372,6 @@ function FindFile({ source, onOpen, hotkey }: { source: FileSource; onOpen: (pat
       const step = event.key === 'ArrowDown' ? 1 : -1
       setActive((i) => Math.max(0, Math.min(matches.length - 1, i + step)))
     } else if (event.key === 'Enter') go(matches[active])
-    else if (event.key === 'Escape') {
-      setQuery('')
-      event.currentTarget.blur()
-    }
   }
 
   return (

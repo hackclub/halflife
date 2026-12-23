@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, use } from "react"
+import type { AiDeflation } from "@/components/review/AiDeflation"
 import { type ExperienceResult, useExperienceCheck } from "@/components/review/ExperienceCheck"
 import { JournalHoursTab } from "@/components/review/JournalHoursTab"
 import { SubmissionTab } from "@/components/review/SubmissionTab"
@@ -10,11 +11,13 @@ const noSaves = (): void => undefined
 
 /** The review screen's own Journal & hours tab, on the hand-in behind this approval: deflations show, and change until T2 sends it on (see `canAdjustHours`). */
 function T2Journal({
+	ai,
 	experience,
 	hidden,
 	review,
 	viewer,
 }: {
+	ai?: AiDeflation
 	experience: ExperienceResult
 	hidden: boolean
 	review: Promise<ReviewDetail | null>
@@ -24,6 +27,7 @@ function T2Journal({
 	if (!detail) return <p className="field__hint">Couldn&rsquo;t read this hand-in&rsquo;s journal.</p>
 	return (
 		<JournalHoursTab
+			ai={ai}
 			detail={detail}
 			entrySaving={noSaves}
 			experience={experience}
@@ -70,12 +74,14 @@ function T2Submission({
 
 /** T2's Submission and Journal & hours tabs, each mounted the first time it is opened and kept after. */
 export function T2HandInTabs({
+	ai,
 	opened,
 	review,
 	submissionId,
 	tab,
 	viewer,
 }: {
+	ai?: AiDeflation
 	opened: ReadonlySet<string>
 	review: Promise<ReviewDetail | null>
 	submissionId: string
@@ -102,7 +108,7 @@ export function T2HandInTabs({
 			{opened.has("journal") ? (
 				<div className="unified__panel unified__journal" hidden={tab !== "journal"}>
 					<Suspense fallback={<p className="field__hint">Loading the journal…</p>}>
-						<T2Journal experience={experience} hidden={tab !== "journal"} review={review} viewer={viewer} />
+						<T2Journal ai={ai} experience={experience} hidden={tab !== "journal"} review={review} viewer={viewer} />
 					</Suspense>
 				</div>
 			) : null}
