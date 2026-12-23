@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
 import { fail } from "@/lib/api"
 import { type AuthedContext, withPermission } from "@/lib/guards"
+import { isProxiedMediaUrl } from "@/lib/media-hosts"
 import { Permission } from "@/lib/permissions"
 import { rateLimited } from "@/lib/rate-limit"
-import { isProxiedMediaUrl } from "@/lib/review-platform/offline"
 
 export const dynamic = "force-dynamic"
 

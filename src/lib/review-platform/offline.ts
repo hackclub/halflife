@@ -3,30 +3,8 @@ import { readdir, stat } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 
 /**
- * Server helpers for offline reviews (`/reviews/offline`): which pictures and videos the media proxy may fetch, and which build files a reviewer's browser keeps so the review screen still runs with no connection.
+ * Server helpers for offline reviews (`/reviews/offline`): which build files a reviewer's browser keeps so the review screen still runs with no connection.
  */
-
-/**
- * Hosts the offline media proxy (`/api/reviews/media`) reads from.
- *
- * Only Hack Club's own asset hosts: Half Life's bucket, whose objects are public but are not served with CORS headers, so a browser cannot keep a copy of them itself; and Lapse's delivery hosts, whose CORS only names the production origin. A fixed list rather than whatever a journal links to, so the proxy can never be pointed at an internal address.
- */
-const PROXY_HOSTS: readonly RegExp[] = Object.freeze([
-	/^([a-z0-9-]+\.)*hackclub-assets\.com$/,
-	/^lookout\.hackclub\.com$/,
-])
-
-export function isProxiedMediaUrl(raw: string): boolean {
-	let url: URL
-	try {
-		url = new URL(raw)
-	} catch {
-		return false
-	}
-	if (url.protocol !== "https:" || url.username || url.password || url.port) return false
-	const uploadHost = process.env.NEXT_PUBLIC_UPLOAD_HOST?.trim().toLowerCase()
-	return PROXY_HOSTS.some(host => host.test(url.hostname)) || (Boolean(uploadHost) && url.hostname === uploadHost)
-}
 
 // The build's code, styles, fonts and wasm, and its small pictures. The big pictures in `static/media` are the landing page's, which the review screen never shows.
 const KEPT_EXTENSIONS = /\.(js|mjs|css|wasm|woff2?|ttf|json|svg)$/i
