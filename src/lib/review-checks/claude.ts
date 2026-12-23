@@ -9,6 +9,9 @@ export const CHECK_MODEL = "claude-opus-5-5"
 /** A long journal or recording can take Claude minutes to answer. */
 const TIMEOUT_MS = 600_000
 
+/** Refused, at a limit, or the proxy is down, as it is for a moment on each of Fabricate's deploys. Not 504: that is one call taking too long. */
+const UNAVAILABLE: ReadonlySet<number> = new Set([401, 403, 429, 502, 503, 529])
+
 /** Claude can't be reached or won't take more for now, so nothing about the project is at fault and the job tries again on its next run. */
 export class ClaudeUnavailableError extends Error {
 	constructor(message: string) {
@@ -83,7 +86,7 @@ export async function askClaude<T>({
 			throw new ClaudeUnavailableError(`Claude can't be reached: ${preview(err.message, 200)}`)
 		if (err instanceof Anthropic.APIError) {
 			const said = `${err.status ?? ""} ${preview(err.message, 300)}`.trim()
-			if (err.status === 401 || err.status === 403 || err.status === 429 || err.status === 529)
+			if (typeof err.status === "number" && UNAVAILABLE.has(err.status))
 				throw new ClaudeUnavailableError(`Claude refused: ${said}`)
 			throw new Error(`Claude failed: ${said}`, { cause: err })
 		}
