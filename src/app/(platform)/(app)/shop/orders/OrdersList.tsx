@@ -131,7 +131,9 @@ export function OrdersList({ orders }: { orders: ShopOrderPublic[] }) {
 									{order.deliveryPreference === "GRANT_CARD" ? (
 										<p>
 											You asked for a grant card instead of shipping.
-											{order.grantCardIssuedAt && (
+											{order.grantCardStatus === "CANCELED" && " That card was cancelled."}
+											{order.grantCardStatus === "RETURNED" && " You returned that card."}
+											{order.grantCardStatus === "ISSUED" && order.grantCardIssuedAt && (
 												<>
 													{" "}
 													Issued {when(order.grantCardIssuedAt)} –{" "}

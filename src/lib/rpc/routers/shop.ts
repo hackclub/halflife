@@ -165,6 +165,8 @@ export const shopRouter = {
 			page.items.length === 0
 				? []
 				: await db.orm.public.HcbShopGrantCard.where(card => card.shopOrderId.in(page.items.map(row => row.id)))
+						// Oldest first, so the latest attempt is the one the map keeps.
+						.orderBy([card => card.createdAt.asc(), card => card.id.asc()])
 						.select("hcbCardGrantId", "issuedAt", "shopOrderId", "status")
 						.all()
 		const byOrder = new Map(cards.map(card => [card.shopOrderId, card] as const))

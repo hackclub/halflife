@@ -1,4 +1,5 @@
 import type { Models } from "@/app/generated/prisma8/contract.d"
+import { HcbGrantCardStatus } from "@/lib/enums"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
 import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
@@ -17,7 +18,7 @@ export interface ShopOrderPublic {
 	grantCardIssuedAt: Date | null
 	/** The grant card's own status alongside its issue date, so a maker can tell issued from still-preparing. Null with no card. */
 	grantCardStatus: Models.public_HcbShopGrantCard["status"] | null
-	/** The public HCB page for this order's grant card, when HCB issued one. Null until then. */
+	/** The public HCB page for this order's grant card while the card stands. Null before it is issued, and once it is cancelled or returned. */
 	grantCardUrl: string | null
 	heldAt: Date | null
 	holdReason: string | null
@@ -119,7 +120,10 @@ export function toShopOrderPublic(
 		fulfillmentUpdatedAt: parseNullableTimestamp(row.fulfillmentUpdatedAt),
 		grantCardIssuedAt: grantCard ? parseNullableTimestamp(grantCard.issuedAt) : null,
 		grantCardStatus: grantCard?.status ?? null,
-		grantCardUrl: grantCard?.hcbCardGrantId ? hcbGrantUrl(grantCard.hcbCardGrantId) : null,
+		grantCardUrl:
+			grantCard?.hcbCardGrantId && grantCard.status === HcbGrantCardStatus.ISSUED
+				? hcbGrantUrl(grantCard.hcbCardGrantId)
+				: null,
 		heldAt: parseNullableTimestamp(row.heldAt),
 		placedAt: parseDbTimestamp(row.placedAt),
 		rejectedAt: parseNullableTimestamp(row.rejectedAt),
