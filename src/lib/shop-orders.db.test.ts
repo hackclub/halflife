@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { HcbGrantCardStatus, ShopDeliveryPreference } from "@/lib/enums"
+import { HcbGrantCardStatus, ShopDeliveryPreference, ShopFulfillmentStage, ShopPurchaseStatus } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { getShopOrdersFor, purchase } from "@/lib/shop"
+import { createShopPurchase, updateShopPurchase } from "@/lib/shop-purchase-admin"
 
 /**
  * Runs only against a throwaway `*_e2e` database.
@@ -13,6 +14,7 @@ const suffix = Math.random().toString(36).slice(2, 8)
 const email = `shop-orders-${suffix}@example.com`
 const userId = `shop-orders-user-${suffix}`
 const itemId = `shop-orders-item-${suffix}`
+const vendorId = `shop-orders-vendor-${suffix}`
 
 const placeOrder = (deliveryPreference: ShopDeliveryPreference, idempotencyKey: string | null = null) =>
 	db.orm.public.ShopOrder.create({
@@ -26,6 +28,9 @@ const placeOrder = (deliveryPreference: ShopDeliveryPreference, idempotencyKey: 
 		userId,
 	})
 
+const stageOf = async (id: string): Promise<ShopFulfillmentStage> =>
+	(await db.orm.public.ShopOrder.whereUnique({ id }).select("fulfillmentStage").firstOrThrow()).fulfillmentStage
+
 describe.skipIf(!scratch)("shop orders", () => {
 	beforeAll(async () => {
 		await db.orm.public.User.create({ email, id: userId })
@@ -33,6 +38,8 @@ describe.skipIf(!scratch)("shop orders", () => {
 	})
 
 	afterAll(async () => {
+		await db.orm.public.ShopOrderPurchase.where({ vendorId }).deleteAndCount()
+		await db.orm.public.ShopVendor.where({ id: vendorId }).deleteAndCount()
 		await db.orm.public.HcbShopGrantCard.where({ email }).deleteAndCount()
 		await db.orm.public.ShopOrder.where({ userId }).deleteAndCount()
 		await db.orm.public.ShopItem.where({ id: itemId }).deleteAndCount()
@@ -69,5 +76,46 @@ describe.skipIf(!scratch)("shop orders", () => {
 		expect((await purchase(userId, itemId, 1, ShopDeliveryPreference.SHIP, key)).id).toBe(order.id)
 		const other = await purchase(userId, itemId, 1, ShopDeliveryPreference.GRANT_CARD, key).catch(String)
 		expect(other).toContain("other delivery choice")
+	})
+
+	test("saving a vendor order again leaves a corrected stage alone until its status changes", async () => {
+		await db.orm.public.ShopVendor.create({ id: vendorId, name: "Vendor", slug: vendorId })
+		const actor = { email, id: userId }
+		const order = await placeOrder(ShopDeliveryPreference.SHIP)
+		const added = await placeOrder(ShopDeliveryPreference.SHIP)
+		const lines = [{ quantity: 1, shopOrderId: order.id }]
+		const bought = await createShopPurchase(
+			{
+				costCents: null,
+				currency: null,
+				deliveredAt: null,
+				lines,
+				note: "",
+				orderedAt: null,
+				status: ShopPurchaseStatus.PLACED,
+				trackingCarrier: "",
+				trackingNumber: "",
+				vendorId,
+				vendorOrderRef: "",
+				vendorUrl: null,
+			},
+			actor,
+		)
+		const id = bought?.id ?? ""
+		expect(await stageOf(order.id)).toBe(ShopFulfillmentStage.ORDERED)
+
+		await db.orm.public.ShopOrder.where({ id: order.id }).updateFirst({
+			fulfillmentStage: ShopFulfillmentStage.UNFULFILLED,
+		})
+		await updateShopPurchase(
+			id,
+			{ lines: [...lines, { quantity: 1, shopOrderId: added.id }], note: "typo", status: ShopPurchaseStatus.PLACED },
+			actor,
+		)
+		expect(await stageOf(order.id)).toBe(ShopFulfillmentStage.UNFULFILLED)
+		expect(await stageOf(added.id)).toBe(ShopFulfillmentStage.ORDERED)
+
+		await updateShopPurchase(id, { status: ShopPurchaseStatus.SHIPPED }, actor)
+		expect(await stageOf(order.id)).not.toBe(ShopFulfillmentStage.UNFULFILLED)
 	})
 })

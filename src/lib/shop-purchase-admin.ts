@@ -243,10 +243,14 @@ export async function updateShopPurchase(id: string, input: ShopPurchaseUpdate, 
 				})
 		}
 		if (Object.keys(update).length > 0) await tx.orm.public.ShopOrderPurchase.where({ id }).updateFirst(update)
+		// The form sends the status on every save, so an unchanged one moves only the orders just added. Moving the rest again would undo a stage staff have since corrected.
+		const status = input.status ?? before.status
+		const covered = new Set(before.lines.map(line => line.shopOrderId))
+		const orderIds = (input.lines ?? before.lines).map(line => line.shopOrderId)
 		return advanceOrdersForPurchase(
 			tx,
-			input.status ?? before.status,
-			(input.lines ?? before.lines).map(line => line.shopOrderId),
+			status,
+			status === before.status ? orderIds.filter(orderId => !covered.has(orderId)) : orderIds,
 			actor.id,
 		)
 	})
