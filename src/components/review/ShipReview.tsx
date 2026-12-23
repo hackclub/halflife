@@ -267,6 +267,7 @@ function ShipReviewInner({
 					experience={experience}
 					hidden={tab !== "deflation"}
 					mine={mine}
+					queueQuery={queueQuery}
 					viewer={viewer}
 				/>
 

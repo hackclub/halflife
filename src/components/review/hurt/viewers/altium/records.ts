@@ -1,8 +1,6 @@
 import { isCfb, openCfb, type Cfb } from '../../core/cfb'
-import { pathPoints, type EasyEdaVisualBounds, type EasyEdaVisualPrimitive } from '../easyeda/visual'
 
 export type Props = Map<string, string>
-export type Primitive = EasyEdaVisualPrimitive
 export interface Point {
   x: number
   y: number
@@ -108,30 +106,4 @@ export function pcbLength(props: Props, key: string, fallback = 0) {
   if (/mm$/i.test(raw)) return n / 0.0254
   if (/mil$/i.test(raw)) return n
   return n / 10000
-}
-
-export function boundsOf(primitives: Primitive[], extra: Point[] = []): EasyEdaVisualBounds | null {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  const add = (x: number, y: number, pad = 0) => {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return
-    minX = Math.min(minX, x - pad)
-    minY = Math.min(minY, y - pad)
-    maxX = Math.max(maxX, x + pad)
-    maxY = Math.max(maxY, y + pad)
-  }
-  for (const p of primitives) {
-    if (p.kind === 'polyline') for (const pt of p.points) add(pt.x, pt.y, p.strokeWidth / 2)
-    else if (p.kind === 'path') for (const pt of p.points ?? pathPoints(p.path)) add(pt.x, pt.y, p.strokeWidth / 2)
-    else if (p.kind === 'circle') add(p.cx, p.cy, p.r)
-    else if (p.kind === 'rect') {
-      add(p.x, p.y)
-      add(p.x + p.width, p.y + p.height)
-    } else if (p.kind === 'text') add(p.x, p.y, p.size / 2)
-  }
-  for (const pt of extra) add(pt.x, pt.y)
-  if (!Number.isFinite(minX)) return null
-  return { minX, minY, maxX, maxY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) }
 }

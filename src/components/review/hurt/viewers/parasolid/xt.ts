@@ -7,6 +7,8 @@ const NULL_REAL = -3.14158e13
 const MAX_NODES = 5_000_000
 const MAX_FIELDS = 255
 const VARIABLE = -1
+const BASE_VERSION = 13006
+const ADDED_IN_BASE: Record<number, string[]> = { 80: ['field_names'] }
 
 export class XtError extends Error {}
 
@@ -232,11 +234,12 @@ function readField(input: Input): XtField {
   return { name, type, transmitted, count: elements === 1 ? VARIABLE : elements }
 }
 
-function readDefinition(input: Input, type: number, embedded: boolean) {
+function readDefinition(input: Input, type: number, embedded: boolean, older: boolean) {
   const known = base().get(type)
   if (!embedded) {
     if (!known) throw new XtError(`This Parasolid file uses an unknown node type ${type}.`)
-    return known
+    const added = older ? ADDED_IN_BASE[type] : undefined
+    return added ? { name: known.name, fields: known.fields.filter((f) => !added.includes(f.name)) } : known
   }
   if (!known) {
     const count = input.byte()
@@ -315,12 +318,13 @@ function readFields(input: Input, fields: XtField[], length: number) {
 function parse(input: Input, modeller: string, schema: string, embedded: boolean): XtModel {
   const nodes = new Map<number, XtNode>()
   const definitions = new Map<number, { name: string; fields: XtField[] }>()
+  const older = !embedded && Number(/_(\d+)$/.exec(schema)?.[1] ?? BASE_VERSION) < BASE_VERSION
   while (!input.done() && nodes.size < MAX_NODES) {
     const type = input.short()
     if (type === TERMINATOR) break
     let definition = definitions.get(type)
     if (!definition) {
-      definition = readDefinition(input, type, embedded)
+      definition = readDefinition(input, type, embedded, older)
       definitions.set(type, definition)
     }
     const length = definition.fields.some((f) => f.count === VARIABLE) ? input.int() : 0

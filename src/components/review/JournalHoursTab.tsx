@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { AdjustableJournal } from "@/components/review/AdjustHours"
+import { DesignJournal } from "@/components/review/DesignJournal"
 import type { EntrySave } from "@/components/review/EntryReview"
 import { ExperienceCheck, type ExperienceResult } from "@/components/review/ExperienceCheck"
 import { formatDuration } from "@/components/review/format"
@@ -32,6 +33,7 @@ export function JournalHoursTab({
 	experience,
 	hidden,
 	mine,
+	queueQuery = "",
 	viewer,
 }: {
 	detail: ReviewDetail
@@ -39,6 +41,7 @@ export function JournalHoursTab({
 	experience: ExperienceResult | null
 	hidden: boolean
 	mine: boolean
+	queueQuery?: string
 	viewer: ReviewViewer
 }) {
 	const runtime = useReviewRuntime()
@@ -181,6 +184,7 @@ export function JournalHoursTab({
 							onSaving={entrySaving}
 						/>
 					)}
+					{detail.design ? <DesignJournal design={detail.design} queueQuery={queueQuery} /> : null}
 				</div>
 			</div>
 		</div>

@@ -33,6 +33,7 @@
 			"!src/app/(review)/styles",
 			"!src/components/review/hurt",
 			".impeccable/**",
+			"!.impeccable/hook.*.json",
 			".github/**",
 			"prisma/**",
 			"!prisma/migrations",

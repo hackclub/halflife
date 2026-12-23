@@ -13,7 +13,7 @@ const PDF_DATA = (filename: string) => {
   return dir && /^[A-Za-z0-9._-]+$/.test(filename) ? `/api/reviews/assets/pdfjs/${dir}/${filename}` : null
 }
 
-class PdfData {
+export class PdfData {
   async fetch({ filename }: { kind: string; filename: string }) {
     const url = PDF_DATA(filename)
     if (!url) throw new Error(`pdf.js asked for ${filename}, which is not bundled.`)
@@ -23,7 +23,7 @@ class PdfData {
   }
 }
 
-async function pdfjs() {
+export async function pdfjs() {
   const lib = await import('pdfjs-dist')
   if (!lib.GlobalWorkerOptions.workerPort) {
     const workerUrl = '/api/reviews/assets/pdfjs/pdf.worker.min.mjs'

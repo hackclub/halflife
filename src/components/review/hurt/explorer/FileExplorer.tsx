@@ -6,7 +6,7 @@ import { readmeOnshapeLinks, type OnshapeLink } from '../core/onshape'
 import { usePrepStatus, useSniffVersion } from '../core/prefetch'
 import { useSizeVersion } from '../core/source'
 import HurtIcon from '../ui/HurtIcon'
-import { kindIcon, kindLabel } from './icons'
+import { kindIcon } from './icons'
 
 interface Folder {
   name: string
@@ -18,6 +18,7 @@ interface Folder {
 const SEARCH_LIMIT = 300
 const CAD_GROUP = '3D'
 const BEFORE_CAD = new Set(['Readme', 'Journal'])
+const FILE_EXTENSION = /(?<=.)(\.tar)?\.[^.]*$/i
 
 function buildTree(files: HurtFile[]) {
   const root: Folder = { name: '', path: '', folders: [], files: [] }
@@ -99,7 +100,7 @@ export default function FileExplorer({
   )
   const matches = found.slice(0, SEARCH_LIMIT)
 
-  const row = (file: HurtFile, depth: number, label?: string, subtitle?: string) => (
+  const row = (file: HurtFile, depth: number, label?: string) => (
     <FileRow
       key={`${file.path}|${label ?? ''}`}
       source={source}
@@ -108,7 +109,6 @@ export default function FileExplorer({
       sniffed={sniffed}
       depth={depth}
       label={label}
-      subtitle={subtitle}
       selected={selected === file.path}
       onSelect={select}
     />
@@ -203,7 +203,7 @@ export default function FileExplorer({
         {needle ? (
           matches.length > 0 ? (
             <>
-              {matches.map((f) => row(f, 0, undefined, f.dir || undefined))}
+              {matches.map((f) => row(f, 0))}
               {found.length > matches.length && (
                 <p className="hurt-note">
                   Showing {matches.length} of {found.length} matches. Narrow the search to see the rest.
@@ -221,9 +221,7 @@ export default function FileExplorer({
               return (
                 <section key={group.title} className="hurt-files__group">
                   <h3 className="hurt-files__title">{group.title}</h3>
-                  {group.files
-                    .filter((f) => all || !f.hidden)
-                    .map(({ file, label }) => row(file, 0, label, label ? undefined : file.dir || undefined))}
+                  {group.files.filter((f) => all || !f.hidden).map(({ file, label }) => row(file, 0, label))}
                   {group.title === CAD_GROUP && onshape.map((link) => <OnshapeRow key={link.url} link={link} />)}
                   {more > 0 && (
                     <button
@@ -308,7 +306,6 @@ const FileRow = memo(function FileRow({
   size,
   depth,
   label,
-  subtitle,
   selected,
   onSelect,
 }: {
@@ -318,29 +315,34 @@ const FileRow = memo(function FileRow({
   sniffed: number
   depth: number
   label?: string
-  subtitle?: string
   selected: boolean
   onSelect: (file: HurtFile) => void
 }) {
   const status = usePrepStatus(source, file.path)
+  const stem = file.name.replace(FILE_EXTENSION, '')
+  const pending = status === 'queued' || status === 'working'
+  const note = pending ? ' · not loaded yet' : status === 'failed' ? ' · failed to load' : ''
+  const sizeText = file.kind === 'submodule' ? 'link' : formatBytes(size)
   return (
     <button
       type="button"
-      className={`hurt-files__row${selected ? ' is-selected' : ''}${file.risky ? ' is-risky' : ''}`}
+      className={`hurt-files__row${selected ? ' is-selected' : ''}${file.risky ? ' is-risky' : ''}${pending ? ' is-pending' : ''}`}
       style={{ '--depth': depth } as React.CSSProperties}
       onClick={() => onSelect(file)}
-      title={file.path}
+      title={`${file.path} · ${sizeText}${note}`}
     >
       <HurtIcon name={kindIcon(file)} />
       <span className="hurt-files__name">
-        <span>{label ?? file.name}</span>
-        {subtitle && <span className="hurt-files__sub">{subtitle}</span>}
+        {label ? (
+          <span>{label}</span>
+        ) : (
+          <span className="hurt-files__file">
+            <span className="hurt-files__stem">{stem}</span>
+            <span className="hurt-files__ext">{file.name.slice(stem.length)}</span>
+          </span>
+        )}
       </span>
-      <span className="hurt-files__size">{file.kind === 'submodule' ? 'link' : formatBytes(size)}</span>
-      <span
-        className={`hurt-files__dot${status ? ` is-${status}` : ''}`}
-        title={status ? `Preparation: ${status}` : `${kindLabel(file)} file`}
-      />
+      <span className="hurt-files__size">{sizeText}</span>
     </button>
   )
 })

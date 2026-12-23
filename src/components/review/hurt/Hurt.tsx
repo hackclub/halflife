@@ -90,7 +90,7 @@ function Browser({
   const [panel, setPanel] = useState<'files' | 'repo' | 'changes'>('files')
   const [repoPath, setRepoPath] = useState('')
   const [sidebar, setSidebar] = useState(true)
-  const [sideWidth, setSideWidth] = useStoredWidth('hurt:side-width', 304)
+  const [sideWidth, setSideWidth] = useStoredWidth('hurt:side-width', 232)
   const [fullscreen, setFullscreen] = useState(false)
   const [rawKey, setRawKey] = useState<string | null>(null)
 
@@ -253,7 +253,7 @@ function Browser({
           <ResizeHandle
             edge="end"
             width={sideWidth}
-            min={224}
+            min={176}
             max={640}
             label="Resize file list"
             onResize={setSideWidth}

@@ -1,27 +1,25 @@
 import { isZip, openArchive, openZip, type Archive } from '../../core/archive'
-import {
-  buildEasyEdaProPcbVisual,
-  buildEasyEdaProSchematicVisual,
-  extractEasyEdaProArchive,
-  parseProDocument,
-  type ProArchive,
-  type ProDocument,
-  type ProRecord,
-} from './pro'
-import type { EasyEdaVisualDocument } from './visual'
+import { extractEasyEdaProArchive, parseProDocument, type ProArchive, type ProDocument, type ProRecord } from './pro'
 import { plural } from '../../core/format'
 import { isSqlite, openSqlite, type SqlValue } from './sqlite'
 
-export interface ExtraSheet {
+// A picture EasyEDA saved of a page, for pages that cannot be drawn from the file itself.
+export interface Preview {
   id: string
   label: string
-  build?: () => EasyEdaVisualDocument | null
-  image?: Blob
+  bytes: Uint8Array
+}
+
+// The footprints and symbols of a library file, each shown on its own.
+export interface LibraryItem {
+  key: string
+  name: string
 }
 
 export interface EasyEdaExtra {
   archive: ProArchive
-  sheets: ExtraSheet[]
+  previews: Preview[]
+  library?: { footprints: LibraryItem[]; symbols: LibraryItem[] }
   summary: string
 }
 
@@ -84,6 +82,19 @@ async function readEprj(bytes: Uint8Array): Promise<{ archive: ProArchive; symbo
   }
   for (const [uuid, list] of sheets)
     info.schematics.push({ uuid, name: names.get(uuid) ?? uuid, sheets: list.sort((a, b) => a.id - b.id) })
+  // Placed parts often name only their device; the device's attributes give its symbol, footprint and name.
+  const devices = new Map<string, Map<string, string>>()
+  for (const row of db.rows('attributes')) {
+    const device = String(row.device_uuid ?? '')
+    if (!device || typeof row.key !== 'string' || typeof row.value !== 'string') continue
+    let map = devices.get(device)
+    if (!map) devices.set(device, (map = new Map()))
+    map.set(row.key, row.value)
+  }
+  info.devices = devices
+  info.deviceSymbols = new Map(
+    [...devices].flatMap(([uuid, map]) => (map.get('Symbol') ? [[uuid, map.get('Symbol')!]] : [])),
+  )
   let symbols = 0
   for (const row of db.rows('components')) {
     const doc = parseProDocument(await decodeDataStr(row.dataStr).catch(() => ''))
@@ -92,6 +103,47 @@ async function readEprj(bytes: Uint8Array): Promise<{ archive: ProArchive; symbo
     if (row.docType === DOC_TYPE.SYMBOL) symbols++
   }
   return { archive, symbols }
+}
+
+// EasyEDA Pro 3 project databases keep their documents as opaque history records the viewer cannot read, but they can
+// hold a picture of each page, named in the project's structure.
+function readEprj2(bytes: Uint8Array): EasyEdaExtra {
+  const db = openSqlite(bytes)
+  let structure: Fields = {}
+  for (const row of db.rows('project_structures')) {
+    try {
+      structure = JSON.parse(String(row.structure)) as Fields
+    } catch {
+      continue
+    }
+  }
+  const titles = new Map<string, string>()
+  for (const [kind, group] of [
+    ['Schematic', structure.sheets],
+    ['PCB render', structure.pcbs],
+  ] as const)
+    for (const [uuid, entry] of Object.entries((group ?? {}) as Record<string, Fields>))
+      titles.set(uuid, `${kind} · ${String(entry?.title ?? entry?.name ?? uuid)}`)
+  const previews: Preview[] = []
+  for (const row of db.rows('project_images')) {
+    const data = typeof row.image_data === 'string' ? row.image_data : ''
+    if (!data) continue
+    try {
+      const bytes = Uint8Array.from(atob(data.replace(/^data:[^,]*,/, '')), (c) => c.charCodeAt(0))
+      previews.push({
+        id: `image:${String(row.uuid)}`,
+        label: titles.get(String(row.uuid)) ?? `Preview · ${String(row.uuid)}`,
+        bytes,
+      })
+    } catch {
+      continue
+    }
+  }
+  if (!previews.length)
+    throw new Error(
+      'This EasyEDA Pro 3 project keeps its boards and sheets in a form the viewer cannot read, and has no saved pictures of them.',
+    )
+  return { archive: emptyArchive(), previews, summary: plural(previews.length, 'preview') }
 }
 
 function parseEpru(text: string): EpruDoc[] {
@@ -170,7 +222,25 @@ function toV2(doc: EpruDoc, devices?: Map<string, Fields>): ProDocument {
           pad.padType === 'POLYGON'
             ? ['POLYGON', pad.path ?? []]
             : [pad.padType, pad.width, pad.height, pad.radius ?? 0],
+          [],
+          0,
+          0,
+          0,
+          d.plated === false ? 0 : 1,
         ])
+        break
+      case 'PAD_NET': {
+        let key: unknown[] = []
+        try {
+          key = JSON.parse(id) as unknown[]
+        } catch {
+          key = []
+        }
+        if (Array.isArray(key) && key.length >= 3) records.push(['PAD_NET', key[1], key[2], d.padNet])
+        break
+      }
+      case 'TEARDROP':
+        records.push(['FILL', id, 0, d.netName, d.layerId, 0, 0, d.path])
         break
       case 'FILL':
         records.push(['FILL', id, 0, d.netName, d.layerId, d.width, 0, d.path])
@@ -218,7 +288,26 @@ function toV2(doc: EpruDoc, devices?: Map<string, Fields>): ProDocument {
         records.push(['COMPONENT', id, 0, d.layerId, d.x, d.y, d.angle, d.attrs ?? {}])
         break
       case 'ATTR': {
-        records.push(['ATTR', id, 0, d.parentId, d.layerId, d.x, d.y, d.key, d.value])
+        records.push([
+          'ATTR',
+          id,
+          0,
+          d.parentId,
+          d.layerId,
+          d.x,
+          d.y,
+          d.key,
+          d.value,
+          d.keyVisible ? 1 : 0,
+          d.valueVisible ? 1 : 0,
+          d.fontFamily,
+          d.fontSize,
+          d.strokeWidth,
+          0,
+          0,
+          originOf(d.origin),
+          d.angle ?? 0,
+        ])
         const footprint = d.key === 'Device' ? devices?.get(String(d.value))?.Footprint : null
         if (typeof footprint === 'string' && footprint)
           records.push(['ATTR', `${id}:fp`, 0, d.parentId, d.layerId, d.x, d.y, 'Footprint', footprint])
@@ -434,7 +523,7 @@ async function readEpro2(zip: Archive): Promise<EasyEdaExtra> {
     converted.add(doc.uuid)
   }
   const byUuid = new Map(docs.map((d) => [d.uuid, d]))
-  const sheets: ExtraSheet[] = []
+  const previews: Preview[] = []
   for (const entry of zip.entries) {
     const uuid = /^IMAGE\/([^/]+)\.webp$/i.exec(entry.name)?.[1]
     if (!uuid || converted.has(uuid)) continue
@@ -446,37 +535,29 @@ async function readEpro2(zip: Archive): Promise<EasyEdaExtra> {
           ? `PCB render · ${doc.title || uuid}`
           : `Preview · ${doc?.title || uuid}`
     const data = await zip.read(entry).catch(() => null)
-    if (data) sheets.push({ id: `image:${uuid}`, label, image: new Blob([data as BlobPart], { type: 'image/webp' }) })
+    if (data) previews.push({ id: `image:${uuid}`, label, bytes: data.slice() })
   }
   const counts = [
     plural(archive.pcbs.size, 'PCB'),
     plural(archive.schematicSheets.size, 'sheet'),
-    plural(sheets.length, 'preview'),
+    plural(previews.length, 'preview'),
   ]
-  return { archive, sheets, summary: counts.filter((count) => !count.startsWith('0 ')).join(' · ') }
+  return { archive, previews, summary: counts.filter((count) => !count.startsWith('0 ')).join(' · ') }
 }
 
-function footprintSheet(doc: ProDocument, key: string, name: string): ExtraSheet {
-  return {
-    id: `footprint:${key}`,
-    label: `Footprint · ${name}`,
-    build: () => buildEasyEdaProPcbVisual(emptyArchive(), doc, name),
-  }
-}
-
-function symbolSheet(doc: ProDocument, key: string, name: string): ExtraSheet {
-  const placed: ProDocument = {
-    docType: 'SCH',
-    records: [
-      ['COMPONENT', 'symbol', '', 0, 0, 0, 0],
-      ['ATTR', 'symbol-ref', 'symbol', 'Symbol', key, 0, 0],
-    ],
-  }
-  return {
-    id: `symbol:${key}`,
-    label: `Symbol · ${name}`,
-    build: () => buildEasyEdaProSchematicVisual({ ...emptyArchive(), symbols: new Map([[key, doc]]) }, placed, name),
-  }
+// An EasyEDA Pro 3 library: the same line records as .epro2, in .elibu files.
+async function readElibz2(zip: Archive): Promise<EasyEdaExtra> {
+  const archive = emptyArchive()
+  const titles = new Map<string, string>()
+  for (const entry of zip.entries)
+    if (/\.elibu$/i.test(entry.name))
+      for (const doc of parseEpru(decoder.decode(await zip.read(entry).catch(() => undefined)))) {
+        if (doc.docType === 'FOOTPRINT') archive.footprints.set(doc.uuid, toV2(doc))
+        else if (doc.docType === 'SYMBOL') archive.symbols.set(doc.uuid, symbolToV2(doc))
+        else continue
+        if (doc.title) titles.set(doc.uuid, doc.title)
+      }
+  return library(archive, titles)
 }
 
 function attrValue(doc: ProDocument, key: string) {
@@ -486,14 +567,16 @@ function attrValue(doc: ProDocument, key: string) {
 }
 
 function library(archive: ProArchive, titles: Map<string, string>): EasyEdaExtra {
-  const sheets: ExtraSheet[] = []
-  for (const [key, doc] of archive.footprints)
-    sheets.push(footprintSheet(doc, key, titles.get(key) ?? attrValue(doc, 'Footprint') ?? key))
-  for (const [key, doc] of archive.symbols)
-    sheets.push(symbolSheet(doc, key, titles.get(key) ?? attrValue(doc, 'Symbol') ?? key))
+  const footprints = [...archive.footprints]
+    .slice(0, MAX_LIBRARY_SHEETS)
+    .map(([key, doc]) => ({ key, name: titles.get(key) ?? attrValue(doc, 'Footprint') ?? key }))
+  const symbols = [...archive.symbols]
+    .slice(0, Math.max(0, MAX_LIBRARY_SHEETS - footprints.length))
+    .map(([key, doc]) => ({ key, name: titles.get(key) ?? attrValue(doc, 'Symbol') ?? key }))
   return {
-    archive: emptyArchive(),
-    sheets: sheets.slice(0, MAX_LIBRARY_SHEETS),
+    archive: { ...emptyArchive(), footprints: archive.footprints, symbols: archive.symbols },
+    previews: [],
+    library: { footprints, symbols },
     summary: [
       archive.footprints.size && plural(archive.footprints.size, 'footprint'),
       archive.symbols.size && plural(archive.symbols.size, 'symbol'),
@@ -530,6 +613,8 @@ export async function readEasyEdaExtra(bytes: ArrayBuffer, ext: string, name: st
 async function readExtra(bytes: ArrayBuffer, ext: string, name: string): Promise<EasyEdaExtra | null> {
   const head = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 100))
   if (isSqlite(head)) {
+    const db = openSqlite(new Uint8Array(bytes))
+    if (db.has('project_structures') && db.rows('documents').next().done) return readEprj2(new Uint8Array(bytes))
     const { archive, symbols } = await readEprj(new Uint8Array(bytes))
     const summary = [
       plural(archive.pcbs.size, 'PCB'),
@@ -537,11 +622,12 @@ async function readExtra(bytes: ArrayBuffer, ext: string, name: string): Promise
       plural(archive.footprints.size, 'footprint'),
       plural(symbols, 'symbol'),
     ].join(' · ')
-    return { archive, sheets: [], summary }
+    return { archive, previews: [], summary }
   }
   if (isZip(head)) {
     const zip = openZip(bytes)
     if (zip.entries.some((e) => /\.epru$/i.test(e.name))) return readEpro2(zip)
+    if (zip.entries.some((e) => /\.elibu$/i.test(e.name))) return readElibz2(zip)
     if (ext !== 'elibz') return null
     const archive = await extractEasyEdaProArchive(bytes)
     return library(archive, await libraryTitles(zip))
