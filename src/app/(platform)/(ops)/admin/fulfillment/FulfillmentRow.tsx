@@ -316,7 +316,19 @@ export function FulfillmentRow({ filters, order }: Readonly<{ filters: string; o
 				<ManageSection title="Decision">
 					{active ? (
 						<>
-							{order.status === "ON_HOLD" ? <HoldReasonForm holdReason={order.holdReason} orderId={order.id} /> : null}
+							{order.status === "ON_HOLD" ? (
+								<>
+									<HoldReasonForm holdReason={order.holdReason} orderId={order.id} />
+									<div className="hl-order-actions">
+										<ActionButton
+											action={() => rpc.admin.shop.decideOrder({ action: "RELEASE_HOLD", id: order.id })}
+											confirm="Release this hold? The order goes back to pending and its hold reason is cleared."
+											label="Release hold"
+											pendingLabel="Releasing…"
+										/>
+									</div>
+								</>
+							) : null}
 							<OrderDecision orderId={order.id} />
 						</>
 					) : (
