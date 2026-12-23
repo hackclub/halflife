@@ -64,9 +64,13 @@ function bool(raw: string): boolean | undefined | "bad" {
 	return "bad"
 }
 
-/** A number as a spreadsheet writes it: `$1,250.00` is 1250. */
+/** Digits, with commas only between groups of three. */
+const SPREADSHEET_NUMBER = /^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/
+
+/** A number as a spreadsheet writes it: `$1,250.00` is 1250. Anything else is NaN, which the schema refuses: a bare `$` must not read as free, nor a decimal comma as a hundred times the cost. */
 function num(raw: string): number {
-	return Number(raw.trim().replaceAll(/[$,\s]/g, ""))
+	const text = raw.trim()
+	return SPREADSHEET_NUMBER.test(text) ? Number(text.replaceAll(/[$,\s]/g, "")) : Number.NaN
 }
 
 /**
