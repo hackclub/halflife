@@ -61,16 +61,15 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 		isFirstOpenWeekOfPhase && owedWeek && !(week.phase === "design" && designDeadlinePassed)
 			? `Week ${owedWeek.id} is still owed – you can still submit what you have${week.phase === "design" && designDeadlineShown ? ` until ${designDeadlineShown}` : ""}`
 			: null
-	// A week-extension grant on the first open week of a phase is how a late joiner's passed weeks were reopened
-	// (onboarding grants them, `grantLateJoinerWindows`), so the banner says so instead of leaving the reopened week unexplained.
+	// Onboarding reopens a late joiner's passed weeks and staff grant the same extension by hand, with nothing on the row to tell them apart, so the line is true of both.
 	const closes = weekClosesAtMs(week.id)
-	const lateLine =
+	const extendedLine =
 		isFirstOpenWeekOfPhase
 		&& weekExtension(week.id) === "week"
 		&& closes !== null
 		&& nowDate !== null
 		&& closes > nowDate.getTime()
-			? `You joined after this week closed, so it was reopened for you until ${formatDeadlineLocal(closes)} – its journal freezes then like everyone else's.`
+			? `This week was extended for you until ${formatDeadlineLocal(closes)} – its journal freezes then.`
 			: null
 
 	return (
@@ -101,8 +100,10 @@ export function WeekBanner({ week, index }: { week: Week; index: number }) {
 						{owedLine && (
 							<p className="mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug font-semibold sm:block">{owedLine}</p>
 						)}
-						{lateLine && (
-							<p className="mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug font-semibold sm:block">{lateLine}</p>
+						{extendedLine && (
+							<p className="mt-1 hidden max-w-[52ch] text-[0.8rem] leading-snug font-semibold sm:block">
+								{extendedLine}
+							</p>
 						)}
 					</div>
 					{/* Square, where the drawn scene was 5:4, and a size up from its 64/74 height: the painting sits inside its own canvas with a margin, so at the old height it read smaller than the scene it replaces. `sticker-shadow` rather than a plain drop, because a die-cut sticker is exactly what that shadow is for. */}
