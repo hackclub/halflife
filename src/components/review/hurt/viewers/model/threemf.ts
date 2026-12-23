@@ -60,6 +60,11 @@ export const THREEMF_MM: Record<string, number> = {
 }
 export const THREEMF_UNSUPPORTED = 'This 3MF file uses textures or materials the fast 3MF reader skips.'
 
+// Components can nest components, so a few hundred bytes can ask for millions of copies of one mesh.
+const MAX_INSTANCES = 50_000
+const MAX_TRIANGLES = 20_000_000
+const TOO_MANY = 'This 3MF file repeats its parts too many times to show.'
+
 const TAG = /<(\/?)(?:[\w.-]+:)?([\w.-]+)([^>]*)>/g
 const ATTR = /(?:[\w.-]+:)?([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 const MODEL_PART = /^3D\/.+\.model$/i
@@ -292,6 +297,8 @@ export function threeMfModel({ root, parts, slicer }: ThreeMfDocument) {
   const color = new Color()
   const linear = new Map<string[], Uint8Array>()
   let remap = new Int32Array(0)
+  let instances = 0
+  let copied = 0
   const hex = (style?: string) => (style ? color.setStyle(style.slice(0, 7), SRGBColorSpace).getHex() : 0xffffff)
   const find = (part: string, id: string) => {
     const named = parts.get(part) ?? [...parts].find(([name]) => name.toLowerCase() === part.toLowerCase())?.[1]
@@ -412,6 +419,8 @@ export function threeMfModel({ root, parts, slicer }: ThreeMfDocument) {
     top: string | null,
     component: string | null,
   ): ModelNode => {
+    copied += (object.mesh?.triangles.length ?? 0) / 3
+    if (++instances > MAX_INSTANCES || copied > MAX_TRIANGLES) throw new Error(TOO_MANY)
     const entry: ModelNode = { name: object.name, parts: [], children: [] }
     if (object.mesh) entry.children = meshNodes(object, world, filamentOf(top, component))
     else if (!open.has(object)) {
