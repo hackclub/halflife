@@ -36,6 +36,11 @@ export function EventScheduleManager({ events, timeZone }: { events: CalendarEve
 	const past =
 		today === null ? [] : events.filter(event => calendarDay(event.startsAt, viewerZone) < today).toReversed()
 
+	// Clearing deletes from the start of today in the programme's zone, which near midnight is not the day the list splits on, so the confirmation counts what the server will delete.
+	const clearable = now
+		? events.filter(event => calendarDay(event.startsAt, timeZone) >= calendarDay(now, timeZone))
+		: upcoming
+
 	const seriesCount = new Map<string, number>()
 	for (const event of events)
 		if (event.seriesId) seriesCount.set(event.seriesId, (seriesCount.get(event.seriesId) ?? 0) + 1)
@@ -63,10 +68,10 @@ export function EventScheduleManager({ events, timeZone }: { events: CalendarEve
 
 			<Panel
 				actions={
-					upcoming.length > 0 ? (
+					clearable.length > 0 ? (
 						<ActionButton
 							action={() => rpc.admin.clearEvents()}
-							confirm={`Delete all ${plural(upcoming.length, "upcoming event")}? This cannot be undone.`}
+							confirm={`Delete ${plural(clearable.length, "event")}, everything from today on in the programme's timezone (${timeZone})? This cannot be undone.`}
 							label="Clear all upcoming"
 							variant="danger"
 						/>
