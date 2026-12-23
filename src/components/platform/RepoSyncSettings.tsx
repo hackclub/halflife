@@ -406,7 +406,8 @@ function ReplacePrompt({
 				<span>
 					<span className="font-semibold">{displayRepo(repo)}</span> already has its own{" "}
 					<code className="hand">{files.join(" and ")}</code>. Turning on syncing replaces {them} with this
-					project&apos;s, and each sync after that does the same. The old version stays in the repo&apos;s history.
+					project&apos;s, and each sync after that does the same. The old{" "}
+					{files.length > 1 ? "versions stay" : "version stays"} in the repo&apos;s history.
 				</span>
 			</p>
 			<div className="flex flex-wrap gap-2">
