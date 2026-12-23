@@ -79,6 +79,38 @@ export async function decisionHours(
 	return { approvedHours, breakdown }
 }
 
+/**
+ * Record on each Hackatime link what this approval counted for it, so a later change to the approval's hours leaves out time tracked since (`asDecided` in `getHoursBreakdown`).
+ *
+ * A link whose time could not be measured is left without a record: the approval went out on hours set by hand, and its own figure is not one to pay later.
+ */
+export async function settleHackatimeLinks(
+	tx: DbOrTx,
+	themeProjectId: string,
+	phase: Phase,
+	breakdown: HoursBreakdown,
+): Promise<void> {
+	const settled =
+		!breakdown.hackatimeStale && !breakdown.hackatimeOverlapUnknown && !breakdown.hackatimePairOverlapUnknown
+	const counted = new Map(breakdown.hackatimeLinks.map(link => [link.id, link]))
+	const links = await tx.orm.public.HackatimeLink.where({ phase, themeProjectId })
+		.select("claimedSecondsAtReview", "hoursApproved", "id")
+		.all()
+	for (const { claimedSecondsAtReview, hoursApproved, id } of links) {
+		const link = counted.get(id)
+		if (!link) continue
+		const seconds = Math.round(link.claimedSeconds)
+		if (hoursApproved === null)
+			await tx.orm.public.HackatimeLink.where({ id }).updateFirst({ claimedSecondsAtReview: settled ? seconds : null })
+		// Work done after the reviewer's cut was counted on top of it, so it becomes part of the approved figure.
+		else if (settled && claimedSecondsAtReview !== null && seconds > claimedSecondsAtReview)
+			await tx.orm.public.HackatimeLink.where({ id }).updateFirst({
+				claimedSecondsAtReview: seconds,
+				hoursApproved: (link.approvedSeconds ?? 0) / 3600,
+			})
+	}
+}
+
 export async function acceptUnreviewedSessions(
 	tx: DbOrTx,
 	input: FinalizeInput,

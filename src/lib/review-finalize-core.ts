@@ -26,6 +26,7 @@ import {
 	assertDecisionStillOpen,
 	createSubmissionReview,
 	decisionHours,
+	settleHackatimeLinks,
 } from "@/lib/review-finalize-transaction"
 import type { DecidedValues, FinalizeInput, FinalizeOutcome } from "@/lib/review-finalize-types"
 import { type PublishedDecision, publishHeldApproval, publishReviewDecision } from "@/lib/review-publish"
@@ -141,7 +142,10 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 		}
 
 		// Accept every unreviewed session at its claimed hours, so the per-session numbers stay consistent with the frozen total. Only sessions in the snapshot: one created after it was never counted in the frozen total.
-		if (approving) await acceptUnreviewedSessions(tx, input, project.id, phase, snapshotAt)
+		if (approving) {
+			await acceptUnreviewedSessions(tx, input, project.id, phase, snapshotAt)
+			await settleHackatimeLinks(tx, project.id, phase, breakdown)
+		}
 
 		await createSubmissionReview(tx, input, decided, breakdown, goal, approving)
 

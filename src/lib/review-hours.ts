@@ -6,12 +6,14 @@ import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
-import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown } from "@/lib/hours"
+import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown, type HoursBreakdown } from "@/lib/hours"
 import { decisionRecordings } from "@/lib/hours-decision"
 import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
+import { round2 } from "@/lib/money"
 import { statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
 import db from "@/lib/prisma8"
+import { assertHackatimeCurrent } from "@/lib/review-finalize-computation"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 /**
@@ -26,6 +28,32 @@ function claimedAtReviewOf(
 	if ((links.find(link => link.id === id)?.cachedSeconds ?? null) === null) return null
 	const counted = breakdown?.hackatimeLinks.find(link => link.id === id)?.claimedSeconds
 	return counted === undefined ? null : Math.round(counted)
+}
+
+/** Rounding a link's seconds to the hours a reviewer sends can lift it by up to this, which is not a raise. */
+const ROUNDING_HOURS = 0.01
+
+/**
+ * Hackatime hours tracked since an approval that recorded no figure per link (one made before `settleHackatimeLinks`): what its links count now past the total it froze. Links the reviewer is setting now are their own figure, so they are left out.
+ */
+function hoursSinceApproval(
+	before: HoursBreakdown,
+	frozenHackatimeHours: number | null,
+	links: readonly { claimedSecondsAtReview: number | null; hoursApproved: number | null; id: string }[],
+	adjusted: readonly string[],
+): number {
+	if (frozenHackatimeHours === null) return 0
+	const unrecorded = new Set(
+		links
+			.filter(
+				link => link.hoursApproved === null && link.claimedSecondsAtReview === null && !adjusted.includes(link.id),
+			)
+			.map(link => link.id),
+	)
+	const seconds = before.hackatimeLinks
+		.filter(link => unrecorded.has(link.id))
+		.reduce((sum, link) => sum + link.claimedSeconds, 0)
+	return Math.min(seconds / 3600, Math.max(0, before.hackatimeHours - frozenHackatimeHours))
 }
 
 export async function carriedProjectDeflation(
@@ -88,7 +116,7 @@ const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.
 /**
  * Change a standing decision's deflation without changing the decision: what journal entries and Hackatime projects count as, the whole-project time, or which of the two it uses.
  *
- * The decision stays and the maker is not messaged. An approval is re-paid at the new total: only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. A return or rejection moves no money; its times are what the next review of the phase starts from. Open to the decision's own reviewer, and to a T2 admin (`asT2`), until T2 sends an approval on. `project` switches the mode: a time and account deflate the whole project, null goes back to the entries' total, and leaving it out keeps the mode. Any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
+ * The decision stays and the maker is not messaged. An approval is re-paid at the new total: only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Hackatime time tracked since the approval was not reviewed, so it is not paid here, and a change that only cuts never raises the total. A return or rejection moves no money; its times are what the next review of the phase starts from. Open to the decision's own reviewer, and to a T2 admin (`asT2`), until T2 sends an approval on. `project` switches the mode: a time and account deflate the whole project, null goes back to the entries' total, and leaving it out keeps the mode. Any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
  */
 export async function adjustDecidedHours(
 	submissionId: string,
@@ -183,23 +211,29 @@ export async function adjustDecidedHours(
 
 		// Hackatime links the same way, under the same ceiling the pending screen draws: tracked seconds, rounded up to the two decimals an approval carries, or what the link already stood at.
 		const linkIds = hackatime.map(link => link.id)
-		const links =
-			linkIds.length === 0
-				? []
-				: await tx.orm.public.HackatimeLink.where({ phase, themeProjectId })
-						.where(link => link.id.in(linkIds))
-						.select("cachedSeconds", "hoursApproved", "id")
-						.all()
+		const phaseLinks = await tx.orm.public.HackatimeLink.where({ phase, themeProjectId })
+			.select("cachedSeconds", "claimedSecondsAtReview", "hoursApproved", "id")
+			.all()
+		const links = phaseLinks.filter(link => linkIds.includes(link.id))
 		if (links.length !== new Set(linkIds).size)
 			throw new HttpError("NOT_FOUND", "One of those Hackatime projects is no longer linked")
 		if (!options.canExceedClaim) {
-			const ceilings = new Map(links.map(row => [row.id, hackatimeCeilingHours(row)]))
+			// On an approval that is what the link had when it was approved: time tracked since has not been reviewed.
+			const ceilings = new Map(
+				links.map(row => [
+					row.id,
+					hackatimeCeilingHours({
+						cachedSeconds: (approving ? row.claimedSecondsAtReview : null) ?? row.cachedSeconds,
+						hoursApproved: row.hoursApproved,
+					}),
+				]),
+			)
 			if (hackatime.some(link => link.hoursApproved > (ceilings.get(link.id) ?? 0)))
 				throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		}
 		// Read before the writes: what each link counts as its hours are set (see `claimedSecondsAtReview`).
-		const before =
-			links.length === 0 ? null : await getHoursBreakdown(themeProjectId, phase, { client: tx, recordings })
+		const reading = { asDecided: approving, client: tx, recordings }
+		const before = await getHoursBreakdown(themeProjectId, phase, reading)
 		for (const link of hackatime)
 			await tx.orm.public.HackatimeLink.where({ id: link.id }).updateFirst({
 				claimedSecondsAtReview: claimedAtReviewOf(link.id, links, before),
@@ -208,13 +242,11 @@ export async function adjustDecidedHours(
 				reviewedById: reviewer.id,
 			})
 
-		const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx, recordings })
+		const breakdown = await getHoursBreakdown(themeProjectId, phase, reading)
+		const sinceApproval = approving ? hoursSinceApproval(before, review.frozenHackatimeHours, phaseLinks, linkIds) : 0
+		const computedTotal = round2(breakdown.computedTotal - sinceApproval)
 		// The decision route's ceiling for an override: up to what was logged, or what this decision already stood at.
-		if (
-			project
-			&& !options.canExceedClaim
-			&& project.hours > Math.max(breakdown.computedTotal, review.projectHours ?? 0)
-		)
+		if (project && !options.canExceedClaim && project.hours > Math.max(computedTotal, review.projectHours ?? 0))
 			throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
 		// A whole-project time and its account, or none when the deflation goes back to the entries. On an approval the time is its hours override.
 		const mode =
@@ -231,7 +263,20 @@ export async function adjustDecidedHours(
 			return { approvedHours: null, before: null, held: false, unrecovered: 0 }
 		}
 
-		const approvedHours = projectHours ?? breakdown.computedTotal
+		assertHackatimeCurrent({ hoursOverride: projectHours }, approving, breakdown)
+		const counted = new Map(
+			before.hackatimeLinks.map(link => [link.id, (link.approvedSeconds ?? link.claimedSeconds) / 3600]),
+		)
+		const standingHours = new Map(sessions.map(row => [row.id, row.hoursApproved ?? row.hoursClaimed]))
+		const raises =
+			project !== undefined
+			|| adjustments.some(entry => entry.hoursApproved > (standingHours.get(entry.id) ?? 0))
+			|| hackatime.some(link => link.hoursApproved > (counted.get(link.id) ?? 0) + ROUNDING_HOURS)
+		const entriesTotal =
+			raises || review.frozenApprovedHours === null
+				? computedTotal
+				: Math.min(computedTotal, review.frozenApprovedHours)
+		const approvedHours = projectHours ?? entriesTotal
 		let coins: CoinSplit
 		if (phase === Phase.DESIGN) {
 			const tier = review.frozenTier
@@ -253,7 +298,7 @@ export async function adjustDecidedHours(
 			frozenApprovedHours: approvedHours,
 			frozenBankedCoins: coins.banked,
 			frozenEntryCount: breakdown.journalEntryCount,
-			frozenHackatimeHours: breakdown.hackatimeHours,
+			frozenHackatimeHours: round2(breakdown.hackatimeHours - sinceApproval),
 			frozenJournalHours: breakdown.journalHours,
 			frozenSpendableCoins: coins.spendable,
 			frozenTimelapseSeconds: breakdown.timelapseSeconds,

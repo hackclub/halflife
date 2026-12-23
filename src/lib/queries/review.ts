@@ -4,7 +4,7 @@ import { avatarUrl } from "@/lib/avatar"
 import { type BomLine, listBom } from "@/lib/bom"
 import { projectDisplayTitle, themeLabel } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
-import { Phase, TimelineCommentTargetKind } from "@/lib/enums"
+import { Phase, ReviewResult, TimelineCommentTargetKind } from "@/lib/enums"
 import type { HoursBreakdown } from "@/lib/hours"
 import { reviewBreakdown } from "@/lib/hours-decision"
 import { pageResult, readCursor } from "@/lib/pagination"
@@ -325,7 +325,7 @@ export async function getSubmissionDetail(
 	}
 
 	const [breakdown, sessions, links, priorReviews, projectSubmissions, bom] = await Promise.all([
-		reviewBreakdown(row.themeProjectId, row.phase),
+		reviewBreakdown(row.themeProjectId, row.phase, { asDecided: row.resolvedResult === ReviewResult.APPROVED }),
 		loadSessions(row.phase, row.themeProjectId),
 		loadLinks(row.phase, row.themeProjectId),
 		loadPriorReviews(row.themeProjectId),

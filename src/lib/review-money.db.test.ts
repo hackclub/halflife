@@ -51,6 +51,7 @@ const { getHoursBreakdown } = await import("@/lib/hours")
 const { reviewBreakdown } = await import("@/lib/hours-decision")
 const { applyDeferredBuildApproval, finalizeReview } = await import("@/lib/review-finalize")
 const { deferBuildApproval } = await import("@/lib/review-deferred")
+const { adjustDecidedHours } = await import("@/lib/review-hours")
 const { takeBackDecision } = await import("@/lib/review-reversal")
 
 const clip = (id: string, startHour: number, hours: number): LapseTimelapse => ({
@@ -132,6 +133,27 @@ const approve = (ship: Ship, reviewerId: string, more: Partial<Parameters<typeof
 		...more,
 	})
 
+/** 2h journalled and 8h of Hackatime approved, then 4h more tracked and synced. */
+async function approvedThenGrown(): Promise<{ reviewer: { email: null; id: string }; ship: Ship }> {
+	const ship = await handIn(clip("attached", 0, 2))
+	const reviewer = { email: null, id: await newUser() }
+	await approve(ship, reviewer.id)
+	outside.trackedHours = 14
+	await db.orm.public.HackatimeLink.where({ id: ship.linkId }).updateFirst({ cachedSeconds: 14 * HOUR })
+	return { reviewer, ship }
+}
+const cutEntry = (ship: Ship) => [{ comments: "Shorter", hoursApproved: 1, id: ship.sessionId }]
+
+/** What a call was refused with, or null when it went through. */
+async function refusal(call: Promise<unknown>): Promise<unknown> {
+	try {
+		await call
+		return null
+	} catch (err) {
+		return err
+	}
+}
+
 describe.skipIf(!scratch)("what a decision pays", () => {
 	beforeEach(() => {
 		outside.account = []
@@ -190,6 +212,75 @@ describe.skipIf(!scratch)("what a decision pays", () => {
 		await applyDeferredBuildApproval(project.id)
 		const after = await db.orm.public.ThemeProject.whereUnique({ id: project.id }).select("buildStatus").first()
 		expect(after?.buildStatus).toBe(PhaseStatus.in_review)
+	})
+
+	describe("adjusting an approval", () => {
+		test("a cut leaves out Hackatime time tracked since", async () => {
+			const { reviewer, ship } = await approvedThenGrown()
+			const shown = await reviewBreakdown(ship.projectId, Phase.DESIGN, { asDecided: true })
+			expect(shown.computedTotal).toBe(10)
+			const cut = await adjustDecidedHours(ship.submissionId, reviewer, cutEntry(ship), { canExceedClaim: false })
+			expect(cut.approvedHours).toBe(9)
+			const ledger = await db.orm.public.LedgerEntry.where({ themeProjectId: ship.projectId }).select("amount").all()
+			// Tier 1 funds 6h, so 9h pays three.
+			expect(ledger.reduce((sum, row) => sum + row.amount, 0)).toBe(15)
+		})
+
+		test("an approval that recorded nothing per link is held to the hours it froze", async () => {
+			const { reviewer, ship } = await approvedThenGrown()
+			await db.orm.public.HackatimeLink.where({ id: ship.linkId }).updateFirst({ claimedSecondsAtReview: null })
+			const cut = await adjustDecidedHours(ship.submissionId, reviewer, cutEntry(ship), { canExceedClaim: false })
+			expect(cut.approvedHours).toBe(9)
+		})
+
+		test("a link can be raised past its approved time only with MANAGE_CREDIT", async () => {
+			const { reviewer, ship } = await approvedThenGrown()
+			const hackatimeRaise = [{ hoursApproved: 12, id: ship.linkId }]
+			const refused = await refusal(
+				adjustDecidedHours(ship.submissionId, reviewer, [], {
+					canExceedClaim: false,
+					hackatime: hackatimeRaise,
+				}),
+			)
+			expect(refused).toMatchObject({ code: "FORBIDDEN" })
+			const raised = await adjustDecidedHours(ship.submissionId, reviewer, [], {
+				canExceedClaim: true,
+				hackatime: hackatimeRaise,
+			})
+			expect(raised.approvedHours).toBe(14)
+		})
+
+		test("an unmeasured overlap refuses the entries' total but not a whole-project time", async () => {
+			const { reviewer, ship } = await approvedThenGrown()
+			await db.orm.public.HackatimeLink.where({ id: ship.linkId }).updateFirst({
+				cachedOverlap: null,
+				claimedSecondsAtReview: null,
+			})
+			const refused = await refusal(
+				adjustDecidedHours(ship.submissionId, reviewer, cutEntry(ship), { canExceedClaim: false }),
+			)
+			expect(refused).toMatchObject({ code: "HACKATIME_OVERLAP_UNKNOWN" })
+			const whole = await adjustDecidedHours(ship.submissionId, reviewer, [], {
+				canExceedClaim: false,
+				project: { hours: 7, note: "Padding" },
+			})
+			expect(whole.approvedHours).toBe(7)
+		})
+
+		test("work after a reviewer's cut becomes part of the approved figure", async () => {
+			const ship = await handIn(clip("attached", 0, 2))
+			const reviewer = { email: null, id: await newUser() }
+			await db.orm.public.HackatimeLink.where({ id: ship.linkId }).updateFirst({
+				claimedSecondsAtReview: 6 * HOUR,
+				hoursApproved: 5,
+			})
+			// 5h kept of the 6h there was, and 2h tracked since: 7h, with the 2h entry.
+			expect((await approve(ship, reviewer.id)).approvedHours).toBe(9)
+			outside.trackedHours = 14
+			await db.orm.public.HackatimeLink.where({ id: ship.linkId }).updateFirst({ cachedSeconds: 14 * HOUR })
+			const cut = await adjustDecidedHours(ship.submissionId, reviewer, cutEntry(ship), { canExceedClaim: false })
+			expect(cut.approvedHours).toBe(8)
+		})
 	})
 
 	test("the review screen shows the total the approval pays", async () => {

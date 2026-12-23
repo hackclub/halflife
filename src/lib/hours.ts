@@ -132,6 +132,8 @@ export async function getHoursBreakdown(
 	phase: Phase,
 	/** `hidePendingCuts` reads the breakdown as the maker sees it: a reviewer's cut that does not apply yet is left out (see lib/pending-cuts). Display only – never for a total that is frozen or paid. */
 	opts: {
+		/** Read a standing approval: a link counts what it counted when it was approved, not what it has tracked since (see `settleHackatimeLinks`). */
+		asDecided?: boolean
 		client?: DbOrTx
 		hidePendingCuts?: boolean
 		live?: boolean
@@ -348,10 +350,12 @@ export async function getHoursBreakdown(
 			linkSeconds -= lapseSubtracted
 		}
 
+		const decided = opts.asDecided ? link.claimedSecondsAtReview : null
+		if (decided !== null) linkSeconds = decided
 		const growth = growthSinceReview(link.claimedSecondsAtReview, linkSeconds)
 		const counted = link.hoursApproved === null ? linkSeconds / 3600 : link.hoursApproved + growth / 3600
 		// A reviewed link with nothing new leans on the reviewer's figure alone, so an unmeasured overlap says nothing about it.
-		if (link.hoursApproved === null || growth > 0) {
+		if (decided === null && (link.hoursApproved === null || growth > 0)) {
 			hackatimeOverlapUnknown ||= lapseUnknown
 			hackatimePairOverlapUnknown ||= pairUnknown
 		}
@@ -366,7 +370,7 @@ export async function getHoursBreakdown(
 			pairChecked,
 			pairOverlapSeconds: pairSubtracted,
 			project: link.hackatimeProject,
-			trackedSeconds,
+			trackedSeconds: decided === null ? trackedSeconds : decided + pairSubtracted + lapseSubtracted,
 		})
 	}
 

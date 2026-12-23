@@ -53,7 +53,11 @@ export function tierForDecision(
 	return chosen
 }
 
-export function assertHackatimeCurrent(input: FinalizeInput, approving: boolean, live: HoursBreakdown): void {
+export function assertHackatimeCurrent(
+	input: Pick<FinalizeInput, "hoursOverride">,
+	approving: boolean,
+	live: HoursBreakdown,
+): void {
 	// A reviewer (human or Ari) who supplied the hours explicitly has already covered the underpayment risk that a stale Hackatime reading creates, so staleness must not block a decision that does not depend on the live value.
 	if (approving && (input.hoursOverride === null || input.hoursOverride === undefined) && live.hackatimeStale)
 		// Refusing here is the point: stasis's client returns 0 on a Hackatime timeout and that zero flows into the grant row, silently underpaying someone with no trace.

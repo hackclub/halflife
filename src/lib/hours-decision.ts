@@ -46,10 +46,14 @@ export async function decisionRecordings(
  *
  * A recording nobody has measured yet is measured here once, or the screen would ask for an hours override the approval does not need.
  */
-export async function reviewBreakdown(themeProjectId: string, phase: Phase): Promise<HoursBreakdown> {
+export async function reviewBreakdown(
+	themeProjectId: string,
+	phase: Phase,
+	opts: { asDecided?: boolean } = {},
+): Promise<HoursBreakdown> {
 	const recordings = await decisionRecordings(themeProjectId, phase, { reuse: true })
-	const breakdown = await getHoursBreakdown(themeProjectId, phase, { recordings })
+	const breakdown = await getHoursBreakdown(themeProjectId, phase, { ...opts, recordings })
 	if (!breakdown.hackatimeOverlapUnknown || recordings.unwindowed) return breakdown
 	await refreshOverlap(themeProjectId, phase, recordings)
-	return getHoursBreakdown(themeProjectId, phase, { recordings })
+	return getHoursBreakdown(themeProjectId, phase, { ...opts, recordings })
 }
