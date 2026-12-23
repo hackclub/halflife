@@ -166,6 +166,22 @@ describe("shop fulfilment admin", () => {
 		expect(auditState.entries).toEqual([])
 	})
 
+	test("decideOrder releases only a held order, and audits the release", async () => {
+		const refused = await capture(() => client.admin.shop.decideOrder({ action: "RELEASE_HOLD", id: "order-1" }))
+		expect(orpcCode(refused)).toBe("CONFLICT")
+		expect(auditState.entries).toEqual([])
+
+		dbState.staffOrder = {
+			fulfillmentMethod: null,
+			fulfillmentStage: "ORDERED",
+			holdReason: "waiting on stock",
+			id: "order-1",
+			status: "ON_HOLD",
+		}
+		await client.admin.shop.decideOrder({ action: "RELEASE_HOLD", id: "order-1" })
+		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_UPDATE_ORDER_FULFILLMENT"])
+	})
+
 	test("updateFulfillment refuses to mark a cancelled order as shipping", async () => {
 		dbState.staffOrder = {
 			fulfillmentMethod: null,
