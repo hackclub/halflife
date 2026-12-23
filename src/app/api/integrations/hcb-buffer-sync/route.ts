@@ -23,6 +23,7 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 	const coins = await syncGrantReturnCoins({
 		dryRun,
 		held: reissues.held,
+		heldRefunds: reissues.heldRefunds,
 		legacy: buffer.legacyCopies,
 		pending: buffer.pendingReturns,
 	})

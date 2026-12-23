@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { once } from "node:events"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import { z } from "zod"
+import { AuditAction } from "@/lib/audit"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus, LedgerKind, PhaseStatus, Theme } from "@/lib/enums"
 import { reissueRefundedCards } from "@/lib/grant-card-reissue"
 import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
@@ -81,7 +82,12 @@ const move = (amount: number, at: string, memo: string, sender: string) => ({
 const run = async (dryRun = false) => {
 	const buffer = await syncBufferTopUps({ dryRun })
 	const reissues = await reissueRefundedCards({ dryRun, refunds: buffer.refunds })
-	const coins = await syncGrantReturnCoins({ dryRun, held: reissues.held, pending: buffer.pendingReturns })
+	const coins = await syncGrantReturnCoins({
+		dryRun,
+		held: reissues.held,
+		heldRefunds: reissues.heldRefunds,
+		pending: buffer.pendingReturns,
+	})
 	return { coins, reissues }
 }
 
@@ -235,5 +241,83 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 		expect(await coinTotal()).toBe(before + 9)
 		await db.orm.public.LedgerEntry.where({ themeProjectId: emptyProjectId }).deleteAll()
 		await db.orm.public.ThemeProject.where({ id: emptyProjectId }).deleteFirst()
+	})
+
+	test("a refund on a topped-up card is sent as a card and not also paid as top-up coins", async () => {
+		const toppedId = `${projectId}-topped`
+		await db.orm.public.ThemeProject.create({
+			designStatus: PhaseStatus.approved,
+			grantUsd: 30,
+			id: toppedId,
+			theme: Theme.SYNTH,
+			tier: 1,
+			title: "Topped-up test",
+			userId,
+		})
+		const batch = await db.orm.public.HcbGrantCardBatch.create({
+			fingerprint: `${suffix}-topped`,
+			status: HcbGrantCardBatchStatus.COMPLETED,
+			totalCents: 3000,
+		})
+		const card = await db.orm.public.HcbGrantCard.create({
+			amountCents: 3000,
+			batchId: batch.id,
+			email,
+			hcbCardGrantId: `cdg_topped${suffix}`,
+			purpose: "Half Life parts",
+			status: HcbGrantCardStatus.ISSUED,
+			themeProjectId: toppedId,
+			userId,
+		})
+		await db.orm.public.AuditLog.create({
+			action: AuditAction.ADMIN_TOP_UP_GRANT_CARD,
+			metadata: { cardId: card.id, chargedCoins: 17, grantedAfterCents: 5000 },
+			targetId: toppedId,
+			targetType: "ThemeProject",
+		})
+		await db.orm.public.LedgerEntry.create({
+			amount: -17,
+			balanceAfter: 0,
+			balanceBefore: 17,
+			kind: LedgerKind.PARTS_TOP_UP,
+			themeProjectId: toppedId,
+			userId,
+		})
+		const grant: FakeGrant = {
+			amountCents: 5000,
+			cardId: "crd_topped",
+			disbursements: [
+				move(3000, "2026-12-15T00:00:00Z", "Grant to Maker", "usr_team"),
+				move(2000, "2026-12-15T01:00:00Z", "Topup of grant to Maker", "usr_team"),
+				move(500, "2026-12-16T00:00:00Z", "Returning canceled grant to Maker", "usr_maker"),
+			],
+			id: `cdg_topped${suffix}`,
+			status: "canceled",
+		}
+		grants.push(grant)
+		const topUpCoins = async (): Promise<number> =>
+			(await db.orm.public.LedgerEntry.where({ kind: LedgerKind.PARTS_TOP_UP, themeProjectId: toppedId }).all()).reduce(
+				(sum, row) => sum + row.amount,
+				0,
+			)
+		await run()
+		expect(await topUpCoins()).toBe(-12)
+
+		grant.disbursements.push(
+			move(2000, "2026-12-21T00:00:00Z", "Return of funds from canceled grant to Maker", HCB_SYSTEM_USER_ID),
+		)
+		const sentBefore = created.length
+		// With sending off, the refund is only held.
+		const buffer = await syncBufferTopUps({ dryRun: false })
+		const { held, heldRefunds } = await reissueRefundedCards({ dryRun: true, refunds: buffer.refunds })
+		await syncGrantReturnCoins({ dryRun: false, held, heldRefunds })
+		expect(await topUpCoins()).toBe(-12)
+
+		await run()
+		await run()
+		expect(created.slice(sentBefore).map(c => c.amount_cents)).toEqual([2000])
+		expect(await topUpCoins()).toBe(-12)
+		await db.orm.public.LedgerEntry.where({ themeProjectId: toppedId }).deleteAll()
+		await db.orm.public.ThemeProject.where({ id: toppedId }).deleteFirst()
 	})
 })
