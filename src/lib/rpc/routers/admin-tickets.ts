@@ -4,7 +4,7 @@ import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { STALE_AFTER_DAYS } from "@/lib/help-ticket-close"
 import { paginationQuery } from "@/lib/pagination"
-import { Permission } from "@/lib/permissions"
+import { hasRole, Permission, Role } from "@/lib/permissions"
 import { type HelpTicketRow, listHelpTickets as listTicketRows } from "@/lib/queries/admin-tickets"
 import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
@@ -22,13 +22,13 @@ const helpTicketsListQuery = paginationQuery.extend({
 	status: z.enum(["all", "closed", "open"]).default("open"),
 })
 
-/** A ticket as the tools return it: dates as ISO text, and each person named where an account holds their Slack ID. */
-function toTicketJson(ticket: HelpTicketRow) {
+/** A ticket as the tools return it: dates as ISO text, and each person named where an account holds their Slack ID. The ids themselves are for the roles that may read PII, as in the user directory. */
+function toTicketJson(ticket: HelpTicketRow, includePii: boolean) {
 	return {
 		author: ticket.author,
-		authorSlackId: ticket.authorSlackId,
+		authorSlackId: includePii ? ticket.authorSlackId : null,
 		closedBy: ticket.closedBy,
-		closedBySlackId: ticket.closedBySlackId,
+		closedBySlackId: includePii ? ticket.closedBySlackId : null,
 		closeReason: ticket.closeReason,
 		createdAt: ticket.createdAt.toISOString(),
 		helpChannel: ticket.helpChannel,
@@ -92,9 +92,11 @@ export const adminTicketsRouter = {
 			}),
 		)
 		.input(helpTicketsListQuery)
-		.handler(async ({ input }) => {
+		.handler(async ({ context, input }) => {
 			const { cursor, limit, status } = input
+			const { roles } = context.gate
+			const includePii = hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR)
 			const page = await listTicketRows(status, { cursor, limit })
-			return { items: page.items.map(toTicketJson), nextCursor: page.nextCursor }
+			return { items: page.items.map(ticket => toTicketJson(ticket, includePii)), nextCursor: page.nextCursor }
 		}),
 }
