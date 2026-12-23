@@ -72,3 +72,13 @@ test("stops building threads once a file has asked for too many", () => {
 	expect(faces.filter((f) => f.surface !== null).length).toBeGreaterThan(0)
 	expect(acis.missing.surfaces).toBeGreaterThan(0)
 })
+
+test("reads each subshell once when they refer to each other", () => {
+	const count = 40
+	const subshells = Array.from({ length: count }, (_, i) => {
+		const next = ref(i + 1 < count ? 3 + i + 1 : -1)
+		return record("subshell", ref(-1), next, next, ref(3 + count))
+	})
+	const acis = file([BODY, LUMP, record("shell", ref(-1), ref(3), ref(-1)), ...subshells, face(-1, -1)])
+	expect(acis.bodies()[0].lumps[0].shells[0]).toHaveLength(count)
+})

@@ -168,16 +168,21 @@ export class Acis {
   }
 
   private subshell(first: number): Face[] {
-    return this.chain(first, (index) => {
+    const faces: Face[] = []
+    const seen = new Set<number>()
+    const pending = [first]
+    while (pending.length > 0) {
+      const index = pending.pop()!
+      if (index < 0 || seen.has(index)) continue
+      seen.add(index)
       const cursor = this.record(index, 'subshell')
       cursor.ref()
       const next = cursor.ref()
       const child = cursor.ref()
-      const face = cursor.ref()
-      const faces = this.chain(face, (i) => this.face(i))
-      if (child >= 0) faces.push(...this.subshell(child))
-      return { value: faces, next }
-    }).flat()
+      for (const face of this.chain(cursor.ref(), (i) => this.face(i))) faces.push(face)
+      pending.push(next, child)
+    }
+    return faces
   }
 
   private face(index: number): { value: Face; next: number } {
