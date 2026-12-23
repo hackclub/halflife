@@ -61,6 +61,13 @@ export function ReelCapture({
 		}
 	}
 
+	/** Clears the input too, or picking the same file again after a failed upload would not count as a change. */
+	function pickFrom(event: React.ChangeEvent<HTMLInputElement>) {
+		const file = event.target.files?.[0]
+		event.target.value = ""
+		void pick(file)
+	}
+
 	if (objectKey)
 		return (
 			<Panel className="flex items-center gap-3 bg-cream px-4 py-3" radius={16} tone="teal">
@@ -122,7 +129,7 @@ export function ReelCapture({
 				accept={VIDEO_ACCEPT}
 				aria-hidden="true"
 				className="sr-only"
-				onChange={e => void pick(e.target.files?.[0])}
+				onChange={pickFrom}
 				ref={input}
 				tabIndex={-1}
 				type="file"
@@ -134,7 +141,7 @@ export function ReelCapture({
 				aria-hidden="true"
 				capture="environment"
 				className="sr-only"
-				onChange={e => void pick(e.target.files?.[0])}
+				onChange={pickFrom}
 				ref={camera}
 				tabIndex={-1}
 				type="file"
