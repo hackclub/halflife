@@ -144,7 +144,14 @@ export function StageSlide({
 		}, DOUBLE_TAP_MS)
 	}
 
-	useEffect(() => () => window.clearTimeout(pendingToggle.current), [])
+	// Also when the slide stops being the current one: a tap still waiting would start it playing off screen, over the reel that replaced it.
+	useEffect(() => {
+		if (!active) return
+		return () => {
+			window.clearTimeout(pendingToggle.current)
+			tap.current = null
+		}
+	}, [active])
 
 	const who = reel.author.name ?? "A maker"
 
