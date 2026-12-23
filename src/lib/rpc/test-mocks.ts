@@ -671,18 +671,11 @@ function installReviewMocks(): void {
 		timelineCommentsFor: () => Promise.resolve([]),
 	}))
 	void mock.module("@/lib/telescreen", () => ({
-		isRobertConfigured: () => telescreenState.configured,
 		isSporkConfigured: () => telescreenState.configured,
-		recordRobertOutcome: () => Promise.resolve(),
-		refreshFromRobert: () => Promise.resolve(),
 		SPORK_VERDICTS: ["real", "false_flag"],
 		screenWithSpork: () => Promise.resolve(),
 		setSporkVerdict: (projectId: string, verdict: unknown) => {
 			telescreenState.calls.push(`verdict:${projectId}:${String(verdict)}`)
-			return Promise.resolve()
-		},
-		submitToRobert: (projectId: string) => {
-			telescreenState.calls.push(`submit:${projectId}`)
 			return Promise.resolve()
 		},
 		TelescreenError: class extends Error {},

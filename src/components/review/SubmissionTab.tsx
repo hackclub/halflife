@@ -168,7 +168,7 @@ export function SubmissionTab({
 
 			<ReviewNotes detail={detail} viewer={viewer} />
 
-			<TelescreenCards isAdmin={viewer.isAdmin} shipId={ship.id} telescreen={detail.telescreen} />
+			<TelescreenCards shipId={ship.id} telescreen={detail.telescreen} />
 
 			{detail.dispute ? (
 				<DisputePaper

@@ -280,19 +280,15 @@ export interface ReviewDetail {
 	notes: ReviewNote[]
 	project: ReviewProject
 	ship: ReviewShip
-	/** Telescreen's Robert fraud review and Spork copy check on this project (see lib/telescreen). */
+	/** Telescreen's Spork copy check on this project, and any old Robert verdict (see lib/telescreen). */
 	telescreen: ReviewTelescreen
 	tiers: ReviewTier[]
 	/** Staff-only comments on this ship's dispute timeline entries. Missing from offline packs saved before it was sent. */
 	timelineComments?: ReviewTimelineComment[]
 }
 
-/** Robert's fraud review of the project, as Fabricate's Robert card shows it. */
+/** What Robert, Telescreen's fraud review, decided on a project it scored before it stopped taking hardware in December 2026. */
 export interface ReviewRobert {
-	/** Fields that point at two different people in Robert. */
-	conflicts: string[]
-	creditedHours: number | null
-	error: string | null
 	outcomeAt: string | null
 	outcomeReason: string | null
 	outcomeStatus: string | null
@@ -300,11 +296,8 @@ export interface ReviewRobert {
 	reviewerName: string | null
 	reviewFields: (readonly [string, string | number | boolean])[]
 	reviewNote: string | null
-	sentBy: string | null
-	/** `awaiting_review`, `awaiting_outcome`, `rejected_fraud` or `decided`; null before Robert has it. */
+	/** `awaiting_review`, `awaiting_outcome`, `rejected_fraud` or `decided`. */
 	state: string | null
-	submittedAt: string | null
-	syncedAt: string | null
 	trustScore: number | null
 }
 
@@ -324,10 +317,9 @@ export interface ReviewSporkVerdict {
 }
 
 export interface ReviewTelescreen {
-	/** Every repo Spork flagged, from its direct screen and Robert's, best match per repo first. */
+	/** Every repo Spork flagged, from its direct screen and Robert's old one, best match per repo first. */
 	matches: ReviewSporkMatch[]
 	robert: ReviewRobert | null
-	robertConfigured: boolean
 	/** Robert's Spork saw another person submit this exact repo. */
 	robertSporkSameRepo: boolean
 	/** The last direct Spork screen, null before one ran. */

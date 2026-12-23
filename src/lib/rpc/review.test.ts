@@ -251,19 +251,6 @@ describe("review procedures", () => {
 		expect(disputesState.calls).toEqual([{ action: "close", id: "dispute-1", isAdmin: true, outcome: "superseded" }])
 	})
 
-	test("robertAction sends for another's ship and refuses an outcome from a non-admin", async () => {
-		dbState.submission = {
-			themeProject: { deletedAt: null, id: "project-1", userId: "maker-1" },
-			themeProjectId: "project-1",
-		}
-		expect(await client.review.robertAction({ action: "send", id: "sub-1" })).toEqual({ ok: true })
-		expect(telescreenState.calls).toEqual(["submit:project-1"])
-
-		guardState.roles = [Role.REVIEWER]
-		const err = await capture(() => client.review.robertAction({ action: "outcome", id: "sub-1", status: "approved" }))
-		expect(orpcCode(err)).toBe("FORBIDDEN")
-	})
-
 	test("sporkAction marks a verdict and queues a run", async () => {
 		dbState.submission = {
 			themeProject: { deletedAt: null, id: "project-1", userId: "maker-1" },

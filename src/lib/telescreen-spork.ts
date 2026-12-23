@@ -71,7 +71,7 @@ export async function screenWithSpork(themeProjectId: string): Promise<void> {
 	}
 }
 
-/** The repos Spork matched as near-identical, from its direct screen and from Robert's, best match per repo first. */
+/** The repos Spork matched as near-identical, from its direct screen and from Robert's old one, best match per repo first. */
 export function flaggedMatches(sporkResult: unknown, robertSpork: unknown): ReviewSporkMatch[] {
 	const found: ReviewSporkMatch[] = []
 	const direct = sporkResultSchema.safeParse(sporkResult)
