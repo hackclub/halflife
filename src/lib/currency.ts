@@ -75,6 +75,32 @@ export function spendableFor(balances: Balances, _category: ShopItemCategory): n
 	return balances.total
 }
 
+/** Coins taken from, or given back to, one pot. */
+export interface PotAmount {
+	amount: number
+	bucket: CoinBucket
+}
+
+/**
+ * Which pots a debit of `coins` comes out of: spendable first, then the legacy banked pot for whatever is left. `short` is what the pots cannot cover, which a caller must refuse.
+ *
+ * A pot that is already negative gives nothing, so a debit never deepens it. That is also why `short` can be above zero when the combined balance looked large enough.
+ */
+export function splitDebit(balances: Balances, coins: number): { parts: PotAmount[]; short: number } {
+	const parts: PotAmount[] = []
+	let short = coins
+	for (const [bucket, held] of [
+		[CoinBucket.SPENDABLE, balances.spendable],
+		[CoinBucket.BANKED, balances.banked],
+	] as const) {
+		const amount = Math.min(Math.max(held, 0), short)
+		if (amount <= 0) continue
+		parts.push({ amount, bucket })
+		short -= amount
+	}
+	return { parts, short }
+}
+
 /** Lifetime earnings, ignoring spending. For progress displays. */
 export function getEarnedCredit(tx: DbOrTx, userId: string): Promise<number> {
 	return sumFor(tx, { kinds: EARNING_KINDS, userId })

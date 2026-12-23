@@ -2,15 +2,8 @@ import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
 import type { Models } from "@/app/generated/prisma8/contract.d"
 import { THEMES_REQUIRED_FOR_PRINTER } from "@/lib/config/program"
-import { appendLedgerEntry, type Balances, getBalances, lockUserCredit, spendableFor } from "@/lib/currency"
-import {
-	CoinBucket,
-	LedgerKind,
-	PhaseStatus,
-	ShopDeliveryPreference,
-	ShopItemCategory,
-	ShopOrderStatus,
-} from "@/lib/enums"
+import { appendLedgerEntry, type Balances, getBalances, lockUserCredit, spendableFor, splitDebit } from "@/lib/currency"
+import { LedgerKind, PhaseStatus, ShopDeliveryPreference, ShopItemCategory, ShopOrderStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { assertPayoutAllowed } from "@/lib/moderation"
@@ -110,12 +103,10 @@ async function debitPurchase(
 	tx: DbOrTx,
 	args: { balances: Balances; name: string; orderId: string; quantity: number; totalCredits: number; userId: string },
 ): Promise<void> {
-	let remaining = args.totalCredits
-	for (const bucket of [CoinBucket.SPENDABLE, CoinBucket.BANKED]) {
-		if (remaining <= 0) break
-		const available = bucket === CoinBucket.SPENDABLE ? args.balances.spendable : args.balances.banked
-		const amount = Math.min(Math.max(available, 0), remaining)
-		if (amount <= 0) continue
+	const { parts, short } = splitDebit(args.balances, args.totalCredits)
+	// Only reachable when a pot is already negative, which the combined check above cannot see. The purchase is refused rather than deepening the hole.
+	if (short > 0) throw new HttpError("INSUFFICIENT_CREDIT", `You need ${short} more to buy this`)
+	for (const { amount, bucket } of parts)
 		await appendLedgerEntry(tx, {
 			amount: -amount,
 			bucket,
@@ -125,10 +116,6 @@ async function debitPurchase(
 			shopOrderId: args.orderId,
 			userId: args.userId,
 		})
-		remaining -= amount
-	}
-	// Only reachable when a pot is already negative, which the combined check above cannot see. The purchase is refused rather than deepening the hole.
-	if (remaining > 0) throw new HttpError("INSUFFICIENT_CREDIT", `You need ${remaining} more to buy this`)
 }
 
 /** Conditional, so stock cannot go negative even if two people buy the last unit at once – the loser matches no row and rolls back. */
