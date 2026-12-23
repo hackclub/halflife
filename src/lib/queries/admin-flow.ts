@@ -207,7 +207,7 @@ async function loadSankeyRows() {
 		db.orm.public.PhaseSubmission.where(submission =>
 			submission.themeProject.some(project => project.deletedAt.isNull()),
 		)
-			.select("resolvedAt", "resolvedResult")
+			.select("createdAt", "resolvedResult")
 			.include("themeProject", project => project.select("userId"))
 			.all(),
 		// Design hours per project, for the tier-requirements stage: journal claims outside the tracked-link stream, plus the Hackatime cache, so one wall hour is not counted twice in the common case. An approximation of the sheet's own arithmetic – reviewer adjustments and overlap edge cases stay server-side – but the right shape for "has this tier's floor been worked".
@@ -287,14 +287,13 @@ function earliestActivity(rows: SankeyRows): ActivityMap {
  * Each person's most recent decided or open hand-in, which is the one the outcome column should name.
  */
 function latestOutcomes(submissions: SankeyRows["submissions"]): Map<string, OutcomeNode> {
-	const OPEN = Number.NEGATIVE_INFINITY
 	const held = new Map<string, { at: number; node: OutcomeNode }>()
 	for (const row of submissions) {
 		if (!row.themeProject) {
 			console.error("[admin-flow] submission has no project; skipped")
 			continue
 		}
-		const at = row.resolvedAt === null ? OPEN : parseDbTimestamp(row.resolvedAt).getTime()
+		const at = parseDbTimestamp(row.createdAt).getTime()
 		const node = row.resolvedResult
 			? row.resolvedResult === ReviewResult.APPROVED
 				? "approved"
@@ -418,7 +417,7 @@ function boxesOf(user: SankeyUser, lookups: JourneyLookups): (string | null)[] {
 		metBox(lookups, user.id),
 		// Live project row, never submitted: the hand-in that is still awaited, distinct from never starting at all. Outcome below still reads never submitted – factually true – with this box saying they have something to hand in.
 		lookups.outcomeNode.has(user.id) ? "handedIn" : lookups.liveProjectUsers.has(user.id) ? "awaitingHandIn" : null,
-		lookups.outcomeNode.get(user.id) ?? "neverHandedIn",
+		(lookups.outcomeNode.get(user.id) ?? "notSubmitted") satisfies OutcomeNode,
 	]
 }
 
