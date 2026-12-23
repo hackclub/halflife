@@ -1,8 +1,9 @@
-import { helixCircleSurface, helixCurve, helixLineSurface, type Helix } from './helix'
+import { helixCircleSurface, helixCurve, helixLineSurface, helixRows, type Helix } from './helix'
 import { CLOSE, END, ENUM, LONG, OPEN, REF, Sab, SabError, type Cursor, type Records } from './sab'
 import type { Body, BSplineCurve, BSplineSurface, Coedge, Curve, Edge, Face, Surface, Vec, Vertex } from '../brep/types'
 
 const CHAIN_LIMIT = 1_000_000
+const MAX_HELIX_ROWS = 500_000
 const CLOSURES = ['open', 'closed', 'periodic']
 const CUSTOM_ATTRIBUTE = 'ATTRIB_CUSTOM-attrib'
 const MATERIAL_ATTRIBUTE = 'NEUTRON_Material_attrib_def'
@@ -13,6 +14,7 @@ export class Acis {
   private readonly cache = new Map<number, unknown>()
   private appearances: Map<number, string> | null = null
   private visited: Set<number> | null = null
+  private helixRoom = MAX_HELIX_ROWS
 
   constructor(
     readonly sab: Sab,
@@ -327,11 +329,19 @@ export class Acis {
     return Math.abs(taper) > 1e-12 ? null : { root, major, minor, pitch, axis }
   }
 
+  /** Whether a helix that turns through `range` still fits in what one file may build. */
+  private fits(range: [number, number]) {
+    const rows = helixRows(range)
+    if (!(rows <= this.helixRoom)) return false
+    this.helixRoom -= rows
+    return true
+  }
+
   private helixCurve(cursor: Cursor) {
     if (cursor.is(LONG)) cursor.long()
     const range = this.finiteRange(cursor)
     const helix = this.helix(cursor)
-    return range && helix ? helixCurve(helix, range[0], range[1]) : null
+    return range && helix && this.fits(range) ? helixCurve(helix, range[0], range[1]) : null
   }
 
   private helixSurface(cursor: Cursor) {
@@ -348,7 +358,7 @@ export class Acis {
         cursor.close()
       } else cursor.skip()
     }
-    return u && v && helix && line ? helixLineSurface(helix, helix.axis, line, u, v) : null
+    return u && v && helix && line && this.fits(v) ? helixLineSurface(helix, helix.axis, line, u, v) : null
   }
 
   private helixTube(cursor: Cursor) {
@@ -369,7 +379,7 @@ export class Acis {
     if (!v || !helix || !radius) return null
     const size = Math.hypot(...helix.axis)
     const axis = helix.axis.map((value) => value / size) as Vec
-    return size > 0 ? helixCircleSurface(helix, axis, Math.abs(radius), v) : null
+    return size > 0 && this.fits(v) ? helixCircleSurface(helix, axis, Math.abs(radius), v) : null
   }
 
   private findSpline(cursor: Cursor, surface: boolean): BSplineCurve | BSplineSurface | null {

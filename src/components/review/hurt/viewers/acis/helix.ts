@@ -8,7 +8,6 @@ export interface Helix {
 }
 
 const STEP = Math.PI / 16
-const MAX_POINTS = 50_000
 const CORNER = Math.SQRT1_2
 const CIRCLE = [
   [-1, 0, 1],
@@ -24,13 +23,15 @@ const CIRCLE = [
 
 function spacing(from: number, to: number) {
   const first = Math.floor(Math.min(from, to) / STEP) - 1
-  const count = Math.min(MAX_POINTS, Math.ceil(Math.max(from, to) / STEP) - first + 2)
+  const count = Math.ceil(Math.max(from, to) / STEP) - first + 2
   return {
     first,
     count,
     knots: Array.from({ length: count + 2 }, (_, k) => (first + k - 1) * STEP),
   }
 }
+
+export const helixRows = ([from, to]: [number, number]) => Math.abs(to - from) / STEP
 
 function row(helix: Helix, a: Vec, b: Vec, shift: Vec, first: number, count: number, out: number[]) {
   const scale = 3 / (2 + Math.cos(STEP))
