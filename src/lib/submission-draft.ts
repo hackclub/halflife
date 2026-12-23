@@ -23,7 +23,8 @@ export interface SubmitDraftFields {
 	works: "yes" | "no" | null
 }
 
-export const submitDraftKey = (checkpointId: string) => `halflife.submit-autosave.${checkpointId}`
+/** Keyed by draft id: the maker, the project and the checkpoint together (see `draftIdFor`). */
+export const submitDraftKey = (draftId: string) => `halflife.submit-autosave.${draftId}`
 
 export const clampSubmitDraftField = (value: string) => value.slice(0, SUBMIT_DRAFT_FIELD_MAX)
 
@@ -56,15 +57,15 @@ export function parseSubmitDraft(raw: string | null): SubmitDraft | null {
 /**
  * A draft for this submission attempt. A stale draft from an earlier attempt (the count has moved on since another tab submitted) is ignored rather than resurrected onto a later review round.
  */
-export function readSubmitDraft(checkpointId: string, submissionsUsed: number): SubmitDraft | null {
-	const draft = parseSubmitDraft(readStored(submitDraftKey(checkpointId)))
+export function readSubmitDraft(draftId: string, submissionsUsed: number): SubmitDraft | null {
+	const draft = parseSubmitDraft(readStored(submitDraftKey(draftId)))
 	if (!draft || draft.submissionsUsed !== submissionsUsed) return null
 	return draft
 }
 
-export function writeSubmitDraft(checkpointId: string, draft: SubmitDraft): void {
+export function writeSubmitDraft(draftId: string, draft: SubmitDraft): void {
 	writeStored(
-		submitDraftKey(checkpointId),
+		submitDraftKey(draftId),
 		JSON.stringify({
 			...draft,
 			changesSinceLast: clampSubmitDraftField(draft.changesSinceLast),
@@ -75,6 +76,6 @@ export function writeSubmitDraft(checkpointId: string, draft: SubmitDraft): void
 	)
 }
 
-export function clearSubmitDraft(checkpointId: string): void {
-	writeStored(submitDraftKey(checkpointId), null)
+export function clearSubmitDraft(draftId: string): void {
+	writeStored(submitDraftKey(draftId), null)
 }

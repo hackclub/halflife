@@ -61,7 +61,7 @@ export interface JournalDraft {
  * A Lapse sign-in leaves the page and comes back: that trip's draft is restored once. Anything else typed is autosaved to this browser and restored next time the sheet opens, so clicking out cannot lose it. A saved entry clears it.
  */
 export function useJournalDraft(
-	checkpointId: string,
+	draftId: string,
 	existing: SessionLog | undefined,
 	journalWindow: { earliest: string; today: string },
 ): JournalDraft {
@@ -69,7 +69,7 @@ export function useJournalDraft(
 
 	// Peeked (not taken) during render so StrictMode's double-invoked initializer cannot consume it before state is set.
 	// oxlint-disable-next-line react/hook-use-state
-	const [draft] = useState(() => peekJournalTrip(checkpointId) ?? readJournalAutosave(checkpointId))
+	const [draft] = useState(() => peekJournalTrip(draftId) ?? readJournalAutosave(draftId))
 	const draftRestored = draft !== null && draft !== undefined
 
 	// An edit re-opens the picker with this entry's clips selected: Lapse clips that still verify resolve into items, ones Lapse no longer vouches for stay pinned by id, and older non-Lapse uploads stay untouched. The resolve below seeds all three; a returning draft already holds the working set.
@@ -105,11 +105,11 @@ export function useJournalDraft(
 	// The trip draft has been restored into state: consume it so it cannot resurrect an entry days later. Autosave below keeps it from here on.
 	useEffect(() => {
 		try {
-			window.sessionStorage.removeItem(draftKey(checkpointId))
+			window.sessionStorage.removeItem(draftKey(draftId))
 		} catch {
 			// Storage off.
 		}
-	}, [checkpointId])
+	}, [draftId])
 
 	// Seed the picker's working set from what the entry was saved with. The seed never overwrites anything already picked – a returning draft, or a toggle that beat the read back, always wins.
 	useEffect(() => {
@@ -154,8 +154,8 @@ export function useJournalDraft(
 			live = false
 		}
 		// `existing` is the entry this sheet opened on: it never changes mid-edit.
-		// oxlint-disable-next-line react/exhaustive-effect-dependencies -- moving to another checkpoint re-seeds the sheet, so checkpointId is the trigger; the body does not read it
-	}, [editing, existing, checkpointId])
+		// oxlint-disable-next-line react/exhaustive-effect-dependencies -- moving to another checkpoint re-seeds the sheet, so draftId is the trigger; the body does not read it
+	}, [editing, existing, draftId])
 
 	useEffect(() => {
 		const cleanBody = cleanBodyForAutosave(body)
@@ -172,10 +172,10 @@ export function useJournalDraft(
 		const matchesSaved =
 			editing && cleanBody === baselineBody && hoursText === baselineHours && clipsMatch && workedOn === ownDay
 		if (!hasContent || matchesSaved) {
-			writeJournalAutosave(checkpointId, null)
+			writeJournalAutosave(draftId, null)
 			return
 		}
-		writeJournalAutosave(checkpointId, {
+		writeJournalAutosave(draftId, {
 			body: cleanBody,
 			clipsSettled: !seeding || clipsTouchedRef.current,
 			hoursText,
@@ -186,7 +186,7 @@ export function useJournalDraft(
 			workedOn: workedOn === ownDay ? undefined : workedOn,
 		})
 	}, [
-		checkpointId,
+		draftId,
 		tab,
 		body,
 		hoursText,
@@ -206,7 +206,7 @@ export function useJournalDraft(
 		cleanBodyForAutosave(body).trim() !== "" || hoursText.trim() !== "" || picked.length > 0 || pinned.length > 0
 
 	function clearDraft() {
-		clearJournalAutosave(checkpointId)
+		clearJournalAutosave(draftId)
 	}
 
 	function discardDraft() {
@@ -224,7 +224,7 @@ export function useJournalDraft(
 		}
 		setTab("journal")
 		setWorkedOn(ownDay)
-		writeJournalAutosave(checkpointId, null)
+		writeJournalAutosave(draftId, null)
 	}
 
 	return {

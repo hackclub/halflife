@@ -5,6 +5,7 @@ import { IconCamera, IconFilm, IconMic, IconVolume, IconVolumeOff } from "@/comp
 import { ReelCapture } from "@/components/platform/reels/ReelCapture"
 import { Button, Field, TextInput } from "@/components/platform/ui"
 import { attrUrl } from "@/lib/attr-url"
+import { draftIdFor } from "@/lib/draft-scope"
 import { plural } from "@/lib/numbers"
 import { useStore, useStoreUi } from "@/lib/store"
 import type { Checkpoint } from "@/lib/types"
@@ -13,13 +14,16 @@ import { Modal, ModalTitle } from "./Modal"
 import { PublicReelModal } from "./PublicReelModal"
 
 export function ReelModal({ checkpoint }: { checkpoint: Checkpoint }) {
-	const { postReel, stateOf, weekOf } = useStore()
+	const { postReel, projectIdByWeek, stateOf, viewer, weekOf } = useStore()
 	const { setOpenCheckpoint } = useStoreUi()
+	// Pinned for as long as the sheet is open, so a refresh cannot move a draft being typed.
+	// oxlint-disable-next-line react/hook-use-state
+	const [draftId] = useState(() => draftIdFor({ projectIdByWeek, viewer }, checkpoint.id))
 	const week = weekOf(checkpoint.weekId)
 	const { done } = stateOf(checkpoint.id)
 	// A reel draft is restored once, when the sheet opens, and never changes while it is open – so it is a value to read, not one to set.
 	// oxlint-disable-next-line react/hook-use-state
-	const [draft] = useState(() => readReelDraft(checkpoint.id))
+	const [draft] = useState(() => readReelDraft(draftId))
 	const [clip, setClip] = useState<string | null>(draft?.clip ?? null)
 	// What the preview plays: a blob URL for a file picked on this machine, the bucket's URL for one filmed on the phone or restored from a draft.
 	const [previewUrl, setPreviewUrl] = useState<string | null>(draft?.url ?? null)
@@ -75,7 +79,7 @@ export function ReelModal({ checkpoint }: { checkpoint: Checkpoint }) {
 			setPostError(error)
 			return
 		}
-		writeReelDraft(checkpoint.id, null)
+		writeReelDraft(draftId, null)
 		setPostedId(postId ?? null)
 	}
 
@@ -154,7 +158,7 @@ export function ReelModal({ checkpoint }: { checkpoint: Checkpoint }) {
 					)}
 					<Button
 						onClick={() => {
-							writeReelDraft(checkpoint.id, clip || caption.trim() ? { caption, clip: clip ?? "", url: clipUrl } : null)
+							writeReelDraft(draftId, clip || caption.trim() ? { caption, clip: clip ?? "", url: clipUrl } : null)
 							setOpenCheckpoint(null)
 						}}
 						variant="outline"

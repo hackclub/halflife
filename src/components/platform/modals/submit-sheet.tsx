@@ -7,6 +7,7 @@ import { usesStarterDefaultDescription } from "@/lib/config/onboarding"
 import { type PrinterGoal, paceTarget, printerById, submitFloorFor } from "@/lib/config/printers"
 import { MIN_PROJECT_DESCRIPTION_CHARS, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { ENTRY_TIER, getTier, type Tier } from "@/lib/config/tiers"
+import { draftIdFor } from "@/lib/draft-scope"
 import { PhaseStatus } from "@/lib/enums"
 import type { RepoCheckResult } from "@/lib/repo-checks"
 import { SUBMISSION_LIMIT } from "@/lib/resubmissions"
@@ -118,8 +119,13 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		pendingCoins,
 		goalId,
 		statusOf,
+		projectIdByWeek,
+		viewer,
 	} = useStore()
 	const { setOpenCheckpoint, setSharePost, setSubmittedReceipt } = useStoreUi()
+	// Pinned for as long as the sheet is open, so a refresh cannot move a draft being typed.
+	// oxlint-disable-next-line react/hook-use-state
+	const [draftId] = useState(() => draftIdFor({ projectIdByWeek, viewer }, checkpoint.id))
 	const week = weekOfCheckpoint(checkpoint)
 	const isBuild = week.phase === "build"
 
@@ -165,7 +171,7 @@ export function useSubmitSheet(checkpoint: Checkpoint): SubmitSheet {
 		setFailureWhatBroke,
 		setWorks,
 		works,
-	} = useSubmitDraft(checkpoint.id, submissionsUsed)
+	} = useSubmitDraft(draftId, submissionsUsed)
 	// Null while checking. The server runs the same checks at submit, so this only decides whether the sheet lets you get that far.
 	const [repoResult, setRepoResult] = useState<RepoCheckResult | null>(null)
 	const [submitting, setSubmitting] = useState(false)

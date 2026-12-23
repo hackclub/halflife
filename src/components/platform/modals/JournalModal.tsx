@@ -8,6 +8,7 @@ import { COINS_PER_HOUR } from "@/lib/config/printers"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { photosRequired } from "@/lib/curriculum"
 import { cx } from "@/lib/cx"
+import { draftIdFor } from "@/lib/draft-scope"
 import { ParticipantGoal } from "@/lib/enums"
 import { countImages, proseLength } from "@/lib/markdown"
 import { round2 } from "@/lib/money"
@@ -125,8 +126,13 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		weekOfCheckpoint,
 		hoursOf,
 		participantGoal,
+		projectIdByWeek,
+		viewer,
 	} = useStore()
 	const { setOpenCheckpoint } = useStoreUi()
+	// Pinned for as long as the sheet is open, so a refresh cannot move a draft being typed.
+	// oxlint-disable-next-line react/hook-use-state
+	const [draftId] = useState(() => draftIdFor({ projectIdByWeek, viewer }, checkpoint.id))
 
 	const week = weekOfCheckpoint(checkpoint)
 
@@ -161,7 +167,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 		setWorkedOn,
 		tab,
 		workedOn,
-	} = useJournalDraft(checkpoint.id, existing, journalWindow)
+	} = useJournalDraft(draftId, existing, journalWindow)
 
 	const { addJournalImages, dragHandlers, dragging, entry, imageError, uploading } = useJournalImages({ body, setBody })
 
@@ -273,7 +279,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 	}
 
 	async function signInWithLapse() {
-		stashJournalDraft(checkpoint.id, {
+		stashJournalDraft(draftId, {
 			body: cleanBodyForAutosave(body),
 			clipsSettled: !seeding || clipsTouchedRef.current,
 			hoursText,
