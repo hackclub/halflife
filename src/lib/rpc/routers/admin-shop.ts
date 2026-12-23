@@ -1,6 +1,6 @@
 import { mcp } from "@orpc/mcp"
 import { z } from "zod"
-import { AuditAction } from "@/lib/audit"
+import { AuditAction, type AuditInput } from "@/lib/audit"
 import { ShopFulfillmentStage, ShopOrderStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import {
@@ -16,7 +16,7 @@ import db, { isUniqueViolation } from "@/lib/prisma8"
 import { previewPrizeCardTopUp, topUpPrizeCard } from "@/lib/prize-card-topup"
 import { FULFILLMENT_ORDER_STATUSES, fulfillmentStageOf } from "@/lib/queries/fulfillment"
 import { logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
-import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
+import { permissionProcedure, type RpcGate, writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize } from "@/lib/sanitize"
 import {
 	grantCardMerchantSchema,
@@ -57,6 +57,108 @@ const fulfillWrite = writePermissionProcedure(Permission.FULFILL_ORDERS)
 const fulfillRead = permissionProcedure(Permission.FULFILL_ORDERS)
 const manageCredit = writePermissionProcedure(Permission.MANAGE_CREDIT)
 const manageCreditRead = permissionProcedure(Permission.MANAGE_CREDIT)
+
+/** An order as it stood when staff pressed the button, and who pressed it. */
+interface OrderDecisionContext {
+	before: { holdReason: string | null; status: ShopOrderStatus }
+	gate: RpcGate
+	id: string
+}
+
+type OrderDecisionBody = z.infer<typeof orderDecisionSchema>
+
+function auditDecision(
+	{ gate, id }: OrderDecisionContext,
+	action: AuditAction,
+	metadata: AuditInput["metadata"],
+): Promise<void> {
+	return logGateAudit(gate, { action, metadata, targetId: id, targetType: "ShopOrder" })
+}
+
+/** Change an order only while it is still in `status`, so a decision made since the page loaded is never overwritten. */
+async function updateWhile(
+	{ before, gate, id }: OrderDecisionContext,
+	status: ShopOrderStatus,
+	refusal: string,
+	data: { heldAt?: string | null; holdReason: string | null; status?: ShopOrderStatus },
+): Promise<void> {
+	if (before.status !== status) throw new HttpError("CONFLICT", refusal)
+	const updated = await db.orm.public.ShopOrder.where({ id, status }).updateAndCount({
+		...data,
+		lastActorId: gate.user.id,
+	})
+	if (updated !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
+}
+
+async function fulfill(
+	order: OrderDecisionContext,
+	tracking: { trackingCarrier?: string; trackingNumber?: string },
+): Promise<void> {
+	const { status } = await fulfillOrder(order.id, order.gate.user.id, {
+		carrier: tracking.trackingCarrier ? sanitize(tracking.trackingCarrier) : null,
+		number: tracking.trackingNumber ? sanitize(tracking.trackingNumber) : null,
+	})
+	await auditDecision(order, AuditAction.ADMIN_FULFILL_ORDER, {
+		after: { status },
+		before: { status: order.before.status },
+	})
+}
+
+async function reject(order: OrderDecisionContext, reason: string): Promise<void> {
+	const { status, totalCredits } = await rejectOrder(order.id, order.gate.user.id, sanitize(reason))
+	await auditDecision(order, AuditAction.ADMIN_REJECT_ORDER, {
+		after: { status },
+		before: { status: order.before.status },
+		reason,
+		refunded: totalCredits,
+	})
+}
+
+async function changeHoldReason(order: OrderDecisionContext, reason: string): Promise<void> {
+	const holdReason = sanitize(reason)
+	await updateWhile(order, ShopOrderStatus.ON_HOLD, "Only an order on hold has a hold reason to change", { holdReason })
+	await auditDecision(order, AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT, {
+		after: { holdReason },
+		before: { holdReason: order.before.holdReason },
+		reason: "Hold reason changed",
+	})
+}
+
+async function releaseHold(order: OrderDecisionContext): Promise<void> {
+	await updateWhile(order, ShopOrderStatus.ON_HOLD, "Only an order on hold can be released", {
+		heldAt: null,
+		holdReason: null,
+		status: ShopOrderStatus.PENDING,
+	})
+	await auditDecision(order, AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT, {
+		after: { holdReason: null, status: ShopOrderStatus.PENDING },
+		before: { holdReason: order.before.holdReason, status: order.before.status },
+		reason: "Hold released",
+	})
+}
+
+/** Records no audit row, on purpose. */
+const hold = (order: OrderDecisionContext, reason: string): Promise<void> =>
+	updateWhile(order, ShopOrderStatus.PENDING, "Only a pending order can be put on hold", {
+		heldAt: formatDbTimestamp(new Date()),
+		holdReason: sanitize(reason),
+		status: ShopOrderStatus.ON_HOLD,
+	})
+
+function decide(order: OrderDecisionContext, body: OrderDecisionBody): Promise<void> {
+	switch (body.action) {
+		case "FULFILL":
+			return fulfill(order, body)
+		case "REJECT":
+			return reject(order, body.reason)
+		case "UPDATE_HOLD":
+			return changeHoldReason(order, body.reason)
+		case "RELEASE_HOLD":
+			return releaseHold(order)
+		case "HOLD":
+			return hold(order, body.reason)
+	}
+}
 
 /** A prize-card top-up names the card by its id, or by the number of the order it was issued for. */
 const prizeTopUpInput = z
@@ -177,90 +279,7 @@ export const adminShopRouter = {
 			)
 			assertNotOwn(before.userId, context.gate.user.id, "You cannot decide your own order")
 
-			if (body.action === "FULFILL") {
-				const order = await fulfillOrder(id, context.gate.user.id, {
-					carrier: body.trackingCarrier ? sanitize(body.trackingCarrier) : null,
-					number: body.trackingNumber ? sanitize(body.trackingNumber) : null,
-				})
-				await logGateAudit(context.gate, {
-					action: AuditAction.ADMIN_FULFILL_ORDER,
-					metadata: { after: { status: order.status }, before: { status: before.status } },
-					targetId: id,
-					targetType: "ShopOrder",
-				})
-				return { order: await getStaffOrder(id) }
-			}
-
-			if (body.action === "REJECT") {
-				const order = await rejectOrder(id, context.gate.user.id, sanitize(body.reason))
-				await logGateAudit(context.gate, {
-					action: AuditAction.ADMIN_REJECT_ORDER,
-					metadata: {
-						after: { status: order.status },
-						before: { status: before.status },
-						reason: body.reason,
-						refunded: order.totalCredits,
-					},
-					targetId: id,
-					targetType: "ShopOrder",
-				})
-				return { order: await getStaffOrder(id) }
-			}
-
-			if (body.action === "UPDATE_HOLD") {
-				if (before.status !== ShopOrderStatus.ON_HOLD)
-					throw new HttpError("CONFLICT", "Only an order on hold has a hold reason to change")
-				const reason = sanitize(body.reason)
-				const updated = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.ON_HOLD }).updateAndCount({
-					holdReason: reason,
-					lastActorId: context.gate.user.id,
-				})
-				if (updated !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
-				await logGateAudit(context.gate, {
-					action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
-					metadata: {
-						after: { holdReason: reason },
-						before: { holdReason: before.holdReason },
-						reason: "Hold reason changed",
-					},
-					targetId: id,
-					targetType: "ShopOrder",
-				})
-				return { order: await getStaffOrder(id) }
-			}
-
-			if (body.action === "RELEASE_HOLD") {
-				if (before.status !== ShopOrderStatus.ON_HOLD)
-					throw new HttpError("CONFLICT", "Only an order on hold can be released")
-				const released = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.ON_HOLD }).updateAndCount({
-					heldAt: null,
-					holdReason: null,
-					lastActorId: context.gate.user.id,
-					status: ShopOrderStatus.PENDING,
-				})
-				if (released !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
-				await logGateAudit(context.gate, {
-					action: AuditAction.ADMIN_UPDATE_ORDER_FULFILLMENT,
-					metadata: {
-						after: { holdReason: null, status: ShopOrderStatus.PENDING },
-						before: { holdReason: before.holdReason, status: before.status },
-						reason: "Hold released",
-					},
-					targetId: id,
-					targetType: "ShopOrder",
-				})
-				return { order: await getStaffOrder(id) }
-			}
-
-			if (before.status !== ShopOrderStatus.PENDING)
-				throw new HttpError("CONFLICT", "Only a pending order can be put on hold")
-			const held = await db.orm.public.ShopOrder.where({ id, status: ShopOrderStatus.PENDING }).updateAndCount({
-				heldAt: formatDbTimestamp(new Date()),
-				holdReason: sanitize(body.reason),
-				lastActorId: context.gate.user.id,
-				status: ShopOrderStatus.ON_HOLD,
-			})
-			if (held !== 1) throw new HttpError("CONFLICT", "This order was decided by someone else")
+			await decide({ before, gate: context.gate, id }, body)
 			return { order: await getStaffOrder(id) }
 		}),
 

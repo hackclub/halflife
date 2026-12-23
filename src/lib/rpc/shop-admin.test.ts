@@ -182,6 +182,23 @@ describe("shop fulfilment admin", () => {
 		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_UPDATE_ORDER_FULFILLMENT"])
 	})
 
+	test("decideOrder rejects and changes a hold reason with their own audit rows, and refuses a lost race", async () => {
+		await client.admin.shop.decideOrder({ action: "REJECT", id: "order-1", reason: "out of stock" })
+		expect(projectsState.propagateCalls).toContain("reject:order-1")
+		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_REJECT_ORDER"])
+
+		auditState.entries = []
+		dbState.staffOrder = { ...dbState.staffOrder, holdReason: "old", status: "ON_HOLD" }
+		await client.admin.shop.decideOrder({ action: "UPDATE_HOLD", id: "order-1", reason: "new" })
+		expect(auditState.entries.map(e => e.action)).toEqual(["ADMIN_UPDATE_ORDER_FULFILLMENT"])
+
+		auditState.entries = []
+		dbState.updateCount = 0
+		const raced = await capture(() => client.admin.shop.decideOrder({ action: "RELEASE_HOLD", id: "order-1" }))
+		expect(orpcCode(raced)).toBe("CONFLICT")
+		expect(auditState.entries).toEqual([])
+	})
+
 	test("updateFulfillment refuses to mark a cancelled order as shipping", async () => {
 		dbState.staffOrder = {
 			fulfillmentMethod: null,
