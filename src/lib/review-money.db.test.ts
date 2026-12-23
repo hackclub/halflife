@@ -41,10 +41,17 @@ void mock.module("@/lib/lapse", () => ({
 		return Promise.resolve({ nextCursor: null, timelapses: outside.account })
 	},
 }))
+// Nothing here may reach Airtable, Slack or Robert, whatever the environment holds.
+void mock.module("@/lib/review-publish", () => ({
+	publishHeldApproval: () => Promise.resolve(),
+	publishReviewDecision: () => Promise.resolve(),
+}))
 
 const { getHoursBreakdown } = await import("@/lib/hours")
 const { reviewBreakdown } = await import("@/lib/hours-decision")
-const { finalizeReview } = await import("@/lib/review-finalize")
+const { applyDeferredBuildApproval, finalizeReview } = await import("@/lib/review-finalize")
+const { deferBuildApproval } = await import("@/lib/review-deferred")
+const { takeBackDecision } = await import("@/lib/review-reversal")
 
 const clip = (id: string, startHour: number, hours: number): LapseTimelapse => ({
 	createdAt: (START + startHour * HOUR) * 1000,
@@ -132,6 +139,7 @@ describe.skipIf(!scratch)("what a decision pays", () => {
 		outside.trackedHours = 10
 	})
 	afterAll(async () => {
+		for (const userId of users) await db.orm.public.ThemeProject.where({ userId }).deleteAndCount()
 		for (const id of users) await db.orm.public.User.where({ id }).deleteAndCount()
 	})
 
@@ -146,6 +154,42 @@ describe.skipIf(!scratch)("what a decision pays", () => {
 		const ship = await handIn(clip("attached", 0, 2), dated)
 		expect((await approve(ship, await newUser())).approvedHours).toBe(expected)
 		expect(outside.lapseReads).toBe(1)
+	})
+
+	test("a kept build approval goes with the return that replaced it", async () => {
+		const reviewer = { email: null, id: await newUser() }
+		const userId = await newUser()
+		const project = await db.orm.public.ThemeProject.create({
+			buildStatus: PhaseStatus.in_review,
+			designStatus: PhaseStatus.in_review,
+			theme: Theme.PCB,
+			userId,
+		})
+		const { id: submissionId } = await db.orm.public.PhaseSubmission.create({
+			phase: Phase.BUILD,
+			themeProjectId: project.id,
+		})
+		const decision = {
+			feedback: "Nice",
+			result: ReviewResult.APPROVED,
+			reviewerEmail: null,
+			reviewerId: reviewer.id,
+			reviewerName: null,
+			submissionId,
+		}
+		await deferBuildApproval(decision, {
+			deflationReason: null,
+			feedback: "Nice",
+			justification: null,
+			reason: null,
+			reviewerEmail: null,
+		})
+		await finalizeReview({ ...decision, feedback: "Not yet", result: ReviewResult.RETURNED })
+		await takeBackDecision(submissionId, reviewer)
+		await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({ designStatus: PhaseStatus.approved })
+		await applyDeferredBuildApproval(project.id)
+		const after = await db.orm.public.ThemeProject.whereUnique({ id: project.id }).select("buildStatus").first()
+		expect(after?.buildStatus).toBe(PhaseStatus.in_review)
 	})
 
 	test("the review screen shows the total the approval pays", async () => {

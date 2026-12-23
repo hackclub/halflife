@@ -152,6 +152,9 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 
 		await tx.orm.public.ReviewClaim.where({ submissionId: input.submissionId }).deleteAndCount()
 
+		// Any decision replaces an approval kept for later. Left behind, it would apply itself if this decision were taken back.
+		await tx.orm.public.DeferredBuildApproval.where({ submissionId: input.submissionId }).deleteAndCount()
+
 		// A held approval stops here: the review and its frozen numbers are written, the submission is resolved, and the project keeps its `in_review` state, its credit and its grant until T2 (see `applyHeldApproval`). Everything below is the application the admin's T2 approval performs.
 		if (held)
 			return {
