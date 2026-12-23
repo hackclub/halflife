@@ -6,7 +6,7 @@ import { WorkerClient } from '../../core/workers'
 import type { GerberRender } from './gerber.worker'
 import { gerberBoards } from './sets'
 
-const VERSION = 4
+const VERSION = 5
 const worker = new WorkerClient(gerberWorker, 'Gerber renderer')
 const jobs = new Map<string, Promise<GerberRender>>()
 

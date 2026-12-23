@@ -24,6 +24,7 @@ import {
   TYPE_SOLDERPASTE,
 } from '@tracespace/identify-layers'
 import { serveWorker } from '../../core/workers'
+import { repeatSteps } from './stepRepeat'
 
 export interface GerberLayer {
   filename: string
@@ -113,6 +114,7 @@ function readLayers(files: { name: string; bytes: ArrayBuffer }[]): ReadResult {
       if (!isLayerText(name, text)) return []
       const tree = parseLayer(text)
       if (tree.filetype === DRILL) keepCommentFormat(tree)
+      else repeatSteps(tree)
       return [{ id: `layer-${i}`, filename: name, tree, x2: x2Identity(text) }]
     } catch {
       return []
