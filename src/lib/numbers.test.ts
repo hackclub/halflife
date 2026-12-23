@@ -80,9 +80,9 @@ describe("plural", () => {
 	})
 })
 
-describe("percentile", () => {
-	const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
 
+describe("percentile", () => {
 	test("takes the nearest rank, so ten values do not report their maximum", () => {
 		expect(percentile(upTo(10), 90)).toBe(9)
 		expect(percentile(upTo(11), 90)).toBe(10)
