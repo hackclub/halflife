@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { appendLedgerEntry, CoinBucket, getBalances } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
+import { withCardTopUpLock } from "@/lib/locks"
 import db from "@/lib/prisma8"
 import { topUpPrizeCard } from "@/lib/prize-card-topup"
+import { runShopGrantCardTopUps } from "@/lib/shop-grant-card-topup"
 import { cancelShopGrantCard } from "@/lib/shop-grant-cards"
 
 /**
@@ -30,14 +32,19 @@ function answer(path: string, method: string): unknown {
 		hcb.amountCents += hcb.topUpCents
 		if (hcb.topUpFails) throw new Error("socket closed")
 	}
-	return {
+	const grant = {
+		allowed_merchants: ["m1"],
 		amount_cents: hcb.amountCents,
 		balance_cents: hcb.amountCents - hcb.spentCents,
 		card_id: "crd_1",
 		email,
 		id: hcb.id,
+		merchant_lock: ["m1"],
+		status: "active",
 		user: { email, id: "usr_1" },
 	}
+	if (path.endsWith("/organizations/test/card_grants")) return [grant]
+	return path.endsWith("/organizations/test") ? { balance_cents: 1_000_000 } : grant
 }
 
 async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdReason?: string } = {}) {
@@ -94,6 +101,10 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 	})
 
 	afterAll(async () => {
+		const cards = await db.orm.public.HcbShopGrantCard.where({ email }).select("id").all()
+		await db.orm.public.HcbShopGrantTopUp.where(row =>
+			row.shopGrantCardId.in(cards.map(card => card.id)),
+		).deleteAndCount()
 		await db.orm.public.HcbShopGrantCard.where({ email }).deleteAndCount()
 		await db.orm.public.LedgerEntry.where({ userId }).deleteAndCount()
 		await db.orm.public.ShopOrder.where({ userId }).deleteAndCount()
@@ -146,6 +157,25 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		expect(audits[0]?.metadata).toMatchObject({ topUpCoinsHeld: 20 })
 		// The send waits about ten seconds for HCB to settle before calling it unknown.
 	}, 30_000)
+
+	test("the sweep still owes an older card its order's coins after a coin-paid top-up", async () => {
+		await db.orm.public.ShopItem.where({ id: itemId }).updateFirst({ grantCardMerchantIds: ["m1"] })
+		const { card } = await issuedCard(50)
+		// Issued at the item's cost, $20 short of the order's coins.
+		hcb.amountCents = 3000
+		hcb.topUpCents = 2000
+		await topUpPrizeCard({ cardId: card.id }, 2000, admin)
+		const sweep = async () =>
+			(await runShopGrantCardTopUps({ actor: admin, dryRun: false })).outcomes.filter(o => o.cardId === card.id)
+
+		// A top-up or cancel of the card in progress makes the sweep leave it for the next run.
+		expect(await withCardTopUpLock(card.id, sweep)).toMatchObject([{ sent: false }])
+		expect(hcb.amountCents).toBe(5000)
+
+		expect(await sweep()).toMatchObject([{ amountCents: 2000, sent: true }])
+		expect(hcb.amountCents).toBe(7000)
+		expect(await sweep()).toEqual([])
+	})
 
 	test("a card that was spent from keeps its top-up coins", async () => {
 		const { card } = await issuedCard(10)

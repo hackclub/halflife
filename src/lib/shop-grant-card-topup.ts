@@ -17,10 +17,12 @@ import {
 	verifiesGrantOwner,
 } from "@/lib/hcb"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
-import { lockKey } from "@/lib/locks"
+import { lockKey, withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import db, { isUniqueViolation } from "@/lib/prisma8"
+import { loadPrizeTopUps } from "@/lib/prize-top-up-coins"
+import { coinPaidCents } from "@/lib/prize-top-up-coins-policy"
 import { SHOP_LOCK_UPDATE_RUN_CAP, SHOP_TOP_UP_RUN_CAP } from "@/lib/shop-grant-card-topup-limits"
 import {
 	buyerOwnerVerdict,
@@ -50,7 +52,7 @@ export interface ShopTopUpItem {
 	/** The HCB grant id without its `cdg_` prefix, which is how the top-up endpoint is addressed. */
 	grantHashid: string
 	orderId: string
-	/** What the card should hold: the coins the order spent, in cents. */
+	/** What the card should hold: the coins the order spent and any the buyer paid to top it up, in cents. */
 	targetCents: number
 }
 
@@ -176,6 +178,7 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 	const userById = new Map(users.map(user => [user.id, user] as const))
 	const inFlightRows = await inFlightTopUps()
 	const inFlight = new Set(inFlightRows.map(row => row.shopGrantCardId))
+	const topUps = await loadPrizeTopUps(db, orderIds)
 
 	const verified = new Map<string, boolean>()
 	const verifiedFor = async (userId: string): Promise<boolean> => {
@@ -229,7 +232,9 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 			leaveOut("A top-up for this card is already in progress")
 			continue
 		}
-		const targetCents = shopCardTargetCents(order.totalCredits)
+		// Money the buyer paid extra coins for sits on top of what the order is owed, so it must not count towards it.
+		const orderCents = shopCardTargetCents(order.totalCredits)
+		const targetCents = orderCents === null ? null : orderCents + coinPaidCents(topUps.get(card.id) ?? [])
 		const reason = shopTopUpSkipReason({
 			cardEmail: card.email,
 			cardStatus: HcbGrantCardStatus.ISSUED,
@@ -426,6 +431,30 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 	return outcome(note, true, answered.transactionId)
 }
 
+/**
+ * Claim one card and send its top-up, holding the lock a top-up by hand and a cancel take, so none of them runs against a grant another is changing.
+ */
+async function claimAndSend(item: ShopTopUpItem, actor: Actor | null): Promise<ShopTopUpOutcome> {
+	const busy: ShopTopUpOutcome = {
+		amountCents: item.amountCents,
+		cardId: item.cardId,
+		error: "A top-up for this card is already in progress",
+		orderId: item.orderId,
+		sent: false,
+		transactionId: null,
+	}
+	try {
+		return await withCardTopUpLock(item.cardId, async () => {
+			const rowId = await claimTopUp(item, actor)
+			return rowId === null ? busy : sendOneTopUp(item, rowId, actor)
+		})
+	} catch (err) {
+		// The lock refuses rather than waits, and one busy card must not stop the rest of the run.
+		if (err instanceof HttpError && err.code === "CONFLICT") return busy
+		throw err
+	}
+}
+
 /** Record a sent top-up and its audit row in one transaction, so a sent top-up always has its trail. */
 async function markSent(
 	item: ShopTopUpItem,
@@ -582,19 +611,7 @@ export async function runShopGrantCardTopUps(input: {
 			})
 			continue
 		}
-		const rowId = await claimTopUp(item, input.actor)
-		if (!rowId) {
-			outcomes.push({
-				amountCents: item.amountCents,
-				cardId: item.cardId,
-				error: "A top-up for this card is already in progress",
-				orderId: item.orderId,
-				sent: false,
-				transactionId: null,
-			})
-			continue
-		}
-		const outcome = await sendOneTopUp(item, rowId, input.actor)
+		const outcome = await claimAndSend(item, input.actor)
 		if (outcome.sent) remaining -= item.amountCents
 		outcomes.push(outcome)
 	}
