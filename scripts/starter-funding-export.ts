@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { resolve, sep } from "node:path"
 import { configuredOrigin } from "../src/lib/origin"
-import { liveRowIdsByProject, recordStarterCards, supersedeLiveCards } from "../src/lib/starter-card-records"
+import { liveRowIdsByProject, recordStarterCards, replaceStarterCard } from "../src/lib/starter-card-records"
 import { parseConfirmedTotals, refusedTotal } from "../src/lib/starter-funding-confirm"
 import { type StarterCardRow, starterCardCsv } from "../src/lib/starter-funding-csv"
 import { type StarterFundingDecision, starterFundingDecisions } from "../src/lib/starter-funding-export"
@@ -203,10 +203,11 @@ async function confirmMode(args: Args, path: string): Promise<void> {
 
 	const liveRows = await liveRowIdsByProject(plan.map(entry => entry.projectId))
 	for (const entry of plan) {
-		const superseded = liveRows.get(entry.projectId) ?? []
-		if (superseded.length > 0)
-			await supersedeLiveCards(superseded, "topped up by hand in HCB; superseded so the new total can be recorded")
-		await recordStarterCards([{ amountCents: entry.totalCents, email: entry.email, projectId: entry.projectId }])
+		await replaceStarterCard(
+			liveRows.get(entry.projectId) ?? [],
+			"topped up by hand in HCB; superseded so the new total can be recorded",
+			{ amountCents: entry.totalCents, email: entry.email, projectId: entry.projectId },
+		)
 		console.error(`Recorded ${entry.email}: $${(entry.totalCents / 100).toFixed(2)}`)
 	}
 	console.error("Now set Funding given in Airtable to each total above, through the approval step.")
