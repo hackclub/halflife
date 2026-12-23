@@ -67,14 +67,15 @@ export function RepoChecks({
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState<string | null>(null)
 	// Whether the sync writes to a different repo than the project links to, and what that repo is – the shortcut offered when the link is missing or wrong.
-	const [syncRepo, setSyncRepo] = useState<{ repo: string; differs: boolean } | null>(initialSyncRepo ?? null)
+	const [loadedSyncRepo, setLoadedSyncRepo] = useState<{ repo: string; differs: boolean } | null>(null)
+	const syncRepo = initialSyncRepo === undefined ? loadedSyncRepo : initialSyncRepo
 	const [linking, setLinking] = useState(false)
 
 	// Runs on mount and on a new link. The sync state is a second read, and only its repo identity is kept: the rest of it belongs to the sync settings box.
 	const loadSync = useCallback(async () => {
 		try {
 			const state = await rpc.projects.getRepoSync({ id: project.id })
-			setSyncRepo(state.repo && state.syncRepoDiffers ? { differs: true, repo: state.repo } : null)
+			setLoadedSyncRepo(state.repo && state.syncRepoDiffers ? { differs: true, repo: state.repo } : null)
 		} catch {
 			// Best effort: the shortcut is a convenience, not the check itself.
 		}
@@ -85,7 +86,8 @@ export function RepoChecks({
 		if (initialSyncRepo !== undefined) return
 		// oxlint-disable-next-line react/set-state-in-effect -- loadSync only sets state after its await; the rule does not follow calls into async functions
 		void loadSync()
-	}, [initialSyncRepo, loadSync])
+		// oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new link can settle the difference this offers to fix; the body does not read it
+	}, [initialSyncRepo, loadSync, project.githubRepo])
 
 	async function linkProject() {
 		if (!syncRepo) return
@@ -94,7 +96,7 @@ export function RepoChecks({
 		const refused = await linkSyncRepoToProject(project.id)
 		setLinking(false)
 		if (refused) setError(refused)
-		else setSyncRepo(null)
+		else setLoadedSyncRepo(null)
 	}
 
 	// Only the latest run may set state: check answers can land out of order when the link changes (or a
