@@ -275,7 +275,7 @@ export function RepoSyncSettings({
 			<p className="text-[0.9rem] leading-relaxed text-navy-soft">
 				{compact
 					? "Keep your devlogs and parts list in your project's repo."
-					: "Pick the repository to mirror this project into. Your journal entries become JOURNAL.md and your parts list becomes BOM.csv, updated automatically as you log work."}
+					: "Pick the repository to mirror this project into. Your journal entries become JOURNAL.md and your parts list becomes BOM.csv, updated automatically as you log work. If the repo already has a JOURNAL.md or BOM.csv, the sync replaces it."}
 			</p>
 
 			{state.reposError ? (
@@ -355,7 +355,8 @@ export function RepoSyncSettings({
 				})}
 			</div>
 			<p className={cx("hand text-[0.8rem] text-navy-soft", compact && "hidden")}>
-				it writes JOURNAL.md and BOM.csv to the repo&apos;s default branch, with one commit per update.
+				it writes JOURNAL.md and BOM.csv to the repo&apos;s default branch, replacing any already there, with one commit
+				per update.
 			</p>
 		</div>
 	)

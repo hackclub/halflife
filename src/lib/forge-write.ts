@@ -6,10 +6,10 @@ import { createSlot, sleep } from "@/lib/concurrency"
 import { HttpError } from "@/lib/errors"
 import { RETRY_DELAYS_MS as FETCH_RETRY_DELAYS_MS } from "@/lib/fetch-retry"
 import { type Forge, repoUrl } from "@/lib/forge"
+import { detailOf, failureText, rateLimitWait } from "@/lib/forge-answers"
 import { oauthAccessToken } from "@/lib/oauth-token"
 import db from "@/lib/prisma8"
 import type { RepoRef } from "@/lib/repo-ref"
-import { isRecord } from "@/lib/unknown"
 
 /**
  * Writing a participant's work back into their own repo, on whichever forge they linked.
@@ -105,34 +105,6 @@ export async function forgeCredentials(userId: string, forge: Forge): Promise<Fo
 const slot = createSlot(MAX_IN_FLIGHT)
 
 /**
- * How long an answer asks us to wait, in ms, when it is a rate limit that says so.
- *
- * The two forges spell the reset differently and GitHub sends a delay on one header and an epoch second on another, so both are read: `retry-after` as seconds from now, else `x-ratelimit-reset` / `ratelimit-reset` as an epoch.
- */
-function retryAfterMs(res: Response): number | null {
-	const retryAfter = Number(res.headers.get("retry-after"))
-	if (Number.isFinite(retryAfter) && retryAfter > 0) return retryAfter * 1000
-	const reset = Number(res.headers.get("x-ratelimit-reset") ?? res.headers.get("ratelimit-reset"))
-	if (Number.isFinite(reset) && reset > 0) return reset * 1000 - Date.now()
-	return null
-}
-
-/**
- * Whether an answer is a rate limit rather than a real refusal, and the shortest wait that could clear it.
- *
- * GitHub answers **403** for both "this token may not do that" and "you have exhausted the quota", so the status alone cannot tell them apart. The headers do: a primary limit leaves `x-ratelimit-remaining` at 0, and a secondary limit – the per-IP, content-creation one a burst of commits trips – arrives with a `retry-after`. A 403 with neither header is the genuine "reconnect your account" case, and returning null here is what sends it down that path.
- */
-function rateLimitWait(res: Response): number | null {
-	if (res.status === 429) return Math.max(1000, retryAfterMs(res) ?? 60_000)
-	if (res.status !== 403) return null
-	const remaining = res.headers.get("x-ratelimit-remaining") ?? res.headers.get("ratelimit-remaining")
-	if (remaining === "0") return Math.max(1000, retryAfterMs(res) ?? 60_000)
-	const retryAfter = Number(res.headers.get("retry-after"))
-	if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.max(1000, retryAfter * 1000)
-	return null
-}
-
-/**
  * The forge's own sentence from an error body, when it left one worth repeating.
  *
  * Both forges answer a 4xx with JSON that explains it better than the status can – GitHub's "Protected branch update failed", "Resource not accessible by integration", "Repository is empty"; GitLab's `message`/`error`. It is read, tidied and capped here rather than shown raw, so an HTML error page or a wall of links cannot land on a maker's project page.
@@ -145,34 +117,6 @@ async function apiDetail(res: Response): Promise<string | null> {
 		return null
 	}
 	return detailOf(text)
-}
-
-/** The sentence `apiDetail` quotes, from a body already read. Shared with the log line, so a 5xx logs its one sentence rather than the raw body. */
-function detailOf(text: string): string | null {
-	if (!text) return null
-
-	let message = text
-	try {
-		const body: unknown = JSON.parse(text)
-		if (isRecord(body)) {
-			const said = body.message ?? body.error
-			if (typeof said === "string") message = said
-		}
-	} catch {
-		// Not JSON: a proxy page or a plain-text error, where the text itself is the only detail there is.
-	}
-
-	message = message.replaceAll(/\s+/g, " ").trim()
-	// An HTML page has no sentence to quote, and reading a regex tag out of one helps nobody.
-	if (!message || /<[a-z!/]/i.test(message)) return null
-	return message.length > 200 ? `${message.slice(0, 199)}…` : message
-}
-
-/** A thrown error as one log line: its message, and the cause that explains it when there is one. Not the object, whose stack and properties bury that line. */
-function failureText(err: unknown): string {
-	if (!(err instanceof Error)) return String(err)
-	const cause = err.cause instanceof Error ? `: ${err.cause.message}` : ""
-	return `${err.message}${cause}`
 }
 
 /**
@@ -355,6 +299,8 @@ export async function listWritableRepos(userId: string, forge: Forge): Promise<W
 const DefaultBranchBody = z.object({ default_branch: z.string().nullish() })
 const RefBody = z.object({ object: z.object({ sha: z.string() }) })
 const CommitTreeBody = z.object({ tree: z.object({ sha: z.string() }) })
+// GitHub always answers a blob read in base64.
+const BlobBody = z.object({ content: z.string() })
 const ShaBody = z.object({ sha: z.string() })
 const GitLabCommitBody = z.object({ id: z.string() })
 const TreeBody = z.object({
@@ -475,6 +421,8 @@ export interface FileUpdate {
 	 * Null is how a renamed sync output removes what it used to own: the BOM moved from BOM.md to BOM.csv, and repos synced before the move carry the old file until something deletes it. A delete for a path that is not there is a no-op, so sending it on every sync is idempotent rather than a migration with state to track.
 	 */
 	content: string | null
+	/** Whether the file already at the path may be replaced or deleted, given its text. Asked only when one is there and differs; without it, always. A file that cannot be read is left alone. */
+	mayReplace?(current: string): boolean
 	path: string
 }
 
@@ -568,6 +516,10 @@ async function commitGitHub(
 					written.push({ bytes: 0, path: file.path, sha: "", unchanged: true })
 					return
 				}
+				if (!(await mayReplaceBlob(creds, base, file, current.get(file.path)))) {
+					written.push({ bytes: 0, path: file.path, sha: current.get(file.path) ?? "", unchanged: true })
+					return
+				}
 				entries.push({ path: file.path, sha: null })
 				written.push({ bytes: 0, path: file.path, sha: "", unchanged: false })
 				return
@@ -576,6 +528,10 @@ async function commitGitHub(
 			if (current.get(file.path) === sha) {
 				written.push({ bytes: byteLength(file.content), path: file.path, sha, unchanged: true })
 				// Still in the tree – an unchanged file is simply not re-added.
+				return
+			}
+			if (!(await mayReplaceBlob(creds, base, file, current.get(file.path)))) {
+				written.push({ bytes: 0, path: file.path, sha: current.get(file.path) ?? "", unchanged: true })
 				return
 			}
 			const blobRes = await call(creds, `${base}/git/blobs`, {
@@ -664,6 +620,20 @@ async function currentBlobShas(creds: ForgeCredentials, base: string, treeSha: s
 	return out
 }
 
+/** The file's own `mayReplace`, asked about the blob at its path. Yes when there is no file there or no condition on it. */
+async function mayReplaceBlob(
+	creds: ForgeCredentials,
+	base: string,
+	file: FileUpdate,
+	currentSha: string | undefined,
+): Promise<boolean> {
+	if (!file.mayReplace || currentSha === undefined) return true
+	const res = await call(creds, `${base}/git/blobs/${currentSha}`, { method: "GET" })
+	if (!res.ok) return false
+	const { content } = BlobBody.parse(await res.json())
+	return file.mayReplace(Buffer.from(content, "base64").toString("utf8"))
+}
+
 /**
  * The blob sha GitHub would give this content: SHA-1 over `blob <len>\0<content>`.
  *
@@ -742,14 +712,9 @@ async function commitGitLab(
 	// Read each candidate file's current content to decide no-op vs update.
 	await Promise.all(
 		files.map(async file => {
-			// A deletion needs no raw read: the tree listing is the whole answer. Absent means nothing to do; present means a delete action.
-			if (file.content === null) {
-				if (!existing.has(file.path)) {
-					written.push({ bytes: 0, path: file.path, sha: "", unchanged: true })
-					return
-				}
-				actions.push({ action: "delete", file_path: file.path })
-				written.push({ bytes: 0, path: file.path, sha: "", unchanged: false })
+			// Deleting a path that is not there is nothing to do, and the tree listing is enough to know it.
+			if (file.content === null && !existing.has(file.path)) {
+				written.push({ bytes: 0, path: file.path, sha: "", unchanged: true })
 				return
 			}
 			const path = encodeURIComponent(file.path)
@@ -764,6 +729,15 @@ async function commitGitLab(
 			const present = res.status !== 404
 			const current = present && res.ok ? await res.text() : null
 
+			if (present && file.mayReplace && (current === null || !file.mayReplace(current))) {
+				written.push({ bytes: 0, path: file.path, sha: "", unchanged: true })
+				return
+			}
+			if (file.content === null) {
+				actions.push({ action: "delete", file_path: file.path })
+				written.push({ bytes: 0, path: file.path, sha: "", unchanged: false })
+				return
+			}
 			if (present && current === file.content) {
 				written.push({ bytes: byteLength(file.content), path: file.path, sha: "", unchanged: true })
 				return

@@ -12,9 +12,9 @@ import db from "@/lib/prisma8"
 import { parseRepoRef, repoRefFromLink, repoRefToUrl } from "@/lib/repo-ref"
 import {
 	type BomLineForFile,
+	bomUpdate,
 	type JournalEntry,
 	legacyBomDeletion,
-	renderBom,
 	renderJournal,
 } from "@/lib/repo-sync-files"
 import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
@@ -228,8 +228,8 @@ async function syncOnce(themeProjectId: string, manual: boolean, force = false):
 
 		const files = [
 			renderJournal(meta, entries),
-			renderBom(bomLines, project.bomTaxShippingUsd ?? 0),
-			// The BOM used to be markdown at BOM.md; the CSV replaces it, and the old file is deleted so a repo never carries both.
+			bomUpdate(bomLines, project.bomTaxShippingUsd ?? 0),
+			// The BOM used to be markdown at BOM.md; the CSV replaces it, and the sync's old file is deleted so a repo never carries both.
 			legacyBomDeletion(),
 		]
 
