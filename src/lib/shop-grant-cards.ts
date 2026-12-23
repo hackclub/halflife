@@ -67,6 +67,7 @@ function loadOrder(client: DbOrTx, orderId: string) {
 	return client.orm.public.ShopOrder.whereUnique({ id: orderId })
 		.select(
 			"deliveryPreference",
+			"fulfillmentStage",
 			"grantCardMerchantIds",
 			"id",
 			"itemNameSnapshot",

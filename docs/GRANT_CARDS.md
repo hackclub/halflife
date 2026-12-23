@@ -535,7 +535,7 @@ A shop order can ask for its value as a card instead of shipping (`ShopDeliveryP
 
 The amount is the order's, not a BOM, so shop cards do not appear in the project preview, batch or CSV export. `claimedGrantIds` includes them, so a reconcile on either path cannot pair a shop grant with a project row or the other way round.
 
-**Card batch** (`/admin/fulfillment?tab=batch`) sends the waiting cards a whole item at a time. It reads only orders whose buyer chose a grant card, still pending or on hold, and not already carrying a live or settled card; an order with no coins, a card to check on HCB, or a payout block is listed as not sendable with the reason rather than dropped. Each item's orders form one panel with the item's current allowlist filled in, and that list is required: a bulk send may not leave the lock empty, because an empty lock would quietly make every card in the run unrestricted. The list is saved back to the item when the box is left ticked, so later orders inherit it. A send is capped at 25 cards.
+**Card batch** (`/admin/fulfillment?tab=batch`) sends the waiting cards a whole item at a time. It reads only orders whose buyer chose a grant card, still pending or on hold, and not already carrying a live or settled card; an order with no coins, one already ordered or sent, one with a card to check on HCB, or one with a payout block is listed as not sendable with the reason rather than dropped. Each item's orders form one panel with the item's current allowlist filled in, and that list is required: a bulk send may not leave the lock empty, because an empty lock would quietly make every card in the run unrestricted. The list is saved back to the item when the box is left ticked, so later orders inherit it. A send is capped at 25 cards.
 
 Every order still goes through the single-order Issue, one after another, with the panel's allowlist passed as the attempt's lock. That keeps the claim, the HCB check, the audit row and the order's move to fulfilled per order, and one failure leaves the rest of the run alone while its order stays on the page with HCB's reason. The allowlist is stored on the attempt, so a later reconcile checks the lock the card was issued with rather than the one snapshotted at purchase.
 
@@ -545,7 +545,7 @@ The allowlist is an OR with HCB's category and keyword locks: setting those on t
 
 A refund is refused while the order has a live card, whether the buyer cancels or staff reject it. Refunding would leave the buyer with the coins and the card. A cancelled card only allows a refund when it spent nothing: one that was used keeps the refund blocked, because the buyer already had that value.
 
-Shipping is refused while a card is live, so an order is paid either by card or by post, never both. Card issue, cancel and refund all take the buyer's credit lock, the same one shipping and refunds take.
+Shipping is refused while a card is live, and a card is refused once the order has been ordered from a vendor or sent, so an order is paid either by card or by post, never both. Card issue, cancel and refund all take the buyer's credit lock, the same one shipping and refunds take.
 
 ### One-time cards
 
