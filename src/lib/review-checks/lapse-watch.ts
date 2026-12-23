@@ -17,7 +17,8 @@ import { preview } from "@/lib/text"
 
 const COLUMNS = 4
 const TILES_PER_SHEET = COLUMNS * COLUMNS
-const TILES_PER_CALL = TILES_PER_SHEET * 12
+/** Few enough for Claude to answer inside the 50 seconds Orchard's gateway holds a call to the proxy open. */
+const TILES_PER_CALL = TILES_PER_SHEET * 6
 const TILE_WIDTH = 392
 const TILE_HEIGHT = 221
 const TILE_GAP = 2
