@@ -217,6 +217,7 @@ class TextInput implements Input {
 
   string() {
     const length = this.number() ?? 0
+    if (length < 0) throw new XtError('This Parasolid file is damaged.')
     const value = this.text.slice(this.at, this.at + length)
     this.at += length
     return value
