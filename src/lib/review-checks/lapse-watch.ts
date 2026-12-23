@@ -1,5 +1,5 @@
 import "server-only"
-import { open, readdir } from "node:fs/promises"
+import { open, readdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import sharp from "sharp"
 import { z } from "zod"
@@ -30,7 +30,8 @@ const MAX_BYTES = 1024 ** 3
 const MAX_REDIRECTS = 3
 const TOOL_TIMEOUT_MS = 900_000
 const ATTEMPTS = 3
-const OCR_AT_ONCE = 4
+const STRIPS_PER_BATCH = 24
+const BATCHES_AT_ONCE = 2
 
 interface Tile {
 	file: string
@@ -117,30 +118,67 @@ function changedShare(a: Buffer, b: Buffer): number {
 	return changed / a.length
 }
 
-/** The window and tab titles along the top of a frame, or null when nothing reads. */
-async function titleOf(file: string): Promise<string | null> {
+/** The top of a frame, where the window and tab titles are. */
+async function titleStrip(file: string): Promise<Buffer> {
+	const { height, width } = await sharp(file).metadata()
+	const strip = Math.min(Math.max(Math.round(height * TITLE_SHARE), 12), height)
+	return sharp(file).extract({ height: strip, left: 0, top: 0, width }).greyscale().png().toBuffer()
+}
+
+/** What each strip says, null where nothing reads. One tesseract reads them all, since starting it costs more than reading a strip. */
+async function readStrips(strips: readonly Buffer[], list: string): Promise<(string | null)[]> {
 	try {
-		const { height, width } = await sharp(file).metadata()
-		const strip = Math.min(Math.max(Math.round(height * TITLE_SHARE), 12), height)
-		const path = `${file}.title.png`
-		await sharp(file)
-			.extract({ height: strip, left: 0, top: 0, width })
-			.greyscale()
-			.resize({ width: width * 2 })
-			.png()
-			.toFile(path)
-		const read = await command("tesseract", [path, "-", "--psm", "7"], {
+		const paths = await Promise.all(
+			strips.map(async (strip, n) => {
+				const path = `${list}.${n}.png`
+				const { width } = await sharp(strip).metadata()
+				await sharp(strip)
+					.resize({ width: width * 2 })
+					.toFile(path)
+				return path
+			}),
+		)
+		await writeFile(list, `${paths.join("\n")}\n`)
+		const read = await command("tesseract", [list, "-", "--psm", "7"], {
 			env: { OMP_THREAD_LIMIT: "1" },
-			timeoutMs: 60_000,
+			timeoutMs: TOOL_TIMEOUT_MS,
 		})
-		return preview(read.replaceAll(/\s+/g, " ").trim(), 120) || null
+		const pages = read.split("\f")
+		// Without a page for each strip there is no telling whose title is whose.
+		if (pages.length !== strips.length) return strips.map(() => null)
+		return pages.map(page => preview(page.replaceAll(/\s+/g, " ").trim(), 120) || null)
 	} catch {
-		return null
+		return strips.map(() => null)
 	}
 }
 
+/** Read the titles of the tiles, once for each run of tiles whose top didn't change. */
+async function addTitles(tiles: readonly Tile[], dir: string): Promise<void> {
+	const runs: { pixels: Buffer; strip: Buffer; tiles: Tile[] }[] = []
+	for (const tile of tiles) {
+		const strip = await titleStrip(tile.file)
+		const pixels = await sharp(strip).raw().toBuffer()
+		const last = runs.at(-1)
+		if (last && changedShare(last.pixels, pixels) < CHANGED) last.tiles.push(tile)
+		else runs.push({ pixels, strip, tiles: [tile] })
+	}
+	const batches = Array.from({ length: Math.ceil(runs.length / STRIPS_PER_BATCH) }, (_, n) =>
+		runs.slice(n * STRIPS_PER_BATCH, (n + 1) * STRIPS_PER_BATCH),
+	)
+	for (let n = 0; n < batches.length; n += BATCHES_AT_ONCE)
+		await Promise.all(
+			batches.slice(n, n + BATCHES_AT_ONCE).map(async (batch, k) => {
+				const titles = await readStrips(
+					batch.map(run => run.strip),
+					join(dir, `titles_${n + k}`),
+				)
+				for (const [i, run] of batch.entries()) for (const tile of run.tiles) tile.title = titles[i] ?? null
+			}),
+		)
+}
+
 /** Frames that barely differ from the start of their run become one tile. */
-async function tilesFrom(frames: readonly { at: number; file: string }[]): Promise<Tile[]> {
+async function tilesFrom(frames: readonly { at: number; file: string }[], dir: string): Promise<Tile[]> {
 	const tiles: Tile[] = []
 	for (const { at, file } of frames) {
 		const thumb = await thumbnail(file)
@@ -148,12 +186,7 @@ async function tilesFrom(frames: readonly { at: number; file: string }[]): Promi
 		if (last && changedShare(last.thumb, thumb) < CHANGED) last.to = at
 		else tiles.push({ file, from: at, thumb, title: null, to: at })
 	}
-	for (let n = 0; n < tiles.length; n += OCR_AT_ONCE)
-		await Promise.all(
-			tiles.slice(n, n + OCR_AT_ONCE).map(async tile => {
-				tile.title = await titleOf(tile.file)
-			}),
-		)
+	await addTitles(tiles, dir)
 	return tiles
 }
 
@@ -268,7 +301,7 @@ export async function watchRecording(
 	if (!recording.url || duration <= 0) throw new Error("The recording has no video to watch")
 	const video = join(dir, "video.mp4")
 	await download(recording.url, video)
-	const tiles = await tilesFrom(await sample(video, duration, dir))
+	const tiles = await tilesFrom(await sample(video, duration, dir), dir)
 	const context = contextOf(approval, entry)
 
 	const segments: WatchSegment[] = []
