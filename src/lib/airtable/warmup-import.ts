@@ -9,24 +9,21 @@ import { type FieldDef, fieldKey, YSWS_PENDING_REVIEW, YSWS_SUBMISSION } from "@
 import { projectWeekLabel } from "@/lib/airtable/sync-labels"
 import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { AuditAction, logAuditTx } from "@/lib/audit"
-import { MAX_WARMUP_PROJECTS, WARMUP_WEEK_ID } from "@/lib/config/program"
+import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { TIERS } from "@/lib/config/tiers"
-import { HoursSource, Phase, PhaseStatus, Theme } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
-import { lockKey } from "@/lib/locks"
-import { payoutBlockReason } from "@/lib/moderation"
 import { round2 } from "@/lib/money"
 import { encryptPII, isPiiConfigured } from "@/lib/pii"
 import db from "@/lib/prisma8"
-import { effectiveDateFor, getProgramSettings } from "@/lib/program"
+import { getProgramSettings } from "@/lib/program"
 import { normalizeRepo } from "@/lib/repo"
 import { sanitize } from "@/lib/sanitize"
-import { escapeLikePattern } from "@/lib/text"
-import { formatDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
 import { recordConfirmedUpload } from "@/lib/uploads/confirmed"
 import { buildObjectKey, isUploadConfigured, MAX_UPLOAD_BYTES, putObject } from "@/lib/uploads/r2"
 import { fetchRemoteImage } from "@/lib/uploads/remote"
+import { fileWarmupProject, type ImportActor, importedSources, type WarmupRow } from "@/lib/warmup-writer"
 
 /**
  * Bring the warm-up weeks' projects into Half Life.
@@ -43,8 +40,6 @@ import { fetchRemoteImage } from "@/lib/uploads/remote"
  *
  * Reads go through field NAMES: the Airtable REST API keys `fields` by column name unless `returnFieldsByFieldId` is requested, which nothing here does. The schema's `fld…` ids are for writes (`fieldKey`).
  */
-
-const IMPORT_ACTION = AuditAction.ADMIN_IMPORT_AIRTABLE_PROJECT
 
 export interface WarmupImportOutcome {
 	email: string | null
@@ -64,11 +59,6 @@ export interface WarmupImportSummary {
 	outcomes: WarmupImportOutcome[]
 	skipped: number
 	table: string
-}
-
-interface ImportActor {
-	email: string | null
-	id: string
 }
 
 // ─── Reading rows ────────────────────────────────────────────────────────────
@@ -213,17 +203,6 @@ function listWarmupRecords(config: AirtableConfig): Promise<AirtableRecord[]> {
 
 // ─── Idempotency ─────────────────────────────────────────────────────────────
 
-/** Airtable record id → the local project it was imported as. */
-async function importedRecordIds(): Promise<Map<string, string>> {
-	const rows = await db.orm.public.AuditLog.where({ action: IMPORT_ACTION }).select("metadata", "targetId").all()
-	const out = new Map<string, string>()
-	for (const row of rows) {
-		const meta = isRecord(row.metadata) ? row.metadata : null
-		if (row.targetId && typeof meta?.airtableRecordId === "string") out.set(meta.airtableRecordId, row.targetId)
-	}
-	return out
-}
-
 /** Rows Half Life's own submit flow wrote, which are already local submissions. */
 async function halfLifeWrittenRecordIds(): Promise<Set<string>> {
 	const rows = await db.orm.public.AuditLog.where({ action: AuditAction.AIRTABLE_SYNC_SUCCESS })
@@ -244,7 +223,7 @@ async function halfLifeWrittenRecordIds(): Promise<Set<string>> {
  *
  * The URL is whatever the imported row held, so it is fetched through the guarded remote-image path (SSRF blocklist, redirect cap, DNS pinning) and its bytes sniffed, rather than a bare fetch that trusts the remote Content-Type.
  */
-export async function rehostScreenshot(userId: string, url: string): Promise<string | null> {
+async function rehostScreenshot(userId: string, url: string): Promise<string | null> {
 	if (!isUploadConfigured()) return null
 	try {
 		const { bytes, ext, contentType } = await fetchRemoteImage(url, MAX_UPLOAD_BYTES)
@@ -260,11 +239,18 @@ export async function rehostScreenshot(userId: string, url: string): Promise<str
 	}
 }
 
-// ─── The import itself ───────────────────────────────────────────────────────
+/** Give an imported project its cover. Runs after the project is committed, so nothing here may fail the row. */
+export async function importCover(themeProjectId: string, userId: string, url: string): Promise<void> {
+	const key = await rehostScreenshot(userId, url)
+	if (!key) return
+	try {
+		await db.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({ coverImageKey: key })
+	} catch (err) {
+		console.error(`[airtable] could not set the cover of imported project ${themeProjectId}:`, err)
+	}
+}
 
-type ImportedRecord =
-	| { status: "imported"; reason: string | null; userId: string; themeProjectId: string }
-	| { status: "skipped"; reason: string; userId: null; themeProjectId: string | null }
+// ─── The import itself ───────────────────────────────────────────────────────
 
 function encryptedPiiFields(row: ParsedWarmupRow): {
 	encryptedAddressStreet?: string
@@ -296,149 +282,55 @@ function encryptedPiiFields(row: ParsedWarmupRow): {
 	return out
 }
 
-/**
- * Claim the row for one person and build their warm-up project, session and submission in one transaction.
- *
- * The advisory lock is keyed on the email, so two rows for the same maker, or an admin double-clicking the button, serialize instead of racing each other into a duplicate account. Every row that gets here is a project of its own: the form may have been filled in more than once, and warm-up projects deliberately do not hold a unique slot. Idempotency per Airtable row is re-checked under that lock, because the caller's "not imported yet" read happened before the transaction and a second run can hold the same snapshot. Everything after the transaction – the cover copy and the Ari send – is external and idempotent enough not to belong inside it.
- */
-function importRow(
-	record: AirtableRecord,
-	row: ParsedWarmupRow,
-	actor: ImportActor,
-	programTimezone: string,
-): Promise<ImportedRecord> {
+/** One form row as the project it becomes. */
+function warmupRow(record: AirtableRecord, row: ParsedWarmupRow, actor: ImportActor): WarmupRow {
 	const { createdAt, phase } = row
-
 	const journalParts = [
 		row.description,
 		row.journalUrl ? `Journal: ${row.journalUrl}` : null,
 		row.playableUrl ? `Playable: ${row.playableUrl}` : null,
 		row.lapseLinks ? `Timelapse: ${row.lapseLinks}` : null,
 	].filter((part): part is string => Boolean(part))
-
-	return db.transaction(async tx => {
-		await lockKey(tx, `warmup-import:${row.email}`)
-
-		// Two runs of the same click (two admins, two tabs) both read their "not imported yet" snapshot before either transaction started. Since warm-up rows are no longer held unique by `(userId, theme)`, the insert below would happily make a second project for one Airtable row; this re-read under the lock is what keeps a row to one project. The JSON path filter Prisma 7 expressed has no ORM equivalent, so the check reads the action's rows and matches in memory – imports are rare enough for that to be one small read.
-		const prior = await tx.orm.public.AuditLog.where({ action: IMPORT_ACTION }).select("metadata", "targetId").all()
-		const raced = prior.find(entry => {
-			if (!entry.targetId) return false
-			const meta = isRecord(entry.metadata) ? entry.metadata : null
-			return meta?.airtableRecordId === record.id
-		})
-		if (raced?.targetId)
-			return {
-				reason: "another import run filed this row first",
-				status: "skipped" as const,
-				themeProjectId: raced.targetId,
-				userId: null,
-			}
-
-		let user = await tx.orm.public.User.where(candidate => candidate.email.ilike(escapeLikePattern(row.email)))
-			.select("id")
-			.first()
-		let createdUser = false
-		if (!user) {
-			user = await tx.orm.public.User.create({
-				email: row.email,
-				emailVerified: false,
-				joinedProgramAt: formatDbTimestamp(createdAt),
-				name: sanitize(row.name ?? ""),
-				// No slackId or hackatimeUserId: the form is filled in by whoever holds it, so a submitter could attach somebody else's tracked account to an address they chose. Those links are made from a signed-in HCA account, where the identity is proved.
-				...encryptedPiiFields(row),
-			})
-			createdUser = true
-		}
-
-		// The same gates a project gets on the site. The import is admin-triggered, but one bad row must not file a project for a banned account, send it to a reviewer, or push a maker past the warm-up cap that bounds the pre-season parts money.
-		const state = await tx.orm.public.User.whereUnique({ id: user.id })
-			.select("bannedAt", "fraudFlagged", "suspendedUntil")
-			.first()
-		const block = state ? payoutBlockReason(state) : "Account not found"
-		if (block) return { reason: block, status: "skipped" as const, themeProjectId: null, userId: null }
-		const warmups = await tx.orm.public.ThemeProject.where({
-			deletedAt: null,
-			theme: Theme.WARMUP,
-			userId: user.id,
-		}).aggregate(aggregate => ({ count: aggregate.count() }))
-		if (warmups.count >= MAX_WARMUP_PROJECTS)
-			return {
-				reason: `already has ${MAX_WARMUP_PROJECTS} warm-up projects`,
-				status: "skipped" as const,
-				themeProjectId: null,
-				userId: null,
-			}
-
-		const createdAtText = formatDbTimestamp(createdAt)
-		const project = await tx.orm.public.ThemeProject.create({
-			createdAt: createdAtText,
+	return {
+		capped: true,
+		createdAt,
+		email: row.email,
+		// The row already exists in the table – it is where this import came from – so record its record id the same way a successful write does. That is what keeps the retry job from posting a second copy, lets a resubmission update this row instead of creating one, and lets an unsubmit remove it (see lib/airtable/sync). Nothing was written to Airtable here; `imported` says where the id came from.
+		logAlso: (tx, themeProjectId) =>
+			logAuditTx(tx, {
+				action: AuditAction.AIRTABLE_SYNC_SUCCESS,
+				actorEmail: actor.email,
+				actorId: actor.id,
+				metadata: { imported: true, phase, recordId: record.id, sourceTable: YSWS_SUBMISSION.tableId },
+				targetId: themeProjectId,
+				targetType: "ThemeProject",
+			}),
+		metadata: { phase, sourceTable: YSWS_SUBMISSION.tableId },
+		// No slackId or hackatimeUserId: the form is filled in by whoever holds it, so a submitter could attach somebody else's tracked account to an address they chose. Those links are made from a signed-in HCA account, where the identity is proved.
+		newUser: { name: sanitize(row.name ?? ""), ...encryptedPiiFields(row) },
+		phase,
+		project: {
 			description: sanitize(row.description ?? ""),
 			// The form's "Code URL" is free text, and the playable-url fallback is not a repo at all, so the value is run through the repo field's own rule: a bare `github.com/me/thing` gains its scheme, and anything that will not parse becomes null rather than a link nothing can open.
 			githubRepo: normalizeRepo(row.repoUrl ?? "").url,
-			namedAt: createdAtText,
 			requestedTier: tierForRequestedFunding(row.requestedFunding),
-			theme: Theme.WARMUP,
 			title: sanitize(row.title),
-			userId: user.id,
-			...(phase === Phase.DESIGN ? { designStatus: PhaseStatus.in_review } : {}),
-			...(phase === Phase.BUILD ? { buildStatus: PhaseStatus.in_review } : {}),
-		})
-
-		if (journalParts.length > 0 || row.hours !== null)
-			await tx.orm.public.WorkSession.create({
-				// Journal content is Markdown, stored as typed – the same as the journal route – and made safe where it is rendered.
-				content: journalParts.length > 0 ? journalParts.join("\n\n") : null,
-				createdAt: createdAtText,
-				effectiveDate: effectiveDateFor(createdAt, programTimezone),
-				hoursClaimed: row.hours ?? 0,
-				hoursSource: HoursSource.MANUAL,
-				phase,
-				themeProjectId: project.id,
-				title: sanitize(`${row.title} (warm-up submission)`),
-				weekNumber: 0,
-			})
-
-		await tx.orm.public.PhaseSubmission.create({
-			createdAt: createdAtText,
-			onTime: false,
-			phase,
-			scheduledWeek: 0,
-			submittedInWeek: 0,
-			themeProjectId: project.id,
-		})
-
-		// The row already exists in the table – it is where this import came from – so record its record id the same way a successful write does. That is what keeps the retry job from posting a second copy, lets a resubmission update this row instead of creating one, and lets an unsubmit remove it (see lib/airtable/sync). Nothing was written to Airtable here; `imported` says where the id came from.
-		await logAuditTx(tx, {
-			action: AuditAction.AIRTABLE_SYNC_SUCCESS,
-			actorEmail: actor.email,
-			actorId: actor.id,
-			metadata: { imported: true, phase, recordId: record.id, sourceTable: YSWS_SUBMISSION.tableId },
-			targetId: project.id,
-			targetType: "ThemeProject",
-		})
-
-		await logAuditTx(tx, {
-			action: IMPORT_ACTION,
-			actorEmail: actor.email,
-			actorId: actor.id,
-			metadata: {
-				airtableRecordId: record.id,
-				createdUser,
-				email: row.email,
-				phase,
-				sourceTable: YSWS_SUBMISSION.tableId,
-			},
-			targetId: project.id,
-			targetType: "ThemeProject",
-		})
-
-		return {
-			reason: createdUser ? "created the maker's account" : null,
-			status: "imported" as const,
-			themeProjectId: project.id,
-			userId: user.id,
-		}
-	})
+		},
+		// Journal content is Markdown, stored as typed – the same as the journal route – and made safe where it is rendered.
+		sessions:
+			journalParts.length > 0 || row.hours !== null
+				? [
+						{
+							content: journalParts.length > 0 ? journalParts.join("\n\n") : null,
+							createdAt,
+							hours: row.hours ?? 0,
+							title: sanitize(`${row.title} (warm-up submission)`),
+						},
+					]
+				: [],
+		source: { id: record.id, key: "airtableRecordId" },
+		submittedAt: createdAt,
+	}
 }
 
 /**
@@ -468,7 +360,7 @@ export async function importWarmupProjects(actor: ImportActor): Promise<WarmupIm
 
 	const [records, imported, written, settings] = await Promise.all([
 		listWarmupRecords(config),
-		importedRecordIds(),
+		importedSources(db, "airtableRecordId"),
 		halfLifeWrittenRecordIds(),
 		getProgramSettings(),
 	])
@@ -500,26 +392,28 @@ export async function importWarmupProjects(actor: ImportActor): Promise<WarmupIm
 		}
 
 		try {
-			const result = await importRow(record, parsed.row, actor, settings.programTimezone)
-			const outcome: WarmupImportOutcome = {
+			const filed = await fileWarmupProject(warmupRow(record, parsed.row, actor), actor, settings.programTimezone)
+			const { email } = parsed.row
+			if (filed.status === "refused") {
+				outcomes.push({ ...base, email, reason: filed.reason, status: "skipped" })
+				continue
+			}
+			if (filed.status === "already_imported") {
+				const reason = "another import run filed this row first"
+				outcomes.push({ ...base, email, reason, status: "skipped", themeProjectId: filed.themeProjectId })
+				continue
+			}
+
+			await markInReview(record.id)
+			if (parsed.row.screenshotUrl) await importCover(filed.themeProjectId, filed.userId, parsed.row.screenshotUrl)
+			outcomes.push({
 				...base,
-				email: parsed.row.email,
-				reason: result.reason,
-				status: result.status,
-				themeProjectId: result.themeProjectId,
-				userId: result.userId,
-			}
-
-			if (result.status === "imported") {
-				await markInReview(record.id)
-				if (parsed.row.screenshotUrl) {
-					const key = await rehostScreenshot(result.userId, parsed.row.screenshotUrl)
-					if (key)
-						await db.orm.public.ThemeProject.where({ id: result.themeProjectId }).updateFirst({ coverImageKey: key })
-				}
-			}
-
-			outcomes.push(outcome)
+				email,
+				reason: filed.createdUser ? "created the maker's account" : null,
+				status: "imported",
+				themeProjectId: filed.themeProjectId,
+				userId: filed.userId,
+			})
 		} catch (err) {
 			console.error(`[airtable] warm-up import failed for ${record.id}:`, err)
 			outcomes.push({

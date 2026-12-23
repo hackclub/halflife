@@ -1,14 +1,13 @@
-import { rehostScreenshot } from "@/lib/airtable/warmup-import"
-import { AuditAction, logAuditTx } from "@/lib/audit"
+import { importCover } from "@/lib/airtable/warmup-import"
 import { parseCsvRecords } from "@/lib/csv"
-import { HoursSource, Phase, PhaseStatus, Theme } from "@/lib/enums"
+import { Phase } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
 import db from "@/lib/prisma8"
-import { effectiveDateFor, getProgramSettings } from "@/lib/program"
+import { getProgramSettings } from "@/lib/program"
 import { normalizeRepo } from "@/lib/repo"
-import { escapeLikePattern } from "@/lib/text"
-import { formatDbTimestamp } from "@/lib/time"
+import { sanitize, sanitizeOptional } from "@/lib/sanitize"
 import { isRecord } from "@/lib/unknown"
+import { fileWarmupProject, type ImportActor, importedSources, type WarmupRow } from "@/lib/warmup-writer"
 
 /**
  * Projects submitted through Macondo (macondo.hackclub.com), taken out as a CSV and brought in as warm-up projects.
@@ -236,21 +235,6 @@ export interface CsvImportOutcome {
 	title: string
 }
 
-/**
- * Which projects a previous run already filed. Keyed on the CSV's project_id rather than a local id, so re-running a file neither duplicates nor touches a project.
- */
-async function importedProjectIds(): Promise<Set<string>> {
-	const rows = await db.orm.public.AuditLog.where({ action: AuditAction.ADMIN_IMPORT_AIRTABLE_PROJECT })
-		.select("metadata")
-		.all()
-	const out = new Set<string>()
-	for (const row of rows) {
-		const meta = isRecord(row.metadata) ? row.metadata : null
-		if (typeof meta?.macondoProjectId === "string") out.add(meta.macondoProjectId)
-	}
-	return out
-}
-
 export interface CsvImportSummary {
 	alreadyImported: number
 	failed: number
@@ -259,9 +243,39 @@ export interface CsvImportSummary {
 	read: number
 }
 
-interface ImportActor {
-	email: string | null
-	id: string
+/** One CSV row as the project it becomes. Every one is a finished build, handed in on Macondo. */
+function warmupRow(row: MacondoRow): WarmupRow {
+	const createdAt = row.createdAt ?? new Date()
+	const links = [
+		...(row.demoUrl ? [{ label: "Demo", url: row.demoUrl }] : []),
+		...(row.macondoUrl ? [{ label: "Macondo", url: row.macondoUrl }] : []),
+	]
+	return {
+		// These are projects already made elsewhere, so the limit on starting warm-ups here has never applied to them.
+		capped: false,
+		createdAt,
+		email: row.email,
+		metadata: { devlogCount: row.journals.length, source: "macondo-csv", title: row.title },
+		phase: Phase.BUILD,
+		project: {
+			artifactLinks: links.length > 0 ? links : undefined,
+			description: sanitizeOptional(row.description),
+			// The cell is free text from a sheet, so it is run through the same rule the repo field uses; an address that will not parse becomes null rather than a link nothing can open.
+			githubRepo: normalizeRepo(row.repoUrl ?? "").url,
+			requestedTier: row.tier ?? 1,
+			title: sanitize(row.title),
+			warmupPhase: Phase.BUILD,
+		},
+		// Journal content is Markdown, stored as typed and made safe where it is rendered.
+		sessions: row.journals.map(journal => ({
+			content: journal.content,
+			createdAt: journal.createdAt ?? createdAt,
+			hours: journal.hours,
+			title: sanitizeOptional(journal.title) ?? "Devlog",
+		})),
+		source: { id: row.projectId, key: "macondoProjectId" },
+		submittedAt: row.submittedAt ?? createdAt,
+	}
 }
 
 export async function importMacondoProjects(actor: ImportActor, csv: string): Promise<CsvImportSummary> {
@@ -271,127 +285,37 @@ export async function importMacondoProjects(actor: ImportActor, csv: string): Pr
 			problems: parsed.problems,
 		})
 
-	const done = await importedProjectIds()
-	const settings = await getProgramSettings()
+	const done = await importedSources(db, "macondoProjectId")
+	const { programTimezone } = await getProgramSettings()
 
-	let imported = 0
-	let alreadyImported = 0
-	let failed = 0
 	const outcomes: CsvImportOutcome[] = []
-
 	for (const row of parsed.rows) {
+		const base = { email: row.email, projectId: row.projectId, reason: null, title: row.title }
 		if (done.has(row.projectId)) {
-			alreadyImported += 1
-			outcomes.push({
-				email: row.email,
-				projectId: row.projectId,
-				reason: null,
-				status: "already_imported",
-				title: row.title,
-			})
+			outcomes.push({ ...base, status: "already_imported" })
 			continue
 		}
-
 		try {
-			const createdAt = row.createdAt ?? new Date()
-
-			const user =
-				(await db.orm.public.User.where(candidate => candidate.email.ilike(escapeLikePattern(row.email)))
-					.select("id")
-					.first())
-				?? (await db.orm.public.User.create({
-					email: row.email,
-					emailVerified: false,
-					joinedProgramAt: formatDbTimestamp(createdAt),
-				}))
-
-			const createdAtText = formatDbTimestamp(createdAt)
-			const project = await db.orm.public.ThemeProject.create({
-				artifactLinks:
-					row.demoUrl || row.macondoUrl
-						? [
-								...(row.demoUrl ? [{ label: "Demo", url: row.demoUrl }] : []),
-								...(row.macondoUrl ? [{ label: "Macondo", url: row.macondoUrl }] : []),
-							]
-						: undefined,
-				buildStatus: PhaseStatus.in_review,
-				createdAt: createdAtText,
-				description: row.description,
-				// The cell is free text from a sheet, so it is run through the same rule the repo field uses; an address that will not parse becomes null rather than a link nothing can open.
-				githubRepo: normalizeRepo(row.repoUrl ?? "").url,
-				namedAt: createdAtText,
-				requestedTier: row.tier ?? 1,
-				theme: Theme.WARMUP,
-				title: row.title,
-				userId: user.id,
-				warmupPhase: Phase.BUILD,
-			})
-
-			for (const journal of row.journals) {
-				const journalAt = journal.createdAt ?? createdAt
-				await db.orm.public.WorkSession.create({
-					content: journal.content,
-					createdAt: formatDbTimestamp(journalAt),
-					effectiveDate: effectiveDateFor(journalAt, settings.programTimezone),
-					hoursClaimed: journal.hours,
-					hoursSource: HoursSource.MANUAL,
-					phase: Phase.BUILD,
-					themeProjectId: project.id,
-					title: journal.title ?? "Devlog",
-					weekNumber: 0,
-				})
+			const filed = await fileWarmupProject(warmupRow(row), actor, programTimezone)
+			if (filed.status === "refused") {
+				outcomes.push({ ...base, reason: filed.reason, status: "failed" })
+				continue
 			}
-
-			await db.orm.public.PhaseSubmission.create({
-				createdAt: formatDbTimestamp(row.submittedAt ?? createdAt),
-				onTime: false,
-				phase: Phase.BUILD,
-				scheduledWeek: 0,
-				submittedInWeek: 0,
-				themeProjectId: project.id,
-			})
-
-			let coverImported = false
-			if (row.thumbnailUrl) {
-				const key = await rehostScreenshot(user.id, row.thumbnailUrl)
-				if (key) {
-					await db.orm.public.ThemeProject.where({ id: project.id }).updateFirst({ coverImageKey: key })
-					coverImported = true
-				}
-			}
-
-			await db.transaction(async tx => {
-				await logAuditTx(tx, {
-					action: AuditAction.ADMIN_IMPORT_AIRTABLE_PROJECT,
-					actorEmail: actor.email,
-					actorId: actor.id,
-					metadata: {
-						coverImported,
-						devlogCount: row.journals.length,
-						email: row.email,
-						macondoProjectId: row.projectId,
-						source: "macondo-csv",
-						title: row.title,
-					},
-					targetId: project.id,
-					targetType: "ThemeProject",
-				})
-			})
-
-			imported += 1
-			done.add(row.projectId)
-			outcomes.push({ email: row.email, projectId: row.projectId, reason: null, status: "imported", title: row.title })
+			done.set(row.projectId, filed.themeProjectId)
+			outcomes.push({ ...base, status: filed.status })
+			if (filed.status === "imported" && row.thumbnailUrl)
+				await importCover(filed.themeProjectId, filed.userId, row.thumbnailUrl)
 		} catch (err) {
-			failed += 1
-			outcomes.push({
-				email: row.email,
-				projectId: row.projectId,
-				reason: messageOf(err),
-				status: "failed",
-				title: row.title,
-			})
+			outcomes.push({ ...base, reason: messageOf(err), status: "failed" })
 		}
 	}
 
-	return { alreadyImported, failed, imported, outcomes, read: parsed.rows.length }
+	const count = (status: CsvImportOutcome["status"]) => outcomes.filter(o => o.status === status).length
+	return {
+		alreadyImported: count("already_imported"),
+		failed: count("failed"),
+		imported: count("imported"),
+		outcomes,
+		read: parsed.rows.length,
+	}
 }
