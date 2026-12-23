@@ -1,5 +1,5 @@
 import "server-only"
-import { and, or } from "@prisma/orm-postgres/orm-client"
+import { and } from "@prisma/orm-postgres/orm-client"
 import { mirrorDisputeToYsws } from "@/lib/airtable/dispute-sync"
 import { mirrorReviewDecision } from "@/lib/airtable/review-decision"
 import { reviewStatusFor } from "@/lib/airtable/sync-labels"
@@ -9,7 +9,7 @@ import { Phase, PhaseStatus, ReviewDisputeOutcome, ReviewResult } from "@/lib/en
 import { HttpError } from "@/lib/errors"
 import { notifyReviewOutcome } from "@/lib/notifications"
 import db from "@/lib/prisma8"
-import { reopenInTransaction } from "@/lib/review-reversal"
+import { reopenInTransaction, returnToReview } from "@/lib/review-reversal"
 import { formatDbTimestamp } from "@/lib/time"
 
 /**
@@ -188,22 +188,7 @@ export async function sendDisputedPhaseBack(
 		if (!latest || latest.id !== submission.id)
 			throw new HttpError("CONFLICT", "The maker has resubmitted since, so there is nothing to send back")
 
-		await tx.orm.public.SubmissionReview.where({ invalidated: false })
-			.where(review =>
-				review.submission.some(candidate =>
-					and(candidate.phase.eq(phase), candidate.themeProjectId.eq(themeProjectId)),
-				),
-			)
-			// The disputed hand-in's reviews, and any approval left standing on an earlier one; earlier returns stay as history.
-			.where(review => or(review.result.eq(ReviewResult.APPROVED), review.submissionId.eq(submission.id)))
-			.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
-		await tx.orm.public.PhaseSubmission.where({ id: submission.id }).updateFirst({
-			resolvedAt: null,
-			resolvedResult: null,
-		})
-		await tx.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst(
-			phase === Phase.DESIGN ? { designStatus: PhaseStatus.in_review } : { buildStatus: PhaseStatus.in_review },
-		)
+		await returnToReview(tx, { phase, submissionId: submission.id, themeProjectId }, status)
 
 		const nowText = formatDbTimestamp(new Date())
 		const closed = await tx.orm.public.ReviewDispute.where({ id: disputeId })

@@ -62,6 +62,49 @@ export async function reopenPhase(
 	await auditReopen(themeProjectId, phase, adminId, adminEmail, reason)
 }
 
+/** Invalidate the reviews behind a phase's standing decision: the latest hand-in's, and any approval left standing on an earlier one. Earlier returns and rejections are history the maker already acted on, so they stay, and the review page's earlier ships keep their reviewer and feedback. */
+async function invalidateReviews(
+	tx: DbOrTx,
+	themeProjectId: string,
+	phase: Phase,
+	latestId: string | null,
+): Promise<void> {
+	await tx.orm.public.SubmissionReview.where({ invalidated: false })
+		.where(review =>
+			review.submission.some(submission =>
+				and(submission.phase.eq(phase), submission.themeProjectId.eq(themeProjectId)),
+			),
+		)
+		.where(review =>
+			latestId
+				? or(review.result.eq(ReviewResult.APPROVED), review.submissionId.eq(latestId))
+				: review.result.eq(ReviewResult.APPROVED),
+		)
+		.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
+}
+
+/**
+ * Put a decided phase back into review: its decision is invalidated, its latest hand-in is undecided again and the phase is `in_review`.
+ *
+ * Conditional on `from`, so a resubmission or an override in between is not overwritten. Any credit the decision paid must already have been unwound (see `unapproveInTransaction`).
+ */
+export async function returnToReview(
+	tx: DbOrTx,
+	latest: { phase: Phase; submissionId: string; themeProjectId: string },
+	from: PhaseStatus,
+): Promise<void> {
+	const { phase, submissionId, themeProjectId } = latest
+	const moved = await tx.orm.public.ThemeProject.where({ id: themeProjectId })
+		.where(row => (phase === Phase.DESIGN ? row.designStatus.eq(from) : row.buildStatus.eq(from)))
+		.updateAndCount(phaseStatusUpdate(phase, PhaseStatus.in_review))
+	if (moved !== 1) throw new HttpError("CONFLICT", "The project moved while its decision was being taken back")
+	await invalidateReviews(tx, themeProjectId, phase, submissionId)
+	await tx.orm.public.PhaseSubmission.where({ id: submissionId }).updateFirst({
+		resolvedAt: null,
+		resolvedResult: null,
+	})
+}
+
 /**
  * The un-approval itself, on the handle it is given, so a caller can run it inside its own transaction. Returns the coins the reversal could not take back. Every conflict throws, so a caller's transaction rolls back with it.
  */
@@ -181,23 +224,11 @@ export async function unapproveInTransaction(
 		}
 	}
 
-	// The latest hand-in's reviews, and any approval left standing on an earlier one. Earlier returns and rejections are history the maker already acted on, so they stay, and the review page's earlier ships keep their reviewer and feedback.
 	const latest = await tx.orm.public.PhaseSubmission.where({ phase, themeProjectId })
 		.orderBy(submission => submission.createdAt.desc())
 		.select("id")
 		.first()
-	await tx.orm.public.SubmissionReview.where({ invalidated: false })
-		.where(review =>
-			review.submission.some(submission =>
-				and(submission.phase.eq(phase), submission.themeProjectId.eq(themeProjectId)),
-			),
-		)
-		.where(review =>
-			latest
-				? or(review.result.eq(ReviewResult.APPROVED), review.submissionId.eq(latest.id))
-				: review.result.eq(ReviewResult.APPROVED),
-		)
-		.updateAll({ invalidated: true, invalidatedAt: formatDbTimestamp(new Date()) })
+	await invalidateReviews(tx, themeProjectId, phase, latest?.id ?? null)
 
 	await tx.orm.public.ThemeProject.where({ id: themeProjectId }).updateFirst({
 		...(phase === Phase.DESIGN
@@ -224,64 +255,25 @@ export async function unapproveInTransaction(
 	// Each reversal reports what it could not take back, so the audit row can say how much of the grant the maker had already spent. The number is in the ledger row's own note as well.
 	let unrecoveredCoins = 0
 
-	if (phase === Phase.DESIGN) {
-		// Includes the banked half. Forced savings are still savings someone was credited for work that is no longer approved, so they unwind too – otherwise un-approving a design leaves free printer money behind.
-		unrecoveredCoins += (
-			await reconcileGrant(tx, {
-				bucket: CoinBucket.BANKED,
-				createdById: adminId,
-				kind: LedgerKind.DESIGN_BANKED_HOURS,
-				note: `Design un-approved: ${reason}`,
-				target: 0,
-				themeProjectId,
-				userId: project.userId,
-			})
-		).unrecovered
-		unrecoveredCoins += (
-			await reconcileGrant(tx, {
-				createdById: adminId,
-				kind: LedgerKind.DESIGN_EXCESS_HOURS,
-				note: `Design un-approved: ${reason}`,
-				target: 0,
-				themeProjectId,
-				userId: project.userId,
-			})
-		).unrecovered
-	}
-
-	if (phase === Phase.BUILD) {
-		// The banked half unwinds too, for the same reason the design's does: forced savings are still savings credited for work no longer approved.
-		unrecoveredCoins += (
-			await reconcileGrant(tx, {
-				bucket: CoinBucket.BANKED,
-				createdById: adminId,
-				kind: LedgerKind.BUILD_BANKED_HOURS,
-				note: `Build un-approved: ${reason}`,
-				target: 0,
-				themeProjectId,
-				userId: project.userId,
-			})
-		).unrecovered
-		unrecoveredCoins += (
-			await reconcileGrant(tx, {
-				createdById: adminId,
-				kind: LedgerKind.BUILD_HOURS,
-				note: `Build un-approved: ${reason}`,
-				target: 0,
-				themeProjectId,
-				userId: project.userId,
-			})
-		).unrecovered
-		unrecoveredCoins += (
-			await reconcileGrant(tx, {
-				createdById: adminId,
-				kind: LedgerKind.THEME_COMPLETION_BONUS,
-				note: `Build un-approved: ${reason}`,
-				target: 0,
-				themeProjectId,
-				userId: project.userId,
-			})
-		).unrecovered
+	// Includes the banked halves. Forced savings are still savings someone was credited for work that is no longer approved, so they unwind too – otherwise un-approving a design leaves free printer money behind.
+	const credits =
+		phase === Phase.DESIGN
+			? [{ bucket: CoinBucket.BANKED, kind: LedgerKind.DESIGN_BANKED_HOURS }, { kind: LedgerKind.DESIGN_EXCESS_HOURS }]
+			: [
+					{ bucket: CoinBucket.BANKED, kind: LedgerKind.BUILD_BANKED_HOURS },
+					{ kind: LedgerKind.BUILD_HOURS },
+					{ kind: LedgerKind.THEME_COMPLETION_BONUS },
+				]
+	for (const credit of credits) {
+		const { unrecovered } = await reconcileGrant(tx, {
+			...credit,
+			createdById: adminId,
+			note: `${phase === Phase.DESIGN ? "Design" : "Build"} un-approved: ${reason}`,
+			target: 0,
+			themeProjectId,
+			userId: project.userId,
+		})
+		unrecoveredCoins += unrecovered
 	}
 
 	return unrecoveredCoins
@@ -458,26 +450,12 @@ export async function takeBackDecision(
 				: 0
 		if (expected === PhaseStatus.rejected) await reopenInTransaction(tx, themeProjectId, phase, reason, {})
 
-		const nowText = formatDbTimestamp(new Date())
-		// Conditional on the state the steps above leave, so a resubmission or an override in between is not overwritten. A held approval is already `in_review`, so there is no move to make.
-		if (!heldApproval) {
-			const moved = await tx.orm.public.ThemeProject.where({ id: themeProjectId })
-				.where(row =>
-					phase === Phase.DESIGN
-						? row.designStatus.eq(PhaseStatus.update_requested)
-						: row.buildStatus.eq(PhaseStatus.update_requested),
-				)
-				.updateAndCount(phaseStatusUpdate(phase, PhaseStatus.in_review))
-			if (moved !== 1) throw new HttpError("CONFLICT", "The project moved while the decision was being taken back")
-		}
-		await tx.orm.public.SubmissionReview.where({ invalidated: false, submissionId }).updateAll({
-			invalidated: true,
-			invalidatedAt: nowText,
-		})
-		await tx.orm.public.PhaseSubmission.where({ id: submissionId }).updateFirst({
-			resolvedAt: null,
-			resolvedResult: null,
-		})
+		// The steps above leave `update_requested`. A held approval never left `in_review`.
+		await returnToReview(
+			tx,
+			{ phase, submissionId, themeProjectId },
+			heldApproval ? PhaseStatus.in_review : PhaseStatus.update_requested,
+		)
 
 		return {
 			expected,
