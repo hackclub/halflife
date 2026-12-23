@@ -5,7 +5,7 @@ import type { Phase, Theme } from "@/lib/enums"
 import db from "@/lib/prisma8"
 import { isWeekOpen } from "@/lib/program"
 
-/** What a maker may reach and see of their own project, shared by the REST project routes and the RPC routers. */
+/** What a maker may reach and see of their own project, shared by the RPC routers. */
 
 /**
  * The project row without its reviewer attribution columns.
