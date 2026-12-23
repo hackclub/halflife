@@ -3,7 +3,6 @@ const ENTRY_HEADER = 20
 const BLOB_HEADER = 32
 const BLOB_REFERENCE = 0xbb106bb1
 const BLOB_PAGES = 32
-const MAX_BLOB = 512 * 1024 * 1024
 const SAB_MAGIC = /^(ASM|ACIS) BinaryFile/
 const latin1 = new TextDecoder('latin1')
 
@@ -21,10 +20,13 @@ export function asmRecords(store: Uint8Array): AsmRecord[] {
   const [index, count, dataIndex] = [u32(24), u32(32), u32(40)]
   const segment = (id: number) =>
     id < count && fits(index + SEGMENT_HEADER + id * 12, 12) ? u64(index + SEGMENT_HEADER + id * 12) : 0
-  const blob = (at: number) => {
+  // Blobs never overlap in a real store, so together they cannot outgrow it.
+  let room = store.length
+  const readBlob = (at: number) => {
     if (!fits(at, BLOB_PAGES)) return null
     const [total, pages] = [u64(at), u32(at + 8)]
-    if (total > MAX_BLOB || !fits(at + BLOB_PAGES, pages * 8)) return null
+    if (total > room || !fits(at + BLOB_PAGES, pages * 8)) return null
+    room -= total
     const out = new Uint8Array(total)
     let filled = 0
     for (let p = 0, page = at + BLOB_PAGES; p < pages; p++, page += 8) {
@@ -35,6 +37,11 @@ export function asmRecords(store: Uint8Array): AsmRecord[] {
       filled += size
     }
     return out
+  }
+  const blobs = new Map<number, Uint8Array | null>()
+  const blob = (at: number) => {
+    if (!blobs.has(at)) blobs.set(at, readBlob(at))
+    return blobs.get(at)!
   }
   const records: AsmRecord[] = []
   const table = segment(dataIndex)
