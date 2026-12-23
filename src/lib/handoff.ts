@@ -18,7 +18,7 @@ import {
 	putObject,
 	validateUpload,
 } from "@/lib/uploads/r2"
-import { verifyStoredUpload } from "@/lib/uploads/verify"
+import { publishStoredUpload } from "@/lib/uploads/verify"
 
 /**
  * Handing recording off to a phone.
@@ -173,7 +173,10 @@ export async function completeHandoffObject(
 	if (!isUploadConfigured()) throw new HttpError("NOT_CONFIGURED", "File uploads are not configured on this deployment")
 
 	const target = await resolveHandoff(token)
-	if (!target) throw new HttpError("NOT_FOUND", "This link has expired or has already been used")
+	if (!target) {
+		if (await isCompletedUpload(token, file.objectKey)) return { objectKey: file.objectKey }
+		throw new HttpError("NOT_FOUND", "This link has expired or has already been used")
+	}
 
 	const { ext } = validateHandoffFile(file)
 	// The key travels back through the phone, so it is believed only when it is the one this handoff minted. A prefix check let confirm name any object under the owner's posts folder – and the size and race paths below delete what they were given, so passing a reference reel's key destroyed it.
@@ -189,12 +192,28 @@ export async function completeHandoffObject(
 	)
 		throw new HttpError("FORBIDDEN", "That object is not the upload this link made")
 
-	const verified = await verifyStoredUpload(file.objectKey, "video", file.contentType, HANDOFF_MAX_UPLOAD_BYTES)
+	const verified = await publishStoredUpload(file.objectKey, "video", file.contentType, HANDOFF_MAX_UPLOAD_BYTES)
 
-	// Claim after the bytes are known good, but before recording them. Two phones on one QR both get this far; only one wins the guarded update.
-	const claimed = await db.orm.public.UploadHandoff.where({ id: target.id, usedAt: null })
-		.where(row => row.expiresAt.gt(formatDbTimestamp(new Date())))
-		.updateAndCount({ usedAt: formatDbTimestamp(new Date()) })
+	// Claim after the bytes are known good. Two phones on one QR both get this far; only one wins the guarded update. The record the post route looks for is written with it, so a spent code always has one.
+	const claimed = await db.transaction(async tx => {
+		const nowText = formatDbTimestamp(new Date())
+		const count = await tx.orm.public.UploadHandoff.where({ id: target.id, objectKey: file.objectKey, usedAt: null })
+			.where(row => row.expiresAt.gt(nowText))
+			.updateAndCount({ byteSize: verified.size, contentType: file.contentType, usedAt: nowText })
+		if (count === 1)
+			await recordConfirmedUpload(
+				{
+					byteSize: verified.size,
+					contentHash: null,
+					contentType: verified.contentType,
+					folder: POST_UPLOAD_FOLDER,
+					objectKey: file.objectKey,
+					userId: target.userId,
+				},
+				tx,
+			)
+		return count
+	})
 	if (claimed !== 1) {
 		// Both requests name the one key this handoff minted, so when another request won, that object is the winner's upload and must stay. Only an unclaimed handoff (expired, or never spent) leaves this copy behind.
 		const winner = await db.orm.public.UploadHandoff.whereUnique({ id: target.id }).select("usedAt").first()
@@ -205,24 +224,16 @@ export async function completeHandoffObject(
 		throw new HttpError("CONFLICT", "This link has already been used")
 	}
 
-	await db.orm.public.UploadHandoff.where({ id: target.id }).updateFirst({
-		byteSize: verified.size,
-		contentType: file.contentType,
-		objectKey: file.objectKey,
-	})
-
-	// The reel composer posts this key, so it has to be a confirmed upload like any other. The bytes were verified
-	// above; this is the record the post route looks for.
-	await recordConfirmedUpload({
-		byteSize: verified.size,
-		contentHash: null,
-		contentType: verified.contentType,
-		folder: POST_UPLOAD_FOLDER,
-		objectKey: file.objectKey,
-		userId: target.userId,
-	})
-
 	return { objectKey: file.objectKey }
+}
+
+/** Whether this token was already spent on this very object: a confirm sent again because its answer was lost. */
+async function isCompletedUpload(token: string, objectKey: string): Promise<boolean> {
+	const spent = await db.orm.public.UploadHandoff.where({ objectKey, tokenHash: hashToken(token) })
+		.where(row => row.usedAt.isNotNull())
+		.select("id")
+		.first()
+	return spent !== null
 }
 
 /**

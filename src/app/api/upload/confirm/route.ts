@@ -4,14 +4,14 @@ import { withWriteSession } from "@/lib/guards"
 import { hasPermission, Permission } from "@/lib/permissions"
 import { recordConfirmedUpload } from "@/lib/uploads/confirmed"
 import { isOwnedKey, isUploadConfigured, isUploadFolder, publicUrlFor, validateUpload } from "@/lib/uploads/r2"
-import { verifyStoredUpload } from "@/lib/uploads/verify"
+import { publishStoredUpload } from "@/lib/uploads/verify"
 
 export const dynamic = "force-dynamic"
 
 /**
  * Check a file that the browser sent straight to the bucket, before anything can point at it.
  *
- * A presigned URL cannot prove what was sent, only who may send it, so this is where the old route's byte checks live now: the size the bucket reports (not the one the client claims), the container or image signature, and for pictures the hash the key is named after. An object that fails is deleted.
+ * A presigned URL cannot prove what was sent, only who may send it, so this is where the old route's byte checks live now: the size the bucket reports (not the one the client claims), the container or image signature, and for pictures the hash the key is named after. An object that fails is deleted, and one that passes is copied from `pending/` to its real key, so the URL it was sent with cannot change it afterwards.
  *
  * The key is taken from the request but is re-checked against the session: only a key in the caller's own prefix, in a known folder, and in the shape this app mints can be confirmed. Without that, a participant could confirm somebody else's object and attach it to their own post.
  */
@@ -48,7 +48,7 @@ export const POST = withWriteSession(async (req, { gate }) => {
 	const check = validateUpload(objectKey, contentType, size)
 	if (!check.ok) return fail("VALIDATION_FAILED", check.reason)
 
-	const verified = await verifyStoredUpload(
+	const verified = await publishStoredUpload(
 		objectKey,
 		contentType.startsWith("video/") ? "video" : "image",
 		contentType,

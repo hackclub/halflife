@@ -1,4 +1,5 @@
 import db, { isUniqueViolation } from "../src/lib/prisma8"
+import { PENDING_PREFIX } from "../src/lib/uploads/folders"
 import {
 	contentTypeForKey,
 	copyObject,
@@ -120,7 +121,8 @@ async function main(): Promise<void> {
 	let cursor: string | null = null
 	do {
 		const page = await listUploadedObjects({ cursor: cursor ?? undefined, limit: 1000 })
-		for (const object of page.objects) bucket.set(object.key, object)
+		// A pending upload was never checked, so it can neither be a reference nor stand in for a missing one.
+		for (const object of page.objects) if (!object.key.startsWith(PENDING_PREFIX)) bucket.set(object.key, object)
 		cursor = page.nextCursor
 	} while (cursor)
 	console.log(`${bucket.size} objects in the bucket`)
