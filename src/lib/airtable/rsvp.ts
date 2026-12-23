@@ -26,6 +26,8 @@ export interface RsvpInput {
 	pronouns?: string | null
 	referredBy?: string | null
 	signupPage?: string | null
+	/** Only from a caller that knows whose address this is, never from an unauthenticated form. */
+	userId?: string | null
 	utmSource?: string | null
 }
 
@@ -40,12 +42,14 @@ export async function bufferRsvp(input: RsvpInput): Promise<{ buffered: true }> 
 	try {
 		await db.orm.public.RsvpBuffer.create({
 			email,
+			finishedAccountCreation: Boolean(input.userId),
 			firstName: input.firstName ?? null,
 			ip: input.ip ?? null,
 			lastName: input.lastName ?? null,
 			pronouns: input.pronouns ?? null,
 			referredBy: input.referredBy ?? null,
 			signupPage: input.signupPage ?? null,
+			userId: input.userId ?? null,
 			utmSource: input.utmSource ?? null,
 		})
 	} catch (err) {
@@ -57,6 +61,12 @@ export async function bufferRsvp(input: RsvpInput): Promise<{ buffered: true }> 
 			syncAttempts: 0,
 			syncedToAirtable: false,
 		})
+		if (input.userId)
+			await db.orm.public.RsvpBuffer.where({ email, userId: null }).updateAll({
+				finishedAccountCreation: true,
+				syncedToAirtable: false,
+				userId: input.userId,
+			})
 	}
 	return { buffered: true }
 }

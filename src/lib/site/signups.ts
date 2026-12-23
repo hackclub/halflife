@@ -99,8 +99,7 @@ export async function recordSignup(email: string, ip = "unknown", meta: SignupMe
 					ip,
 					...(ref ? { referredBy: ref } : {}),
 					...(utmSource ? { utmSource } : {}),
-					...(utmMedium ? { utmMedium } : {}),
-					...(utmCampaign ? { utmCampaign } : {}),
+					...(userId ? { userId } : {}),
 				})
 			} catch (err) {
 				console.error("[signup] buffering the signup also failed:", err)
