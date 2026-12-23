@@ -13,6 +13,7 @@ const row = (id: string, overrides: Partial<ExportRowForReconcile> = {}): Export
 	amountCents: 3050,
 	email: "maker@example.com",
 	id,
+	title: "Robot arm",
 	...overrides,
 })
 
@@ -68,9 +69,49 @@ describe("reconcileExportRows", () => {
 		expect(result.verdicts[0]?.grantId).toBe("cdg_returned")
 	})
 
-	test("a landed row names the grant that paid it, one per row", () => {
-		const result = reconcileExportRows([row("r1"), row("r2")], [grant({ id: "cdg_a" }), grant({ id: "cdg_b" })], none)
-		expect(result.verdicts.map(verdict => verdict.grantId)).toEqual(["cdg_a", "cdg_b"])
+	test("two projects with the same maker and amount each take the grant that names them, whatever order HCB lists them in", () => {
+		const lamp = grant({ id: "cdg_lamp", purpose: "Half Life parts – Lamp" })
+		const robot = grant({ id: "cdg_robot" })
+		const rows = [row("lamp", { title: "Lamp" }), row("robot")]
+		for (const listed of [
+			[robot, lamp],
+			[lamp, robot],
+		])
+			expect(reconcileExportRows(rows, listed, none).verdicts.map(v => [v.rowId, v.grantId])).toEqual([
+				["lamp", "cdg_lamp"],
+				["robot", "cdg_robot"],
+			])
+	})
+
+	test("a project renamed since its card was issued takes the one grant left over", () => {
+		const result = reconcileExportRows(
+			[row("lamp", { title: "Lamp" }), row("renamed", { title: "Robot leg" })],
+			[grant({ id: "cdg_robot" }), grant({ id: "cdg_lamp", purpose: "Half Life parts – Lamp" })],
+			none,
+		)
+		expect(result.verdicts.find(v => v.rowId === "renamed")?.grantId).toBe("cdg_robot")
+	})
+
+	test("grants that do not say which project they paid are ambiguous, not guessed", () => {
+		const bare = [
+			grant({ id: "cdg_a", purpose: "Half Life parts" }),
+			grant({ id: "cdg_b", purpose: "Half Life parts" }),
+		]
+		const result = reconcileExportRows([row("lamp", { title: "Lamp" }), row("robot")], bare, none)
+		expect(result.verdicts.map(v => v.kind)).toEqual(["ambiguous", "ambiguous"])
+		const sameTitle = reconcileExportRows([row("r1"), row("r2")], [grant(), grant({ id: "cdg_2" })], none)
+		expect(sameTitle.verdicts.map(v => v.kind)).toEqual(["ambiguous", "ambiguous"])
+	})
+
+	test("a second grant for one project is not handed to the maker's other project", () => {
+		const result = reconcileExportRows(
+			[row("lamp", { title: "Lamp" }), row("robot")],
+			[grant({ id: "cdg_a" }), grant({ id: "cdg_b" })],
+			none,
+		)
+		expect(result.verdicts.find(v => v.rowId === "robot")?.kind).toBe("landed")
+		expect(result.verdicts.find(v => v.rowId === "lamp")?.kind).toBe("ambiguous")
+		expect(result.surplus).toEqual([])
 	})
 
 	test("a returned grant with another purpose still blocks a missing verdict", () => {

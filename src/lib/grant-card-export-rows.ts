@@ -116,7 +116,12 @@ export async function reconcileCsvExportRows(input: ReconcileCsvExportRowsInput)
 	// Asked only about grants that could be one of these rows' payments, before the first write as every read is.
 	const returns = await readReturnsForRows(rows, offered)
 	const { surplus, verdicts } = reconcileExportRows(
-		rows.map(row => ({ amountCents: row.amountCents, email: row.email, id: row.id })),
+		rows.map(row => ({
+			amountCents: row.amountCents,
+			email: row.email,
+			id: row.id,
+			title: row.themeProject?.title ?? "",
+		})),
 		offered,
 		claimed,
 		new Set(returns.keys()),
