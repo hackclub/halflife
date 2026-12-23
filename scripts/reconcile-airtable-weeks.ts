@@ -228,7 +228,7 @@ async function main() {
 
 	const signupRows = await listSignupRecords(config, [LOOPS_FIELDS.email, LOOPS_FIELDS.userId, ...tickColumns])
 	const { allByUserId, byEmail, byUserId } = indexSignups(signupRows)
-	const byRecordId = await drainedRecordRows()
+	const byRecordId = await drainedRecordRows(signupRows)
 
 	const weeksByUser = new Map<string, Set<number>>()
 	for (const project of projects) {

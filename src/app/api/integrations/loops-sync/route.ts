@@ -16,6 +16,7 @@ export const POST = withIntegrationRoute(async (req: NextRequest) => {
 		await recordSyncRun("airtable_loops", {
 			// Logged rather than assumed, so the sync-run history says "wrote nothing" instead of showing a healthy row for a broken join.
 			degraded: result.degraded,
+			failed: result.failed,
 			matched: result.matched,
 			matchedByEmail: result.matchedByEmail,
 			matchedById: result.matchedById,
