@@ -6,7 +6,7 @@
 		"timeoutSeconds": 7200,
 		"retries": 0,
 		"cpuRequestMilli": 4000,
-		"memoryRequestBytes": 2147483648,
+		"memoryRequestBytes": 4294967296,
 		"command": "bun --conditions=react-server scripts/review-checks.ts --minutes=60"
 	}
 ]
