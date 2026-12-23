@@ -34,6 +34,7 @@ import {
 } from './measure'
 import type { ModelData, ModelHistory, ModelUnit, PartLook } from './analyze'
 import { NoGeometry, SavedPreview } from '../blender/Extras'
+import { useEscape } from '../../ui/useEscape'
 
 type Mode = 'select' | 'measure' | 'hide'
 
@@ -82,6 +83,11 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
   const [exploding, setExploding] = useState(false)
   const [tree, setTree] = useState(true)
   const [pending, setPending] = useState<Entity | null>(null)
+  useEscape(selected.size > 0 || pending !== null || mode !== 'select', () => {
+    setSelected(new Set())
+    setPending(null)
+    setMode('select')
+  })
   const [measurements, setMeasurements] = useState<Measurement[]>([])
   const [preview, setPreview] = useState(false)
   const [unitOverride, setUnitOverride] = useState<ModelUnit | null>(null)
@@ -450,11 +456,7 @@ export default function ModelViewer({ file, source, actions }: ViewerProps & { a
     else if (key === 'x') setXray((v) => !v)
     else if (key === 'e') setEdges((v) => !v)
     else if (key === 's') setSection((s) => ({ ...s, enabled: !s.enabled }))
-    else if (key === 'escape') {
-      setSelected(new Set())
-      setPending(null)
-      setMode('select')
-    } else return
+    else return
     event.preventDefault()
   }
 

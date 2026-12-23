@@ -21,6 +21,7 @@
         "@tracespace/identify-layers": "5.0.0-alpha.0",
         "@tracespace/parser": "5.0.0-alpha.0",
         "better-auth": "1.7.31",
+        "clipper2-ts": "3.0.1",
         "dompurify": "3.5.1",
         "dxf-viewer": "1.0.51",
         "fflate": "^0.8.4",
@@ -40,6 +41,7 @@
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "server-only": "^0.0.1",
+        "sharp": "^0.35.6",
         "three": "0.187.0",
         "three-mesh-bvh": "0.10.1",
         "zod": "^4.6.7",
@@ -805,6 +807,8 @@
     "client-only": ["client-only@0.0.1", "", {}, "sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA=="],
 
     "clipanion": ["clipanion@4.0.0-rc.4", "", { "dependencies": { "typanion": "^3.8.0" } }, "sha512-CXkMQxU6s9GklO/1f714dkKBMu1lopS1WFF0B8o4AxPykR1hpozxSiUZ5ZUeBjfPgCWqbcNOtZVFhB8Lkfp1+Q=="],
+
+    "clipper2-ts": ["clipper2-ts@3.0.1", "", {}, "sha512-rNtb8/Qa9UXYM2PYaVrWSvpdwyVC30b0/cDjHv5/TbXtV/gf9L7NAuPELjMjqRgtfTErJGqYCZS1m95qyPh5ew=="],
 
     "cliui": ["cliui@6.0.0", "", { "dependencies": { "string-width": "4.2.3", "strip-ansi": "6.0.1", "wrap-ansi": "6.2.0" } }, "sha512-t6wbgtoCXvAzst7QgXxJYqPt0usEfbgQdftEPbLL/cvv6HPE5VgvqCuAIDR0NgU52ds6rFwqrgakNLrHEjCbrQ=="],
 

@@ -1,5 +1,12 @@
 import "server-only"
-import { AirtableListSchema, airtableFetch, escapeAirtableValue, withRateLimitRetry } from "@/lib/airtable/client"
+import {
+	type AirtableConfig,
+	AirtableError,
+	AirtableListSchema,
+	airtableFetch,
+	escapeAirtableValue,
+	withRateLimitRetry,
+} from "@/lib/airtable/client"
 
 /**
  * Whether a project is already in the unified database, by its code or playable URL – Fabricate's `UnifiedDuplicateCheck`, read from the same Approved Projects table Half Life already deletes from on an unsubmit (`AIRTABLE_UNIFIED_BASE_ID`, `AIRTABLE_UNIFIED_APPROVED_TABLE`).
@@ -53,17 +60,27 @@ export function unifiedUrlKey(url: string | null | undefined): string | null {
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null)
 
+/** `YSWS–Name` is a lookup, so it arrives as a list. */
+const programName = (names: unknown): string =>
+	(Array.isArray(names) ? names.filter(name => typeof name === "string").join(", ") : text(names)) ?? ""
+
+/** Where the unified base is read, or null when it isn't set up. */
+function unifiedTable(): { config: AirtableConfig; table: string } | null {
+	// A key of its own when there is one: Half Life's own key can't read the unified base.
+	const apiKey = process.env.AIRTABLE_UNIFIED_API_KEY || process.env.AIRTABLE_API_KEY
+	const baseId = process.env.AIRTABLE_UNIFIED_BASE_ID
+	const table = process.env.AIRTABLE_UNIFIED_APPROVED_TABLE
+	return apiKey && baseId && table ? { config: { apiKey, baseId }, table } : null
+}
+
 /** The unified database's approved projects that share this hand-in's code or playable URL. */
 export async function checkUnified(opts: {
 	codeUrl: string
 	email: string
 	playableUrl: string
 }): Promise<UnifiedCheck> {
-	// A key of its own when there is one: Half Life's own key can't read the unified base.
-	const apiKey = process.env.AIRTABLE_UNIFIED_API_KEY || process.env.AIRTABLE_API_KEY
-	const baseId = process.env.AIRTABLE_UNIFIED_BASE_ID
-	const table = process.env.AIRTABLE_UNIFIED_APPROVED_TABLE
-	if (!apiKey || !baseId || !table) return { configured: false }
+	const unified = unifiedTable()
+	if (!unified) return { configured: false }
 
 	const keys = [...new Set([unifiedUrlKey(opts.codeUrl), unifiedUrlKey(opts.playableUrl)])].filter(
 		(key): key is string => key !== null,
@@ -81,8 +98,8 @@ export async function checkUnified(opts: {
 		const page = await withRateLimitRetry("checkUnifiedDuplicates", () =>
 			airtableFetch(
 				AirtableListSchema,
-				{ apiKey, baseId },
-				`${table}?${fields}&pageSize=${MAX_RECORDS}&filterByFormula=${encodeURIComponent(formula)}`,
+				unified.config,
+				`${unified.table}?${fields}&pageSize=${MAX_RECORDS}&filterByFormula=${encodeURIComponent(formula)}`,
 			),
 		)
 		const email = opts.email.trim().toLowerCase()
@@ -93,9 +110,7 @@ export async function checkUnified(opts: {
 			// FIND matches a substring, so `owner/name` also finds `owner/name-two`. Keep only records whose own key is one of ours.
 			if (![unifiedUrlKey(codeUrl), unifiedUrlKey(playableUrl)].some(key => key !== null && keys.includes(key)))
 				continue
-			const names = record.fields["YSWS–Name"]
-			const ysws =
-				(Array.isArray(names) ? names.filter(name => typeof name === "string").join(", ") : text(names)) ?? ""
+			const ysws = programName(record.fields["YSWS–Name"])
 			const recordEmail = text(record.fields["Email - Trimmed & Lowercased"])?.trim().toLowerCase() ?? ""
 			matches.push({
 				approvedAt: text(record.fields["Approved At"]),
@@ -109,5 +124,63 @@ export async function checkUnified(opts: {
 		return { configured: true, matches }
 	} catch (err) {
 		return { configured: true, error: (err instanceof Error ? err.message : "The lookup failed").slice(0, 300) }
+	}
+}
+
+/** A project Hack Club approved of a maker's in another program. */
+export interface UnifiedProgramProject {
+	approvedOn: string | null
+	description: string
+	hours: number | null
+	program: string
+	url: string | null
+}
+
+const PROGRAM_FIELDS = Object.freeze([
+	"YSWS–Name",
+	"Approved At",
+	"Code URL",
+	"Playable URL",
+	"Description",
+	"Hours Spent",
+	"Override Hours Spent",
+])
+
+/**
+ * The maker's approved projects in other programs, oldest first, for the experience check. Empty when the unified base isn't set up, null when it couldn't be read.
+ *
+ * The email is only used for the lookup. A failure is logged without Airtable's own message, which quotes the request and the email in it.
+ */
+export async function otherProgramProjects(email: string): Promise<UnifiedProgramProject[] | null> {
+	const unified = unifiedTable()
+	const maker = email.trim().toLowerCase()
+	if (!unified || !maker) return []
+	const formula = `{Email - Trimmed & Lowercased} = '${escapeAirtableValue(maker)}'`
+	const fields = PROGRAM_FIELDS.map(field => `fields[]=${encodeURIComponent(field)}`).join("&")
+	try {
+		const page = await withRateLimitRetry("otherProgramProjects", () =>
+			airtableFetch(
+				AirtableListSchema,
+				unified.config,
+				`${unified.table}?${fields}&pageSize=100&filterByFormula=${encodeURIComponent(formula)}`,
+			),
+		)
+		return page.records
+			.map(({ fields: row }) => {
+				const hours = row["Override Hours Spent"] ?? row["Hours Spent"]
+				return {
+					approvedOn: text(row["Approved At"])?.slice(0, 10) ?? null,
+					description: text(row.Description) ?? "",
+					hours: typeof hours === "number" ? hours : null,
+					program: programName(row["YSWS–Name"]) || "Unknown",
+					url: text(row["Code URL"]) ?? text(row["Playable URL"]),
+				}
+			})
+			.filter(row => row.program !== PROGRAM)
+			.toSorted((a, b) => (a.approvedOn ?? "").localeCompare(b.approvedOn ?? ""))
+			.slice(0, MAX_RECORDS)
+	} catch (err) {
+		console.warn("[unified] otherProgramProjects failed:", err instanceof AirtableError ? err.status : "no answer")
+		return null
 	}
 }

@@ -60,6 +60,7 @@ export function delegatedFile(file: HurtFile, format: EdaFormat | null): HurtFil
   const base = file.name.replace(/(\.kicad)?\.[^.]+$/i, '')
   if (format === 'kicad-schematic') return { ...file, kind: 'kicad', ext: 'kicad_sch', name: `${base}.kicad_sch` }
   if (format === 'kicad-board') return { ...file, kind: 'kicad', ext: 'kicad_pcb', name: `${base}.kicad_pcb` }
+  if (format === 'kicad-legacy-schematic') return { ...file, kind: 'kicad', ext: 'sch' }
   if (format === 'easyeda') return { ...file, kind: 'easyeda', ext: 'json' }
   if (format === 'zip') return { ...file, kind: 'archive', ext: 'zip' }
   return null

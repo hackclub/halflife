@@ -130,7 +130,8 @@ ENV PORT=3000
 ARG NEXT_PUBLIC_APP_URL
 ENV NEXT_PUBLIC_APP_URL="${NEXT_PUBLIC_APP_URL}"
 
-RUN apk add --no-cache curl \
+# ffmpeg, git, tesseract and the font are the review-checks job's: it samples Lapse recordings, reads their window titles, stamps times on the contact sheets and reads makers' repos (see src/lib/review-checks).
+RUN apk add --no-cache curl ffmpeg fontconfig font-dejavu git tesseract-ocr tesseract-ocr-data-eng \
  && addgroup --system --gid 1001 nodejs \
  && adduser --system --uid 1001 nextjs
 

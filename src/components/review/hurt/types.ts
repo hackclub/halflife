@@ -44,6 +44,26 @@ export interface ConvertOptions {
   onStatus?: (message: string) => void
 }
 
+export interface KiCadIssue {
+  check: 'drc' | 'erc'
+  kind: 'violation' | 'unconnected' | 'parity'
+  severity: 'error' | 'warning' | 'exclusion'
+  type: string
+  description: string
+  comment?: string
+  sheet?: string
+  sheetName?: string
+  items: { description: string; x?: number; y?: number; uuid?: string }[]
+}
+
+export interface KiCadReport {
+  kicad: string | null
+  board?: string
+  schematic?: string
+  issues: KiCadIssue[]
+  failed: { drc?: string; erc?: string }
+}
+
 export interface FileSource {
   id: string
   label: string
@@ -55,6 +75,7 @@ export interface FileSource {
   resolveSizes?(): Promise<void>
   lfsSize?(path: string, signal?: AbortSignal): Promise<number | null>
   convert?(path: string, options?: ConvertOptions): Promise<ArrayBuffer>
+  check?(path: string, options?: ConvertOptions): Promise<KiCadReport>
   attachmentUrl?(path: string, id: string): string
   site?: string
   webUrl?(path: string): string

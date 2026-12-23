@@ -22,6 +22,7 @@ export interface IbomDocument {
   footprints: Footprint[]
   excludedLabel: string
   pin1: 'none' | 'all' | 'selected'
+  nets: string[]
   board: {
     bounds: Bounds | null
     edges: Raw[]
@@ -30,7 +31,6 @@ export interface IbomDocument {
     tracks: Record<Side, Raw[]>
     zones: Record<Side, Raw[]>
     pads: Record<Side, Raw[]>
-    fontText: boolean
   }
 }
 
@@ -203,15 +203,15 @@ function decodeKicad(source: string): IbomDocument {
     footprints,
     excludedLabel: 'Not in BOM',
     pin1: highlight === true || highlight === 'all' ? 'all' : highlight === 'selected' ? 'selected' : 'none',
+    nets: list(pcb.nets).map(text).filter(Boolean),
     board: {
       bounds: readBounds(pcb.edges_bbox),
       edges: list(pcb.edges).map(record),
-      silk: sides(drawings.silkscreen),
-      fab: sides(drawings.fabrication),
+      silk: sides(drawings.silkscreen ?? pcb.silkscreen),
+      fab: sides(drawings.fabrication ?? pcb.fabrication),
       tracks: sides(pcb.tracks),
       zones: sides(pcb.zones),
       pads: emptySides(),
-      fontText: Object.keys(record(pcb.font_data)).length > 0,
     },
   }
 }
@@ -317,6 +317,7 @@ function decodeEasyEda(source: string): IbomDocument {
     footprints,
     excludedLabel: 'Not assembled',
     pin1: 'none',
+    nets: [],
     board: readEasyEdaBoard(typeof files.web === 'string' ? files.web : '', footprints),
   }
 }
@@ -337,7 +338,6 @@ function readEasyEdaBoard(web: string, footprints: Footprint[]): IbomDocument['b
     tracks: emptySides(),
     zones: emptySides(),
     pads: emptySides(),
-    fontText: false,
   }
   const outline = emptyBounds()
   const masks: Record<Side, Bounds[]> = { F: [], B: [] }
@@ -376,8 +376,11 @@ function readEasyEdaBoard(web: string, footprints: Footprint[]): IbomDocument['b
     const b = shape.bounds
     const cx = (b.minx + b.maxx) / 2
     const cy = (b.miny + b.maxy) / 2
-    const owner = partAt(footprints, layer, cx, cy)
-    const large = owner < 0 && Math.max(b.maxx - b.minx, b.maxy - b.miny) > 8
+    const extent = Math.max(b.maxx - b.minx, b.maxy - b.miny)
+    // A shape much bigger than the part its centre falls in, such as a copper pour, isn't that part's.
+    const inside = partAt(footprints, layer, cx, cy)
+    const owner = inside >= 0 && extent <= Math.max(...footprints[inside].bbox.size) * 1.5 + 1 ? inside : -1
+    const large = owner < 0 && extent > 8
     const drawing = { type: 'svgpath', svgpath: shape.svgpath, width: shape.width, filled: shape.filled }
     if (role === 'multi') {
       if (large) board.edges.push({ ...drawing, filled: false })
