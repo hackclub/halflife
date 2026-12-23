@@ -186,6 +186,10 @@ export const reviewHoursRouter = {
 					&& submission.claim.reviewerId !== context.gate.user.id
 					&& parseDbTimestamp(submission.claim.expiresAt) > now,
 			)
+			// A website approval waiting at T2 leaves the phase `in_review` with its submission resolved and its payout frozen. Its hours change only through `adjustHours`, which re-pays the decision.
+			const open = new Set(openSubmissions.map(row => `${row.themeProjectId}:${row.phase}`))
+			if (pairs.some(row => !open.has(`${row.themeProjectId}:${row.phase}`)))
+				throw new HttpError("PHASE_LOCKED", "This phase has already been decided. Adjust the decision's hours instead")
 			if (blocked) throw new HttpError("CLAIMED_BY_OTHER", "Another reviewer is deciding this phase right now")
 
 			const changes: { kind: string; id: string; before: number | null; after: number }[] = []
