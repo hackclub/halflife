@@ -153,7 +153,11 @@ export async function prepareHandoffUpload(token: string, file: HandoffFileClaim
 	const { ext } = validateHandoffFile(file)
 	const objectKey = buildObjectKey(target.userId, POST_UPLOAD_FOLDER, ext)
 	// Record the key before handing out the URL. It is what confirm compares against, so the phone can send back only the object this handoff itself created – not the name of one of the owner's existing reels, which a later failure path would then delete.
-	await db.orm.public.UploadHandoff.where({ id: target.id }).updateFirst({ contentType: file.contentType, objectKey })
+	const stored = await db.orm.public.UploadHandoff.where({ id: target.id, usedAt: null }).updateAndCount({
+		contentType: file.contentType,
+		objectKey,
+	})
+	if (stored !== 1) throw new HttpError("CONFLICT", "This link has already been used")
 	return presignUpload(objectKey, file.contentType)
 }
 
@@ -240,11 +244,11 @@ export async function completeHandoff(
 	const bytes = await file.bytes()
 	if (!isVideoBytes(bytes)) throw new HttpError("VALIDATION_FAILED", "That file does not look like a video")
 
-	// Claim first. Losing this race means another phone already used the code.
+	// Claim first. Losing this race means another phone already used the code. The key an earlier presign stored is cleared with it: nothing was ever sent there, and a spent handoff with a key is what the desktop reads as ready.
 	const nowText = formatDbTimestamp(new Date())
 	const claimed = await db.orm.public.UploadHandoff.where({ id: target.id, usedAt: null })
 		.where(row => row.expiresAt.gt(nowText))
-		.updateAndCount({ usedAt: nowText })
+		.updateAndCount({ objectKey: null, usedAt: nowText })
 	if (claimed !== 1) throw new HttpError("CONFLICT", "This link has already been used")
 
 	// The owner comes from the handoff row, never from the request, so a token can only ever write into the prefix of the person who generated it.
