@@ -1,4 +1,4 @@
-import { Phase, PhaseStatus } from "@/lib/enums"
+import { Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 
 /**
  * A project's two phase statuses.
@@ -26,6 +26,13 @@ export function phaseStatusUpdate(
 ): { designStatus: PhaseStatus } | { buildStatus: PhaseStatus } {
 	return phase === Phase.DESIGN ? { designStatus: status } : { buildStatus: status }
 }
+
+/** The phase status a decision leaves once it applies. */
+export const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.freeze({
+	[ReviewResult.APPROVED]: PhaseStatus.approved,
+	[ReviewResult.REJECTED]: PhaseStatus.rejected,
+	[ReviewResult.RETURNED]: PhaseStatus.update_requested,
+})
 
 /**
  * The statuses a phase can be edited in: not yet handed in, or sent back for changes.

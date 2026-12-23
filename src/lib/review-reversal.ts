@@ -5,7 +5,7 @@ import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { CoinBucket, HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
-import { phaseStatusUpdate, statusFor } from "@/lib/phase"
+import { phaseStatusUpdate, STATUS_FOR_RESULT, statusFor } from "@/lib/phase"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { claimSubmission } from "@/lib/review-claims"
 import { extensionUpdate } from "@/lib/review-extension"
@@ -394,12 +394,6 @@ export async function reversedPaidApproval(submissionId: string): Promise<Phase 
 	})
 	return paid ? submission.phase : null
 }
-
-const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.freeze({
-	[ReviewResult.APPROVED]: PhaseStatus.approved,
-	[ReviewResult.REJECTED]: PhaseStatus.rejected,
-	[ReviewResult.RETURNED]: PhaseStatus.update_requested,
-})
 
 /**
  * Put a ship a reviewer decided back into review, claimed by them, as the first step of changing the decision.

@@ -10,7 +10,7 @@ import { buildCoinsFor, type CoinSplit, designCoinsFor, getHoursBreakdown, type 
 import { decisionRecordings } from "@/lib/hours-decision"
 import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { round2 } from "@/lib/money"
-import { statusFor } from "@/lib/phase"
+import { STATUS_FOR_RESULT, statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
 import db from "@/lib/prisma8"
 import { assertHackatimeCurrent } from "@/lib/review-finalize-computation"
@@ -105,13 +105,6 @@ export interface ProjectAdjustment {
 	hours: number
 	note: string
 }
-
-/** The phase status a standing decision leaves, which it must still be in for its deflation to change. */
-const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.freeze({
-	[ReviewResult.APPROVED]: PhaseStatus.approved,
-	[ReviewResult.REJECTED]: PhaseStatus.rejected,
-	[ReviewResult.RETURNED]: PhaseStatus.update_requested,
-})
 
 /**
  * Change a standing decision's deflation without changing the decision: what journal entries and Hackatime projects count as, the whole-project time, or which of the two it uses.
