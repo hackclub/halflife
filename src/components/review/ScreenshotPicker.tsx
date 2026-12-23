@@ -1,6 +1,6 @@
 "use client"
 
-import { type DragEvent, useRef, useState } from "react"
+import { type DragEvent, useEffect, useRef, useState } from "react"
 import { isVideoUrl } from "@/components/review/format"
 import { IMAGE_ACCEPT } from "@/lib/uploads/image-accept"
 import { uploadFile } from "@/lib/use-handoff"
@@ -49,6 +49,11 @@ export function ScreenshotPicker({
 	const [uploadError, setUploadError] = useState<string | null>(null)
 	const [dropping, setDropping] = useState(false)
 	const input = useRef<HTMLInputElement>(null)
+	// The picks as they are now: an upload takes seconds, and the admin can reorder or remove meanwhile.
+	const latest = useRef(value)
+	useEffect(() => {
+		latest.current = value
+	}, [value])
 	const pool = [...new Set([...options, ...added])].filter(url => !value.includes(url))
 	const full = value.length >= max
 
@@ -59,17 +64,16 @@ export function ScreenshotPicker({
 			return
 		}
 		setUploadError(null)
-		setUploading(images.length)
-		const next = [...value]
+		setUploading(count => count + images.length)
 		// One at a time, as the journal does: parallel uploads share one uplink and each one stretches past the edge's timeout.
 		for (const file of images) {
 			try {
 				const { url } = await uploadFile(file, "sessions")
 				if (!url) throw new Error("Uploads have no public URL on this deployment.")
 				setAdded(current => [...current, url])
-				if (next.length < max && !next.includes(url)) {
-					next.push(url)
-					onChange([...next])
+				if (latest.current.length < max && !latest.current.includes(url)) {
+					latest.current = [...latest.current, url]
+					onChange(latest.current)
 				}
 			} catch (err) {
 				setUploadError(`${file.name}: ${err instanceof Error ? err.message : "upload failed"}`)
