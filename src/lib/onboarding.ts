@@ -80,7 +80,7 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 		db.orm.public.ThemeProject.where({ deletedAt: null, userId })
 			.where(candidate => candidate.theme.neq(Theme.WARMUP))
 			.orderBy(candidate => candidate.createdAt.asc())
-			.select("description", "id", "requestedTier", "starterProjectId", "theme", "title")
+			.select("createdAt", "description", "id", "requestedTier", "starterProjectId", "theme", "title")
 			.first(),
 	])
 
@@ -90,6 +90,8 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 	// ones only, on the first unpenalized read after the penalty lifts: the `found` branch below.
 	const penalized =
 		user.bannedAt !== null || (user.suspendedUntil !== null && parseDbTimestamp(user.suspendedUntil) > new Date())
+	// The windows are for getting a late joiner through the door, so nobody who has finished onboarding is given one.
+	const mayGrant = !penalized && user.onboardingCompletedAt === null
 	const settings = await getProgramSettings()
 
 	let project: ReturnType<typeof pickProject>
@@ -97,14 +99,14 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 	if (found) {
 		project = pickProject(found)
 		;({ theme } = found)
-		if (!penalized) await grantLateJoinerWindows(userId, theme, settings, { missingOnly: true })
+		if (mayGrant) await grantLateJoinerWindows(userId, theme, settings, { joinedAt: parseDbTimestamp(found.createdAt) })
 	} else {
 		theme = themeForCurrentWeek(settings.eventStartDate, settings.programTimezone)
 		project = pickProject(await ensureThemeProject(userId, theme))
 		// A late joiner is onboarded into the theme whose design week is happening now – which, after week five, is a
 		// design week that has already closed. Without a window they could never add the journal entries that prove
 		// the design work, so onboarding provisions one for each of the theme's weeks that has passed.
-		if (!penalized) await grantLateJoinerWindows(userId, theme, settings, { missingOnly: false })
+		if (mayGrant) await grantLateJoinerWindows(userId, theme, settings)
 	}
 
 	// The late-joiner explainer's facts, read after any grant above so a first read already sees the window it was given:
@@ -163,22 +165,25 @@ async function grantLateJoinerWindows(
 	userId: string,
 	theme: Theme,
 	settings: Awaited<ReturnType<typeof getProgramSettings>>,
-	// `missingOnly` is the existing-project pass: it fills windows that were never granted (the project was
+	// `joinedAt` is the existing-project pass: it fills windows that were never granted (the project was
 	// provisioned while its maker was penalized) without re-granting one that has merely expired, which would
 	// hand a fresh fortnight to anyone who loads a page after theirs lapses.
-	options: { missingOnly: boolean },
+	// Only a week already closed when the project was made counts: a maker who was here while it was open is not a late joiner.
+	existingProject?: { joinedAt: Date },
 ): Promise<void> {
 	const now = new Date()
 	const until = new Date(now.getTime() + LATE_ONBOARDING_EXTENSION_DAYS * DAY_MS)
 	for (const phase of [Phase.DESIGN, Phase.BUILD]) {
 		const week = scheduledWeekFor(theme, phase)
 		if (week < 1) continue
-		if (now < scheduledCloseFor(settings, week)) continue
+		const closedAt = scheduledCloseFor(settings, week)
+		if (now < closedAt) continue
+		if (existingProject && existingProject.joinedAt < closedAt) continue
 		// Never shorten an extension that is already in the future, including one an admin granted by hand.
 		const existing = await db.orm.public.WeekExtension.whereUnique({ userId, week })
 			.select("submissionExtensionUntil")
 			.first()
-		if (existing && (options.missingOnly || parseDbTimestamp(existing.submissionExtensionUntil) > now)) continue
+		if (existing && (existingProject || parseDbTimestamp(existing.submissionExtensionUntil) > now)) continue
 		await db.orm.public.WeekExtension.upsert({
 			conflictOn: { userId, week },
 			create: { submissionExtensionUntil: formatDbTimestamp(until), userId, week },
