@@ -3,7 +3,7 @@ import { or } from "@prisma/orm-postgres/orm-client"
 import { FIRST_REVIEW_TARGET_DAYS, REVIEW_PUSHES, type ReviewPush, STAFF_EMAIL_DOMAIN } from "@/lib/config/review-goal"
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewPass, ReviewResult } from "@/lib/enums"
-import { median } from "@/lib/numbers"
+import { median, percentile } from "@/lib/numbers"
 import db from "@/lib/prisma8"
 import { getProgramSettings, startOfDay } from "@/lib/program"
 import { ANONYMOUS_ARI, SYSTEM_ARI } from "@/lib/site/review-store"
@@ -128,13 +128,6 @@ export interface ResubmissionMetrics {
 	resubmitted: ResubmissionOutcome
 }
 
-/** The nearest-rank 90th percentile of a set of waits, or null for none. */
-const p90Wait = (waits: number[]): number | null => {
-	if (waits.length === 0) return null
-	const sorted = waits.toSorted((a, b) => a - b)
-	return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] ?? null
-}
-
 /**
  * The review queues as they stand, and how fast they are moving.
  *
@@ -200,7 +193,7 @@ export async function getReviewQueueMetrics(now: Date = new Date()): Promise<Rev
 			claimed: rows.filter(row => row.claim && parseDbTimestamp(row.claim.expiresAt).getTime() > nowMs).length,
 			firstMedianWaitMs: median(firstWaits),
 			firstOverTarget: firstWaits.filter(wait => wait >= FIRST_REVIEW_TARGET_DAYS * DAY_MS).length,
-			firstP90WaitMs: p90Wait(firstWaits),
+			firstP90WaitMs: percentile(firstWaits, 90),
 			medianWaitMs: median(waits),
 			oldestWaitMs: waits.length === 0 ? null : Math.max(...waits),
 			open: rows.length,

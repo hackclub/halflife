@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { fmtHours, fmtHoursMinutes, fmtInt, formatBytes, pctOf, plural, round1 } from "@/lib/numbers"
+import { fmtHours, fmtHoursMinutes, fmtInt, formatBytes, pctOf, percentile, plural, round1 } from "@/lib/numbers"
 
 describe("round1", () => {
 	test("rounds to one decimal place", () => {
@@ -77,5 +77,20 @@ describe("plural", () => {
 		expect(plural(1, "coin")).toBe("1 coin")
 		expect(plural(0, "coin")).toBe("0 coins")
 		expect(plural(1234, "coin")).toBe("1,234 coins")
+	})
+})
+
+describe("percentile", () => {
+	const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
+
+	test("takes the nearest rank, so ten values do not report their maximum", () => {
+		expect(percentile(upTo(10), 90)).toBe(9)
+		expect(percentile(upTo(11), 90)).toBe(10)
+		expect(percentile(upTo(100), 90)).toBe(90)
+	})
+
+	test("reads one value as itself and none as null", () => {
+		expect(percentile([7], 90)).toBe(7)
+		expect(percentile([], 90)).toBeNull()
 	})
 })
