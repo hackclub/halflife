@@ -147,7 +147,7 @@ const PROGRAM_FIELDS = Object.freeze([
 ])
 
 /**
- * The maker's approved projects in other programs, oldest first, for the experience check. Empty when the unified base isn't set up, null when it couldn't be read.
+ * The maker's approved projects in other programs, oldest first, for the experience check. Empty when the unified base isn't set up or refuses the key, null when it couldn't be read.
  *
  * The email is only used for the lookup. A failure is logged without Airtable's own message, which quotes the request and the email in it.
  */
@@ -180,7 +180,9 @@ export async function otherProgramProjects(email: string): Promise<UnifiedProgra
 			.toSorted((a, b) => (a.approvedOn ?? "").localeCompare(b.approvedOn ?? ""))
 			.slice(0, MAX_RECORDS)
 	} catch (err) {
-		console.warn("[unified] otherProgramProjects failed:", err instanceof AirtableError ? err.status : "no answer")
-		return null
+		const status = err instanceof AirtableError ? err.status : null
+		console.warn("[unified] otherProgramProjects failed:", status ?? "no answer")
+		// A key Airtable refuses won't work on the next load either, so the check goes on without these. They are part of its digest, so it is made again once the key works.
+		return status === 401 || status === 403 ? [] : null
 	}
 }
