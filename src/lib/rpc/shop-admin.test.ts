@@ -194,6 +194,15 @@ describe("shop fulfilment admin", () => {
 		expect(orpcCode(err)).toBe("CONFLICT")
 	})
 
+	test("staff cannot decide or move their own order", async () => {
+		dbState.staffOrder = { ...dbState.staffOrder, userId: "user-admin" }
+		const decided = await capture(() => client.admin.shop.decideOrder({ action: "FULFILL", id: "order-1" }))
+		expect(orpcCode(decided)).toBe("FORBIDDEN")
+		const moved = await capture(() => client.admin.shop.updateFulfillment({ id: "order-1", stage: "UNFULFILLED" }))
+		expect(orpcCode(moved)).toBe("FORBIDDEN")
+		expect(auditState.entries).toEqual([])
+	})
+
 	test("grant card issue, batch, top-up and settle delegate", async () => {
 		expect((await client.admin.shop.issueOrderGrantCard({ id: "order-1" })).card.status).toBe("ISSUED")
 		expect((await client.admin.shop.cancelShopGrantCard({ id: "card-1" })).card.status).toBe("CANCELED")

@@ -10,6 +10,7 @@ import {
 	updateGrantCardMerchant,
 } from "@/lib/grant-card-merchant-admin"
 import { dollars } from "@/lib/money"
+import { assertNotOwn } from "@/lib/own-work"
 import { Permission } from "@/lib/permissions"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { previewPrizeCardTopUp, topUpPrizeCard } from "@/lib/prize-card-topup"
@@ -171,9 +172,10 @@ export const adminShopRouter = {
 			const { id, ...body } = input
 
 			const before = mustFound(
-				await db.orm.public.ShopOrder.whereUnique({ id }).select("holdReason", "status").first(),
+				await db.orm.public.ShopOrder.whereUnique({ id }).select("holdReason", "status", "userId").first(),
 				"Order not found",
 			)
+			assertNotOwn(before.userId, context.gate.user.id, "You cannot decide your own order")
 
 			if (body.action === "FULFILL") {
 				const order = await fulfillOrder(id, context.gate.user.id, {
@@ -423,9 +425,11 @@ export const adminShopRouter = {
 			const { id, ...body } = input
 
 			const before = await db.orm.public.ShopOrder.whereUnique({ id })
-				.select("fulfillmentMethod", "fulfillmentStage", "status")
+				.select("fulfillmentMethod", "fulfillmentStage", "status", "userId")
 				.first()
 			if (!before) throw new HttpError("NOT_FOUND", "Order not found")
+			// Moving the stage back reopens the buyer's own cancel and refund, so the buyer may not move it.
+			assertNotOwn(before.userId, context.gate.user.id, "You cannot change the fulfilment of your own order")
 			if (!FULFILLMENT_ORDER_STATUSES.includes(before.status))
 				throw new HttpError("CONFLICT", "This order was rejected")
 			if (

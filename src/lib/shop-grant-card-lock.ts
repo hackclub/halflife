@@ -3,6 +3,7 @@ import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
 import { HttpError, messageOf } from "@/lib/errors"
 import { isHcbConfigured, listOrganizationCardGrants, updateCardGrantMerchantLock } from "@/lib/hcb"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
+import { assertNotOwn } from "@/lib/own-work"
 import db from "@/lib/prisma8"
 import { lockReleaseBlockReason } from "@/lib/shop-grant-card-topup-policy"
 
@@ -22,6 +23,8 @@ export async function releaseShopGrantCardLock(id: string, admin: Admin): Promis
 		.select("email", "grantCardMerchantIds", "hcbCardGrantId", "merchantLockReleased", "shopOrderId", "status")
 		.first()
 	if (!card) throw new HttpError("NOT_FOUND", "Card grant not found")
+	const order = await db.orm.public.ShopOrder.whereUnique({ id: card.shopOrderId }).select("userId").firstOrThrow()
+	assertNotOwn(order.userId, admin.id, "You cannot release the merchant lock on your own card")
 
 	const list = await listOrganizationCardGrants()
 	if (list.kind === "unreadable")

@@ -6,6 +6,7 @@ import { PhaseStatus, type PrinterAwardStatus, type Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { payoutBlockFor } from "@/lib/moderation"
+import { assertNotOwn } from "@/lib/own-work"
 import { decryptUserPII, encryptPII, isPiiConfigured } from "@/lib/pii"
 import { canMovePrinterAward, PRINTER_AWARD_LABELS } from "@/lib/printer-award"
 import db, { type DbOrTx } from "@/lib/prisma8"
@@ -163,6 +164,7 @@ export async function updatePrinterAwardStatus(
 		)
 		.first()
 	if (!award?.user) throw new HttpError("NOT_FOUND", "Printer award not found")
+	assertNotOwn(award.userId, adminId, "You cannot move your own printer award")
 
 	// A flagged account's award goes nowhere until an admin clears it – the server refuses, so fulfillers never have to spot the flag themselves. Revoking still works: taking an award away is always safe. A banned or suspended account is held by the same gate.
 	const block = input.status === "REVOKED" ? null : await payoutBlockFor(db, award.userId)

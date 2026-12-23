@@ -20,6 +20,7 @@ import { Phase, PhaseStatus, Theme } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { ISSUED_CARD_STATUSES } from "@/lib/funding-state"
 import { sendLegacyShopDms, sendLegacyShopTest } from "@/lib/legacy-shop-dm"
+import { assertNotOwn } from "@/lib/own-work"
 import { Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import { updatePrinterAwardStatus } from "@/lib/printer"
@@ -569,6 +570,8 @@ export const adminOpsRouter = {
 			const target = { designStatus: before.designStatus, requestedTier: before.requestedTier, tier: before.tier }
 			const starter = parsed.starterProjectId
 			if (starter !== undefined && starter !== before.starterProjectId) {
+				// The starter sets what the design card may pay.
+				assertNotOwn(before.userId, context.gate.user.id, "You cannot change the starter on your own project")
 				if (before.grantEmittedAt)
 					throw new HttpError(
 						"CONFLICT",

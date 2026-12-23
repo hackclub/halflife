@@ -11,6 +11,7 @@ import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
+import { assertNotOwn } from "@/lib/own-work"
 import db from "@/lib/prisma8"
 import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
 
@@ -337,6 +338,7 @@ export function topUpGrantCard(id: string, amountCents: number, admin: Admin): P
 
 async function sendTopUp(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
 	const plan = await loadTopUpPlan(id, amountCents)
+	assertNotOwn(plan.makerId, admin.id, "You cannot top up your own grant card")
 	const debited = await debitCoins(designCharge(plan), admin)
 
 	const sent = await sendGrantCardTopUp({

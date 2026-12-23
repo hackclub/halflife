@@ -20,6 +20,7 @@ import { lockKey } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { configuredOrigin } from "@/lib/origin"
+import { assertNotOwn } from "@/lib/own-work"
 import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
 import {
 	NO_AMOUNT_REASON,
@@ -230,6 +231,7 @@ export async function issueShopGrantCard(
 	const order = await loadOrder(db, orderId)
 	if (!order) throw new HttpError("NOT_FOUND", "Order not found")
 	if (!order.user) throw new HttpError("CONFLICT", "The buyer's account no longer exists")
+	assertNotOwn(order.userId, admin.id, "You cannot issue a grant card for your own order")
 
 	const cards = await listCards(db, orderId)
 	const issued = cards.find(card => card.status === HcbGrantCardStatus.ISSUED)
