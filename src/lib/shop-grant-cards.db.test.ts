@@ -196,6 +196,16 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		expect(await withCardTopUpLock(card.id, sweep)).toMatchObject([{ sent: false }])
 		expect(hcb.amountCents).toBe(5000)
 
+		// An answer that never came leaves the card blocked, because the money can still land.
+		hcb.topUpFails = true
+		hcb.topUpCents = 0
+		expect(await sweep()).toMatchObject([{ sent: false }])
+		expect(await sweep()).toEqual([])
+		const createdAt = formatDbTimestamp(new Date(Date.now() - 11 * 60_000))
+		await db.orm.public.HcbShopGrantTopUp.where({ shopGrantCardId: card.id }).updateFirst({ createdAt })
+		hcb.topUpFails = false
+		hcb.topUpCents = 2000
+
 		expect(await sweep()).toMatchObject([{ amountCents: 2000, sent: true }])
 		expect(hcb.amountCents).toBe(7000)
 		expect(await sweep()).toEqual([])

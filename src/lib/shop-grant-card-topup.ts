@@ -8,6 +8,7 @@ import { isIdentityVerified } from "@/lib/hca-profile"
 import {
 	type CardGrantOwnership,
 	isHcbConfigured,
+	isHcbRefusal,
 	listOrganizationCardGrants,
 	readCardGrantOwnership,
 	readCardGrantSpend,
@@ -349,7 +350,7 @@ async function failTopUp(rowId: string, error: string): Promise<void> {
 /**
  * Send one top-up, and record what happened.
  *
- * Before any money moves, HCB is read again: the granted amount must still be the one planned, and the owner must still be the buyer, by HCB's account id where one is stored and by the email the grant is addressed to. A lost response is read back the same way, so a top-up that landed is recorded as sent and one that did not is marked failed, and never sent twice.
+ * Before any money moves, HCB is read again: the granted amount must still be the one planned, and the owner must still be the buyer, by HCB's account id where one is stored and by the email the grant is addressed to. A lost response is read back the same way, so a top-up that landed is recorded as sent. One HCB does not show yet stays in flight until `settleAbandonedTopUps` reads it again, and only a refusal is marked failed at once.
  */
 async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | null): Promise<ShopTopUpOutcome> {
 	const outcome = (error: string | null, sent: boolean, transactionId: string | null = null): ShopTopUpOutcome => ({
@@ -408,7 +409,11 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 	try {
 		answered = await topUpCardGrant(fullGrantId(item.grantHashid), item.amountCents)
 	} catch (err) {
-		// A refusal or a lost response: either way HCB is read back before anything is recorded as failed or sent.
+		if (isHcbRefusal(err)) {
+			const error = `${messageOf(err)}. No top-up landed, so it is safe to retry`
+			await failTopUp(rowId, error)
+			return outcome(error, false)
+		}
 		const after = await readCardGrantSpend(fullGrantId(item.grantHashid)).catch(() => null)
 		if (!after || after.amountCents === null)
 			// Unknown outcome. The row stays in flight, so no retry happens until someone has checked HCB.
@@ -418,9 +423,8 @@ async function sendOneTopUp(item: ShopTopUpItem, rowId: string, actor: Actor | n
 			await markSent(item, rowId, null, actor, "Landed although HCB's response was lost", ownerVerified)
 			return outcome(null, true, null)
 		}
-		const error = `${messageOf(err)}. No top-up landed, so it is safe to retry`
-		await failTopUp(rowId, error)
-		return outcome(error, false)
+		// HCB can still finish a top-up it was slow to answer. The row stays in flight, so nothing is sent again until a later run has settled it.
+		return outcome(`${messageOf(err)}. HCB does not show the top-up yet, so a later run checks it again`, false)
 	}
 
 	const ownerChanged =
