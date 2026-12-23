@@ -2,13 +2,14 @@
 
 import type { Route } from "next"
 import Link from "next/link"
+import { useMediaSrc } from "@/components/review/runtime"
 import { shipHref, telescreenHref } from "@/components/review/shipRoutes"
 import { isSafeUrl, SafeLink } from "@/components/review/ui"
 import { type ReviewTab, TAB_LABELS } from "@/components/review/useReviewTab"
 import type { ReviewDetail } from "@/lib/review-platform/types"
 
 /**
- * The review's tab bar, which leads the page now that Fabricate's review has no page head: back to the queue, the three tabs, a quiet link to the ship decided last, and the repo, Telescreen, skip and claim buttons. While the checklist is hidden, a button here brings it back.
+ * The review's tab bar, which leads the page now that Fabricate's review has no page head: back to the queue, the three tabs, a quiet link to the ship decided last, and the demo video, repo, Telescreen, skip and claim buttons. While the checklist is hidden, a button here brings it back.
  */
 export function ReviewTabs({
 	back,
@@ -35,6 +36,7 @@ export function ReviewTabs({
 	tab: ReviewTab
 }) {
 	const { maker, project, ship } = detail
+	const mediaSrc = useMediaSrc()
 	return (
 		<nav aria-label="Review sections" className="tabs tabs--review">
 			<Link aria-label="Back to reviews" className="tabs__back" href={back}>
@@ -65,6 +67,11 @@ export function ReviewTabs({
 					<button className="btn btn--outline" onClick={() => checklist.show()} type="button">
 						Checklist {checklist.done}/{checklist.total}
 					</button>
+				) : null}
+				{ship.demoVideoUrl ? (
+					<a className="btn btn--outline" href={mediaSrc(ship.demoVideoUrl)} rel="noopener noreferrer" target="_blank">
+						Demo
+					</a>
 				) : null}
 				{isSafeUrl(project.repoLink) ? (
 					<SafeLink className="btn btn--outline" href={project.repoLink}>
