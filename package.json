@@ -107,7 +107,7 @@
 		"@tracespace/parser": "5.0.0-alpha.0",
 		"better-auth": "1.7.31",
 		"clipper2-ts": "3.0.1",
-		"dompurify": "3.5.1",
+		"dompurify": "3.5.2",
 		"dxf-viewer": "1.0.51",
 		"fflate": "^0.8.4",
 		"fzstd": "0.1.1",
