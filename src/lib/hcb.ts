@@ -310,8 +310,7 @@ export async function readCardGrantSpend(grantHashid: string): Promise<CardGrant
 
 /**
  * The spend figure one `readCardGrantSpend` answer supports: the card's own total spent when HCB has a card,
- * else what the grant's amount less its balance implies, else null. Shared by the pre-cancel read and the
- * post-cancel re-read, so both derive the number the same way.
+ * else what the grant's amount less its balance implies, else null. Only for a grant that is not cancelled yet.
  */
 export function spentCentsFromSpend(spend: CardGrantSpend | null | undefined): number | null {
 	return (
@@ -336,10 +335,12 @@ export async function readSpendBeforeCancel(
 
 /**
  * The post-cancel spend re-read: spend can land between the pre-cancel read and HCB executing the cancel, and the recorded figure is what reissue and refund netting trust, so the larger of the two stands. An unreadable re-read keeps the pre-cancel figure rather than failing a cancel that has already happened.
+ *
+ * Only the card's own total counts here. A cancel empties the grant's balance and leaves its amount, so the amount less the balance would read as fully spent.
  */
 export async function rereadSpendAfterCancel(hcbCardGrantId: string, spentCents: number): Promise<number> {
 	try {
-		const afterCancel = spentCentsFromSpend(await readCardGrantSpend(hcbCardGrantId))
+		const afterCancel = (await readCardGrantSpend(hcbCardGrantId)).spentCents
 		return afterCancel === null ? spentCents : Math.max(spentCents, afterCancel)
 	} catch {
 		return spentCents
