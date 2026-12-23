@@ -77,6 +77,8 @@ export function QueueView({
 	// Fabricate's "Review next": the first ship on this page nobody has claimed, in the queue's order.
 	const nextShip = filters.status === "pending" ? queue.rows.find(row => !row.claimExpiresAt) : undefined
 	const queueQuery = queueFilterParams(rendered).toString()
+	// Pending runs oldest first, and the decided tabs newest first.
+	const [backLabel, onLabel] = rendered.status === "pending" ? ["Older", "Newer"] : ["Newer", "Older"]
 
 	// What "Save for offline" downloads: this page of the queue, the ones still to be decided. A full page load (HardLink), because the offline page runs under its own service worker.
 	const offlineIds = queue.rows.filter(row => row.status === "pending").map(row => row.id)
@@ -198,12 +200,12 @@ export function QueueView({
 				<nav aria-label="Pages" className="review-pager">
 					{queue.previous === null ? null : (
 						<Link className="btn btn--ghost btn--sm" href={queueHref(rendered, queue.previous)}>
-							← Newer
+							← {backLabel}
 						</Link>
 					)}
 					{queue.next === null ? null : (
 						<Link className="btn btn--ghost btn--sm" href={queueHref(rendered, queue.next)}>
-							Older →
+							{onLabel} →
 						</Link>
 					)}
 				</nav>
