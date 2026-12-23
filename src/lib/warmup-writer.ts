@@ -62,6 +62,26 @@ export async function importedSources(client: DbOrTx, key: WarmupRow["source"]["
 }
 
 /**
+ * How many of a maker's warm-up projects count towards `MAX_WARMUP_PROJECTS`.
+ *
+ * The cap bounds parts money. A Macondo import is a finished build, which never carries a grant, so it does not take a place; an Airtable one can be a design, so it does.
+ */
+export async function cappedWarmupCount(tx: DbOrTx, userId: string): Promise<number> {
+	const projects = await tx.orm.public.ThemeProject.where({ deletedAt: null, theme: Theme.WARMUP, userId })
+		.select("id")
+		.all()
+	if (projects.length === 0) return 0
+	const imports = await tx.orm.public.AuditLog.where({ action: IMPORT_ACTION })
+		.where(row => row.targetId.in(projects.map(project => project.id)))
+		.select("metadata", "targetId")
+		.all()
+	const macondo = new Set(
+		imports.filter(row => isRecord(row.metadata) && "macondoProjectId" in row.metadata).map(row => row.targetId),
+	)
+	return projects.filter(project => !macondo.has(project.id)).length
+}
+
+/**
  * File one imported row as a warm-up project: the account if there is none, the project, its entries, its hand-in and the audit row that marks the row as imported, all or nothing.
  *
  * Warm-up projects hold no unique slot per maker, so nothing in the schema stops a second copy. The locks do: on the email, so two rows for one maker cannot both create the account, and on the source id, under which "not imported yet" is read again, because the caller's own read is as old as its run. A cover copy or any other outside call belongs after this returns.
@@ -90,15 +110,8 @@ export function fileWarmupProject(row: WarmupRow, actor: ImportActor, programTim
 		// The same gates a project gets on the site: a bad row must not file a project for a banned account or, where the cap applies, push a maker past the limit that bounds the pre-season parts money.
 		const block = await payoutBlockFor(tx, userId)
 		if (block) return { reason: block, status: "refused" as const }
-		if (row.capped) {
-			const { count } = await tx.orm.public.ThemeProject.where({
-				deletedAt: null,
-				theme: Theme.WARMUP,
-				userId,
-			}).aggregate(a => ({ count: a.count() }))
-			if (count >= MAX_WARMUP_PROJECTS)
-				return { reason: `already has ${MAX_WARMUP_PROJECTS} warm-up projects`, status: "refused" as const }
-		}
+		if (row.capped && (await cappedWarmupCount(tx, userId)) >= MAX_WARMUP_PROJECTS)
+			return { reason: `already has ${MAX_WARMUP_PROJECTS} warm-up projects`, status: "refused" as const }
 
 		const createdAt = formatDbTimestamp(row.createdAt)
 		const project = await tx.orm.public.ThemeProject.create({

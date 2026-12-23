@@ -251,7 +251,7 @@ function warmupRow(row: MacondoRow): WarmupRow {
 		...(row.macondoUrl ? [{ label: "Macondo", url: row.macondoUrl }] : []),
 	]
 	return {
-		// These are projects already made elsewhere, so the limit on starting warm-ups here has never applied to them.
+		// These are projects already made elsewhere, so the limit on starting warm-ups here has never applied to them, and they do not use it up (see `cappedWarmupCount`).
 		capped: false,
 		createdAt,
 		email: row.email,

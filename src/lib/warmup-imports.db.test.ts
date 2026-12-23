@@ -1,9 +1,11 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test"
 import { fieldKey, YSWS_SUBMISSION } from "@/lib/airtable/schema"
 import { importWarmupProjects } from "@/lib/airtable/warmup-import"
+import { Phase } from "@/lib/enums"
 import { importMacondoProjects } from "@/lib/macondo-projects-csv"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
+import { createWarmupProject } from "@/lib/provisioning"
 
 /**
  * Runs only against a throwaway `*_e2e` database.
@@ -50,6 +52,22 @@ describe.skipIf(!scratch)("warm-up imports", () => {
 		expect(a.failed + b.failed).toBe(0)
 		expect(await counts()).toEqual({ handIns: 3, projects: 3, sessions: 3, users: 2 })
 		expect(await importMacondoProjects(actor, csv)).toMatchObject({ alreadyImported: 3, imported: 0 })
+	})
+
+	test("imported projects do not use up the maker's warm-up limit", async () => {
+		const csv = [HEAD, ...[1, 2, 3].map(n => `m${n},Lamp ${n},maker@example.com,${journals("Wired it")}`)].join("\n")
+		expect(await importMacondoProjects(actor, csv)).toMatchObject({ imported: 3 })
+		const { id: userId } = await db.orm.public.User.where({ email: "maker@example.com" }).firstOrThrow()
+		const own = (n: number) => ({
+			description: null,
+			githubRepo: null,
+			requestedTier: 1,
+			title: `Own ${n}`,
+			userId,
+			warmupPhase: Phase.DESIGN,
+		})
+		for (const n of [1, 2, 3]) await createWarmupProject(own(n))
+		expect(await createWarmupProject(own(4)).catch(String)).toContain("already have 3")
 	})
 
 	test("a row that fails part-way leaves nothing behind, and the rest are filed", async () => {
