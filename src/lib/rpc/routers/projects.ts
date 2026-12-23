@@ -12,6 +12,7 @@ import { scheduledWeekFor, themeForDesignWeek, WARMUP_THEME } from "@/lib/config
 import { Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { identityNeeded } from "@/lib/identity-reminder-needed"
+import { lockKey } from "@/lib/locks"
 import db from "@/lib/prisma8"
 import {
 	assertDesignOpen,
@@ -194,6 +195,8 @@ export const projectsRouter = {
 		].filter(week => week >= 1 && week <= 10)
 
 		const deleted = await db.transaction(async tx => {
+			// The lock `createSession` holds, so an entry being saved is either swept up with the project or refused.
+			await lockKey(tx, `journal:${context.gate.user.id}`)
 			const fresh = await tx.orm.public.ThemeProject.where({
 				deletedAt: null,
 				id: input.id,

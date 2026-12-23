@@ -145,10 +145,14 @@ export const projectSessionsRouter = {
 				}
 			}
 
-			const current = await tx.orm.public.ThemeProject.whereUnique({ id: input.id })
-				.select("buildStatus", "designStatus", "submissionExtensionUntil")
-				.first()
-			const currentStatus = current ? statusFor(current, input.phase) : undefined
+			// Owner and deletion are read again here: `deleteProject` takes the same journal lock, so an entry can never land on a project deleted meanwhile.
+			const current = mustFound(
+				await ownProjectQuery(tx, context.gate.user.id, input.id)
+					.select("buildStatus", "designStatus", "submissionExtensionUntil")
+					.first(),
+				"Project not found",
+			)
+			const currentStatus = statusFor(current, input.phase)
 			assertPhaseEditable(
 				currentStatus,
 				"This phase is in review, so unsubmit before logging more work",
@@ -165,7 +169,7 @@ export const projectSessionsRouter = {
 				settings,
 				week,
 				weekUser?.submissionExtensionUntil ? parseDbTimestamp(weekUser.submissionExtensionUntil) : null,
-				current?.submissionExtensionUntil ? parseDbTimestamp(current.submissionExtensionUntil) : null,
+				current.submissionExtensionUntil ? parseDbTimestamp(current.submissionExtensionUntil) : null,
 				weekExtension?.submissionExtensionUntil ? parseDbTimestamp(weekExtension.submissionExtensionUntil) : null,
 			)
 			const closed = new Date() >= closesAt
