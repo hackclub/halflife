@@ -549,12 +549,12 @@ function installReviewMocks(): void {
 		isPhaseDecided: () => false,
 		isTimeZone: (zone: string) => zone === "Europe/London" || zone === "UTC",
 		isWeekOpen: () => Promise.resolve(programState.weekOpen),
+		makerWeekClose: () => Promise.resolve(new Date(Date.now() + 86_400_000)),
 		projectDescriptionLockReason: () => null,
 		projectEditLockReason: () => programState.editLock,
 		SUBMISSIONS_CLOSED_MESSAGE: "Submissions are closed",
 		startOfDay: (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()),
 		WEEK_CLOSED_MESSAGE: "That week is closed",
-		weekCloseFor: () => new Date(Date.now() + 86_400_000),
 		workedDayFor: () => "2026-01-01",
 	}))
 	void mock.module("@/lib/airtable/client", () => {

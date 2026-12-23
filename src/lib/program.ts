@@ -387,6 +387,44 @@ export function weekCloseFor(
 	return deadline.at
 }
 
+/** The three grants that can move one week's close for one maker. */
+export interface WeekExtensions {
+	projectUntil?: Date | null
+	userUntil?: Date | null
+	weekUntil?: Date | null
+}
+
+/** Read the grants covering one week of one maker's project, on a given client so a transaction sees the rows it is about to write against. */
+export async function loadWeekExtensions(
+	client: DbOrTx,
+	userId: string,
+	themeProjectId: string,
+	week: number,
+): Promise<WeekExtensions> {
+	const [user, project, weekExtension] = await Promise.all([
+		client.orm.public.User.whereUnique({ id: userId }).select("submissionExtensionUntil").first(),
+		client.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("submissionExtensionUntil").first(),
+		client.orm.public.WeekExtension.whereUnique({ userId, week }).select("submissionExtensionUntil").first(),
+	])
+	return {
+		projectUntil: parseNullableTimestamp(project?.submissionExtensionUntil ?? null),
+		userUntil: parseNullableTimestamp(user?.submissionExtensionUntil ?? null),
+		weekUntil: parseNullableTimestamp(weekExtension?.submissionExtensionUntil ?? null),
+	}
+}
+
+/** `weekCloseFor` with this maker's own grants read in. */
+export async function makerWeekClose(
+	client: DbOrTx,
+	settings: Parameters<typeof weekCloseFor>[0],
+	userId: string,
+	themeProjectId: string,
+	week: number,
+): Promise<Date> {
+	const { projectUntil, userUntil, weekUntil } = await loadWeekExtensions(client, userId, themeProjectId, week)
+	return weekCloseFor(settings, week, userUntil, projectUntil, weekUntil)
+}
+
 export const WEEK_CLOSED_MESSAGE =
 	"This week has passed! Submit what you have – its journal entries, hours and reels are frozen now. If you need more time, ask in the Slack channel."
 
@@ -398,19 +436,7 @@ export async function isWeekOpen(userId: string, themeProjectId: string, week: n
 	// The hard deadline comes before the admin waiver, so a design or build week is shut for staff too once its deadline has passed.
 	if (deadlinePassedFor(settings, week)) return false
 	if (await ignoresSchedule(userId)) return true
-	const [user, project, weekExtension] = await Promise.all([
-		db.orm.public.User.whereUnique({ id: userId }).select("submissionExtensionUntil").first(),
-		db.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("submissionExtensionUntil").first(),
-		db.orm.public.WeekExtension.whereUnique({ userId, week }).select("submissionExtensionUntil").first(),
-	])
-	const closesAt = weekCloseFor(
-		settings,
-		week,
-		user?.submissionExtensionUntil ? parseDbTimestamp(user.submissionExtensionUntil) : null,
-		project?.submissionExtensionUntil ? parseDbTimestamp(project.submissionExtensionUntil) : null,
-		weekExtension?.submissionExtensionUntil ? parseDbTimestamp(weekExtension.submissionExtensionUntil) : null,
-	)
-	return new Date() < closesAt
+	return new Date() < (await makerWeekClose(db, settings, userId, themeProjectId, week))
 }
 
 export async function currentWeekNumber(): Promise<number> {

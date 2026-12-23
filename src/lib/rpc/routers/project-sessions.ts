@@ -20,9 +20,9 @@ import {
 	getSubmissionAccess,
 	ignoresSchedule,
 	isWeekOpen,
+	makerWeekClose,
 	SUBMISSIONS_CLOSED_MESSAGE,
 	WEEK_CLOSED_MESSAGE,
-	weekCloseFor,
 	workedDayFor,
 } from "@/lib/program"
 import { scheduleRepoSync } from "@/lib/repo-sync"
@@ -147,9 +147,7 @@ export const projectSessionsRouter = {
 
 			// Owner and deletion are read again here: `deleteProject` takes the same journal lock, so an entry can never land on a project deleted meanwhile.
 			const current = mustFound(
-				await ownProjectQuery(tx, context.gate.user.id, input.id)
-					.select("buildStatus", "designStatus", "submissionExtensionUntil")
-					.first(),
+				await ownProjectQuery(tx, context.gate.user.id, input.id).select("buildStatus", "designStatus").first(),
 				"Project not found",
 			)
 			const currentStatus = statusFor(current, input.phase)
@@ -158,20 +156,8 @@ export const projectSessionsRouter = {
 				"This phase is in review, so unsubmit before logging more work",
 				"This phase has been submitted and decided, so new entries cannot be added",
 			)
-			const weekUser = await tx.orm.public.User.whereUnique({ id: context.gate.user.id })
-				.select("submissionExtensionUntil")
-				.first()
-			const weekExtension = await tx.orm.public.WeekExtension.whereUnique({ userId: context.gate.user.id, week })
-				.select("submissionExtensionUntil")
-				.first()
 			const settings = await getProgramSettings()
-			const closesAt = weekCloseFor(
-				settings,
-				week,
-				weekUser?.submissionExtensionUntil ? parseDbTimestamp(weekUser.submissionExtensionUntil) : null,
-				current.submissionExtensionUntil ? parseDbTimestamp(current.submissionExtensionUntil) : null,
-				weekExtension?.submissionExtensionUntil ? parseDbTimestamp(weekExtension.submissionExtensionUntil) : null,
-			)
+			const closesAt = await makerWeekClose(tx, settings, context.gate.user.id, input.id, week)
 			const closed = new Date() >= closesAt
 			if (deadlinePassedFor(settings, week) || (closed && !(await ignoresSchedule(context.gate.user.id))))
 				throw new HttpError("WEEK_CLOSED", WEEK_CLOSED_MESSAGE)
