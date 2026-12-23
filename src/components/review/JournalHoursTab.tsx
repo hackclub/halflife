@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { AdjustableJournal } from "@/components/review/AdjustHours"
+import { type AiDeflation, AiDeflationPanel } from "@/components/review/AiDeflation"
 import { DesignJournal } from "@/components/review/DesignJournal"
 import type { EntrySave } from "@/components/review/EntryReview"
 import { ExperienceCheck, type ExperienceResult } from "@/components/review/ExperienceCheck"
@@ -25,9 +26,10 @@ import type { ReviewDetail, ReviewViewer } from "@/lib/review-platform/types"
 /**
  * The review screen's "Journal & hours" tab: the journal with each entry's deflation, Hackatime, and the whole-project time when the decision used one. Shared with T2, which shows the same tab for an approval it is checking. A decision the viewer may still adjust (see `canAdjustHours`) keeps its deflation editable, the switch between per-entry and whole-project included; nothing moves until they save it.
  *
- * `experience` is the experience check shown beside the journal, or null to leave it out.
+ * `experience` is the experience check shown beside the journal, or null to leave it out. `ai` is Claude's deflation draft, which only T2 passes.
  */
 export function JournalHoursTab({
+	ai,
 	detail,
 	entrySaving,
 	experience,
@@ -36,6 +38,7 @@ export function JournalHoursTab({
 	queueQuery = "",
 	viewer,
 }: {
+	ai?: AiDeflation
 	detail: ReviewDetail
 	entrySaving(id: string, state: EntrySave): void
 	experience: ExperienceResult | null
@@ -143,6 +146,14 @@ export function JournalHoursTab({
 								/>
 							</fieldset>
 						) : null}
+						{ai ? (
+							<AiDeflationPanel
+								ai={ai}
+								canApply={ship.canAdjustHours}
+								entries={entries}
+								wholeProject={decidedProject}
+							/>
+						) : null}
 						{runtime.offline || !experience ? null : <ExperienceCheck result={experience} />}
 					</div>
 				)}
@@ -175,6 +186,7 @@ export function JournalHoursTab({
 							links={detail.breakdown.hackatimeLinks ?? []}
 							shipId={ship.id}
 							status={ship.status}
+							suggestions={ai?.check.result?.entries}
 						/>
 					) : (
 						<PendingJournal

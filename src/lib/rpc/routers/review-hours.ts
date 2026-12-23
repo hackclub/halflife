@@ -1,20 +1,14 @@
 import { and, or } from "@prisma/orm-postgres/orm-client"
-import { after } from "next/server"
-import { markHeldApproval, mirrorReviewDecision } from "@/lib/airtable/review-decision"
-import { reviewStatusForResult } from "@/lib/airtable/sync-labels"
 import { AuditAction } from "@/lib/audit"
 import { lockUserCredit } from "@/lib/currency"
-import { Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
+import { Phase, PhaseStatus } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { getHoursBreakdown } from "@/lib/hours"
 import { hackatimeCeilingHours, sessionCeilingHours } from "@/lib/hours-rollup"
 import { hasPermission, Permission } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
-import { adjustDecidedHours, approvalSigner } from "@/lib/review-hours"
-import { composeJustification, signedJustification } from "@/lib/review-platform/justification"
-import { getReviewDetail } from "@/lib/review-platform/queries"
-import { reviewViewerFor } from "@/lib/review-platform/viewer"
+import { readjustHours } from "@/lib/review-platform/readjust-hours"
 import { withFields } from "@/lib/rows"
 import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
@@ -26,84 +20,19 @@ import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 const hoursWrite = writePermissionProcedure(Permission.REVIEW_HOURS)
 
 export const reviewHoursRouter = {
-	/**
-	 * Re-deflating a decision's journal entries, or its whole-project time, without changing the decision. An approval is re-paid at the new total, its justification is composed again from the new numbers, and the row follows; a return or rejection only keeps the times for the next review. The maker is not messaged.
-	 */
-	adjustHours: hoursWrite.input(adjustHoursSchema.extend({ id: cuid })).handler(async ({ context, input }) => {
-		const outcome = await adjustDecidedHours(
-			input.id,
-			context.gate.user,
-			input.entries.map(entry => ({
+	/** Re-deflating a decision's journal entries, or its whole-project time, without changing the decision (see `readjustHours`). */
+	adjustHours: hoursWrite.input(adjustHoursSchema.extend({ id: cuid })).handler(({ context, input }) =>
+		readjustHours(context.gate, input.id, {
+			canExceedClaim: hasPermission(context.gate.roles, Permission.MANAGE_CREDIT),
+			entries: input.entries.map(entry => ({
 				comments: sanitizeOptional(entry.comments),
 				hoursApproved: entry.hoursApproved,
 				id: entry.id,
 			})),
-			{
-				asT2: hasPermission(context.gate.roles, Permission.REVIEW_UNIFIED),
-				canExceedClaim: hasPermission(context.gate.roles, Permission.MANAGE_CREDIT),
-				hackatime: input.hackatime,
-				project: input.project ? { hours: input.project.hours, note: sanitize(input.project.note) } : input.project,
-			},
-		)
-		// Only an approval has hours on its row and an account quoting them.
-		if (outcome.approvedHours === null) return { approvedHours: null, unrecovered: 0 }
-
-		// The approval's account quotes the hours and each entry's deflation note, so it is written again from them. Only a website approval has one; the reviewer's hand edits to it are replaced, and T2 is where to change the text from here.
-		const review = await db.orm.public.SubmissionReview.where({ invalidated: false, submissionId: input.id })
-			.orderBy(row => row.createdAt.desc())
-			.first()
-		let justification: string | undefined
-		const signer = await approvalSigner(review, context.gate.user, reviewViewerFor(context.gate).displayName)
-		if (review?.justification) {
-			const viewer = reviewViewerFor(context.gate)
-			const detail = await getReviewDetail(input.id, viewer)
-			if (detail) {
-				const text = composeJustification({
-					approvedAt: parseDbTimestamp(review.createdAt),
-					approvedHours: outcome.approvedHours,
-					claimedHours: detail.breakdown.journalHoursClaimed + detail.breakdown.hackatimeClaimedHours,
-					context: detail.justification,
-					entries: detail.entries,
-					hackatimeHours: detail.breakdown.hackatimeHours,
-					hackatimeLinks: detail.breakdown.hackatimeLinks,
-					// A whole-project deflation is accounted for by its own note, which the review keeps as `deflationReason`.
-					...(review.projectHours === null ? {} : { hoursJustification: review.deflationReason ?? "", project: true }),
-					reviewer: signer.name,
-					technicalFeatures: review.technicalFeatures ?? "",
-				})
-				justification = signedJustification(text, signer.name)
-				await db.orm.public.SubmissionReview.where({ id: review.id }).updateFirst({ justification })
-			}
-		}
-
-		// A held approval's row shows its T1 columns (see `markHeldApproval`), so it takes the new hours and account and keeps `T1 Approved`.
-		if (outcome.held)
-			after(() =>
-				markHeldApproval(outcome.themeProjectId, outcome.phase, {
-					approvedHours: outcome.approvedHours,
-					deflationReason: review?.deflationReason ?? null,
-					justification: justification ?? review?.justification ?? null,
-					reason: review?.reason ?? null,
-					reviewerEmail: review?.reviewerEmail ?? null,
-				}),
-			)
-		// Same status, note and reviewer as the approval, so the row only picks up the new hours and account.
-		else
-			after(() =>
-				mirrorReviewDecision(
-					outcome.themeProjectId,
-					outcome.phase,
-					reviewStatusForResult(ReviewResult.APPROVED),
-					review?.feedback || null,
-					signer.email,
-					null,
-					review?.reason ?? null,
-					justification,
-				),
-			)
-
-		return { approvedHours: outcome.approvedHours, unrecovered: outcome.unrecovered }
-	}),
+			hackatime: input.hackatime,
+			project: input.project ? { hours: input.project.hours, note: sanitize(input.project.note) } : input.project,
+		}),
+	),
 	/**
 	 * Approve or deny a batch of entry hours while their phase is in review.
 	 *

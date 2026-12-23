@@ -6,6 +6,7 @@ import { T2_VIEWER, t2ReviewDetail, UnifiedHours } from "@/components/review/Uni
 import { UnifiedReview } from "@/components/review/UnifiedReview"
 import { requirePermissionPage } from "@/lib/page-guards"
 import { Permission } from "@/lib/permissions"
+import { t2Checks } from "@/lib/review-checks/store"
 import { getUnifiedReview, type UnifiedQueueFilters } from "@/lib/review-platform/unified"
 
 export const metadata: Metadata = { title: "T2 review" }
@@ -24,7 +25,8 @@ export default async function UnifiedReviewPage({ params, searchParams }: Props)
 		q: query.q?.trim() ?? "",
 		reviewer: query.reviewer ?? "",
 	}
-	const detail = await getUnifiedReview((await params).id, user.id, filters)
+	const { id } = await params
+	const [detail, checks] = await Promise.all([getUnifiedReview(id, user.id, filters), t2Checks(id)])
 	if (!detail) notFound()
 	const carried = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString()
 	const fieldValue = (key: string): string => detail.fields.find(field => field.key === key)?.value ?? ""
@@ -40,6 +42,7 @@ export default async function UnifiedReviewPage({ params, searchParams }: Props)
 					/>
 				</Suspense>
 			}
+			checks={checks}
 			detail={detail}
 			hours={
 				<Suspense fallback={<p className="field__hint">Reading the hours…</p>}>

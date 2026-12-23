@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { AiSuggestion } from "@/components/review/AiDeflation"
 import { formatDuration, parseDuration, secondsToHours } from "@/components/review/format"
 import { HackatimeReview } from "@/components/review/HackatimeReview"
 import { JournalEntryView } from "@/components/review/JournalEntryView"
@@ -8,6 +9,7 @@ import { useReviewRuntime } from "@/components/review/runtime"
 import { useReviewConfirm } from "@/components/review/useReviewConfirm"
 import type { HackatimeLinkHours } from "@/lib/hours"
 import { fmtHours } from "@/lib/numbers"
+import type { DeflationResult } from "@/lib/review-checks/results"
 import type { ReviewEntry, ReviewStatus } from "@/lib/review-platform/types"
 import { rpcErrorMessage } from "@/lib/rpc/client"
 
@@ -92,6 +94,7 @@ export function AdjustableJournal({
 	links,
 	shipId,
 	status,
+	suggestions,
 }: {
 	approvedHours: number | null
 	entries: readonly ReviewEntry[]
@@ -102,6 +105,8 @@ export function AdjustableJournal({
 	links: readonly HackatimeLinkHours[]
 	shipId: string
 	status: ReviewStatus
+	/** Claude's draft for each entry, at T2 only. */
+	suggestions?: DeflationResult["entries"]
 }) {
 	const copy = adjustCopy(status, "hours", held)
 	const runtime = useReviewRuntime()
@@ -234,6 +239,8 @@ export function AdjustableJournal({
 				{entries.map(entry => {
 					const edit = edits[entry.id] ?? { note: entry.reviewerNote ?? "", time: savedTime(entry) }
 					const seconds = typedSeconds(edit.time)
+					const suggestion = suggestions?.find(draft => draft.id === entry.id)
+					const suggested = suggestion ? formatDuration(suggestion.approvedSeconds) : ""
 					const set = (next: Partial<Edit>): void => setEdits(all => ({ ...all, [entry.id]: { ...edit, ...next } }))
 					return (
 						<JournalEntryView
@@ -283,6 +290,13 @@ export function AdjustableJournal({
 													value={edit.note}
 												/>
 											</div>
+											{suggestion ? (
+												<AiSuggestion
+													inUse={seconds === typedSeconds(suggested) && edit.note === suggestion.note}
+													onUse={() => set({ note: suggestion.note, time: suggested })}
+													suggestion={suggestion}
+												/>
+											) : null}
 										</div>
 									</fieldset>
 								) : undefined

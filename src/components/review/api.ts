@@ -1,4 +1,5 @@
 "use client"
+import type { CheckVerdict } from "@/lib/review-checks/results"
 import type { UnifiedNoteKind } from "@/lib/review-platform/types"
 import { rpc, rpcErrorCode, rpcErrorMessage, rpcKeepalive } from "@/lib/rpc/client"
 
@@ -193,6 +194,20 @@ export const resolveUnifiedNote = (id: string, resolved: boolean) =>
 
 /** T2: delete a note you wrote. */
 export const deleteUnifiedNote = (id: string) => rpcCall(rpc.review.deleteUnifiedNote({ id }))
+
+/** T2: replace the reviewer's deflation with Claude's draft, keeping theirs to restore. */
+export const applyAiDeflation = (reviewId: string) => rpcCall(rpc.review.applyAiDeflation({ id: reviewId }))
+
+/** T2: put back the reviewer's deflation. */
+export const restoreDeflation = (reviewId: string) => rpcCall(rpc.review.restoreDeflation({ id: reviewId }))
+
+/** T2: mark one of Claude's drafts good or bad (null clears the mark). */
+export const markReviewCheck = (reviewId: string, kind: "deflation" | "features", verdict: CheckVerdict | null) =>
+	rpcCall(rpc.review.markReviewCheck({ id: reviewId, kind, verdict }))
+
+/** T2: have a draft that failed done again on the job's next run. */
+export const redoReviewCheck = (reviewId: string, kind: "deflation" | "features") =>
+	rpcCall(rpc.review.redoReviewCheck({ id: reviewId, kind }))
 
 /** A note for other reviewers, or a flag on the project, written from this ship (see "Flags & notes"). Online only: it is not part of what a decision needs, so the offline outbox does not carry it. */
 export const addReviewNote = (body: { body: string; flag: boolean; submissionId: string }): Promise<{ id: string }> =>

@@ -27,7 +27,7 @@ interface Waiting {
  *
  * A website approval is one with a Half Life reviewer: Ari's carry none. One whose phase has since left `approved` – an un-approval, or a reversal still settling – is not waiting for anything.
  */
-async function waitingApprovals(): Promise<Waiting[]> {
+export async function waitingApprovals(): Promise<Waiting[]> {
 	const reviews = await db.orm.public.SubmissionReview.where({
 		invalidated: false,
 		pass: ReviewPass.FINAL,

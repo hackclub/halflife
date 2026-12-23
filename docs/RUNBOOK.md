@@ -118,6 +118,7 @@ The step files these jobs were created from are committed in `jobs/steps/`, with
 | `slack-review-summary` | `0 9 * * *` | `POST /api/integrations/slack-review-summary` | ingress |
 | `airtable-phone-backfill` | `30 6 * * *` | `bun --conditions=react-server scripts/backfill-airtable-phone.ts --commit` (app step) | in the image |
 | `grant-card-reconcile` | `5 * * * *` | `bun --conditions=react-server scripts/reconcile-grant-card-exports.ts --apply` (app step) | in the image |
+| `review-checks` | `*/10 * * * *` | `bun --conditions=react-server scripts/review-checks.ts` (app step) | in the image |
 
 "internal" means the ClusterIP, not the vanity domain – see **Cloudflare kills anything over ~100 seconds** below. Everything else goes through the public ingress like a browser would.
 

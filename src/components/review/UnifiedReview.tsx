@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { lazy, type ReactNode, Suspense, useState } from "react"
 import { saveUnified } from "@/components/review/api"
+import { FeaturesDraft } from "@/components/review/FeaturesDraft"
 import { ScreenshotPicker, sameList } from "@/components/review/ScreenshotPicker"
 import { T2HandInTabs } from "@/components/review/T2HandInTabs"
 import { reviewerNote, UnifiedFieldInput } from "@/components/review/UnifiedFieldInput"
@@ -11,6 +12,7 @@ import { UnifiedNotes } from "@/components/review/UnifiedNotes"
 import { FormErrors, isSafeUrl, Paper, SafeLink, StatusTag, TierTag } from "@/components/review/ui"
 import { HIDDEN, JUSTIFICATION_KEY, type Layout, REQUIRED, TABS, type Tab } from "@/components/review/unified-layout"
 import { HardLink } from "@/components/site/HardLink"
+import type { T2Checks } from "@/lib/review-checks/results"
 import {
 	hoursJustificationIn,
 	technicalFeaturesIn,
@@ -33,15 +35,23 @@ function ageFrom(birthday: string): number | null {
 	return now.getFullYear() - y - (hadBirthday ? 0 : 1)
 }
 
+/** The justification to show once the server has written it again: the new one, with the technical features the admin typed or swapped in when those are all they changed. Any other edit is left as they wrote it. */
+function keepFeatures(typed: string | undefined, before: string | undefined, now: string): string {
+	if (typed === undefined || before === undefined || typed === before) return now
+	const features = technicalFeaturesIn(typed)
+	return withTechnicalFeatures(before, features) === typed ? withTechnicalFeatures(now, features) : typed
+}
+
 /**
  * T2: a website approval's Airtable fields, checked and corrected by an admin before it goes to the unified database. Fabricate's `Admin/UnifiedReviews/Show`, on Half Life's row.
  *
  * Every field starts at what Half Life writes on its own, or at an override an admin saved earlier; "reset" puts the generated value back. Saving writes the fields to the row; approving writes them and ticks `Automation - Submit to Unified YSWS`, then moves on to the next approval waiting.
  *
- * `check` is the unified database's duplicate lookup and `hours` the approval's journal and deflation summary, both streamed in by the page so a slow read does not hold up the form. `query` is the dashboard's filters as a search string ("" or "?reviewer=…"), kept on every link back into the queue.
+ * `checks` are Claude's drafts of a design's technical features and deflation, null for a build. `check` is the unified database's duplicate lookup and `hours` the approval's journal and deflation summary, both streamed in by the page so a slow read does not hold up the form. `query` is the dashboard's filters as a search string ("" or "?reviewer=…"), kept on every link back into the queue.
  */
 export function UnifiedReview({
 	check,
+	checks,
 	detail,
 	hours,
 	query,
@@ -49,6 +59,7 @@ export function UnifiedReview({
 	reviewViewer,
 }: {
 	check: ReactNode
+	checks: T2Checks | null
 	detail: UnifiedReviewDetail
 	hours: ReactNode
 	query: string
@@ -59,6 +70,7 @@ export function UnifiedReview({
 	return (
 		<UnifiedReviewInner
 			check={check}
+			checks={checks}
 			detail={detail}
 			hours={hours}
 			key={detail.id}
@@ -71,6 +83,7 @@ export function UnifiedReview({
 
 function UnifiedReviewInner({
 	check,
+	checks,
 	detail,
 	hours,
 	query,
@@ -78,6 +91,7 @@ function UnifiedReviewInner({
 	reviewViewer,
 }: {
 	check: ReactNode
+	checks: T2Checks | null
 	detail: UnifiedReviewDetail
 	hours: ReactNode
 	query: string
@@ -95,7 +109,11 @@ function UnifiedReviewInner({
 			Object.fromEntries(
 				detail.fields.map(column => [
 					column.key,
-					current[column.key] === serverShown[column.key] ? column.value : (current[column.key] ?? column.value),
+					column.key === JUSTIFICATION_KEY
+						? keepFeatures(current[column.key], serverShown[column.key], column.value)
+						: current[column.key] === serverShown[column.key]
+							? column.value
+							: (current[column.key] ?? column.value),
 				]),
 			),
 		)
@@ -183,6 +201,15 @@ function UnifiedReviewInner({
 					onChange: value => setField(JUSTIFICATION_KEY, withTechnicalFeatures(justification, value)),
 					rows: 3,
 				}),
+		checks && (checks.features.status !== "pending" || !sent) ? (
+			<FeaturesDraft
+				check={checks.features}
+				justification={justification}
+				key="features-draft"
+				onChange={value => setField(JUSTIFICATION_KEY, value)}
+				reviewId={detail.id}
+			/>
+		) : null,
 		reviewerNote("feedback", "Message to the maker", detail.reviewerMessage, 2, { rows: 6 }),
 		reviewerNote("hoursJustification", "Hours justification", hoursJustificationIn(justification), 2, {
 			onChange: value => setField(JUSTIFICATION_KEY, withHoursJustification(justification, value)),
@@ -252,6 +279,7 @@ function UnifiedReviewInner({
 				</div>
 			) : null}
 			<T2HandInTabs
+				ai={checks ? { check: checks.deflation, reviewId: detail.id } : undefined}
 				opened={opened}
 				review={review}
 				submissionId={detail.submissionId}
