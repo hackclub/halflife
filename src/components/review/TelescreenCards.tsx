@@ -241,10 +241,12 @@ export function SporkCard({ shipId, telescreen }: { shipId: string; telescreen: 
 							<button
 								className="btn btn--ghost btn--sm"
 								disabled={busy || queued}
-								onClick={() => {
-									setQueued(true)
-									void post(() => sporkAction(shipId, { action: "run" }))
-								}}
+								onClick={() =>
+									void post(async () => {
+										await sporkAction(shipId, { action: "run" })
+										setQueued(true)
+									})
+								}
 								type="button"
 							>
 								Check again
