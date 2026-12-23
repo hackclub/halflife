@@ -27,8 +27,8 @@ import {
 import { waitingApprovals } from "@/lib/review-platform/unified-queue"
 import { preview } from "@/lib/text"
 
-/** Projects worked on at once. Each has one Claude call or one video being read at a time. */
-const WORKERS = 3
+/** Projects worked on at once. Each has one Claude call or one video being read at a time, and most of that is the video, so there are more of them than calls Claude takes at once. */
+const WORKERS = 8
 /** Failures in a row that mean something other than the projects is wrong. */
 const FAILURES_IN_A_ROW = 3
 
