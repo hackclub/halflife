@@ -120,6 +120,12 @@ export function isAdminTakeback(disbursement: GrantDisbursement, teamUserIds: Re
 	return senderId !== null && teamUserIds.has(senderId) && !FULFILMENT_PAYEE_USER_IDS.has(senderId)
 }
 
+/** What withdrawals paid out of a grant for parts, in cents: every one that did not take money back to the organisation (see `isAdminTakeback`). */
+export const paidOutCents = (disbursements: readonly GrantDisbursement[], teamUserIds: ReadonlySet<string>): number =>
+	disbursements
+		.filter(d => d.memo?.startsWith(GRANT_WITHDRAWAL_MEMO_PREFIX) && !isAdminTakeback(d, teamUserIds))
+		.reduce((sum, d) => sum + Math.abs(d.amountCents), 0)
+
 /**
  * Everything HCB sent back to the organisation from a grant, in cents: hand-backs, expiries, funds returns and admin withdrawals, each counted once by magnitude.
  *

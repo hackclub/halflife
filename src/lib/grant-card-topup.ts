@@ -15,6 +15,7 @@ import { HttpError, messageOf } from "@/lib/errors"
 import { chooseProjectCard, earlierCardSpendCents, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { isHcbRefusal, readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
+import { readGrantMovements } from "@/lib/hcb-cancel-spend"
 import { PRE_ACTIVATION_STATUS } from "@/lib/hcb-disbursements"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { withCardTopUpLock } from "@/lib/locks"
@@ -45,6 +46,8 @@ export interface GrantCardTopUpPreview {
 	grantedAfterCents: number
 	grantedCents: number
 	limitCents: number
+	/** What withdrawals paid out of this card for parts, which uses up the free limit too. */
+	paidOutCents: number
 	/** The maker's whole coin balance, which is what the charge is taken from. */
 	spendableCoins: number
 	tier: number
@@ -130,6 +133,8 @@ async function loadTopUpPlan(id: string, amountCents: number): Promise<TopUpPlan
 		throw new HttpError("CONFLICT", "HCB could not say what this grant holds, so nothing was sent")
 
 	const earlierSpentCents = await readEarlierSpend(row)
+	// Already gone from the amount HCB shows, but the maker had it, so it still uses up the limit.
+	const { paidOutCents } = await readGrantMovements(grantHashid)
 	const balances = await getBalances(db, project.userId)
 	return {
 		amountCents,
@@ -139,10 +144,16 @@ async function loadTopUpPlan(id: string, amountCents: number): Promise<TopUpPlan
 		grantHashid,
 		makerId: project.userId,
 		ownerVerified,
+		paidOutCents,
 		projectId: row.themeProjectId,
 		spendableCoins: balances.total,
 		tier: tier.id,
-		...grantCardTopUpCharge({ amountCents, earlierSpentCents, grantedCents, tierGrantUsd: tier.grantUsd }),
+		...grantCardTopUpCharge({
+			amountCents,
+			earlierSpentCents: earlierSpentCents + paidOutCents,
+			grantedCents,
+			tierGrantUsd: tier.grantUsd,
+		}),
 		grantedCents,
 	}
 }
@@ -200,6 +211,7 @@ function toPreview(plan: TopUpPlan): GrantCardTopUpPreview {
 		grantedAfterCents: plan.grantedAfterCents,
 		grantedCents: plan.grantedCents,
 		limitCents: plan.limitCents,
+		paidOutCents: plan.paidOutCents,
 		spendableCoins: plan.spendableCoins,
 		tier: plan.tier,
 	}
@@ -349,6 +361,7 @@ async function recordTopUp(
 				limitCents: plan.limitCents,
 				note,
 				ownerVerified: plan.ownerVerified,
+				paidOutCents: plan.paidOutCents,
 				tier: plan.tier,
 				transactionId,
 			},

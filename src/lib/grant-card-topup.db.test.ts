@@ -14,6 +14,10 @@ const email = `topup-${suffix}@example.com`
 const userId = `topup-user-${suffix}`
 const themeProjectId = `topup-project-${suffix}`
 
+/** What HCB shows for the live grant. */
+let amountCents = 500
+let disbursements: object[] = []
+
 describe.skipIf(!scratch)("pricing a top-up on a reissued card", () => {
 	const env = { ...process.env }
 	const realFetch = globalThis.fetch
@@ -27,7 +31,16 @@ describe.skipIf(!scratch)("pricing a top-up on a reissued card", () => {
 			HCB_ORG_SLUG: "fake-org",
 			SKIP_YSWS_VERIFICATION_CHECK: "true",
 		})
-		const fake = (): Promise<Response> => Promise.resolve(Response.json({ amount_cents: 500, email, id: "cdg_live" }))
+		const fake = (): Promise<Response> =>
+			Promise.resolve(
+				Response.json({
+					amount_cents: amountCents,
+					disbursements,
+					email,
+					id: "cdg_live",
+					users: [{ id: "usr_RKt626g" }],
+				}),
+			)
 		globalThis.fetch = fake
 
 		await db.orm.public.User.create({ email, id: userId })
@@ -45,9 +58,9 @@ describe.skipIf(!scratch)("pricing a top-up on a reissued card", () => {
 			status: HcbGrantCardBatchStatus.COMPLETED,
 			totalCents: 3500,
 		})
-		const card = (amountCents: number, status: HcbGrantCardStatus, spentCents: number | null) =>
+		const card = (cents: number, status: HcbGrantCardStatus, spentCents: number | null) =>
 			db.orm.public.HcbGrantCard.create({
-				amountCents,
+				amountCents: cents,
 				batchId: batch.id,
 				email,
 				hcbCardGrantId: `cdg_${status}${suffix}`,
@@ -72,6 +85,13 @@ describe.skipIf(!scratch)("pricing a top-up on a reissued card", () => {
 		expect(preview.earlierSpentCents).toBe(2500)
 		expect(preview.chargedCoins).toBe(25)
 		expect((await previewGrantCardTopUp(liveId, 300)).chargedCoins).toBe(0)
+	})
+
+	test("money Printing Legion withdrew uses up the free limit too", async () => {
+		// $5 was given, and $4 of it paid out, which HCB takes off the amount it shows.
+		amountCents = 100
+		disbursements = [{ amount_cents: -400, memo: "Withdrawal from grant to Maker", sender: { id: "usr_RKt626g" } }]
+		expect(await previewGrantCardTopUp(liveId, 2800)).toMatchObject({ chargedCoins: 25, paidOutCents: 400 })
 	})
 
 	test("a cancelled card with no recorded spend refuses the top-up", async () => {

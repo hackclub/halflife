@@ -15,10 +15,9 @@ import {
 	listOrganizationCardGrants,
 	readCardGrantSpend,
 	readOrganizationBalanceCents,
-	readSpendBeforeCancel,
-	rereadSpendAfterCancel,
 } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
+import { readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
 import { lockKey, withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"

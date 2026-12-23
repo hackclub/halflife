@@ -5,6 +5,7 @@ import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantReturnCapUsd } from "@/lib/grant-card-policy"
 import { readCardGrantSpend } from "@/lib/hcb"
 import type { LegacyCopy, PendingReturn } from "@/lib/hcb-buffer-topups"
+import { readGrantMovements } from "@/lib/hcb-cancel-spend"
 import {
 	EMPTY_CANCEL_STATUS,
 	HCB_SYSTEM_USER_ID,
@@ -101,7 +102,7 @@ export const PLAIN_RETURN_STATUSES: readonly string[] = [MAKER_RETURN_STATUS]
  * Whether a returned card earns coins. A grant cancelled before activation always does: the site counted it as issued, and
  * nothing was spent, so its whole cap is unspent. So does one cancelled with nothing left on it, since whatever of the cap it did not spend never came back through the card. Other returns earn coins only once their status is in the plain list.
  */
-const isPayableReturn = (hcbStatus: string | null): boolean =>
+export const isPayableReturn = (hcbStatus: string | null): boolean =>
 	hcbStatus === PRE_ACTIVATION_STATUS
 	|| hcbStatus === EMPTY_CANCEL_STATUS
 	|| (hcbStatus !== null && PLAIN_RETURN_STATUSES.includes(hcbStatus))
@@ -247,13 +248,13 @@ export async function syncGrantReturnCoins(input: {
 				continue
 			}
 			const read = card.hcbCardGrantId ? await readCardGrantSpend(card.hcbCardGrantId) : null
-			if (read?.spentCents === null || read?.spentCents === undefined) {
+			if (!card.hcbCardGrantId || read?.spentCents === null || read?.spentCents === undefined) {
 				unknown = true
 				break
 			}
-			spent.push(read.spentCents)
-			if (!input.dryRun)
-				await db.orm.public.HcbGrantCard.where({ id: card.id }).updateFirst({ spentCents: read.spentCents })
+			const spentCents = read.spentCents + (await readGrantMovements(card.hcbCardGrantId)).paidOutCents
+			spent.push(spentCents)
+			if (!input.dryRun) await db.orm.public.HcbGrantCard.where({ id: card.id }).updateFirst({ spentCents })
 		}
 		// A cancelled card's figure is recorded when it is cancelled, and the cap has to see it as well: the reissue it
 		// led to already had this spend taken off, so the two together are what the grant spent.
@@ -500,7 +501,7 @@ export function topUpReturnCoins(chargedCoins: number, grantedCents: number, spe
 	return Math.max(0, Math.min(chargedCoins, Math.floor((grantedCents - spentCents) / 100)))
 }
 
-/** One card's top-ups: the coins its maker paid for them, and what HCB had granted the card after the last. */
+/** One card's top-ups: the coins its maker paid for them, and what HCB had put on the card in all after the last, withdrawals included. */
 export interface TopUpCharge {
 	chargedCoins: number
 	grantedCents: number
@@ -518,9 +519,11 @@ export async function topUpChargesByCard(projectIds: readonly string[]): Promise
 		if (!isRecord(metadata) || typeof metadata.cardId !== "string") continue
 		if (typeof metadata.chargedCoins !== "number" || typeof metadata.grantedAfterCents !== "number") continue
 		const charge = charges.get(metadata.cardId)
+		// HCB's amount is less what was paid out of the grant, which counts as spent, so it goes back on.
+		const paidOut = typeof metadata.paidOutCents === "number" ? metadata.paidOutCents : 0
 		charges.set(metadata.cardId, {
 			chargedCoins: (charge?.chargedCoins ?? 0) + metadata.chargedCoins,
-			grantedCents: Math.max(charge?.grantedCents ?? 0, metadata.grantedAfterCents),
+			grantedCents: Math.max(charge?.grantedCents ?? 0, metadata.grantedAfterCents + paidOut),
 		})
 	}
 	return charges

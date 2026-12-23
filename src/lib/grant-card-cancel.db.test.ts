@@ -34,7 +34,14 @@ describe.skipIf(!scratch)("cancelling a topped-up design card", () => {
 				Response.json(
 					new URL(url).pathname.startsWith("/api/v4/cards/")
 						? { total_spent_cents: spentCents }
-						: { amount_cents: 5000, balance_cents: 5000 - spentCents, card_id: "crd_1", email, id: "cdg_1" },
+						: {
+								amount_cents: 5000,
+								balance_cents: 5000 - spentCents,
+								card_id: "crd_1",
+								disbursements: [],
+								email,
+								id: "cdg_1",
+							},
 				),
 			)) as unknown as typeof globalThis.fetch
 		await db.orm.public.User.create({ email, id: userId })

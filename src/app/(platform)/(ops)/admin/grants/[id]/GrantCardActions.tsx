@@ -117,6 +117,9 @@ function TopUpForm({ cardId }: { cardId: string }) {
 						{preview.earlierSpentCents > 0
 							? ` Earlier cards for this project spent ${formatUsd(preview.earlierSpentCents / 100)}, which counts towards the limit.`
 							: null}
+						{preview.paidOutCents > 0
+							? ` ${formatUsd(preview.paidOutCents / 100)} was withdrawn from this card to pay for parts, which counts too.`
+							: null}
 					</p>
 					<p>
 						{preview.chargedCoins > 0

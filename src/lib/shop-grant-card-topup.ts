@@ -17,6 +17,7 @@ import {
 	updateCardGrantMerchantLock,
 	verifiesGrantOwner,
 } from "@/lib/hcb"
+import { readGrantMovements } from "@/lib/hcb-cancel-spend"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { lockKey, withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
@@ -252,6 +253,16 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 		})
 		if (reason || targetCents === null) {
 			leaveOut(reason ?? "The order has no coin amount")
+			continue
+		}
+		// A withdrawal lowers the amount HCB shows, so the card would look underpaid and be sent the same money again.
+		const movements = await readGrantMovements(grantHashid).catch(() => null)
+		if (!movements || movements.withdrawn) {
+			leaveOut(
+				movements
+					? "Money has been withdrawn from this card on HCB, so what it is owed is for a person to check"
+					: "HCB could not say whether money was withdrawn from this card",
+			)
 			continue
 		}
 		planned.push({

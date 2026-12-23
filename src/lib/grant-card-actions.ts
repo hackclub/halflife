@@ -14,13 +14,8 @@ import {
 	toOutcome,
 } from "@/lib/grant-card-state"
 import { returnCancelledTopUpCoins } from "@/lib/grant-return-coins"
-import {
-	absenceIsSettled,
-	cancelCardGrant,
-	listOrganizationCardGrants,
-	readSpendBeforeCancel,
-	rereadSpendAfterCancel,
-} from "@/lib/hcb"
+import { absenceIsSettled, cancelCardGrant, listOrganizationCardGrants } from "@/lib/hcb"
+import { readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-grant-returns"
 import { withCardTopUpLock } from "@/lib/locks"
 import db from "@/lib/prisma8"
