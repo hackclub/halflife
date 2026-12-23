@@ -34,10 +34,11 @@ const hcb = {
 	topUpCents: 0,
 	topUpFails: false,
 	topUpTried: false,
+	withdrawnBy: "usr_RKt626g",
 	withdrawnCents: 0,
 }
 
-const movement = (amount_cents: number, memo: string) => ({ amount_cents, memo, sender: { id: "usr_RKt626g" } })
+const movement = (amount_cents: number, memo: string) => ({ amount_cents, memo, sender: { id: hcb.withdrawnBy } })
 
 /** What the stand-in HCB lists as having moved on that grant. A withdrawal is Printing Legion's. */
 function movements(): object[] {
@@ -96,6 +97,7 @@ async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdRe
 	hcb.spentCents = 0
 	hcb.topUpFails = false
 	hcb.topUpTried = false
+	hcb.withdrawnBy = "usr_RKt626g"
 	hcb.withdrawnCents = 0
 	const card = await db.orm.public.HcbShopGrantCard.create({
 		amountCents: totalCredits * 100,
@@ -277,6 +279,17 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		expect(plan.outcomes.filter(o => o.cardId === card.id)).toEqual([])
 		await cancelShopGrantCard(card.id, admin)
 		expect((await getBalances(db, userId)).total).toBe(charged + 5)
+	})
+
+	test("a card staff emptied, to move its money to another card, is not filled again", async () => {
+		await db.orm.public.ShopItem.where({ id: itemId }).updateFirst({ grantCardMerchantIds: ["m1"] })
+		const { card } = await issuedCard(13)
+		hcb.withdrawnBy = "usr_staff"
+		hcb.withdrawnCents = 1300
+		hcb.amountCents = 0
+		const { outcomes } = await runShopGrantCardTopUps({ actor: admin, dryRun: false })
+		expect(outcomes.filter(o => o.cardId === card.id)).toEqual([])
+		expect(hcb.amountCents).toBe(0)
 	})
 
 	test("a card its buyer handed back returns its unspent top-up coins once, and a held return pays nothing", async () => {
