@@ -3,6 +3,7 @@ import Link from "next/link"
 import { AdminTabs, tabHrefs } from "@/app/components/admin/AdminTabs"
 import { ExcludedGrantList } from "@/app/components/admin/ExcludedGrantList"
 import { TabKeys } from "@/app/components/admin/TabKeys"
+import { UserGrantCards } from "@/app/components/admin/UserGrantCards"
 import { ExportGrantCardsCsvForm } from "@/app/components/forms/ExportGrantCardsCsvForm"
 import { HcbConnectForm } from "@/app/components/forms/HcbConnectForm"
 import { IssueGrantCardsForm } from "@/app/components/forms/IssueGrantCardsForm"
@@ -25,6 +26,7 @@ import { formatUtcDateTime } from "@/lib/deadline"
 import { HcbGrantCardBatchStatus } from "@/lib/enums"
 import { listGrantCardExports } from "@/lib/grant-card-export"
 import { issuedDesignApprovedFrom } from "@/lib/grant-card-filters"
+import { findMakerGrantCards } from "@/lib/grant-card-lookup"
 import { previewCardGrants } from "@/lib/grant-card-preview"
 import {
 	countIncompleteGrantCardBatches,
@@ -67,6 +69,7 @@ const TABS = [
 	{ id: "excluded", label: "Excluded" },
 	{ id: "batches", label: "Batches" },
 	{ id: "issued", label: "Issued" },
+	{ id: "maker", label: "Maker" },
 ] as const
 
 type GrantTab = (typeof TABS)[number]["id"]
@@ -80,6 +83,7 @@ interface Search {
 	batch?: SearchParamValue
 	design?: SearchParamValue
 	from?: SearchParamValue
+	maker?: SearchParamValue
 	q?: SearchParamValue
 	tab?: SearchParamValue
 	to?: SearchParamValue
@@ -91,7 +95,15 @@ interface Props {
 export default async function AdminGrantsPage({ searchParams }: Props) {
 	await requirePermissionPage(Permission.MANAGE_CREDIT)
 	// The tab and every filter, taken as the single value the URL named: a repeated parameter arrives as an array, which is not a value this page can read.
-	const { batch: batchParam, design: designParam, from, q, tab: requestedTab, to } = firstValues(await searchParams)
+	const {
+		batch: batchParam,
+		design: designParam,
+		from,
+		maker: makerParam,
+		q,
+		tab: requestedTab,
+		to,
+	} = firstValues(await searchParams)
 	const tab: GrantTab = TABS.find(item => item.id === requestedTab)?.id ?? "issue"
 
 	// The issued tab's filters, as the query reads them: anything unrecognised in the query string is dropped, not trusted.
@@ -125,6 +137,9 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 				? listIssuedGrantCards(issuedFilters)
 				: Promise.resolve<{ cards: IssuedGrantCardRow[]; truncated: boolean }>({ cards: [], truncated: false }),
 		])
+	// The Maker tab's lookup, from whatever was pasted: an email, a link, or an id of a project, order or card.
+	const makerQuery = tab === "maker" ? makerParam?.trim() : undefined
+	const maker = makerQuery ? await findMakerGrantCards(makerQuery) : null
 	// A batch the URL names that no live card sits in still filters the list, so the menu carries it as a choice rather than showing "Any batch" over a filtered list.
 	const batchChoiceMissing =
 		issuedFilters.batchId !== undefined && !issuedBatches.some(option => option.id === issuedFilters.batchId)
@@ -385,6 +400,55 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 							</>
 						)}
 					</Panel>
+				</>
+			) : null}
+
+			{tab === "maker" ? (
+				<>
+					<Panel>
+						<FilterBar
+							leading={
+								/* Any one value is enough, so there is a single field: the resolver works out what it is. */
+								<div className="hl-filters__search">
+									<input name="tab" type="hidden" value="maker" />
+									<TextInput
+										aria-label="Find a maker's grant cards"
+										defaultValue={makerParam ?? ""}
+										name="maker"
+										placeholder="Email, HCB grant link, or a project, order or card id"
+									/>
+									<Button type="submit">
+										<IconSearch /> Find
+									</Button>
+								</div>
+							}
+							resetHref={tabHref("maker")}
+						>
+							{null}
+						</FilterBar>
+					</Panel>
+
+					{makerQuery && !maker ? (
+						<Panel title="Maker">
+							<EmptyState>No maker matches “{makerQuery}”.</EmptyState>
+						</Panel>
+					) : null}
+
+					{maker ? (
+						<>
+							<Panel
+								actions={
+									<Link href={`/admin/users/${maker.maker.id}?tab=grant-cards`}>Open the maker&apos;s page</Link>
+								}
+								title={`Grant cards for ${maker.maker.name}`}
+							>
+								<p className="hl-hint">
+									Matched by {maker.matchedBy}. Every card the account holds is listed, whichever one the query named.
+								</p>
+							</Panel>
+							<UserGrantCards cards={maker.cards} userId={maker.maker.id} />
+						</>
+					) : null}
 				</>
 			) : null}
 		</div>
