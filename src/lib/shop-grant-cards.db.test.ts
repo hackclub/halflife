@@ -1,0 +1,104 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
+import { appendLedgerEntry } from "@/lib/currency"
+import { HcbGrantCardStatus, LedgerKind, ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
+import db from "@/lib/prisma8"
+import { cancelShopGrantCard } from "@/lib/shop-grant-cards"
+
+/**
+ * Runs only against a throwaway `*_e2e` database, with HCB answered by a stand-in `fetch`.
+ *
+ * Run with `DATABASE_URL=postgresql://…/halflife_shop_e2e bun --conditions=react-server test src/lib/shop-grant-cards.db.test.ts`.
+ */
+const scratch = /\/[A-Za-z0-9_]*_e2e(\?|$)/.test(process.env.DATABASE_URL ?? "")
+const suffix = Math.random().toString(36).slice(2, 8)
+const email = `shop-cards-${suffix}@example.com`
+const userId = `shop-cards-user-${suffix}`
+const itemId = `shop-cards-item-${suffix}`
+const admin = { email: "staff@example.com", id: `shop-cards-staff-${suffix}` }
+
+const realFetch = globalThis.fetch
+const realEnv = { ...process.env }
+
+/** What the stand-in HCB holds for the one grant a test uses. */
+const hcb = { amountCents: 0, id: "", spentCents: 0 }
+
+function answer(path: string, method: string): unknown {
+	if (path.startsWith("/api/v4/cards/")) return { total_spent_cents: hcb.spentCents }
+	if (method === "POST" && path.endsWith("/cancel")) return {}
+	return {
+		amount_cents: hcb.amountCents,
+		balance_cents: hcb.amountCents - hcb.spentCents,
+		card_id: "crd_1",
+		email,
+		id: hcb.id,
+		user: { email, id: "usr_1" },
+	}
+}
+
+async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdReason?: string } = {}) {
+	const order = await db.orm.public.ShopOrder.create({
+		deliveryPreference: ShopDeliveryPreference.GRANT_CARD,
+		itemNameSnapshot: "Item",
+		quantity: 1,
+		shopItemId: itemId,
+		status: ShopOrderStatus.FULFILLED,
+		totalCredits,
+		unitCredits: totalCredits,
+		userId,
+		...extra,
+	})
+	hcb.id = `cdg_${order.id}`
+	hcb.amountCents = totalCredits * 100
+	hcb.spentCents = 0
+	const card = await db.orm.public.HcbShopGrantCard.create({
+		amountCents: totalCredits * 100,
+		email,
+		hcbCardGrantId: hcb.id,
+		shopOrderId: order.id,
+		status: HcbGrantCardStatus.ISSUED,
+	})
+	return { card, order }
+}
+
+describe.skipIf(!scratch)("shop grant cards", () => {
+	beforeAll(async () => {
+		await db.orm.public.User.create({ email, id: userId })
+		await db.orm.public.ShopItem.create({ description: "An item", id: itemId, name: "Item", priceCredits: 10 })
+		await db.transaction(tx =>
+			appendLedgerEntry(tx, { amount: 500, kind: LedgerKind.ADMIN_ADJUSTMENT, note: "seed", userId }),
+		)
+	})
+
+	beforeEach(() => {
+		process.env.HCB_ACCESS_TOKEN = "test"
+		process.env.HCB_BASE_URL = "http://hcb.invalid"
+		process.env.HCB_ORG_SLUG = "test"
+		process.env.SKIP_YSWS_VERIFICATION_CHECK = "true"
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the HCB client only ever calls it with a URL string
+		globalThis.fetch = ((url: string, init?: RequestInit) =>
+			Promise.resolve(
+				Response.json(answer(new URL(url).pathname, init?.method ?? "GET")),
+			)) as unknown as typeof globalThis.fetch
+	})
+
+	afterEach(() => {
+		globalThis.fetch = realFetch
+		process.env = { ...realEnv }
+	})
+
+	afterAll(async () => {
+		await db.orm.public.HcbShopGrantCard.where({ email }).deleteAndCount()
+		await db.orm.public.LedgerEntry.where({ userId }).deleteAndCount()
+		await db.orm.public.ShopOrder.where({ userId }).deleteAndCount()
+		await db.orm.public.ShopItem.where({ id: itemId }).deleteAndCount()
+		await db.orm.public.AuditLog.where({ actorId: admin.id }).deleteAndCount()
+		await db.orm.public.User.where({ id: userId }).deleteAndCount()
+	})
+
+	test("an order reopened by cancelling its unspent card is no longer held", async () => {
+		const { card, order } = await issuedCard(10, { heldAt: "2026-01-01 00:00:00", holdReason: "Checking the address" })
+		await cancelShopGrantCard(card.id, admin)
+		const after = await db.orm.public.ShopOrder.whereUnique({ id: order.id }).firstOrThrow()
+		expect(after).toMatchObject({ heldAt: null, holdReason: null, status: "PENDING" })
+	})
+})

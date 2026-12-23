@@ -497,7 +497,13 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 			spentCents === 0
 				? await tx.orm.public.ShopOrder.where({ id: row.shopOrderId, status: ShopOrderStatus.FULFILLED })
 						.where(order => order.trackingNumber.isNull())
-						.updateAndCount({ fulfilledAt: null, lastActorId: admin.id, status: ShopOrderStatus.PENDING })
+						.updateAndCount({
+							fulfilledAt: null,
+							heldAt: null,
+							holdReason: null,
+							lastActorId: admin.id,
+							status: ShopOrderStatus.PENDING,
+						})
 				: 0
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_CANCEL_GRANT_CARD,
