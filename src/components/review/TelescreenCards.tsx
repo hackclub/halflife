@@ -1,8 +1,7 @@
 "use client"
 
 import { Fragment, useState } from "react"
-import { robertAction, sporkAction } from "@/components/review/api"
-import { formatDuration } from "@/components/review/format"
+import { sporkAction } from "@/components/review/api"
 import { useReviewRuntime } from "@/components/review/runtime"
 import { FormErrors, Paper, SafeLink, StatusTag } from "@/components/review/ui"
 import type { ReviewRobert, ReviewTelescreen } from "@/lib/review-platform/types"
@@ -70,44 +69,14 @@ function useCardAction(): CardAction {
 }
 
 /**
- * Fabricate's Robert card: Telescreen's fraud review of the project (see lib/telescreen). Shown only when Robert is suspicious, or when its review has passed and an admin has the outcome to record.
+ * An old verdict from Robert, Telescreen's fraud review (see lib/telescreen), read-only. Shown only when Robert was suspicious.
  */
-export function RobertCard({
-	isAdmin,
-	shipId,
-	telescreen,
-}: {
-	isAdmin: boolean
-	shipId: string
-	telescreen: ReviewTelescreen
-}) {
-	const runtime = useReviewRuntime()
-	const { busy, errors, post } = useCardAction()
-	const [reason, setReason] = useState("")
-	const { robert } = telescreen
-	const suspicious = robertSuspicious(robert)
-	const decide = robert?.state === "awaiting_outcome" && isAdmin && !runtime.offline
-	if (!robert || !(suspicious || decide)) return null
+export function RobertCard({ robert }: { robert: ReviewRobert | null }) {
+	if (!robert || !robertSuspicious(robert)) return null
 
 	const band = robert.trustScore === null ? null : scoreBand(robert.trustScore)
 	return (
-		<Paper
-			actions={
-				telescreen.robertConfigured && !runtime.offline ? (
-					<button
-						className="btn btn--outline btn--sm"
-						disabled={busy}
-						onClick={() => void post(() => robertAction(shipId, { action: "send" }))}
-						type="button"
-					>
-						Resend & refresh
-					</button>
-				) : null
-			}
-			meta={`${robert.sentBy ? `Sent by ${robert.sentBy}` : "Sent automatically"}${robert.submittedAt ? ` · ${robert.submittedAt}` : ""}`}
-			title={suspicious ? "Robert flag" : "Robert"}
-			variant={suspicious ? "flag" : undefined}
-		>
+		<Paper title="Robert flag" variant="flag">
 			<dl className="dl">
 				<dt>State</dt>
 				<dd>{stateTag(robert)}</dd>
@@ -142,8 +111,6 @@ export function RobertCard({
 						<dd>{typeof value === "boolean" ? (value ? "Yes" : "No") : String(value)}</dd>
 					</Fragment>
 				))}
-				<dt>Credited</dt>
-				<dd>{robert.creditedHours === null ? "Not credited yet" : formatDuration(robert.creditedHours * 3600)}</dd>
 				{robert.outcomeStatus ? (
 					<>
 						<dt>Outcome</dt>
@@ -154,60 +121,13 @@ export function RobertCard({
 						</dd>
 					</>
 				) : null}
-				{robert.conflicts.length > 0 ? (
-					<>
-						<dt>Conflicts</dt>
-						<dd className="tone-warn">{robert.conflicts.join(", ")} point at two different people in Robert</dd>
-					</>
-				) : null}
-				{robert.error ? (
-					<>
-						<dt>Error</dt>
-						<dd className="tone-bad">{robert.error}</dd>
-					</>
-				) : null}
-				<dt>Last synced</dt>
-				<dd>{robert.syncedAt ?? "—"}</dd>
 			</dl>
-			{decide ? (
-				<div className="form">
-					<p className="field__hint">
-						Passed fraud review. Scores of 8 or more on approved projects are approved automatically, and projects we
-						reject are rejected automatically.
-					</p>
-					<textarea
-						className="field__textarea"
-						onChange={e => setReason(e.target.value)}
-						placeholder="Reason (required to reject)"
-						value={reason}
-					/>
-					<div className="form__actions">
-						<button
-							className="btn btn--solid btn--sm"
-							disabled={busy}
-							onClick={() => void post(() => robertAction(shipId, { action: "outcome", reason, status: "approved" }))}
-							type="button"
-						>
-							Approve in Robert
-						</button>
-						<button
-							className="btn btn--ghost btn--sm btn--reject"
-							disabled={busy || !reason.trim()}
-							onClick={() => void post(() => robertAction(shipId, { action: "outcome", reason, status: "rejected" }))}
-							type="button"
-						>
-							Reject in Robert
-						</button>
-					</div>
-				</div>
-			) : null}
-			<FormErrors errors={errors} />
 		</Paper>
 	)
 }
 
 /**
- * Fabricate's Spork card: a near-identical KiCad board or STEP model in another repo, from Spork's direct screen and Robert's (see lib/telescreen). Shown only when Spork flagged something; reviewers can mark it real or false, or check again.
+ * Fabricate's Spork card: a near-identical KiCad board or STEP model in another repo (see lib/telescreen). Shown only when Spork flagged something; reviewers can mark it real or false, or check again.
  */
 export function SporkCard({ shipId, telescreen }: { shipId: string; telescreen: ReviewTelescreen }) {
 	const runtime = useReviewRuntime()
@@ -309,18 +229,10 @@ export function TelescreenTags({ telescreen }: { telescreen: ReviewTelescreen })
 }
 
 /** Both cards, in Fabricate's order. */
-export function TelescreenCards({
-	isAdmin,
-	shipId,
-	telescreen,
-}: {
-	isAdmin: boolean
-	shipId: string
-	telescreen: ReviewTelescreen
-}) {
+export function TelescreenCards({ shipId, telescreen }: { shipId: string; telescreen: ReviewTelescreen }) {
 	return (
 		<>
-			<RobertCard isAdmin={isAdmin} shipId={shipId} telescreen={telescreen} />
+			<RobertCard robert={telescreen.robert} />
 			<SporkCard shipId={shipId} telescreen={telescreen} />
 		</>
 	)

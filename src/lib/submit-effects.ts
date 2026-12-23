@@ -6,7 +6,7 @@ import type { Phase } from "@/lib/enums"
 import { refreshLinkCache } from "@/lib/hackatime"
 import db from "@/lib/prisma8"
 import { trackSideEffect } from "@/lib/side-effects"
-import { isRobertConfigured, isSporkConfigured, screenWithSpork, submitToRobert } from "@/lib/telescreen"
+import { isSporkConfigured, screenWithSpork } from "@/lib/telescreen"
 
 interface Actor {
 	email: string
@@ -49,15 +49,7 @@ export function propagateSubmission(
 		}
 	})
 
-	// Telescreen's fraud review and copy check, as Fabricate runs them on every ship (see lib/telescreen). Each keeps its own failure on the project's row for the review screen, and `telescreen-sync` replays what was missed.
-	if (isRobertConfigured())
-		after(async () => {
-			try {
-				await submitToRobert(themeProjectId)
-			} catch (err) {
-				console.error("[submit] robert failed:", err)
-			}
-		})
+	// Telescreen's copy check, as Fabricate runs it on every ship (see lib/telescreen). It keeps its own failure on the project's row for the review screen, and `telescreen-sync` replays what was missed.
 	if (isSporkConfigured())
 		after(async () => {
 			try {

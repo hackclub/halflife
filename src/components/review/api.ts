@@ -216,13 +216,6 @@ export const addReviewNote = (body: { body: string; flag: boolean; submissionId:
 /** Removes a note, or clears a flag. */
 export const removeReviewNote = (id: string) => rpcCall(rpc.review.removeNote({ id }))
 
-export type RobertActionBody =
-	{ action: "send" } | { action: "outcome"; reason?: string; status: "approved" | "rejected" }
-
-/** Send a project to Robert, or record our outcome in it once its fraud review has passed. */
-export const robertAction = (submissionId: string, body: RobertActionBody) =>
-	rpcCall(rpc.review.robertAction({ ...body, id: submissionId }))
-
 export type SporkActionBody = { action: "run" } | { action: "verdict"; verdict: "real" | "false_flag" | null }
 
 /** Screen a repo with Spork again, or mark its flag real or false (null clears the mark). */
