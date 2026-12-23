@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus, PhaseStatus, Theme } from "@/lib/enums"
 import { reconcileGrantCard } from "@/lib/grant-card-actions"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
+import { ABANDONED_CARD_ATTEMPT_MS } from "@/lib/grant-card-state"
 import { CREATE_SETTLE_MS } from "@/lib/hcb-reconcile"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp } from "@/lib/time"
@@ -100,5 +101,20 @@ describe.skipIf(!scratch)("a create HCB is slow to answer", () => {
 		})
 		await reconcileGrantCard(cardId, admin)
 		expect(await status()).toBe(HcbGrantCardStatus.ISSUED)
+	})
+
+	test("is recorded at once when HCB already lists the grant, on a first or an abandoned attempt", async () => {
+		const abandoned = formatDbTimestamp(new Date(Date.now() - 2 * ABANDONED_CARD_ATTEMPT_MS))
+		for (const claimedAt of [null, abandoned]) {
+			await db.orm.public.HcbGrantCard.where({ id: cardId }).updateFirst({
+				claimedAt,
+				hcbCardGrantId: null,
+				status: HcbGrantCardStatus.PENDING,
+			})
+			const { outcomes } = await processCardGrantBatch({ admin, batchId })
+			expect(outcomes.map(o => [o.status, o.hcbCardGrantId])).toEqual([
+				[HcbGrantCardStatus.ISSUED, `cdg_slow${suffix}`],
+			])
+		}
 	})
 })

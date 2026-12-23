@@ -14,13 +14,13 @@ import {
 import { isWeekOneStarter } from "@/lib/grant-card-preview"
 import {
 	ABANDONED_CARD_ATTEMPT_MS,
-	claimedGrantIds,
 	type GrantCardBatchSummary,
 	type GrantCardOutcome,
 	markAmbiguous,
 	markFailed,
 	markIssued,
 	markSkipped,
+	reconcileAttemptAgainstList,
 	refreshBatch,
 	toOutcome,
 } from "@/lib/grant-card-state"
@@ -28,12 +28,11 @@ import { isIdentityVerified } from "@/lib/hca-profile"
 import {
 	cancelCardGrant,
 	createCardGrant,
+	type HcbCardGrantSummary,
 	isHcbConfigured,
 	isHcbRefusal,
 	listOrganizationCardGrants,
-	reconcileCardGrantIssue,
 } from "@/lib/hcb"
-import { bareGrantId } from "@/lib/hcb-grant-url"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { notifyFundingIssued } from "@/lib/notifications"
@@ -100,12 +99,9 @@ const findProject = (themeProjectId: string) =>
 type CandidateRow = Awaited<ReturnType<typeof findCandidates>>[number]
 type ProcessProject = NonNullable<Awaited<ReturnType<typeof findProject>>>
 type ProcessOwner = NonNullable<ProcessProject["user"]>
-type IssuedCardRow = Parameters<typeof markIssued>[0]
 
 interface ProcessContext {
 	admin: { email: string | null; id: string }
-	/** Every grant already recorded elsewhere, so a lost response in this chunk cannot claim one of them. */
-	claimedGrants: Set<string>
 	cutoff: Date
 	isVerified(userId: string): Promise<boolean>
 	request: { ip: string | null; userAgent: string | null }
@@ -161,10 +157,8 @@ export async function processCardGrantBatch(input: ProcessGrantCardBatchInput): 
 
 	const { ip, userAgent } = await requestInfo()
 	const outcomes: GrantCardOutcome[] = []
-	const claimedGrants = await claimedGrantIds()
 	const context: ProcessContext = {
 		admin: input.admin,
-		claimedGrants,
 		cutoff,
 		isVerified: identityVerifiedCheck(),
 		request: { ip, userAgent },
@@ -309,96 +303,91 @@ async function payableAmount(candidate: CandidateRow, project: ProcessProject): 
 	return { amountCents, kind: "pay" }
 }
 
+type AttemptAnswer = { kind: "absent" | "ambiguous" | "unread" } | { kind: "issued"; outcome: GrantCardOutcome }
+
+/** Asks HCB what an attempt with no answer left behind, and records the card when it landed. */
+async function settleAttempt(
+	attempt: PaymentAttempt,
+	attemptedAt: string,
+	context: ProcessContext,
+): Promise<AttemptAnswer> {
+	const list = await listOrganizationCardGrants().catch(() => null)
+	if (!list) return { kind: "unread" }
+	const reconciled = await reconcileAttemptAgainstList(list, {
+		amountCents: attempt.amountCents,
+		attemptedAt: parseDbTimestamp(attemptedAt),
+		email: attempt.owner.email,
+		purpose: attempt.purpose,
+	})
+	if (reconciled.kind !== "landed") return reconciled
+	if (!reconciled.grant) return { kind: "ambiguous" }
+	return { kind: "issued", outcome: await recordIssued(attempt, reconciled.grant, context) }
+}
+
+/** Records a card HCB issued for the attempt, and tells its maker. */
+async function recordIssued(
+	attempt: PaymentAttempt,
+	grant: HcbCardGrantSummary,
+	context: ProcessContext,
+): Promise<GrantCardOutcome> {
+	const { amountCents, candidate, project, purpose } = attempt
+	await markIssued(
+		{ amountCents, batchId: candidate.batchId, id: candidate.id, projectId: project.id, purpose },
+		{ cardId: grant.cardId, id: grant.id, status: grant.status },
+		context.admin,
+		context.request,
+	)
+	await notifyFundingIssued({ amountCents, phase: candidate.phase, themeProjectId: project.id })
+	return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
+}
+
 /** An outcome when the earlier attempt settled the row, or null when it is absent and the row may be created again. */
 async function reconcileEarlierAttempt(
 	attempt: PaymentAttempt,
 	claimedAt: string,
 	context: ProcessContext,
 ): Promise<GrantCardOutcome | null> {
-	const { candidate } = attempt
-	const previous = await listOrganizationCardGrants().catch(() => null)
-	if (!previous) {
-		const reason = "The earlier attempt could not be checked against HCB"
-		await markAmbiguous(candidate.id, reason)
-		return toOutcome(candidate, HcbGrantCardStatus.AMBIGUOUS, reason, null)
-	}
-	const reconciled = reconcileCardGrantIssue(
-		previous,
-		{
-			amountCents: attempt.amountCents,
-			attemptedAt: parseDbTimestamp(claimedAt),
-			email: attempt.owner.email,
-			purpose: attempt.purpose,
-		},
-		context.claimedGrants,
-	)
-	if (reconciled.kind === "landed") {
-		const grant = previous.kind === "listed" ? previous.rows.find(row => row.id === reconciled.grantId) : undefined
-		if (grant) {
-			await markIssued(
-				issuedCardRow(attempt),
-				{ cardId: grant.cardId, id: grant.id, status: grant.status },
-				context.admin,
-				context.request,
-			)
-			await notifyFundingIssued({
-				amountCents: attempt.amountCents,
-				phase: attempt.candidate.phase,
-				themeProjectId: attempt.project.id,
-			})
-			context.claimedGrants.add(bareGrantId(grant.id))
-			return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
-		}
-	}
-	if (reconciled.kind === "ambiguous") {
-		const reason = "The earlier attempt may have created a grant. Check HCB before retrying"
-		await markAmbiguous(candidate.id, reason)
-		return toOutcome(candidate, HcbGrantCardStatus.AMBIGUOUS, reason, null)
-	}
-	return null
+	const answer = await settleAttempt(attempt, claimedAt, context)
+	if (answer.kind === "issued") return answer.outcome
+	if (answer.kind === "absent") return null
+	const reason =
+		answer.kind === "unread"
+			? "The earlier attempt could not be checked against HCB"
+			: "The earlier attempt may have created a grant. Check HCB before retrying"
+	await markAmbiguous(attempt.candidate.id, reason)
+	return toOutcome(attempt.candidate, HcbGrantCardStatus.AMBIGUOUS, reason, null)
 }
 
 /** Creates the card at HCB, and checks what came back before recording it as issued. */
 async function createGrant(attempt: PaymentAttempt, context: ProcessContext): Promise<GrantCardOutcome> {
 	const { candidate, owner, project, purpose } = attempt
+	let grant: HcbCardGrantSummary
+	// Only the create itself is recovered from: a failure to record a card HCB did issue must not be read as HCB losing it.
 	try {
-		const grant = await createCardGrant({
+		grant = await createCardGrant({
 			amountCents: attempt.amountCents,
 			email: owner.email,
 			instructions: grantCardInstructions(project.title, project.id, configuredOrigin()),
 			inviteMessage: GRANT_CARD_INVITE_MESSAGE,
 			purpose,
 		})
-		const responseEmail = grant.email?.trim().toLowerCase()
-		const wrongAmount = grant.amountCents !== attempt.amountCents
-		if (wrongAmount || !responseEmail || responseEmail !== owner.email.trim().toLowerCase()) {
-			// The money has moved. Cancel it if HCB will let us, and never let this look like a clean issue. The grant id
-			// stays in the reason so a cancel HCB refused is still findable after the page is reloaded.
-			await cancelCardGrant(grant.id).catch(err =>
-				console.error(`[grant-card] cancel of mis-issued grant ${grant.id} failed:`, err),
-			)
-			const reason = wrongAmount
-				? `HCB issued grant ${grant.id} for ${formatUsd(grant.amountCents / 100)} instead of ${formatUsd(attempt.amountCents / 100)}. Check it on HCB before retrying`
-				: `HCB reported a different owner for grant ${grant.id}. Cancel it on HCB and check before retrying`
-			await markAmbiguous(candidate.id, reason)
-			return toOutcome(candidate, HcbGrantCardStatus.AMBIGUOUS, reason, grant.id)
-		}
-
-		await markIssued(
-			issuedCardRow(attempt),
-			{ cardId: grant.cardId, id: grant.id, status: grant.status },
-			context.admin,
-			context.request,
-		)
-		await notifyFundingIssued({
-			amountCents: attempt.amountCents,
-			phase: attempt.candidate.phase,
-			themeProjectId: attempt.project.id,
-		})
-		return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
 	} catch (err) {
 		return recoverFailedCreate(attempt, err, context)
 	}
+	const responseEmail = grant.email?.trim().toLowerCase()
+	const wrongAmount = grant.amountCents !== attempt.amountCents
+	if (!wrongAmount && responseEmail && responseEmail === owner.email.trim().toLowerCase())
+		return recordIssued(attempt, grant, context)
+
+	// The money has moved. Cancel it if HCB will let us, and never let this look like a clean issue. The grant id stays in the reason so a cancel HCB refused is still findable after the page is reloaded.
+	await cancelCardGrant(grant.id).catch(err =>
+		console.error(`[grant-card] cancel of mis-issued grant ${grant.id} failed:`, err),
+	)
+	const reason = wrongAmount
+		? `HCB issued grant ${grant.id} for ${formatUsd(grant.amountCents / 100)} instead of ${formatUsd(attempt.amountCents / 100)}. Check it on HCB before retrying`
+		: `HCB reported a different owner for grant ${grant.id}. Cancel it on HCB and check before retrying`
+	await markAmbiguous(candidate.id, reason)
+	return toOutcome(candidate, HcbGrantCardStatus.AMBIGUOUS, reason, grant.id)
 }
 
 /** Works out what a create that threw left behind at HCB, before deciding whether a retry is safe. */
@@ -415,56 +404,17 @@ async function recoverFailedCreate(
 		return toOutcome(candidate, HcbGrantCardStatus.FAILED, message, null)
 	}
 
-	// Ask HCB what the attempt left behind before deciding whether a retry is safe.
-	const list = await listOrganizationCardGrants().catch(() => null)
-	if (!list) {
-		await markAmbiguous(candidate.id, `${message}. HCB could not be read afterwards`)
-		return toOutcome(candidate, HcbGrantCardStatus.AMBIGUOUS, message, null)
-	}
-	const reconciled = reconcileCardGrantIssue(
-		list,
-		{
-			amountCents: attempt.amountCents,
-			attemptedAt: parseDbTimestamp(candidate.claimedAt ?? candidate.createdAt),
-			email: attempt.owner.email,
-			purpose: attempt.purpose,
-		},
-		context.claimedGrants,
-	)
-	if (reconciled.kind === "landed") {
-		const grant = list.kind === "listed" ? list.rows.find(row => row.id === reconciled.grantId) : undefined
-		if (grant) {
-			await markIssued(
-				issuedCardRow(attempt),
-				{ cardId: grant.cardId, id: grant.id, status: grant.status },
-				context.admin,
-				context.request,
-			)
-			await notifyFundingIssued({
-				amountCents: attempt.amountCents,
-				phase: attempt.candidate.phase,
-				themeProjectId: attempt.project.id,
-			})
-			context.claimedGrants.add(bareGrantId(grant.id))
-			return toOutcome(candidate, HcbGrantCardStatus.ISSUED, null, grant.id)
-		}
-	}
+	const answer = await settleAttempt(attempt, candidate.claimedAt ?? candidate.createdAt, context)
+	if (answer.kind === "issued") return answer.outcome
 	// HCB can still finish a create it was slow to answer, so a grant it does not list yet is not a failure.
-	const next =
-		reconciled.kind === "absent"
-			? "HCB lists no matching grant yet. Check HCB again in a few minutes"
-			: "Check the grant on HCB before retrying"
+	const next = {
+		absent: "HCB lists no matching grant yet. Check HCB again in a few minutes",
+		ambiguous: "Check the grant on HCB before retrying",
+		unread: "HCB could not be read afterwards",
+	}[answer.kind]
 	await markAmbiguous(candidate.id, `${message}. ${next}`)
 	return toOutcome(candidate, HcbGrantCardStatus.AMBIGUOUS, message, null)
 }
-
-const issuedCardRow = (attempt: PaymentAttempt): IssuedCardRow => ({
-	amountCents: attempt.amountCents,
-	batchId: attempt.candidate.batchId,
-	id: attempt.candidate.id,
-	projectId: attempt.project.id,
-	purpose: attempt.purpose,
-})
 
 async function remainingCount(batchId: string): Promise<number> {
 	const { count } = await db.orm.public.HcbGrantCard.where({
