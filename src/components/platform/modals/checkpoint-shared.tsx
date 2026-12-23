@@ -36,6 +36,8 @@ export const BomResponseSchema = z.object({
 
 export const JournalDraftSchema = z.object({
 	body: z.string(),
+	/** Whether `picked` and `pinned` are the entry's working set, even when empty. False on a draft saved before an edited entry's own clips had been read back. */
+	clipsSettled: z.boolean().optional(),
 	hoursText: z.string(),
 	/** Older non-Lapse clips, preserved untouched. */
 	legacy: z.array(z.string()).optional(),

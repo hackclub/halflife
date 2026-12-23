@@ -14,6 +14,7 @@ import {
 	readJournalAutosave,
 	writeJournalAutosave,
 } from "./checkpoint-shared"
+import { clipHours, draftClipsSettled, hoursBesideClips } from "./journal-draft-model"
 
 type JournalTab = "journal" | "timelapse"
 
@@ -73,9 +74,7 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 	// Resolve runs once per open; anything the maker toggles after that wins over the seed, whenever it lands.
 	const seededRef = useRef(false)
 	const [seeding, setSeeding] = useState((existing?.clips.length ?? 0) > 0)
-	const clipsTouchedRef = useRef(
-		(draft?.picked.length ?? 0) > 0 || (draft?.pinned?.length ?? 0) > 0 || (draft?.legacy?.length ?? 0) > 0,
-	)
+	const clipsTouchedRef = useRef(draftClipsSettled(draft))
 
 	const [tab, setTab] = useState<JournalTab>(editing ? "journal" : (draft?.tab ?? "journal"))
 	// A draft is cut to the box's own ceiling: autosave wrote whatever was typed, including entries past a limit the server refuses, so a draft from before `maxLength` existed restores to something that can be typed on and saved. The saved entry is not cut, because it came from the server and is already within bounds.
@@ -128,19 +127,17 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			setSeeding(false)
 			setClipSeed(seed)
 			setLegacyKept(legacy)
-			if (!clipsTouchedRef.current) {
-				setPicked(seed.picked)
-				setPinned(seed.pinned)
-				// The saved figure was logged under the old arithmetic, so restate the box as the part the timelapses do not cover: the total is unchanged unless the maker edits it. The baseline moves with the box – autosave, discard and "matches saved" all compare against it, and leaving it at the old total would restore that total as a residual on discard and count the timelapses twice.
-				const seedLapseHours = Math.round((seed.picked.reduce((n, t) => n + t.durationSeconds, 0) / 3600) * 100) / 100
-				if (seedLapseHours > 0) {
-					const baseHours = round2(existing.minutes / 60)
-					const restated = String(Math.max(0, Math.round((baseHours - seedLapseHours) * 100) / 100))
-					setHoursText(restated)
-					setBaselineHours(restated)
-					if (seedLapseHours > baseHours) setLegacyBump({ from: baseHours, lapse: seedLapseHours })
-				}
-			}
+			// The saved figure was logged under the old arithmetic, so restate it as the part the timelapses do not cover: the total is unchanged unless the maker edits it. The baseline is restated for a returning draft too – autosave, discard and "matches saved" all compare against it, and leaving it at the old total would restore that total as a residual on discard and count the timelapses twice.
+			const seedLapseHours = clipHours(seed.picked)
+			const baseHours = round2(existing.minutes / 60)
+			const restated = hoursBesideClips(existing.minutes, seed.picked)
+			setBaselineHours(restated)
+			if (clipsTouchedRef.current) return
+			setPicked(seed.picked)
+			setPinned(seed.pinned)
+			if (seedLapseHours <= 0) return
+			setHoursText(restated)
+			if (seedLapseHours > baseHours) setLegacyBump({ from: baseHours, lapse: seedLapseHours })
 		})()
 		return () => {
 			live = false
@@ -166,8 +163,29 @@ export function useJournalDraft(checkpointId: string, existing: SessionLog | und
 			writeJournalAutosave(checkpointId, null)
 			return
 		}
-		writeJournalAutosave(checkpointId, { body: cleanBody, hoursText, legacy: legacyKept, picked, pinned, tab })
-	}, [checkpointId, tab, body, hoursText, picked, pinned, legacyKept, clipSeed, editing, baselineBody, baselineHours])
+		writeJournalAutosave(checkpointId, {
+			body: cleanBody,
+			clipsSettled: !seeding || clipsTouchedRef.current,
+			hoursText,
+			legacy: legacyKept,
+			picked,
+			pinned,
+			tab,
+		})
+	}, [
+		checkpointId,
+		tab,
+		body,
+		hoursText,
+		picked,
+		pinned,
+		legacyKept,
+		clipSeed,
+		editing,
+		baselineBody,
+		baselineHours,
+		seeding,
+	])
 
 	const hasUnsavedWork =
 		cleanBodyForAutosave(body).trim() !== "" || hoursText.trim() !== "" || picked.length > 0 || pinned.length > 0

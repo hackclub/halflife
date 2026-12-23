@@ -275,6 +275,7 @@ export function JournalModal({ checkpoint }: { checkpoint: Checkpoint }) {
 	async function signInWithLapse() {
 		stashJournalDraft(checkpoint.id, {
 			body: cleanBodyForAutosave(body),
+			clipsSettled: !seeding || clipsTouchedRef.current,
 			hoursText,
 			legacy: legacyKept,
 			picked,
