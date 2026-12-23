@@ -356,7 +356,6 @@ function phaseReviewFor(
 				note: string
 				outcome: PhaseDispute["outcome"]
 				resolvedAt: Date | null
-				resolvedById: string | null
 			} | null
 			phase: Phase
 			resolvedAt: Date | null
@@ -449,7 +448,8 @@ function phaseReviewFor(
 					note: disputed.note,
 					outcome: disputed.outcome,
 					resolvedAt: disputed.resolvedAt?.getTime() ?? null,
-					resolvedById: disputed.resolvedById ?? null,
+					// Reviewer anonymity: this object reaches the browser, so not even the id goes with it.
+					resolvedById: null,
 					resolvedByImage: null,
 					resolvedByName: null,
 				}
@@ -514,7 +514,7 @@ export async function getProjectPage(userId: string, id: string): Promise<Projec
 				)
 				.include("dispute", dispute =>
 					dispute
-						.select("createdAt", "id", "note", "outcome", "resolvedAt", "resolvedById")
+						.select("createdAt", "id", "note", "outcome", "resolvedAt")
 						.include("messages", messages =>
 							messages.select("body", "createdAt", "fromReviewer", "id").orderBy(message => message.createdAt.asc()),
 						),
