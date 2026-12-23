@@ -100,7 +100,7 @@ export const grantCardsRouter = {
 			mcp.tool({
 				annotations: { destructiveHint: true },
 				description:
-					"Top up one issued HCB grant card by amountCents. Free while the card's total granted stays within its tier grant plus $3; past that, the excess is subtracted from the maker's coin balance at $1 per coin (rounded up). Preview with previewCardTopUp first.",
+					"Top up one issued HCB grant card by amountCents. Free while the card's total granted, plus what the project's cancelled and returned cards spent, stays within its tier grant plus $3; past that, the excess is subtracted from the maker's coin balance at $1 per coin (rounded up). Preview with previewCardTopUp first.",
 			}),
 		)
 		.input(idInput.and(topUpAmount))
@@ -116,7 +116,7 @@ export const grantCardsRouter = {
 			mcp.tool({
 				annotations: { destructiveHint: true },
 				description:
-					"Top up a project's issued HCB grant card by amountCents, given the project id (cardId only if the project has several issued cards). Free while the card's total granted stays within its tier grant plus $3; past that, the excess is subtracted from the maker's coin balance at $1 per coin (rounded up). Preview with previewProjectCardTopUp first.",
+					"Top up a project's issued HCB grant card by amountCents, given the project id (cardId only if the project has several issued cards). Free while the card's total granted, plus what the project's cancelled and returned cards spent, stays within its tier grant plus $3; past that, the excess is subtracted from the maker's coin balance at $1 per coin (rounded up). Preview with previewProjectCardTopUp first.",
 			}),
 		)
 		.input(projectTopUpTarget.and(topUpAmount))

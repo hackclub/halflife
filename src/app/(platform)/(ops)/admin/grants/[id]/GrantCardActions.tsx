@@ -114,6 +114,9 @@ function TopUpForm({ cardId }: { cardId: string }) {
 					<p>
 						Card holds {formatUsd(preview.grantedCents / 100)}; Tier {preview.tier} limit{" "}
 						{formatUsd(preview.limitCents / 100)} (+$3 margin).
+						{preview.earlierSpentCents > 0
+							? ` Earlier cards for this project spent ${formatUsd(preview.earlierSpentCents / 100)}, which counts towards the limit.`
+							: null}
 					</p>
 					<p>
 						{preview.chargedCoins > 0

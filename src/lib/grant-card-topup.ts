@@ -2,11 +2,12 @@ import "server-only"
 import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
 import { getTierOrThrow, isTierId } from "@/lib/config/tiers"
 import { appendLedgerEntry, type Balances, CoinBucket, getBalances, lockUserCredit } from "@/lib/currency"
-import { HcbGrantCardStatus, LedgerKind } from "@/lib/enums"
+import { HcbGrantCardStatus, LedgerKind, type Phase } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
-import { chooseProjectCard, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
+import { chooseProjectCard, earlierCardSpendCents, grantCardTopUpCharge } from "@/lib/grant-card-topup-policy"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { readCardGrantOwnership, readCardGrantSpend, topUpCardGrant, verifiesGrantOwner } from "@/lib/hcb"
+import { PRE_ACTIVATION_STATUS } from "@/lib/hcb-buffer-topups"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
@@ -19,7 +20,7 @@ import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
  * An admin topping up one maker's grant card by hand, from the Grant cards page.
  *
  * The send path is the shop prize-card sweep's, shrunk to one card: read HCB fresh, check the owner HCB names is still the maker the card was issued to, send, and read back on any failure before deciding what landed.
- * What is new is the price: a top-up within the tier grant plus its $3 margin is the org's money, and past that the excess is charged to the maker in coins at a dollar a coin (see `grant-card-topup-policy`).
+ * What is new is the price: a top-up within the tier grant plus its $3 margin, less what the project's earlier cards spent, is the org's money, and past that the excess is charged to the maker in coins at a dollar a coin (see `grant-card-topup-policy`).
  * Coins are taken before anything is sent, so a maker who cannot cover the excess is refused while refusing is still free.
  * A top-up HCB definitely did not land is refunded to the pots it came from; one whose outcome cannot be read back stays charged and is audited as unknown, because un-charging a maker for money that did land would pay them twice.
  *
@@ -29,6 +30,8 @@ import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
 export interface GrantCardTopUpPreview {
 	amountCents: number
 	chargedCoins: number
+	/** What the project's cancelled and returned cards spent, which uses up the free limit too. */
+	earlierSpentCents: number
 	excessCents: number
 	freeLimitCents: number
 	grantedAfterCents: number
@@ -118,20 +121,41 @@ async function loadTopUpPlan(id: string, amountCents: number): Promise<TopUpPlan
 	if (grantedCents === null)
 		throw new HttpError("CONFLICT", "HCB could not say what this grant holds, so nothing was sent")
 
+	const earlierSpentCents = await readEarlierSpend(row)
 	const balances = await getBalances(db, project.userId)
 	return {
 		amountCents,
 		cardEmail: row.email,
 		cardId: row.id,
+		earlierSpentCents,
 		grantHashid,
 		makerId: project.userId,
 		ownerVerified,
 		projectId: row.themeProjectId,
 		spendableCoins: balances.total,
 		tier: tier.id,
-		...grantCardTopUpCharge({ amountCents, grantedCents, tierGrantUsd: tier.grantUsd }),
+		...grantCardTopUpCharge({ amountCents, earlierSpentCents, grantedCents, tierGrantUsd: tier.grantUsd }),
 		grantedCents,
 	}
+}
+
+/** What the project's other cards spent before they were cancelled or returned. Refuses when one has no recorded spend, since the top-up could not be priced. */
+async function readEarlierSpend(card: { id: string; phase: Phase; themeProjectId: string }): Promise<number> {
+	const earlier = await db.orm.public.HcbGrantCard.where({ phase: card.phase, themeProjectId: card.themeProjectId })
+		.where(other => other.status.in([HcbGrantCardStatus.CANCELED, HcbGrantCardStatus.RETURNED]))
+		.where(other => other.id.neq(card.id))
+		.select("hcbStatus", "spentCents")
+		.all()
+	const spentCents = earlierCardSpendCents(
+		// Cancelled before activation: there was never a card to spend from.
+		earlier.map(other => other.spentCents ?? (other.hcbStatus === PRE_ACTIVATION_STATUS ? 0 : null)),
+	)
+	if (spentCents === null)
+		throw new HttpError(
+			"CONFLICT",
+			"An earlier card for this project has no recorded spend yet, so the top-up cannot be priced and nothing was sent. The hourly HCB sync records a returned card's spend",
+		)
+	return spentCents
 }
 
 /**
@@ -162,6 +186,7 @@ function toPreview(plan: TopUpPlan): GrantCardTopUpPreview {
 	return {
 		amountCents: plan.amountCents,
 		chargedCoins: plan.chargedCoins,
+		earlierSpentCents: plan.earlierSpentCents,
 		excessCents: plan.excessCents,
 		freeLimitCents: plan.freeLimitCents,
 		grantedAfterCents: plan.grantedAfterCents,
@@ -310,6 +335,7 @@ async function recordTopUp(
 				amountCents: plan.amountCents,
 				cardId: plan.cardId,
 				chargedCoins: plan.chargedCoins,
+				earlierSpentCents: plan.earlierSpentCents,
 				excessCents: plan.excessCents,
 				grantedAfterCents: plan.grantedAfterCents,
 				grantedBeforeCents: plan.grantedCents,
