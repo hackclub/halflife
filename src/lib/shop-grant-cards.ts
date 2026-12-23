@@ -7,9 +7,11 @@ import { merchantIdsEqual, normalizeMerchantIds } from "@/lib/grant-card-policy"
 import { ABANDONED_CARD_ATTEMPT_MS, reconcileAttemptAgainstList } from "@/lib/grant-card-state"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import {
+	absenceIsSettled,
 	cancelCardGrant,
 	createCardGrant,
 	isHcbConfigured,
+	isHcbRefusal,
 	listOrganizationCardGrants,
 	readCardGrantSpend,
 	readOrganizationBalanceCents,
@@ -35,7 +37,6 @@ import {
 import { shopCardTargetCents } from "@/lib/shop-grant-card-topup-policy"
 import { isLiveShopCard, isSettledShopCard } from "@/lib/shop-order"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
-import { isRecord } from "@/lib/unknown"
 
 /**
  * Issue the HCB card grant an order asked for instead of shipping.
@@ -93,12 +94,6 @@ type ShopGrantCardRow = Awaited<ReturnType<typeof listCards>>[number]
 
 function assertReadyToIssue(): void {
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
-}
-
-function hcbStatusOf(err: unknown): number | null {
-	if (!(err instanceof HttpError) || !isRecord(err.details)) return null
-	const status = err.details.hcbStatus
-	return typeof status === "number" ? status : null
 }
 
 function toOutcome(row: {
@@ -357,9 +352,8 @@ async function handleCreateFailure(
 	request: RequestInfo,
 	expectedPurpose: string,
 ): Promise<ShopGrantCardOutcome> {
-	const status = hcbStatusOf(err)
 	const message = messageOf(err)
-	if (status !== null && status >= 400 && status < 500) {
+	if (isHcbRefusal(err)) {
 		await markFailed(claimed.id, message)
 		return toOutcome({ ...claimed, error: message, status: HcbGrantCardStatus.FAILED })
 	}
@@ -385,12 +379,12 @@ async function handleCreateFailure(
 			return toOutcome({ ...claimed, hcbCardGrantId: grant.id, status: HcbGrantCardStatus.ISSUED })
 		}
 	}
-	if (reconciled.kind === "absent") {
-		const reason = `${message}. No matching grant landed`
-		await markFailed(claimed.id, reason)
-		return toOutcome({ ...claimed, error: reason, status: HcbGrantCardStatus.FAILED })
-	}
-	const reason = `${message}. Check the grant on HCB before retrying`
+	// HCB can still finish a create it was slow to answer, so a grant it does not list yet is not a failure.
+	const next =
+		reconciled.kind === "absent"
+			? "HCB lists no matching grant yet. Check HCB again in a few minutes"
+			: "Check the grant on HCB before retrying"
+	const reason = `${message}. ${next}`
 	await markAmbiguous(claimed.id, reason)
 	return toOutcome({ ...claimed, error: reason, status: HcbGrantCardStatus.AMBIGUOUS })
 }
@@ -422,9 +416,12 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
 			? await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("itemNameSnapshot").first()
 			: null
 	const purpose = row.purpose ?? shopGrantCardPurpose(order?.itemNameSnapshot ?? "")
+	const attemptedAt = parseDbTimestamp(row.claimedAt ?? row.createdAt)
+	// Taken before the list is read, which is the moment the list speaks for.
+	const settled = absenceIsSettled(attemptedAt)
 	const reconciled = await reconcileAttemptAgainstList(await listOrganizationCardGrants(), {
 		amountCents: row.amountCents,
-		attemptedAt: parseDbTimestamp(row.claimedAt ?? row.createdAt),
+		attemptedAt,
 		email: row.email,
 		merchantIds: row.grantCardMerchantIds,
 		purpose,
@@ -435,6 +432,11 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
 		const { ip, userAgent } = await requestInfo()
 		await markIssued(row, row.shopOrderId, grant, purpose, admin, { ip, userAgent })
 		return toOutcome({ ...row, hcbCardGrantId: grant.id, status: HcbGrantCardStatus.ISSUED })
+	}
+	if (reconciled.kind === "absent" && !settled && row.status === HcbGrantCardStatus.AMBIGUOUS) {
+		const reason = "HCB lists no matching grant yet, but the attempt can still land. Check again in a few minutes"
+		await markAmbiguous(row.id, reason)
+		return toOutcome({ ...row, error: reason, status: HcbGrantCardStatus.AMBIGUOUS })
 	}
 	if (reconciled.kind === "absent") {
 		const reason = "No matching grant landed. It is safe to retry"

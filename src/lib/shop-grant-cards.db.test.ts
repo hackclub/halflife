@@ -5,7 +5,8 @@ import { withCardTopUpLock } from "@/lib/locks"
 import db from "@/lib/prisma8"
 import { topUpPrizeCard } from "@/lib/prize-card-topup"
 import { runShopGrantCardTopUps } from "@/lib/shop-grant-card-topup"
-import { cancelShopGrantCard } from "@/lib/shop-grant-cards"
+import { cancelShopGrantCard, issueShopGrantCard, reconcileShopGrantCard } from "@/lib/shop-grant-cards"
+import { formatDbTimestamp } from "@/lib/time"
 
 /**
  * Runs only against a throwaway `*_e2e` database, with HCB answered by a stand-in `fetch`.
@@ -32,6 +33,8 @@ function answer(path: string, method: string): unknown {
 		hcb.amountCents += hcb.topUpCents
 		if (hcb.topUpFails) throw new Error("socket closed")
 	}
+	const grants = path.endsWith("/organizations/test/card_grants")
+	if (grants && method === "POST") throw new Error("socket closed")
 	const grant = {
 		allowed_merchants: ["m1"],
 		amount_cents: hcb.amountCents,
@@ -43,7 +46,7 @@ function answer(path: string, method: string): unknown {
 		status: "active",
 		user: { email, id: "usr_1" },
 	}
-	if (path.endsWith("/organizations/test/card_grants")) return [grant]
+	if (grants) return hcb.id === "" ? [] : [grant]
 	return path.endsWith("/organizations/test") ? { balance_cents: 1_000_000 } : grant
 }
 
@@ -118,6 +121,27 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		await cancelShopGrantCard(card.id, admin)
 		const after = await db.orm.public.ShopOrder.whereUnique({ id: order.id }).firstOrThrow()
 		expect(after).toMatchObject({ heldAt: null, holdReason: null, status: "PENDING" })
+	})
+
+	test("a create HCB never answered is not called failed until it has had time to land", async () => {
+		const order = await db.orm.public.ShopOrder.create({
+			deliveryPreference: ShopDeliveryPreference.GRANT_CARD,
+			itemNameSnapshot: "Item",
+			quantity: 1,
+			shopItemId: itemId,
+			totalCredits: 10,
+			unitCredits: 10,
+			userId,
+		})
+		hcb.id = ""
+		const { id, status } = await issueShopGrantCard(order.id, admin)
+		expect(status).toBe(HcbGrantCardStatus.AMBIGUOUS)
+		expect(await issueShopGrantCard(order.id, admin).catch(String)).toContain("ambiguous")
+		expect((await reconcileShopGrantCard(id, admin)).status).toBe(HcbGrantCardStatus.AMBIGUOUS)
+
+		const claimedAt = formatDbTimestamp(new Date(Date.now() - 6 * 60_000))
+		await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({ claimedAt })
+		expect((await reconcileShopGrantCard(id, admin)).status).toBe(HcbGrantCardStatus.FAILED)
 	})
 
 	test("cancelling an unspent card gives its top-up coins back once, to the pots that paid", async () => {
