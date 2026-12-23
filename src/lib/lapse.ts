@@ -119,7 +119,7 @@ async function call<T>(
 				Accept: "application/json",
 				...(accessToken === null ? {} : { Authorization: `Bearer ${accessToken}` }),
 			},
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			timeoutMs: TIMEOUT_MS,
 		})
 	} catch (err) {
 		console.error(`[lapse] ${path} unreachable: ${describeError(err)}`)

@@ -98,7 +98,7 @@ async function resolveHcaEndpoints(): Promise<HcaEndpoints> {
 		userinfoUrl: process.env.HCA_USERINFO_URL ?? "https://auth.hackclub.com/oauth/userinfo",
 	}
 	try {
-		const res = await fetchWithRetry(DISCOVERY_URL, { retries: 2, signal: AbortSignal.timeout(TIMEOUT_MS) })
+		const res = await fetchWithRetry(DISCOVERY_URL, { retries: 2, timeoutMs: TIMEOUT_MS })
 		if (!res.ok) {
 			console.warn(`[hca] discovery returned ${res.status}; using the built-in endpoints`)
 			return staticEndpoints
@@ -130,7 +130,7 @@ async function getJson(url: string, accessToken: string): Promise<{ [_: string]:
 		const res = await fetchWithRetry(url, {
 			cache: "no-store",
 			headers: { Authorization: `Bearer ${accessToken}` },
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			timeoutMs: TIMEOUT_MS,
 		})
 		if (!res.ok) {
 			console.warn(`[hca] ${url} returned ${res.status}`)

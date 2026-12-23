@@ -99,7 +99,7 @@ export async function fetchProjectSeconds(
 	try {
 		const res = await fetchWithRetry(statsUrl(hackatimeUserId, window), {
 			cache: "no-store",
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			timeoutMs: TIMEOUT_MS,
 		})
 		if (!res.ok) return { error: `HTTP ${res.status}`, seconds: 0, stale: true }
 
@@ -128,7 +128,7 @@ export async function listUserProjects(
 	try {
 		const res = await fetchWithRetry(statsUrl(hackatimeUserId, window), {
 			cache: "no-store",
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			timeoutMs: TIMEOUT_MS,
 		})
 		if (!res.ok) return { projects: [], unavailable: true }
 		const parsed = StatsProjectsBody.safeParse(await res.json())

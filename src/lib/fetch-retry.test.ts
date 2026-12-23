@@ -19,6 +19,21 @@ function streamed(chunks: readonly string[]): Response {
 	return new Response(body, { status: 200 })
 }
 
+/** Hangs until its signal aborts on the first call, and answers at once after that. */
+function slowOnce(): { calls: number } {
+	const seen = { calls: 0 }
+	globalThis.fetch = async (_url: string | URL | Request, init?: RequestInit) => {
+		seen.calls++
+		init?.signal?.throwIfAborted()
+		if (seen.calls > 1) return streamed(["recovered"])
+		while (true) {
+			await Bun.sleep(5)
+			init?.signal?.throwIfAborted()
+		}
+	}
+	return seen
+}
+
 describe("fetchWithRetry", () => {
 	test("returns a small streamed body intact", async () => {
 		globalThis.fetch = () => Promise.resolve(streamed(["hello ", "world"]))
@@ -56,5 +71,23 @@ describe("fetchWithRetry", () => {
 		expect(res.status).toBe(200)
 		expect(await res.text()).toBe("recovered")
 		expect(calls).toBe(2)
+	})
+
+	test("each attempt gets its own deadline, so a timeout is retried", async () => {
+		const seen = slowOnce()
+		const res = await fetchWithRetry("https://example.test/x", { retries: 1, timeoutMs: 20 })
+		expect(await res.text()).toBe("recovered")
+		expect(seen.calls).toBe(2)
+	})
+
+	test("a caller's own abort ends it without another attempt", async () => {
+		const seen = slowOnce()
+		const err: unknown = await fetchWithRetry("https://example.test/x", {
+			retries: 2,
+			signal: AbortSignal.timeout(20),
+			timeoutMs: 5000,
+		}).catch((err_: unknown) => err_)
+		expect(err).toBeInstanceOf(Error)
+		expect(seen.calls).toBe(1)
 	})
 })

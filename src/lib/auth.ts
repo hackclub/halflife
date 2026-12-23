@@ -431,7 +431,7 @@ export const auth = betterAuth({
 						// Retried, so a single timeout at Hackatime does not fail a link. See lib/fetch-retry.
 						const res = await fetchWithRetry(`${base}/api/v1/authenticated/me`, {
 							headers: { Authorization: `Bearer ${accessToken}` },
-							signal: AbortSignal.timeout(10_000),
+							timeoutMs: 10_000,
 						})
 						if (!res.ok) return null
 						const data = HackatimeMeBody.parse(await res.json())
@@ -461,7 +461,7 @@ export const auth = betterAuth({
 					getUserInfo: async ({ accessToken }) => {
 						const res = await fetchWithRetry(`${LAPSE_API_BASE}/user/myself`, {
 							headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
-							signal: AbortSignal.timeout(10_000),
+							timeoutMs: 10_000,
 						})
 						if (!res.ok) return null
 						const body = LapseMeBody.parse(await res.json())
@@ -501,7 +501,7 @@ export const auth = betterAuth({
 								Authorization: `Bearer ${accessToken}`,
 								"X-GitHub-Api-Version": "2022-11-28",
 							},
-							signal: AbortSignal.timeout(10_000),
+							timeoutMs: 10_000,
 						})
 						if (!res.ok) return null
 						const data = GitHubUserBody.parse(await res.json())
@@ -536,7 +536,7 @@ export const auth = betterAuth({
 						if (!accessToken) return null
 						const res = await fetchWithRetry("https://gitlab.com/api/v4/user", {
 							headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
-							signal: AbortSignal.timeout(10_000),
+							timeoutMs: 10_000,
 						})
 						if (!res.ok) return null
 						const data = GitLabUserBody.parse(await res.json())
