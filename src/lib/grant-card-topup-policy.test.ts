@@ -59,15 +59,15 @@ describe("grantCardTopUpCharge", () => {
 		expect(charge.chargedCoins).toBe(3)
 	})
 
-	test("a card already past the margin charges on the whole top-up", () => {
+	test("a card already past the margin is charged for the new money only, not the earlier excess again", () => {
 		const charge = grantCardTopUpCharge({
 			amountCents: 400,
 			earlierSpentCents: 0,
 			grantedCents: 5000,
 			tierGrantUsd: 30,
 		})
-		expect(charge.excessCents).toBe(2100)
-		expect(charge.chargedCoins).toBe(21)
+		expect(charge.excessCents).toBe(400)
+		expect(charge.chargedCoins).toBe(4)
 	})
 
 	test("a $10 card on Tier 1 tops up free to $33", () => {

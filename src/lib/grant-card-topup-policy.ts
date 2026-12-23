@@ -37,7 +37,7 @@ export function earlierCardSpendCents(spends: readonly (number | null)[]): numbe
 /**
  * What a top-up of `amountCents` costs the maker, given what HCB has already granted the card, what the project's earlier cards spent, and the tier's grant.
  *
- * Earlier spend uses up the free limit, but never makes a top-up cost more than the money it adds.
+ * A top-up never costs more than the money it adds: whatever an earlier one put past the limit was charged for then.
  */
 export function grantCardTopUpCharge({
 	amountCents,
@@ -53,9 +53,8 @@ export function grantCardTopUpCharge({
 	const limitCents = tierGrantUsd * 100
 	const freeLimitCents = limitCents + GRANT_CARD_TOP_UP_MARGIN_CENTS
 	const grantedAfterCents = grantedCents + amountCents
-	const cardExcessCents = Math.max(0, grantedAfterCents - freeLimitCents)
-	const projectExcessCents = Math.min(amountCents, grantedAfterCents + earlierSpentCents - freeLimitCents)
-	const excessCents = Math.max(cardExcessCents, projectExcessCents)
+	const pastLimitCents = Math.max(0, grantedAfterCents + earlierSpentCents - freeLimitCents)
+	const excessCents = Math.min(amountCents, pastLimitCents)
 	return {
 		chargedCoins: Math.ceil(excessCents / 100),
 		excessCents,
