@@ -34,12 +34,3 @@ export function withCardTopUpLock<T>(cardId: string, run: () => Promise<T>): Pro
 		return run()
 	})
 }
-
-/**
- * Serialize every credit mutation for one user.
- *
- * The balance is `SUM(amount)` over an append-only table, so there is no row to lock and READ COMMITTED lets two concurrent transactions both read the same pre-existing balance and both commit – a double-spend, not a theoretical race: the window spans several round trips, and the goods on the other side are physical.
- */
-export function lockUserCredit(tx: DbOrTx, userId: string): Promise<void> {
-	return lockKey(tx, `credit:${userId}`)
-}

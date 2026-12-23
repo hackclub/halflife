@@ -10,6 +10,8 @@ import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 /**
  * Serialize every credit mutation for one user.
  *
+ * The balance is `SUM(amount)` over an append-only table, so there is no row to lock and READ COMMITTED lets two concurrent transactions both read the same pre-existing balance and both commit – a double-spend, not a theoretical race: the window spans several round trips, and the goods on the other side are physical.
+ *
  * MUST be the first statement inside any transaction that reads a balance and then writes against it; see `lockKey`.
  */
 export function lockUserCredit(tx: DbOrTx, userId: string): Promise<void> {

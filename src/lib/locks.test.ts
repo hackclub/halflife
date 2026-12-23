@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { lockKey, lockUserCredit } from "@/lib/locks"
+import { lockUserCredit } from "@/lib/currency"
+import { lockKey } from "@/lib/locks"
 import type { DbOrTx } from "@/lib/prisma8"
 
 /** A transaction stand-in recording the plan lockKey built and executed. */
