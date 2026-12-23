@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
-import { appendLedgerEntry } from "@/lib/currency"
+import { appendLedgerEntry, CoinBucket, getBalances } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
 import db from "@/lib/prisma8"
+import { topUpPrizeCard } from "@/lib/prize-card-topup"
 import { cancelShopGrantCard } from "@/lib/shop-grant-cards"
 
 /**
@@ -20,11 +21,15 @@ const realFetch = globalThis.fetch
 const realEnv = { ...process.env }
 
 /** What the stand-in HCB holds for the one grant a test uses. */
-const hcb = { amountCents: 0, id: "", spentCents: 0 }
+const hcb = { amountCents: 0, id: "", spentCents: 0, topUpCents: 0, topUpFails: false }
 
 function answer(path: string, method: string): unknown {
 	if (path.startsWith("/api/v4/cards/")) return { total_spent_cents: hcb.spentCents }
 	if (method === "POST" && path.endsWith("/cancel")) return {}
+	if (method === "POST" && path.endsWith("/topup")) {
+		hcb.amountCents += hcb.topUpCents
+		if (hcb.topUpFails) throw new Error("socket closed")
+	}
 	return {
 		amount_cents: hcb.amountCents,
 		balance_cents: hcb.amountCents - hcb.spentCents,
@@ -50,6 +55,7 @@ async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdRe
 	hcb.id = `cdg_${order.id}`
 	hcb.amountCents = totalCredits * 100
 	hcb.spentCents = 0
+	hcb.topUpFails = false
 	const card = await db.orm.public.HcbShopGrantCard.create({
 		amountCents: totalCredits * 100,
 		email,
@@ -76,7 +82,8 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		process.env.SKIP_YSWS_VERIFICATION_CHECK = "true"
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the HCB client only ever calls it with a URL string
 		globalThis.fetch = ((url: string, init?: RequestInit) =>
-			Promise.resolve(
+			// A throw in here is a dropped connection.
+			Promise.try(() =>
 				Response.json(answer(new URL(url).pathname, init?.method ?? "GET")),
 			)) as unknown as typeof globalThis.fetch
 	})
@@ -100,5 +107,53 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		await cancelShopGrantCard(card.id, admin)
 		const after = await db.orm.public.ShopOrder.whereUnique({ id: order.id }).firstOrThrow()
 		expect(after).toMatchObject({ heldAt: null, holdReason: null, status: "PENDING" })
+	})
+
+	test("cancelling an unspent card gives its top-up coins back once, to the pots that paid", async () => {
+		const { card, order } = await issuedCard(10)
+		// All but 5 of the coins are banked, so a 20 coin top-up takes from both pots.
+		await db.transaction(async tx => {
+			const { spendable } = await getBalances(tx, userId)
+			const kind = LedgerKind.ADMIN_ADJUSTMENT
+			await appendLedgerEntry(tx, { amount: 5 - spendable, kind, note: "seed", userId })
+			await appendLedgerEntry(tx, { amount: 100, bucket: CoinBucket.BANKED, kind, note: "seed", userId })
+		})
+		const before = await getBalances(db, userId)
+		hcb.topUpCents = 2000
+		await topUpPrizeCard({ cardId: card.id }, 2000, admin)
+		expect(await getBalances(db, userId)).toMatchObject({ banked: before.banked - 15, spendable: 0 })
+
+		await cancelShopGrantCard(card.id, admin)
+		expect(await getBalances(db, userId)).toEqual(before)
+
+		// As if the first cancel's record had been lost: the coins are already back.
+		await db.orm.public.HcbShopGrantCard.where({ id: card.id }).updateFirst({ status: HcbGrantCardStatus.ISSUED })
+		await cancelShopGrantCard(card.id, admin)
+		expect(await getBalances(db, userId)).toEqual(before)
+		const audits = await db.orm.public.AuditLog.where({ action: "ADMIN_CANCEL_GRANT_CARD", targetId: order.id }).all()
+		expect(audits.filter(row => JSON.stringify(row.metadata).includes('"topUpCoinsReturned":20'))).toHaveLength(1)
+	})
+
+	test("coins for a top-up HCB cannot confirm stay taken, and the cancel says so", async () => {
+		const { card, order } = await issuedCard(10)
+		hcb.topUpCents = 700
+		hcb.topUpFails = true
+		expect(await topUpPrizeCard({ cardId: card.id }, 2000, admin).catch(String)).toContain("could not confirm")
+		const charged = await getBalances(db, userId)
+		await cancelShopGrantCard(card.id, admin)
+		expect(await getBalances(db, userId)).toEqual(charged)
+		const audits = await db.orm.public.AuditLog.where({ action: "ADMIN_CANCEL_GRANT_CARD", targetId: order.id }).all()
+		expect(audits[0]?.metadata).toMatchObject({ topUpCoinsHeld: 20 })
+		// The send waits about ten seconds for HCB to settle before calling it unknown.
+	}, 30_000)
+
+	test("a card that was spent from keeps its top-up coins", async () => {
+		const { card } = await issuedCard(10)
+		hcb.topUpCents = 2000
+		await topUpPrizeCard({ cardId: card.id }, 2000, admin)
+		const charged = await getBalances(db, userId)
+		hcb.spentCents = 100
+		await cancelShopGrantCard(card.id, admin)
+		expect(await getBalances(db, userId)).toEqual(charged)
 	})
 })

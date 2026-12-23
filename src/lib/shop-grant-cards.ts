@@ -11,17 +11,19 @@ import {
 	createCardGrant,
 	isHcbConfigured,
 	listOrganizationCardGrants,
+	readCardGrantSpend,
 	readOrganizationBalanceCents,
 	readSpendBeforeCancel,
 	rereadSpendAfterCancel,
 } from "@/lib/hcb"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-buffer-topups"
-import { lockKey } from "@/lib/locks"
+import { lockKey, withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
 import { configuredOrigin } from "@/lib/origin"
 import { assertNotOwn } from "@/lib/own-work"
 import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
+import { loadPrizeTopUps, returnPrizeTopUpCoins } from "@/lib/prize-top-up-coins"
 import {
 	NO_AMOUNT_REASON,
 	shopGrantCardBlockReason,
@@ -450,8 +452,23 @@ export async function reconcileShopGrantCard(id: string, admin: Admin): Promise<
  * A cancelled shop card is never reissued automatically: the issue path refuses an order with a cancelled card, so
  * the part the buyer already spent cannot be paid a second time. Deciding what an order is owed after that is a
  * human's call, on the order itself.
+ *
+ * A card nothing was spent from also gives back the coins its buyer paid to top it up, in the same transaction.
  */
-export async function cancelShopGrantCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
+export function cancelShopGrantCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
+	// Held against a top-up of the same card, whose coins could otherwise be taken after this has worked out what to give back.
+	return withCardTopUpLock(id, () => cancelCard(id, admin))
+}
+
+/** What HCB has granted a card, read only when one of its top-ups has no confirmed outcome. Null when there is no need, or HCB did not say. */
+async function grantedCentsIfUnconfirmed(card: { id: string; shopOrderId: string }, grantId: string) {
+	const topUps = (await loadPrizeTopUps(db, [card.shopOrderId])).get(card.id) ?? []
+	if (topUps.every(topUp => topUp.landed)) return null
+	const read = await readCardGrantSpend(grantId).catch(() => null)
+	return read?.amountCents ?? null
+}
+
+async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
 	const row = await db.orm.public.HcbShopGrantCard.whereUnique({ id }).first()
 	if (!row) throw new HttpError("NOT_FOUND", "Card grant not found")
 	if (!row.hcbCardGrantId) throw new HttpError("CONFLICT", "This grant has no HCB id to cancel")
@@ -472,6 +489,8 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 		)
 	if (knownSpent === null) await db.orm.public.HcbShopGrantCard.where({ id }).updateFirst({ spentCents })
 
+	const grantedCents = await grantedCentsIfUnconfirmed(row, row.hcbCardGrantId)
+
 	try {
 		await cancelCardGrant(row.hcbCardGrantId)
 	} catch (err) {
@@ -483,7 +502,9 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 	// cancel that has already happened.
 	spentCents = await rereadSpendAfterCancel(row.hcbCardGrantId, spentCents)
 	const { ip, userAgent } = await requestInfo()
-	const { userId } = await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId }).select("userId").firstOrThrow()
+	const { orderNumber, userId } = await db.orm.public.ShopOrder.whereUnique({ id: row.shopOrderId })
+		.select("orderNumber", "userId")
+		.firstOrThrow()
 	await db.transaction(async tx => {
 		await lockUserCredit(tx, userId)
 		await tx.orm.public.HcbShopGrantCard.where({ id }).updateFirst({
@@ -505,6 +526,17 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 							status: ShopOrderStatus.PENDING,
 						})
 				: 0
+		const topUpCoins =
+			spentCents === 0
+				? await returnPrizeTopUpCoins(tx, {
+						actorId: admin.id,
+						cardId: id,
+						grantedCents,
+						orderId: row.shopOrderId,
+						orderNumber,
+						userId,
+					})
+				: null
 		await logAuditTx(tx, {
 			action: AuditAction.ADMIN_CANCEL_GRANT_CARD,
 			actorEmail: admin.email,
@@ -516,6 +548,15 @@ export async function cancelShopGrantCard(id: string, admin: Admin): Promise<Sho
 				orderId: row.shopOrderId,
 				orderReopened: reopened === 1,
 				spentCents,
+				...(topUpCoins !== null && topUpCoins.returnedCoins > 0
+					? { topUpCoinsReturned: topUpCoins.returnedCoins }
+					: {}),
+				...(topUpCoins !== null && topUpCoins.heldCoins > 0
+					? {
+							note: "Some top-up coins were not returned, because HCB could not confirm that top-up landed. Check the grant on HCB",
+							topUpCoinsHeld: topUpCoins.heldCoins,
+						}
+					: {}),
 			},
 			targetId: row.shopOrderId,
 			targetType: "ShopOrder",
