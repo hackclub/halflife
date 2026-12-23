@@ -104,6 +104,10 @@ export const finalizeState = {
 		themeProjectId: "project-1",
 		tier: 2,
 	} as { [_: string]: unknown },
+	refuseReplacement: false,
+	/** The phase of a paid approval whose take-back has not been explained yet. */
+	reversedPhase: null as "DESIGN" | null,
+	takeBacks: 0,
 }
 
 export const adjustState = { calls: [] as { [_: string]: unknown }[] }
@@ -503,6 +507,10 @@ function installReviewMocks(): void {
 		},
 	}))
 	void mock.module("@/lib/review-finalize", () => ({
+		assertReplacementAllowed: () =>
+			finalizeState.refuseReplacement
+				? Promise.reject(new HttpError("NOT_VERIFIED", "This maker has not verified their identity"))
+				: Promise.resolve(),
 		finalizeReview: (decision: { [_: string]: unknown }) => {
 			finalizeState.calls.push(decision)
 			return finalizeState.deferNext
@@ -520,7 +528,11 @@ function installReviewMocks(): void {
 	}))
 	void mock.module("@/lib/review-reversal", () => ({
 		reopenPhase: () => Promise.resolve(),
-		takeBackDecision: () => Promise.resolve({ phase: "DESIGN", takenBack: "APPROVED" }),
+		reversedPaidApproval: () => Promise.resolve(finalizeState.reversedPhase),
+		takeBackDecision: () => {
+			finalizeState.takeBacks++
+			return Promise.resolve({ phase: "DESIGN", takenBack: "APPROVED" })
+		},
 		unapprovePhase: () => Promise.resolve(),
 	}))
 	void mock.module("@/lib/program", () => ({

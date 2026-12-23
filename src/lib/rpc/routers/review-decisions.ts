@@ -14,10 +14,15 @@ import { hasPermission, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { getProgramSettings } from "@/lib/program"
 import { deferBuildApproval, isDesignNotApproved } from "@/lib/review-deferred"
-import { type FinalizeInput, type FinalizeOutcome, finalizeReview } from "@/lib/review-finalize"
+import {
+	assertReplacementAllowed,
+	type FinalizeInput,
+	type FinalizeOutcome,
+	finalizeReview,
+} from "@/lib/review-finalize"
 import { signedJustification } from "@/lib/review-platform/justification"
 import { publishHeldApproval, publishReviewDecision } from "@/lib/review-publish"
-import { reopenPhase, takeBackDecision, unapprovePhase } from "@/lib/review-reversal"
+import { reopenPhase, reversedPaidApproval, takeBackDecision, unapprovePhase } from "@/lib/review-reversal"
 import { mustFound } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { sanitize, sanitizeOptional } from "@/lib/sanitize"
@@ -104,33 +109,6 @@ export const reviewDecisionsRouter = {
 		}
 
 		const message = sanitize(body.feedback ?? "")
-		let feedback = message
-		let takenBack = false
-		// Changing a decision is one step for the reviewer: the old one is taken back only here, on the way to the new one, so a ship never sits back in the queue with its coins gone and no word why. The maker is told what the new decision replaces, and the reviewer's message is the reason.
-		if ("takeBack" in body && body.takeBack) {
-			if (!message.trim()) throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
-			const taken = await takeBackDecision(
-				id,
-				context.gate.user,
-				hasPermission(context.gate.roles, Permission.OVERRIDE_DECISIONS),
-			)
-			takenBack = true
-			feedback = `${replacedNote(taken.phase, taken.takenBack, body.result)}\n\n${message}`
-		} else if ("replaced" in body && body.replaced) {
-			// The decision the reviewer took back on this hand-in. An approval taken back on its own was still held for T2, so the maker never heard of it and there is nothing to say it replaces.
-			const [earlier, submission] = await Promise.all([
-				db.orm.public.SubmissionReview.where({ invalidated: true, submissionId: id })
-					.orderBy(review => review.invalidatedAt.desc())
-					.select("result")
-					.first(),
-				db.orm.public.PhaseSubmission.whereUnique({ id }).select("phase").first(),
-			])
-			if (earlier && submission && earlier.result !== ReviewResult.APPROVED) {
-				if (!message.trim())
-					throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
-				feedback = `${replacedNote(submission.phase, earlier.result, body.result)}\n\n${message}`
-			}
-		}
 		// The reviewer's internal note, which is the console's equivalent of Ari's "Justification notes".
 		const reason = "reason" in body ? sanitizeOptional(body.reason) : null
 		// Ari's `justification.deflation_reason`: why the hours came down, kept out of the internal note so the deflation column says only that. The review screen no longer sends one – its justification quotes each entry's own note – but a page opened before that change still may.
@@ -143,10 +121,10 @@ export const reviewDecisionsRouter = {
 				? signedJustification(body.justification, displayName(context.gate.user, "Reviewer"))
 				: null
 
-		const decision: FinalizeInput = {
+		const draft: FinalizeInput = {
 			deflationReason,
 			enforceClaimCeiling: !hasPermission(context.gate.roles, Permission.MANAGE_CREDIT),
-			feedback,
+			feedback: message,
 			grantUsdOverride: "grantUsdOverride" in body ? (body.grantUsdOverride ?? null) : null,
 			// An approval waits for T2 when there is a base the row can be sent on from. A deployment with no Airtable has no T2 to wait for, so it applies as before.
 			holdForT2:
@@ -165,6 +143,43 @@ export const reviewDecisionsRouter = {
 			technicalFeatures: "technicalFeatures" in body ? sanitizeOptional(body.technicalFeatures) : null,
 			tier: "tier" in body ? (body.tier ?? null) : null,
 		}
+
+		let feedback = message
+		let takenBack = false
+		const takingBack = "takeBack" in body && body.takeBack
+		// A paid approval that was taken back by a replacement which then failed: the maker has lost its coins and has not been told.
+		const reversedPhase = takingBack ? null : await reversedPaidApproval(id)
+		// Changing a decision is one step for the reviewer: the old one is taken back only here, on the way to the new one, so a ship never sits back in the queue with its coins gone and no word why. The maker is told what the new decision replaces, and the reviewer's message is the reason.
+		if (takingBack) {
+			if (!message.trim()) throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
+			// Checked before anything is undone, because the take-back commits on its own and a refusal after it would leave a paid approval reversed with nothing in its place.
+			await assertReplacementAllowed(draft)
+			const taken = await takeBackDecision(
+				id,
+				context.gate.user,
+				hasPermission(context.gate.roles, Permission.OVERRIDE_DECISIONS),
+			)
+			takenBack = true
+			feedback = `${replacedNote(taken.phase, taken.takenBack, body.result)}\n\n${message}`
+		} else if (reversedPhase) {
+			if (!message.trim()) throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
+			feedback = `${replacedNote(reversedPhase, ReviewResult.APPROVED, body.result)}\n\n${message}`
+		} else if ("replaced" in body && body.replaced) {
+			// The decision the reviewer took back on this hand-in. An approval taken back on its own was still held for T2, so the maker never heard of it and there is nothing to say it replaces.
+			const [earlier, submission] = await Promise.all([
+				db.orm.public.SubmissionReview.where({ invalidated: true, submissionId: id })
+					.orderBy(review => review.invalidatedAt.desc())
+					.select("result")
+					.first(),
+				db.orm.public.PhaseSubmission.whereUnique({ id }).select("phase").first(),
+			])
+			if (earlier && submission && earlier.result !== ReviewResult.APPROVED) {
+				if (!message.trim())
+					throw new HttpError("VALIDATION_FAILED", "Tell the maker why you're changing your decision")
+				feedback = `${replacedNote(submission.phase, earlier.result, body.result)}\n\n${message}`
+			}
+		}
+		const decision: FinalizeInput = { ...draft, feedback }
 		const published = { deflationReason, feedback, justification, reason, reviewerEmail: context.gate.user.email }
 
 		let outcome: FinalizeOutcome

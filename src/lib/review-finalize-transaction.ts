@@ -50,6 +50,12 @@ export async function assertDecisionStillOpen(
 	}
 }
 
+/** Hours are coins: one approved hour mints five of them, and the design tier's funded block is measured against the same number. A reviewer may cut the claimed total, but paying above what was logged is a credit decision – otherwise REVIEW_SUBMISSIONS quietly carries the authority MANAGE_CREDIT withholds, up to MAX_APPROVED_HOURS per phase plus the grant that tier buys. */
+export function assertWithinClaim(input: FinalizeInput, breakdown: HoursBreakdown): void {
+	if (input.enforceClaimCeiling && (input.hoursOverride ?? 0) > breakdown.computedTotal)
+		throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
+}
+
 /**
  * The hours a decision approves: the reviewer's own number, or the logged total read under the lock.
  */
@@ -66,15 +72,7 @@ export async function decisionHours(
 	const breakdown = await getHoursBreakdown(themeProjectId, phase, { client: tx, recordings })
 	// Checked again here because this is the breakdown that is frozen: a sync can have replaced what the live check stored.
 	assertHackatimeCurrent(input, approving, breakdown)
-	// Hours are coins: one approved hour mints five of them, and the design tier's funded block is measured against the same number. A reviewer may cut the claimed total, but paying above what was logged is a credit decision – otherwise REVIEW_SUBMISSIONS quietly carries the authority MANAGE_CREDIT withholds, up to MAX_APPROVED_HOURS per phase plus the grant that tier buys.
-	if (
-		approving
-		&& input.enforceClaimCeiling
-		&& input.hoursOverride !== null
-		&& input.hoursOverride !== undefined
-		&& input.hoursOverride > breakdown.computedTotal
-	)
-		throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
+	if (approving) assertWithinClaim(input, breakdown)
 	const approvedHours = approving ? (input.hoursOverride ?? breakdown.computedTotal) : null
 	return { approvedHours, breakdown }
 }

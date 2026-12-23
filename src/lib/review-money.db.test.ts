@@ -49,10 +49,10 @@ void mock.module("@/lib/review-publish", () => ({
 
 const { getHoursBreakdown } = await import("@/lib/hours")
 const { reviewBreakdown } = await import("@/lib/hours-decision")
-const { applyDeferredBuildApproval, finalizeReview } = await import("@/lib/review-finalize")
+const { applyDeferredBuildApproval, assertReplacementAllowed, finalizeReview } = await import("@/lib/review-finalize")
 const { deferBuildApproval } = await import("@/lib/review-deferred")
 const { adjustDecidedHours } = await import("@/lib/review-hours")
-const { takeBackDecision } = await import("@/lib/review-reversal")
+const { reversedPaidApproval, takeBackDecision } = await import("@/lib/review-reversal")
 
 const clip = (id: string, startHour: number, hours: number): LapseTimelapse => ({
 	createdAt: (START + startHour * HOUR) * 1000,
@@ -212,6 +212,48 @@ describe.skipIf(!scratch)("what a decision pays", () => {
 		await applyDeferredBuildApproval(project.id)
 		const after = await db.orm.public.ThemeProject.whereUnique({ id: project.id }).select("buildStatus").first()
 		expect(after?.buildStatus).toBe(PhaseStatus.in_review)
+	})
+
+	test("a paid approval taken back with nothing in its place is known until a decision replaces it", async () => {
+		const ship = await handIn(clip("attached", 0, 2))
+		const reviewer = { email: null, id: await newUser() }
+		await approve(ship, reviewer.id, { holdForT2: true })
+		await takeBackDecision(ship.submissionId, reviewer)
+		// Held for T2, so nothing was paid and the maker never heard of it.
+		expect(await reversedPaidApproval(ship.submissionId)).toBeNull()
+
+		await approve(ship, reviewer.id)
+		expect(await reversedPaidApproval(ship.submissionId)).toBeNull()
+		await takeBackDecision(ship.submissionId, reviewer)
+		expect(await reversedPaidApproval(ship.submissionId)).toBe(Phase.DESIGN)
+
+		await approve(ship, reviewer.id, { result: ReviewResult.RETURNED })
+		await takeBackDecision(ship.submissionId, reviewer)
+		expect(await reversedPaidApproval(ship.submissionId)).toBeNull()
+	})
+
+	test("a replacement is refused for what the approval would be refused for", async () => {
+		const ship = await handIn(clip("attached", 0, 2))
+		const reviewerId = await newUser()
+		const input = {
+			enforceClaimCeiling: true,
+			feedback: "Better",
+			result: ReviewResult.APPROVED,
+			reviewerEmail: null,
+			reviewerId,
+			reviewerName: null,
+			submissionId: ship.submissionId,
+			tier: 1,
+		}
+		await approve(ship, reviewerId)
+		expect(await refusal(assertReplacementAllowed(input))).toBeNull()
+		expect(await refusal(assertReplacementAllowed({ ...input, hoursOverride: 11 }))).toMatchObject({
+			code: "FORBIDDEN",
+		})
+		expect(await refusal(assertReplacementAllowed({ ...input, tier: 2 }))).toMatchObject({ code: "FORBIDDEN" })
+		// Its imported tier goes with the take-back, so it cannot be the ceiling of what replaces it.
+		await db.orm.public.ThemeProject.where({ id: ship.projectId }).updateFirst({ requestedTier: null, tier: 2 })
+		expect(await refusal(assertReplacementAllowed({ ...input, tier: 2 }))).toMatchObject({ code: "FORBIDDEN" })
 	})
 
 	describe("adjusting an approval", () => {

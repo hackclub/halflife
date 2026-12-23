@@ -9,7 +9,7 @@ import { phaseStatusUpdate, statusFor } from "@/lib/phase"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import { claimSubmission } from "@/lib/review-claims"
 import { extensionUpdate } from "@/lib/review-extension"
-import { formatDbTimestamp } from "@/lib/time"
+import { formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
 
 /** How long a row with no error is trusted as a live request rather than a crash. */
 const ABANDONED_ATTEMPT_MS = 10 * 60_000
@@ -356,6 +356,45 @@ async function auditReopen(
 	})
 }
 
+/** What the phase's review comment reads between a take-back and the decision that replaces it. */
+const TAKEN_BACK = "Taken back by its reviewer"
+
+/**
+ * The phase of a hand-in whose paid approval was taken back and never replaced, or null.
+ *
+ * The replacement can be refused after the take-back has committed, which leaves the maker's coins gone and nobody told. The next decision has to say so. `…ReviewedAt` is when a decision last reached the maker, so an approval still held for T2 never counts.
+ */
+export async function reversedPaidApproval(submissionId: string): Promise<Phase | null> {
+	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
+		.select("phase", "resolvedAt")
+		.include("themeProject", owner =>
+			owner.select("buildReviewComments", "buildReviewedAt", "designReviewComments", "designReviewedAt"),
+		)
+		.include("reviews", reviews =>
+			reviews
+				.where({ invalidated: true, result: ReviewResult.APPROVED })
+				.where(review => review.voidedAt.isNull())
+				.select("createdAt", "invalidatedAt"),
+		)
+		.first()
+	const project = submission?.themeProject
+	if (!submission || !project || submission.resolvedAt) return null
+	const design = submission.phase === Phase.DESIGN
+	if ((design ? project.designReviewComments : project.buildReviewComments) !== TAKEN_BACK) return null
+	const appliedAt = parseNullableTimestamp(design ? project.designReviewedAt : project.buildReviewedAt)
+	if (!appliedAt) return null
+	const paid = submission.reviews.some(review => {
+		const invalidatedAt = parseNullableTimestamp(review.invalidatedAt)
+		// The review's own time is the database's clock and the other two are this server's, so they may differ slightly.
+		return (
+			parseDbTimestamp(review.createdAt).getTime() <= appliedAt.getTime() + 1000
+			&& invalidatedAt !== null
+			&& invalidatedAt >= appliedAt
+		)
+	})
+	return paid ? submission.phase : null
+}
+
 const STATUS_FOR_RESULT: { readonly [_ in ReviewResult]: PhaseStatus } = Object.freeze({
 	[ReviewResult.APPROVED]: PhaseStatus.approved,
 	[ReviewResult.REJECTED]: PhaseStatus.rejected,
@@ -377,7 +416,7 @@ export async function takeBackDecision(
 	/** Refuse an approval that has already paid the maker: that one is only taken back on the way to its replacement. */
 	unpaidOnly = false,
 ): Promise<{ feedback: string; phase: Phase; takenBack: ReviewResult; themeProjectId: string }> {
-	const reason = "Taken back by its reviewer"
+	const reason = TAKEN_BACK
 	const taken = await db.transaction(async tx => {
 		const submission = await tx.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 			.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))

@@ -24,6 +24,7 @@ import { assertKeptGrantTerms, reconcileBuildCredit, reconcileDesignCredit } fro
 import {
 	acceptUnreviewedSessions,
 	assertDecisionStillOpen,
+	assertWithinClaim,
 	createSubmissionReview,
 	decisionHours,
 	settleHackatimeLinks,
@@ -32,6 +33,55 @@ import type { DecidedValues, FinalizeInput, FinalizeOutcome } from "@/lib/review
 import { type PublishedDecision, publishHeldApproval, publishReviewDecision } from "@/lib/review-publish"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 import { isRecord } from "@/lib/unknown"
+
+/** Asked outside the transaction, because `isIdentityVerified` may call HCA and that must not hold the credit lock. */
+async function assertVerified(userId: string): Promise<void> {
+	if (!(await isIdentityVerified(userId)))
+		throw new HttpError(
+			"NOT_VERIFIED",
+			"This maker has not verified their identity. Ask them to verify at auth.hackclub.com before approving.",
+		)
+}
+
+/** A declined grant defaults to nothing: the maker asked for no parts money, so approving the design must not mint one behind their back. An explicit reviewer override still wins – setting a number there is a deliberate choice, not an accident. */
+const designGrantFor = (input: FinalizeInput, submission: { fundingDeclined: boolean }, tier: number): number =>
+	input.grantUsdOverride ?? (submission.fundingDeclined ? 0 : getTierOrThrow(tier).grantUsd)
+
+/**
+ * Refuse a replacement `finalizeReview` would refuse, before the decision it replaces is taken back: that reversal commits on its own, and takes the coins of a paid approval with it.
+ *
+ * Only an approval can be refused. One waiting on its design is kept for later instead (see `deferBuildApproval`), so there is nothing to check yet.
+ */
+export async function assertReplacementAllowed(input: FinalizeInput): Promise<void> {
+	if (input.result !== ReviewResult.APPROVED) return
+	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: input.submissionId })
+		.include("themeProject")
+		.first()
+	const project = submission?.themeProject
+	if (!submission || !project) throw new HttpError("NOT_FOUND", "Submission not found")
+	const { phase } = submission
+	if (phase === Phase.BUILD && project.theme !== Theme.WARMUP && project.designStatus !== PhaseStatus.approved) return
+
+	await assertVerified(project.userId)
+	await assertPayoutAllowed(db, project.userId)
+	// Taking back a paid design clears its tier, which is the ceiling where the maker requested none.
+	const paidDesign = phase === Phase.DESIGN && project.designStatus === PhaseStatus.approved
+	const tier = tierForDecision(input, paidDesign ? { ...project, tier: null } : project, phase, true)
+
+	const recordings = await decisionRecordings(project.id, phase)
+	const live = await getHoursBreakdown(project.id, phase, { live: true, recordings })
+	assertHackatimeCurrent(input, true, live)
+	assertWithinClaim(input, live)
+
+	if (phase !== Phase.DESIGN || !tier) return
+	const grantUsd = designGrantFor(input, submission, tier)
+	const hours = input.hoursOverride ?? live.computedTotal
+	await assertKeptGrantTerms(
+		db,
+		project.id,
+		stepTierForHours(input, phase, true, { grantUsd, tier, tierDef: getTierOrThrow(tier) }, hours),
+	)
+}
 
 /**
  * Record a review decision and move everything that depends on it.
@@ -79,12 +129,7 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 	)
 		throw new HttpError("DESIGN_NOT_APPROVED", "Approve this project's design before approving the build")
 
-	// Asked outside the transaction, because `isIdentityVerified` may call HCA and that must not hold the credit lock.
-	if (approving && !(await isIdentityVerified(project.userId)))
-		throw new HttpError(
-			"NOT_VERIFIED",
-			"This maker has not verified their identity. Ask them to verify at auth.hackclub.com before approving.",
-		)
+	if (approving) await assertVerified(project.userId)
 
 	const tier = tierForDecision(input, project, phase, approving)
 
@@ -97,11 +142,8 @@ export async function finalizeReview(input: FinalizeInput): Promise<FinalizeOutc
 	const live = await getHoursBreakdown(project.id, phase, { live: approving, recordings })
 	assertHackatimeCurrent(input, approving, live)
 
-	// A declined grant defaults to nothing: the maker asked for no parts money, so approving the design must not mint one behind their back. An explicit reviewer override still wins – setting a number there is a deliberate choice, not an accident.
 	const grantUsd =
-		approving && phase === Phase.DESIGN && tier
-			? (input.grantUsdOverride ?? (submission.fundingDeclined ? 0 : getTierOrThrow(tier).grantUsd))
-			: project.grantUsd
+		approving && phase === Phase.DESIGN && tier ? designGrantFor(input, submission, tier) : project.grantUsd
 
 	// The machine this participant is saving for is frozen alongside the tier for the pacing displays: it no longer sizes the payout, but the goal tracker still reads it to say what this week's work means for the goal. Someone who never chose one is paced against the default.
 	const goal = printerById(projectUser.printerGoalId ?? DEFAULT_GOAL_ID)
