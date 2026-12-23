@@ -418,6 +418,14 @@ export async function takeBackDecision(
 ): Promise<{ feedback: string; phase: Phase; takenBack: ReviewResult; themeProjectId: string }> {
 	const reason = TAKEN_BACK
 	const taken = await db.transaction(async tx => {
+		// The maker's lock before anything is read: a resubmission, an hours change, T2 and an override all take it, so everything below stays true until this commits.
+		const owned = await tx.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
+			.select("id")
+			.include("themeProject", project => project.select("userId"))
+			.first()
+		if (!owned?.themeProject) throw new HttpError("NOT_FOUND", "Submission not found")
+		await lockUserCredit(tx, owned.themeProject.userId)
+
 		const submission = await tx.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 			.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
 			.include("themeProject", project => project.select("buildStatus", "designStatus", "id", "userId"))
@@ -449,16 +457,6 @@ export async function takeBackDecision(
 			.first()
 		if (latest?.id !== submissionId)
 			throw new HttpError("CONFLICT", "The maker has handed in again since this decision")
-
-		// A held approval has no other lock, and T2 may be applying it: take the one T2 takes, then look again.
-		if (heldApproval) {
-			await lockUserCredit(tx, submission.themeProject.userId)
-			const now = await tx.orm.public.ThemeProject.where({ id: themeProjectId })
-				.select("buildStatus", "designStatus")
-				.first()
-			if (!now || statusFor(now, phase) !== PhaseStatus.in_review)
-				throw new HttpError("CONFLICT", "The project has moved on since this decision")
-		}
 
 		const unrecovered =
 			expected === PhaseStatus.approved && !heldApproval

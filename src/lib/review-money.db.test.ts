@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test"
+import { lockUserCredit } from "@/lib/currency"
 import { HoursSource, Phase, PhaseStatus, ReviewResult, Theme } from "@/lib/enums"
 import type { LapseTimelapse } from "@/lib/lapse"
 import db from "@/lib/prisma8"
@@ -230,6 +231,28 @@ describe.skipIf(!scratch)("what a decision pays", () => {
 		await approve(ship, reviewer.id, { result: ReviewResult.RETURNED })
 		await takeBackDecision(ship.submissionId, reviewer)
 		expect(await reversedPaidApproval(ship.submissionId)).toBeNull()
+	})
+
+	test("a take-back waits for the maker's lock and then judges what it finds", async () => {
+		const ship = await handIn(clip("attached", 0, 2))
+		const reviewer = { email: null, id: await newUser() }
+		await approve(ship, reviewer.id)
+		const { promise: locked, resolve: onLocked } = Promise.withResolvers<void>()
+		const { promise: release, resolve: onRelease } = Promise.withResolvers<void>()
+		const sending = db.transaction(async tx => {
+			await lockUserCredit(tx, ship.userId)
+			onLocked()
+			await release
+			await tx.orm.public.SubmissionReview.where({ submissionId: ship.submissionId }).updateAll({
+				unifiedApprovedAt: new Date().toISOString().slice(0, -1),
+			})
+		})
+		await locked
+		const takingBack = refusal(takeBackDecision(ship.submissionId, reviewer))
+		await Bun.sleep(200)
+		onRelease()
+		await sending
+		expect(await takingBack).toMatchObject({ code: "CONFLICT" })
 	})
 
 	test("a replacement is refused for what the approval would be refused for", async () => {
