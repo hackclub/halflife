@@ -44,7 +44,7 @@ export function UserGrantCards({
 	cards,
 	userId,
 }: Readonly<{
-	/** Whether the viewer may settle an unsettled top-up, or swap a returned card's coins for a new grant. */
+	/** Whether the viewer may settle an unsettled top-up, or send a returned or converted card's money again. */
 	canSettle: boolean
 	cards: GrantCards
 	userId: string
@@ -121,7 +121,9 @@ function ProjectRow({
 					<UnsettledTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.unsettledTopUp} />
 				) : null}
 				{card.returnedAt ? <div className="hl-hint">Returned {when(card.returnedAt, card.createdAt)}</div> : null}
-				{canSettle && card.status === "RETURNED" && card.phase === "DESIGN" ? <CoinSwapForm cardId={card.id} /> : null}
+				{canSettle && card.status === "RETURNED" && card.phase === "DESIGN" ? (
+					<CoinSwapForm cardId={card.id} converted={card.hcbStatus === "canceled"} />
+				) : null}
 			</td>
 			<td>
 				<GrantLink id={card.hcbCardGrantId} />

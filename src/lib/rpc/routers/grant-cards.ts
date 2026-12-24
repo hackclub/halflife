@@ -6,7 +6,12 @@ import { createGrantCardBatch } from "@/lib/grant-card-batch"
 import { createGrantCardExportBatch } from "@/lib/grant-card-export"
 import { findMakerGrantCards } from "@/lib/grant-card-lookup"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
-import { previewCoinSwap, swapCoinsForGrant } from "@/lib/grant-card-swap"
+import {
+	previewCoinSwap,
+	previewConvertedReissue,
+	reissueConvertedCard,
+	swapCoinsForGrant,
+} from "@/lib/grant-card-swap"
 import { issuedCardForProject, previewGrantCardTopUp, topUpGrantCard } from "@/lib/grant-card-topup"
 import { settleOpenTopUp } from "@/lib/open-top-up-settle"
 import { Permission } from "@/lib/permissions"
@@ -105,6 +110,18 @@ export const grantCardsRouter = {
 		.input(coinSwap)
 		.handler(({ input }) => previewCoinSwap(input.id, input.amountCents)),
 
+	/** What sending a converted card's money again would send. Writes nothing. */
+	previewConvertedReissue: manageCreditRead
+		.meta(
+			mcp.tool({
+				annotations: { readOnlyHint: true },
+				description:
+					'Preview reissuing a design grant card that was converted to an HCB reimbursement report (hcbStatus "canceled" on a RETURNED card in findMakerCards) as a new grant card. id is the converted card\'s id. Read-only.',
+			}),
+		)
+		.input(coinSwap)
+		.handler(({ input }) => previewConvertedReissue(input.id, input.amountCents)),
+
 	/**
 	 * What a top-up on a project would cost, read from the project's own issued card: the same preview as `previewCardTopUp`, without the card id. The response names the card it priced.
 	 */
@@ -131,6 +148,23 @@ export const grantCardsRouter = {
 		.input(idInput)
 		.handler(({ context, input }) =>
 			reconcileGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
+		),
+
+	/** Send a converted card's money again as a new, tracked grant, once staff have deleted its reimbursement report on HCB. */
+	reissueConvertedCard: manageCredit
+		.meta(
+			mcp.tool({
+				annotations: { destructiveHint: true },
+				description:
+					"Convert an open HCB reimbursement back into a grant card: send a new, tracked grant for what was left on a converted design card. The old card cannot be reopened, and HCB's API cannot read or delete the report, so a person must first delete it on HCB; deleting, not rejecting, since a rejected report can be reopened. Set reportDeleted only after they have told you it is deleted, never on your own assumption, or the maker is paid twice. A report already paid out must not be reissued. Preview with previewConvertedReissue first.",
+			}),
+		)
+		.input(coinSwap.extend({ reportDeleted: z.literal(true) }))
+		.handler(({ context, input }) =>
+			reissueConvertedCard(input.id, input.amountCents, {
+				email: context.gate.user.email,
+				id: context.gate.user.id,
+			}),
 		),
 
 	/** Say whether an unsettled top-up landed, after checking the grant on HCB, so its card can be topped up or cancelled again. Takes a project card's id or a prize card's. */

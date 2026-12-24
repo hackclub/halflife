@@ -5,7 +5,12 @@ import { z } from "zod"
 import { AuditAction } from "@/lib/audit"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus, LedgerKind, PhaseStatus, Theme } from "@/lib/enums"
 import { reissueRefundedCards } from "@/lib/grant-card-reissue"
-import { previewCoinSwap, swapCoinsForGrant } from "@/lib/grant-card-swap"
+import {
+	previewCoinSwap,
+	previewConvertedReissue,
+	reissueConvertedCard,
+	swapCoinsForGrant,
+} from "@/lib/grant-card-swap"
 import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
 import { syncBufferTopUps } from "@/lib/hcb-buffer-topups"
 import { HCB_SYSTEM_USER_ID, MAKER_RETURN_STATUS } from "@/lib/hcb-disbursements"
@@ -378,5 +383,57 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 		expect(await coins()).toBe(14)
 		await db.orm.public.LedgerEntry.where({ themeProjectId: swapId }).deleteAll()
 		await db.orm.public.ThemeProject.where({ id: swapId }).deleteFirst()
+	})
+
+	test("a converted card is sent again, and the new card's unspent part is paid as coins", async () => {
+		const convertedId = `${projectId}-converted`
+		await db.orm.public.ThemeProject.create({
+			designStatus: PhaseStatus.approved,
+			grantUsd: 30,
+			id: convertedId,
+			theme: Theme.BREADBOARD_COMPUTER,
+			tier: 1,
+			title: "Converted test",
+			userId,
+		})
+		const batch = await db.orm.public.HcbGrantCardBatch.create({
+			fingerprint: `${suffix}-converted`,
+			status: HcbGrantCardBatchStatus.COMPLETED,
+			totalCents: 2000,
+		})
+		const card = await db.orm.public.HcbGrantCard.create({
+			amountCents: 2000,
+			batchId: batch.id,
+			email,
+			hcbCardGrantId: `cdg_converted${suffix}`,
+			hcbStatus: "canceled",
+			purpose: "Half Life parts",
+			spentCents: 500,
+			status: HcbGrantCardStatus.RETURNED,
+			themeProjectId: convertedId,
+			userId,
+		})
+		const coins = async (): Promise<number> =>
+			(await db.orm.public.LedgerEntry.where({ themeProjectId: convertedId }).all()).reduce(
+				(sum, r) => sum + r.amount,
+				0,
+			)
+		await run()
+		expect(await coins()).toBe(0)
+		await expect(previewCoinSwap(card.id)).rejects.toThrow("no coins to swap")
+		// Capped at what was on the card, not the $25 left of the grant.
+		expect(await previewConvertedReissue(card.id)).toMatchObject({ amountCents: 1500, coinsToTake: 0 })
+
+		grants.length = 0
+		const sent = await reissueConvertedCard(card.id, undefined, { email: null, id: userId })
+		await db.orm.public.HcbGrantCard.where({ id: sent.cardId }).updateFirst({
+			hcbStatus: MAKER_RETURN_STATUS,
+			spentCents: 0,
+			status: HcbGrantCardStatus.RETURNED,
+		})
+		await syncGrantReturnCoins({ dryRun: false })
+		expect(await coins()).toBe(25)
+		await db.orm.public.LedgerEntry.where({ themeProjectId: convertedId }).deleteAll()
+		await db.orm.public.ThemeProject.where({ id: convertedId }).deleteFirst()
 	})
 })
