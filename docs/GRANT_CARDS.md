@@ -575,6 +575,14 @@ A top-up that HCB refused is marked failed and retried on the next run. One HCB 
 
 Every top-up writes `HcbShopGrantTopUp` (one row per attempt) and an `ADMIN_TOP_UP_SHOP_GRANT_CARD` audit row. Every lock change writes `ADMIN_UPDATE_GRANT_CARD_LOCK`. The buffer sync counts these top-ups as Half Life payments, so they are not recorded as hand-made buffer top-ups.
 
+### Interrupted top-ups by hand
+
+A top-up an admin sends by hand, of a parts card or a prize card, writes a `GrantCardOpenTopUp` row in the transaction that takes the maker's coins, and deletes it in the one that records the outcome. A row left behind means the request was cut off in between, so HCB may or may not have the money (`src/lib/open-top-up.ts`). Until it is settled the card takes no top-up, no cancel and nothing from the sweep.
+
+An admin settles it on `/admin/grants?tab=maker`, on the user's Grant cards tab, or with the MCP tool `admin_grantCards_settleTopUp`, after checking the grant on HCB. **It landed** writes the audit row that was never written, so unspent coins can come back later as usual. **It didn't land** gives the coins back to the pots they came from, and is refused for the first ten minutes, because HCB can still finish a request that died. Nobody can settle a top-up of their own card.
+
+A top-up HCB answered unclearly is not an interrupted one: it is audited as unconfirmed, its coins stay taken, and the card is not blocked.
+
 ## Refunds on returned cards
 
 Sending is off until **Reissue refunds on returned grant cards** is ticked on `/admin/program`. While it is off, each sync logs what it would send (`reissue is off, would send …`), and those projects are still held back from the coin pass. Read that list before switching it on: every past refund that qualifies is sent on the next run.

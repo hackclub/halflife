@@ -7,6 +7,14 @@ import db from "@/lib/prisma8"
  * Read as rows rather than totals, because the question the tab answers is which card went where and what became of it.
  */
 
+/** A top-up by hand that was started and whose outcome is not recorded. */
+export interface InterruptedTopUp {
+	amountCents: number
+	chargedCoins: number
+	fromCents: number
+	startedAt: string
+}
+
 export interface UserProjectGrantCard {
 	amountCents: number
 	createdAt: string
@@ -14,6 +22,7 @@ export interface UserProjectGrantCard {
 	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
+	interruptedTopUp: InterruptedTopUp | null
 	issuedAt: string | null
 	phase: string
 	projectId: string
@@ -29,6 +38,7 @@ export interface UserShopGrantCard {
 	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
+	interruptedTopUp: InterruptedTopUp | null
 	issuedAt: string | null
 	itemName: string
 	orderId: string
@@ -42,7 +52,7 @@ export interface UserGrantCards {
 }
 
 export async function getUserGrantCards(userId: string): Promise<UserGrantCards> {
-	const [projectCards, orders] = await Promise.all([
+	const [projectCards, orders, openTopUps] = await Promise.all([
 		db.orm.public.HcbGrantCard.where({ userId })
 			.orderBy([card => card.createdAt.desc()])
 			.select(
@@ -64,7 +74,11 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 				cards.select("amountCents", "createdAt", "error", "hcbCardGrantId", "id", "issuedAt", "status"),
 			)
 			.all(),
+		db.orm.public.GrantCardOpenTopUp.where({ userId })
+			.select("amountCents", "cardId", "chargedCoins", "fromCents", "startedAt")
+			.all(),
 	])
+	const interrupted = new Map(openTopUps.map(({ cardId, ...topUp }) => [cardId, topUp]))
 
 	const projectIds = [...new Set(projectCards.map(card => card.themeProjectId))]
 	const projects =
@@ -81,6 +95,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 		error: card.error,
 		hcbCardGrantId: card.hcbCardGrantId,
 		id: card.id,
+		interruptedTopUp: interrupted.get(card.id) ?? null,
 		issuedAt: card.issuedAt,
 		phase: card.phase,
 		projectId: card.themeProjectId,
@@ -97,6 +112,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 				error: card.error,
 				hcbCardGrantId: card.hcbCardGrantId,
 				id: card.id,
+				interruptedTopUp: interrupted.get(card.id) ?? null,
 				issuedAt: card.issuedAt,
 				itemName: order.itemNameSnapshot,
 				orderId: order.id,

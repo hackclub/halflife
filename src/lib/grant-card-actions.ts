@@ -18,6 +18,7 @@ import { absenceIsSettled, cancelCardGrant, listOrganizationCardGrants } from "@
 import { readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-grant-returns"
 import { withCardTopUpLock } from "@/lib/locks"
+import { assertNoOpenTopUp } from "@/lib/open-top-up"
 import db from "@/lib/prisma8"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
@@ -102,6 +103,7 @@ async function cancelCard(id: string, admin: { email: string | null; id: string 
 	// A returned card is already settled: the maker gave the balance back. Writing CANCELED over it would drop the record of that return.
 	if (row.status === HcbGrantCardStatus.RETURNED)
 		throw new HttpError("CONFLICT", "The maker already returned this grant")
+	await assertNoOpenTopUp(id)
 
 	// Read the spend before cancelling: HCB returns the unspent balance to the org on cancel, so afterwards there is
 	// no way to tell how much of the card was used. A number we cannot read means the project would be payable in

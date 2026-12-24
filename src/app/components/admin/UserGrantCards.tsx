@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { InterruptedTopUpNote } from "@/app/components/admin/InterruptedTopUpNote"
 import { Badge, EmptyState, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
@@ -37,7 +38,16 @@ function StatusBadge({ status }: Readonly<{ status: string }>) {
 /**
  * The Grant cards tab: the account's shop cards, then its project cards. Each row says what became of the card, and links to the order or the project it belongs to.
  */
-export function UserGrantCards({ cards, userId }: Readonly<{ cards: GrantCards; userId: string }>) {
+export function UserGrantCards({
+	canSettle,
+	cards,
+	userId,
+}: Readonly<{
+	/** Whether the viewer may settle an interrupted top-up. */
+	canSettle: boolean
+	cards: GrantCards
+	userId: string
+}>) {
 	return (
 		<>
 			<Panel title="Shop grant cards">
@@ -46,7 +56,7 @@ export function UserGrantCards({ cards, userId }: Readonly<{ cards: GrantCards; 
 				) : (
 					<Table head={["Order", "Item", "Amount", "Status", "HCB grant", "When", "Error"]}>
 						{cards.shop.map(card => (
-							<ShopRow card={card} key={card.id} />
+							<ShopRow canSettle={canSettle} card={card} key={card.id} />
 						))}
 					</Table>
 				)}
@@ -58,7 +68,7 @@ export function UserGrantCards({ cards, userId }: Readonly<{ cards: GrantCards; 
 				) : (
 					<Table head={["Project", "Phase", "Amount", "Status", "HCB grant", "When", "Error"]}>
 						{cards.project.map(card => (
-							<ProjectRow card={card} key={card.id} userId={userId} />
+							<ProjectRow canSettle={canSettle} card={card} key={card.id} userId={userId} />
 						))}
 					</Table>
 				)}
@@ -67,7 +77,7 @@ export function UserGrantCards({ cards, userId }: Readonly<{ cards: GrantCards; 
 	)
 }
 
-function ShopRow({ card }: Readonly<{ card: UserShopGrantCard }>) {
+function ShopRow({ canSettle, card }: Readonly<{ canSettle: boolean; card: UserShopGrantCard }>) {
 	return (
 		<tr>
 			<td>
@@ -79,6 +89,9 @@ function ShopRow({ card }: Readonly<{ card: UserShopGrantCard }>) {
 			<td className="hl-mono">{formatUsd(card.amountCents / 100)}</td>
 			<td>
 				<StatusBadge status={card.status} />
+				{card.interruptedTopUp ? (
+					<InterruptedTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.interruptedTopUp} />
+				) : null}
 			</td>
 			<td>
 				<GrantLink id={card.hcbCardGrantId} />
@@ -89,7 +102,11 @@ function ShopRow({ card }: Readonly<{ card: UserShopGrantCard }>) {
 	)
 }
 
-function ProjectRow({ card, userId }: Readonly<{ card: UserProjectGrantCard; userId: string }>) {
+function ProjectRow({
+	canSettle,
+	card,
+	userId,
+}: Readonly<{ canSettle: boolean; card: UserProjectGrantCard; userId: string }>) {
 	return (
 		<tr>
 			<td>
@@ -99,6 +116,9 @@ function ProjectRow({ card, userId }: Readonly<{ card: UserProjectGrantCard; use
 			<td className="hl-mono">{formatUsd(card.amountCents / 100)}</td>
 			<td>
 				<StatusBadge status={card.status} />
+				{card.interruptedTopUp ? (
+					<InterruptedTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.interruptedTopUp} />
+				) : null}
 				{card.returnedAt ? <div className="hl-hint">Returned {when(card.returnedAt, card.createdAt)}</div> : null}
 			</td>
 			<td>

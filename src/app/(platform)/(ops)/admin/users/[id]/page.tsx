@@ -291,7 +291,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 
 			{tab === "ledger" ? <UserLedgerPanel ledger={ledger} /> : null}
 
-			{grantCards ? <UserGrantCards cards={grantCards} userId={id} /> : null}
+			{grantCards ? <UserGrantCards canSettle={canManageCredit} cards={grantCards} userId={id} /> : null}
 
 			{tab === "orders" ? <UserOrdersPanel orders={orders} /> : null}
 		</div>

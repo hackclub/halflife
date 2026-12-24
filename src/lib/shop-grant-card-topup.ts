@@ -180,6 +180,8 @@ async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 	const userById = new Map(users.map(user => [user.id, user] as const))
 	const inFlightRows = await inFlightTopUps()
 	const inFlight = new Set(inFlightRows.map(row => row.shopGrantCardId))
+	const interruptedRows = await db.orm.public.GrantCardOpenTopUp.select("cardId").all()
+	const interrupted = new Set(interruptedRows.map(row => row.cardId))
 	const topUps = await loadPrizeTopUps(db, orderIds)
 
 	const verified = new Map<string, boolean>()
@@ -232,6 +234,10 @@ async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 			})
 		if (inFlight.has(card.id)) {
 			leaveOut("A top-up for this card is already in progress")
+			continue
+		}
+		if (interrupted.has(card.id)) {
+			leaveOut("A top-up by hand was started and its outcome is not recorded")
 			continue
 		}
 		// Money the buyer paid extra coins for sits on top of what the order is owed, so it must not count towards it.

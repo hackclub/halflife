@@ -21,8 +21,9 @@ import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
+import { assertNoOpenTopUp, closeTopUp, openTopUp, type TopUpAttempt } from "@/lib/open-top-up"
 import { assertNotOwn } from "@/lib/own-work"
-import db from "@/lib/prisma8"
+import db, { type DbOrTx } from "@/lib/prisma8"
 import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
 
 /**
@@ -109,6 +110,8 @@ async function loadTopUpPlan(id: string, amountCents: number): Promise<TopUpPlan
 	if (tierId === undefined)
 		throw new HttpError("CONFLICT", "This project has no tier on file, so there is no tier limit to top up within")
 	const tier = getTierOrThrow(tierId)
+
+	await assertNoOpenTopUp(row.id)
 
 	const grantHashid = bareGrantId(row.hcbCardGrantId)
 	const ownerVerified = verifiesGrantOwner()
@@ -224,10 +227,15 @@ export async function previewGrantCardTopUp(id: string, amountCents: number): Pr
 
 /**
  * Take the charge's coins from the maker, spendable pot first then banked, exactly as a shop purchase does. Returns what each pot paid, which is what a refund gives back.
+ *
+ * The attempt is recorded as open in the same transaction, a free one too, so a request cut off after this blocks the card instead of being sent twice.
  */
-export function debitCoins(charge: CoinCharge, admin: Admin): Promise<PotAmount[]> {
-	if (charge.coins === 0) return Promise.resolve([])
+export function debitCoins(charge: CoinCharge, admin: Admin, attempt: TopUpAttempt): Promise<PotAmount[]> {
 	return db.transaction(async tx => {
+		if (charge.coins === 0) {
+			await openTopUp(tx, attempt, charge, [], admin.id)
+			return []
+		}
 		await lockUserCredit(tx, charge.makerId)
 		const balances: Balances = await getBalances(tx, charge.makerId)
 		if (balances.total < charge.coins) throw new HttpError("INSUFFICIENT_CREDIT", charge.shortfall(balances.total))
@@ -243,25 +251,42 @@ export function debitCoins(charge: CoinCharge, admin: Admin): Promise<PotAmount[
 				themeProjectId: charge.projectId,
 				userId: charge.makerId,
 			})
+		await openTopUp(tx, attempt, charge, parts, admin.id)
 		return parts
 	})
 }
 
 /** Give a failed top-up's coins back to the pots they came from, so each pot is made whole rather than the total merely agreeing. */
-export async function refundCoins(charge: CoinCharge, admin: Admin, debited: PotAmount[]): Promise<void> {
+export async function giveCoinsBack(
+	tx: DbOrTx,
+	charge: Pick<CoinCharge, "makerId" | "projectId" | "refundNote">,
+	admin: Admin,
+	debited: readonly PotAmount[],
+): Promise<void> {
 	if (debited.length === 0) return
+	await lockUserCredit(tx, charge.makerId)
+	for (const { amount, bucket } of debited)
+		await appendLedgerEntry(tx, {
+			amount,
+			bucket,
+			createdById: admin.id,
+			kind: LedgerKind.PARTS_TOP_UP,
+			note: charge.refundNote,
+			themeProjectId: charge.projectId,
+			userId: charge.makerId,
+		})
+}
+
+/** Close a top-up HCB definitely did not land, with its coins given back. */
+export async function refundCoins(
+	charge: CoinCharge,
+	admin: Admin,
+	debited: readonly PotAmount[],
+	cardId: string,
+): Promise<void> {
 	await db.transaction(async tx => {
-		await lockUserCredit(tx, charge.makerId)
-		for (const { amount, bucket } of debited)
-			await appendLedgerEntry(tx, {
-				amount,
-				bucket,
-				createdById: admin.id,
-				kind: LedgerKind.PARTS_TOP_UP,
-				note: charge.refundNote,
-				themeProjectId: charge.projectId,
-				userId: charge.makerId,
-			})
+		await giveCoinsBack(tx, charge, admin, debited)
+		await closeTopUp(tx, cardId)
 	})
 }
 
@@ -335,41 +360,52 @@ function designCharge(plan: TopUpPlan): CoinCharge {
 	}
 }
 
-/** The audit row for a top-up that landed, or for one whose landing could not be read back. Written with its own transaction, after HCB has answered. */
-async function recordTopUp(
-	plan: TopUpPlan,
+/** The top-up as it is recorded: open while it is being sent, then as its audit row. */
+const attemptOf = (plan: TopUpPlan): TopUpAttempt => ({
+	amountCents: plan.amountCents,
+	audit: {
+		action: AuditAction.ADMIN_TOP_UP_GRANT_CARD,
+		metadata: {
+			amountCents: plan.amountCents,
+			cardId: plan.cardId,
+			chargedCoins: plan.chargedCoins,
+			earlierSpentCents: plan.earlierSpentCents,
+			excessCents: plan.excessCents,
+			grantedAfterCents: plan.grantedAfterCents,
+			grantedBeforeCents: plan.grantedCents,
+			grantId: plan.grantHashid,
+			limitCents: plan.limitCents,
+			note: null,
+			ownerVerified: plan.ownerVerified,
+			paidOutCents: plan.paidOutCents,
+			tier: plan.tier,
+			transactionId: null,
+		},
+		targetId: plan.projectId,
+		targetType: "ThemeProject",
+	},
+	cardId: plan.cardId,
+	fromCents: plan.grantedCents,
+})
+
+/** Write the audit row for a top-up that landed, or for one whose landing could not be read back, and close it. Runs in its own transaction, after HCB has answered. */
+export async function recordTopUp(
+	{ audit, cardId }: TopUpAttempt,
 	admin: Admin,
-	transactionId: string | null,
-	note: string | null,
+	outcome: { landed?: boolean; note: string | null; transactionId: string | null },
 ): Promise<void> {
 	const { ip, userAgent } = await requestInfo()
-	await db.transaction(tx =>
-		logAuditTx(tx, {
-			action: AuditAction.ADMIN_TOP_UP_GRANT_CARD,
+	await db.transaction(async tx => {
+		await logAuditTx(tx, {
+			...audit,
 			actorEmail: admin.email,
 			actorId: admin.id,
 			ip,
-			metadata: {
-				amountCents: plan.amountCents,
-				cardId: plan.cardId,
-				chargedCoins: plan.chargedCoins,
-				earlierSpentCents: plan.earlierSpentCents,
-				excessCents: plan.excessCents,
-				grantedAfterCents: plan.grantedAfterCents,
-				grantedBeforeCents: plan.grantedCents,
-				grantId: plan.grantHashid,
-				limitCents: plan.limitCents,
-				note,
-				ownerVerified: plan.ownerVerified,
-				paidOutCents: plan.paidOutCents,
-				tier: plan.tier,
-				transactionId,
-			},
-			targetId: plan.projectId,
-			targetType: "ThemeProject",
+			metadata: { ...audit.metadata, ...outcome },
 			userAgent,
-		}),
-	)
+		})
+		await closeTopUp(tx, cardId)
+	})
 }
 
 /**
@@ -384,7 +420,8 @@ export function topUpGrantCard(id: string, amountCents: number, admin: Admin): P
 async function sendTopUp(id: string, amountCents: number, admin: Admin): Promise<GrantCardTopUpOutcome> {
 	const plan = await loadTopUpPlan(id, amountCents)
 	assertNotOwn(plan.makerId, admin.id, "You cannot top up your own grant card")
-	const debited = await debitCoins(designCharge(plan), admin)
+	const attempt = attemptOf(plan)
+	const debited = await debitCoins(designCharge(plan), admin, attempt)
 
 	const sent = await sendGrantCardTopUp({
 		amountCents,
@@ -395,13 +432,13 @@ async function sendTopUp(id: string, amountCents: number, admin: Admin): Promise
 	})
 	if (!sent.landed) {
 		if (sent.landed === false) {
-			await refundCoins(designCharge(plan), admin, debited)
+			await refundCoins(designCharge(plan), admin, debited, plan.cardId)
 			throw new HttpError("INTERNAL", sent.error)
 		}
-		await recordTopUp(plan, admin, null, sent.note)
+		await recordTopUp(attempt, admin, { note: sent.note, transactionId: null })
 		throw new HttpError("CONFLICT", sent.error)
 	}
 
-	await recordTopUp(plan, admin, sent.transactionId, sent.note)
+	await recordTopUp(attempt, admin, { note: sent.note, transactionId: sent.transactionId })
 	return { ...toPreview(plan), transactionId: sent.transactionId }
 }

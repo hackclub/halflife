@@ -1,15 +1,16 @@
 import "server-only"
-import { AuditAction, logAuditTx, requestInfo } from "@/lib/audit"
+import { AuditAction } from "@/lib/audit"
 import { getBalances } from "@/lib/currency"
 import { HcbGrantCardStatus } from "@/lib/enums"
 import { HttpError, messageOf } from "@/lib/errors"
-import { type CoinCharge, debitCoins, refundCoins, sendGrantCardTopUp } from "@/lib/grant-card-topup"
+import { type CoinCharge, debitCoins, recordTopUp, refundCoins, sendGrantCardTopUp } from "@/lib/grant-card-topup"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { type CardGrantOwnership, readCardGrantOwnership, readCardGrantSpend, verifiesGrantOwner } from "@/lib/hcb"
 import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import { withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
+import { assertNoOpenTopUp, type TopUpAttempt } from "@/lib/open-top-up"
 import db from "@/lib/prisma8"
 import { prizeTopUpNote } from "@/lib/prize-top-up-coins"
 import { buyerOwnerVerdict, prizeTopUpCoins } from "@/lib/shop-grant-card-topup-policy"
@@ -85,6 +86,8 @@ async function loadPrizePlan(target: PrizeCardTarget, amountCents: number): Prom
 	if (card.status !== HcbGrantCardStatus.ISSUED)
 		throw new HttpError("CONFLICT", "Only an issued prize card can be topped up")
 	if (!card.hcbCardGrantId) throw new HttpError("CONFLICT", "This prize card has no HCB id to top up")
+
+	await assertNoOpenTopUp(card.id)
 
 	const order = await db.orm.public.ShopOrder.whereUnique({ id: card.shopOrderId })
 		.select("orderNumber", "userId")
@@ -178,39 +181,31 @@ function prizeCharge(plan: PrizePlan): CoinCharge {
 	}
 }
 
-/** The audit row for a prize top-up that landed, or whose landing could not be read back. Written after HCB has answered. */
-async function recordPrizeTopUp(
-	plan: PrizePlan,
-	admin: Admin,
-	sent: { landed: boolean; note: string | null; transactionId: string | null },
-): Promise<void> {
-	const { ip, userAgent } = await requestInfo()
-	await db.transaction(tx =>
-		logAuditTx(tx, {
-			action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
-			actorEmail: admin.email,
-			actorId: admin.id,
-			ip,
-			metadata: {
-				amountCents: plan.amountCents,
-				cardId: plan.cardId,
-				chargedCoins: plan.chargedCoins,
-				fromCents: plan.grantedCents,
-				grantedAfterCents: plan.grantedAfterCents,
-				grantId: plan.grantHashid,
-				landed: sent.landed,
-				note: sent.note,
-				orderNumber: plan.orderNumber,
-				ownerVerified: plan.ownerVerified,
-				scheduled: false,
-				transactionId: sent.transactionId,
-			},
-			targetId: plan.orderId,
-			targetType: "ShopOrder",
-			userAgent,
-		}),
-	)
-}
+/** The top-up as it is recorded: open while it is being sent, then as its audit row. */
+const attemptOf = (plan: PrizePlan): TopUpAttempt => ({
+	amountCents: plan.amountCents,
+	audit: {
+		action: AuditAction.ADMIN_TOP_UP_SHOP_GRANT_CARD,
+		metadata: {
+			amountCents: plan.amountCents,
+			cardId: plan.cardId,
+			chargedCoins: plan.chargedCoins,
+			fromCents: plan.grantedCents,
+			grantedAfterCents: plan.grantedAfterCents,
+			grantId: plan.grantHashid,
+			landed: null,
+			note: null,
+			orderNumber: plan.orderNumber,
+			ownerVerified: plan.ownerVerified,
+			scheduled: false,
+			transactionId: null,
+		},
+		targetId: plan.orderId,
+		targetType: "ShopOrder",
+	},
+	cardId: plan.cardId,
+	fromCents: plan.grantedCents,
+})
 
 /**
  * Top one prize card up by `amountCents`, charging the maker a coin a dollar (rounded up) before anything is sent.
@@ -230,7 +225,8 @@ async function sendTopUp(target: PrizeCardTarget, amountCents: number, admin: Ad
 	const plan = await loadPrizePlan(target, amountCents)
 	if (plan.recordOwnerId !== null)
 		await db.orm.public.HcbShopGrantCard.where({ id: plan.cardId }).updateFirst({ hcbOwnerId: plan.recordOwnerId })
-	const debited = await debitCoins(prizeCharge(plan), admin)
+	const attempt = attemptOf(plan)
+	const debited = await debitCoins(prizeCharge(plan), admin, attempt)
 
 	const sent = await sendGrantCardTopUp({
 		amountCents,
@@ -241,13 +237,13 @@ async function sendTopUp(target: PrizeCardTarget, amountCents: number, admin: Ad
 	})
 	if (!sent.landed) {
 		if (sent.landed === false) {
-			await refundCoins(prizeCharge(plan), admin, debited)
+			await refundCoins(prizeCharge(plan), admin, debited, plan.cardId)
 			throw new HttpError("INTERNAL", sent.error)
 		}
-		await recordPrizeTopUp(plan, admin, { landed: false, note: sent.note, transactionId: null })
+		await recordTopUp(attempt, admin, { landed: false, note: sent.note, transactionId: null })
 		throw new HttpError("CONFLICT", sent.error)
 	}
 
-	await recordPrizeTopUp(plan, admin, sent)
+	await recordTopUp(attempt, admin, { landed: true, note: sent.note, transactionId: sent.transactionId })
 	return { ...toPreview(plan), transactionId: sent.transactionId }
 }
