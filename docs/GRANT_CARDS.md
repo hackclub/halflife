@@ -531,7 +531,7 @@ A shop order can ask for its value as a card instead of shipping (`ShopDeliveryP
 
 - **Issue** claims a pending row under the buyer's credit lock, rechecks the order, the account and the HCB balance, creates the grant and records it. Recording the card marks the order fulfilled in the same transaction, so the buyer can no longer cancel it. Pressing Issue again resolves to the card already issued rather than making a second one.
 - **Check HCB** reconciles an ambiguous, failed or abandoned attempt the same way the project batch does. A failure that may have committed is never retried before the list has been read, and a grant HCB does not list counts as absent only once five minutes have passed since the attempt.
-- **Cancel** reads what the card has spent, then returns the remaining balance to the organisation and records the spend on the row. A cancelled shop card is not reissued automatically, so the part the buyer already spent cannot be paid twice. If nothing was spent, the order is reopened to pending, so it can be shipped, refunded or cancelled as usual. If anything was spent, the order stays fulfilled and an admin settles it. Coins the buyer paid to top the card up come back in the same transaction when nothing was spent, to the pots that paid and once only. Coins for a top-up HCB could not confirm come back only if HCB's granted amount shows it landed. Otherwise they stay taken, and the cancel's audit row says how many (`topUpCoinsHeld`).
+- **Cancel** reads what the card has spent, then returns the remaining balance to the organisation and records the spend on the row. A cancelled shop card is not reissued automatically, so the part the buyer already spent cannot be paid twice. If nothing was spent, the order is reopened to pending, so it can be shipped, refunded or cancelled as usual. If anything was spent, the order stays fulfilled and an admin settles it. Coins the buyer paid to top the card up come back in the same transaction when nothing was spent, to the pots that paid and once only. An unsettled top-up by hand refuses the cancel (see **Unsettled top-ups by hand**). Coins for a top-up audited as unconfirmed, as they were before that, come back only if HCB's granted amount shows it landed. Otherwise they stay taken, and the cancel's audit row says how many (`topUpCoinsHeld`).
 
 The amount is the order's, not a BOM, so shop cards do not appear in the project preview, batch or CSV export. `claimedGrantIds` includes them, so a reconcile on either path cannot pair a shop grant with a project row or the other way round.
 
@@ -575,13 +575,11 @@ A top-up that HCB refused is marked failed and retried on the next run. One HCB 
 
 Every top-up writes `HcbShopGrantTopUp` (one row per attempt) and an `ADMIN_TOP_UP_SHOP_GRANT_CARD` audit row. Every lock change writes `ADMIN_UPDATE_GRANT_CARD_LOCK`. The buffer sync counts these top-ups as Half Life payments, so they are not recorded as hand-made buffer top-ups.
 
-### Interrupted top-ups by hand
+### Unsettled top-ups by hand
 
-A top-up an admin sends by hand, of a parts card or a prize card, writes a `GrantCardOpenTopUp` row in the transaction that takes the maker's coins, and deletes it in the one that records the outcome. A row left behind means the request was cut off in between, so HCB may or may not have the money (`src/lib/open-top-up.ts`). Until it is settled the card takes no top-up, no cancel and nothing from the sweep.
+A top-up an admin sends by hand, of a parts card or a prize card, writes a `GrantCardOpenTopUp` row in the transaction that takes the maker's coins, and deletes it in the one that records the outcome. A row left behind means the request was cut off in between, or HCB's answer was lost and reading the grant back showed neither the old amount nor the new one, so HCB may or may not have the money (`src/lib/open-top-up.ts`). Until it is settled the card takes no top-up, no cancel and nothing from the sweep.
 
-An admin settles it on `/admin/grants?tab=maker`, on the user's Grant cards tab, or with the MCP tool `admin_grantCards_settleTopUp`, after checking the grant on HCB. **It landed** writes the audit row that was never written, so unspent coins can come back later as usual. **It didn't land** gives the coins back to the pots they came from, and is refused for the first ten minutes, because HCB can still finish a request that died. Nobody can settle a top-up of their own card.
-
-A top-up HCB answered unclearly is not an interrupted one: it is audited as unconfirmed, its coins stay taken, and the card is not blocked.
+An admin settles it on `/admin/grants?tab=maker`, on the user's Grant cards tab, or with the MCP tool `admin_grantCards_settleTopUp`, after checking the grant on HCB. **It landed** writes the audit row that was never written, so unspent coins can come back later as usual. **It didn't land** gives the coins back to the pots they came from, and is refused for the first ten minutes, because HCB can still finish a request that has ended. Nobody can settle a top-up of their own card.
 
 ## Refunds on returned cards
 

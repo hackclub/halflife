@@ -249,7 +249,7 @@ export async function seedProjectGrantCard(
 }
 
 /** A $20 top-up of a card, started half an hour ago for no coins and cut off before its outcome was recorded. */
-export async function seedInterruptedTopUp(userId: string, projectId: string, cardId: string): Promise<void> {
+export async function seedUnsettledTopUp(userId: string, projectId: string, cardId: string): Promise<void> {
 	await pool.unsafe(
 		`insert into grant_card_open_top_up (
 			"cardId", "userId", "themeProjectId", "amountCents", "fromCents", "chargedCoins", debited, "refundNote",

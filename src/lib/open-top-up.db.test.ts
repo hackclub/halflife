@@ -29,7 +29,7 @@ const admin = { email: null, id: `open-topup-admin-${suffix}` }
 const realFetch = globalThis.fetch
 const realEnv = { ...process.env }
 
-const hcb = { amountCents: 0, sent: 0 }
+const hcb = { amountCents: 0, sent: 0, unclear: false }
 
 /** The request stops for good once HCB has been asked, as if the server had died: HCB answers, and nothing after that is written. */
 async function interrupted(run: () => Promise<unknown>): Promise<string> {
@@ -81,7 +81,7 @@ async function designCard(theme: Theme): Promise<string> {
 	return card.id
 }
 
-describe.skipIf(!scratch)("an interrupted top-up", () => {
+describe.skipIf(!scratch)("an unsettled top-up", () => {
 	beforeEach(async () => {
 		Object.assign(process.env, {
 			HCB_ACCESS_TOKEN: "fake",
@@ -89,10 +89,15 @@ describe.skipIf(!scratch)("an interrupted top-up", () => {
 			HCB_ORG_SLUG: "test",
 			SKIP_YSWS_VERIFICATION_CHECK: "true",
 		})
-		Object.assign(hcb, { amountCents: 3000, sent: 0 })
+		Object.assign(hcb, { amountCents: 3000, sent: 0, unclear: false })
 		const answering = (_input: string | URL | Request, init?: RequestInit): Promise<Response> => {
 			if (init?.method === "POST") {
 				hcb.sent++
+				// The answer is lost, and the amount read back is neither what it was nor what was sent for.
+				if (hcb.unclear) {
+					hcb.amountCents += 700
+					return Promise.reject(new Error("socket closed"))
+				}
 				hcb.amountCents += 2000
 			}
 			return Promise.resolve(
@@ -138,18 +143,18 @@ describe.skipIf(!scratch)("an interrupted top-up", () => {
 		expect(await interrupted(() => topUpGrantCard(id, 2000, admin))).toContain("the server died")
 		expect((await getBalances(db, userId)).total).toBe(before.total - 17)
 
-		await expect(topUpGrantCard(id, 2000, admin)).rejects.toThrow("was interrupted")
-		await expect(cancelGrantCard(id, admin)).rejects.toThrow("was interrupted")
+		await expect(topUpGrantCard(id, 2000, admin)).rejects.toThrow("no recorded outcome")
+		await expect(cancelGrantCard(id, admin)).rejects.toThrow("no recorded outcome")
 		expect(hcb.sent).toBe(1)
 		const shown = (await getUserGrantCards(userId)).project.find(card => card.id === id)
-		expect(shown?.interruptedTopUp).toMatchObject({ amountCents: 2000, chargedCoins: 17, fromCents: 3000 })
+		expect(shown?.unsettledTopUp).toMatchObject({ amountCents: 2000, chargedCoins: 17, fromCents: 3000 })
 
 		await expect(settleOpenTopUp(id, false, admin)).rejects.toThrow("could still land")
 		await expect(settleOpenTopUp(id, true, { email, id: userId })).rejects.toThrow("your own")
 		await age(id)
 		expect(await settleOpenTopUp(id, false, admin)).toEqual({ landed: false, refundedCoins: 17 })
 		expect(await getBalances(db, userId)).toEqual(before)
-		await expect(settleOpenTopUp(id, false, admin)).rejects.toThrow("no interrupted")
+		await expect(settleOpenTopUp(id, false, admin)).rejects.toThrow("no unsettled")
 
 		hcb.amountCents = 3000
 		await topUpGrantCard(id, 2000, admin)
@@ -157,10 +162,28 @@ describe.skipIf(!scratch)("an interrupted top-up", () => {
 		expect(await db.orm.public.GrantCardOpenTopUp.where({ cardId: id }).all()).toEqual([])
 	})
 
+	test("one HCB cannot confirm blocks its card too, with no audit row until it is settled", async () => {
+		const id = await designCard(Theme.SYNTH)
+		const before = await getBalances(db, userId)
+		hcb.unclear = true
+		await expect(topUpGrantCard(id, 2000, admin)).rejects.toThrow("could not confirm")
+		await expect(topUpGrantCard(id, 2000, admin)).rejects.toThrow("no recorded outcome")
+		expect(hcb.sent).toBe(1)
+		expect((await getBalances(db, userId)).total).toBe(before.total - 17)
+		const audits = () =>
+			db.orm.public.AuditLog.where({ action: AuditAction.ADMIN_TOP_UP_GRANT_CARD, actorId: admin.id }).all()
+		const written = (await audits()).length
+		await age(id)
+		await settleOpenTopUp(id, false, admin)
+		expect(await getBalances(db, userId)).toEqual(before)
+		expect(await audits()).toHaveLength(written + 1)
+		// The send waits about ten seconds for HCB to settle before calling it unknown.
+	}, 30_000)
+
 	test("a free one blocks its card too", async () => {
 		const id = await designCard(Theme.CAD)
 		expect(await interrupted(() => topUpGrantCard(id, 100, admin))).toContain("the server died")
-		await expect(topUpGrantCard(id, 100, admin)).rejects.toThrow("was interrupted")
+		await expect(topUpGrantCard(id, 100, admin)).rejects.toThrow("no recorded outcome")
 		expect(hcb.sent).toBe(1)
 	})
 
@@ -185,7 +208,7 @@ describe.skipIf(!scratch)("an interrupted top-up", () => {
 		})
 		const { total } = await getBalances(db, userId)
 		expect(await interrupted(() => topUpPrizeCard({ cardId: id }, 2000, admin))).toContain("the server died")
-		await expect(topUpPrizeCard({ cardId: id }, 2000, admin)).rejects.toThrow("was interrupted")
+		await expect(topUpPrizeCard({ cardId: id }, 2000, admin)).rejects.toThrow("no recorded outcome")
 		expect(await settleOpenTopUp(id, true, admin)).toEqual({ landed: true, refundedCoins: 0 })
 		expect((await getBalances(db, userId)).total).toBe(total - 20)
 		expect((await loadPrizeTopUps(db, [order.id])).get(id)).toEqual([

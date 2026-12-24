@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { InterruptedTopUpNote } from "@/app/components/admin/InterruptedTopUpNote"
+import { UnsettledTopUpNote } from "@/app/components/admin/UnsettledTopUpNote"
 import { Badge, EmptyState, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { hcbGrantUrl } from "@/lib/hcb-grant-url"
@@ -43,7 +43,7 @@ export function UserGrantCards({
 	cards,
 	userId,
 }: Readonly<{
-	/** Whether the viewer may settle an interrupted top-up. */
+	/** Whether the viewer may settle an unsettled top-up. */
 	canSettle: boolean
 	cards: GrantCards
 	userId: string
@@ -89,8 +89,8 @@ function ShopRow({ canSettle, card }: Readonly<{ canSettle: boolean; card: UserS
 			<td className="hl-mono">{formatUsd(card.amountCents / 100)}</td>
 			<td>
 				<StatusBadge status={card.status} />
-				{card.interruptedTopUp ? (
-					<InterruptedTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.interruptedTopUp} />
+				{card.unsettledTopUp ? (
+					<UnsettledTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.unsettledTopUp} />
 				) : null}
 			</td>
 			<td>
@@ -116,8 +116,8 @@ function ProjectRow({
 			<td className="hl-mono">{formatUsd(card.amountCents / 100)}</td>
 			<td>
 				<StatusBadge status={card.status} />
-				{card.interruptedTopUp ? (
-					<InterruptedTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.interruptedTopUp} />
+				{card.unsettledTopUp ? (
+					<UnsettledTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.unsettledTopUp} />
 				) : null}
 				{card.returnedAt ? <div className="hl-hint">Returned {when(card.returnedAt, card.createdAt)}</div> : null}
 			</td>

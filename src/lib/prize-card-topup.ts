@@ -236,12 +236,10 @@ async function sendTopUp(target: PrizeCardTarget, amountCents: number, admin: Ad
 		grantHashid: plan.grantHashid,
 	})
 	if (!sent.landed) {
-		if (sent.landed === false) {
-			await refundCoins(prizeCharge(plan), admin, debited, plan.cardId)
-			throw new HttpError("INTERNAL", sent.error)
-		}
-		await recordTopUp(attempt, admin, { landed: false, note: sent.note, transactionId: null })
-		throw new HttpError("CONFLICT", sent.error)
+		// Left open when HCB cannot say, which blocks the card until an admin does.
+		if (sent.landed === null) throw new HttpError("CONFLICT", sent.error)
+		await refundCoins(prizeCharge(plan), admin, debited, plan.cardId)
+		throw new HttpError("INTERNAL", sent.error)
 	}
 
 	await recordTopUp(attempt, admin, { landed: true, note: sent.note, transactionId: sent.transactionId })

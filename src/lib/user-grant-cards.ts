@@ -8,7 +8,7 @@ import db from "@/lib/prisma8"
  */
 
 /** A top-up by hand that was started and whose outcome is not recorded. */
-export interface InterruptedTopUp {
+export interface UnsettledTopUp {
 	amountCents: number
 	chargedCoins: number
 	fromCents: number
@@ -22,13 +22,13 @@ export interface UserProjectGrantCard {
 	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
-	interruptedTopUp: InterruptedTopUp | null
 	issuedAt: string | null
 	phase: string
 	projectId: string
 	projectTitle: string
 	returnedAt: string | null
 	status: string
+	unsettledTopUp: UnsettledTopUp | null
 }
 
 export interface UserShopGrantCard {
@@ -38,12 +38,12 @@ export interface UserShopGrantCard {
 	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
-	interruptedTopUp: InterruptedTopUp | null
 	issuedAt: string | null
 	itemName: string
 	orderId: string
 	orderNumber: number
 	status: string
+	unsettledTopUp: UnsettledTopUp | null
 }
 
 export interface UserGrantCards {
@@ -78,7 +78,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 			.select("amountCents", "cardId", "chargedCoins", "fromCents", "startedAt")
 			.all(),
 	])
-	const interrupted = new Map(openTopUps.map(({ cardId, ...topUp }) => [cardId, topUp]))
+	const unsettled = new Map(openTopUps.map(({ cardId, ...topUp }) => [cardId, topUp]))
 
 	const projectIds = [...new Set(projectCards.map(card => card.themeProjectId))]
 	const projects =
@@ -95,13 +95,13 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 		error: card.error,
 		hcbCardGrantId: card.hcbCardGrantId,
 		id: card.id,
-		interruptedTopUp: interrupted.get(card.id) ?? null,
 		issuedAt: card.issuedAt,
 		phase: card.phase,
 		projectId: card.themeProjectId,
 		projectTitle: titles.get(card.themeProjectId) ?? "Untitled project",
 		returnedAt: card.returnedAt,
 		status: card.status,
+		unsettledTopUp: unsettled.get(card.id) ?? null,
 	}))
 
 	const shop = orders
@@ -112,12 +112,12 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 				error: card.error,
 				hcbCardGrantId: card.hcbCardGrantId,
 				id: card.id,
-				interruptedTopUp: interrupted.get(card.id) ?? null,
 				issuedAt: card.issuedAt,
 				itemName: order.itemNameSnapshot,
 				orderId: order.id,
 				orderNumber: order.orderNumber,
 				status: card.status,
+				unsettledTopUp: unsettled.get(card.id) ?? null,
 			})),
 		)
 		.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))

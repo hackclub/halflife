@@ -15,9 +15,9 @@ import { isRecordObject } from "@/lib/unknown"
 const debitedSchema = z.array(z.object({ amount: z.number().int(), bucket: z.enum(CoinBucket) }))
 
 /**
- * Record what became of an interrupted top-up, on the word of an admin who has checked the grant on HCB, and free its card.
+ * Record what became of an unsettled top-up, on the word of an admin who has checked the grant on HCB, and free its card.
  *
- * Landed writes the audit row the request never reached, which is what later gives unspent top-up coins back. Not landed returns the coins to the pots they came from. That answer waits ten minutes, because HCB can still finish a top-up after the request that sent it has died.
+ * Landed writes the audit row the request never wrote, which is what later gives unspent top-up coins back. Not landed returns the coins to the pots they came from. That answer waits ten minutes, because HCB can still finish a top-up after the request that sent it has ended.
  */
 export function settleOpenTopUp(
 	cardId: string,
@@ -27,7 +27,7 @@ export function settleOpenTopUp(
 	// Held so a top-up still being sent cannot be settled from under itself.
 	return withCardTopUpLock(cardId, async () => {
 		const open = await db.orm.public.GrantCardOpenTopUp.whereUnique({ cardId }).first()
-		if (!open) throw new HttpError("NOT_FOUND", "This card has no interrupted top-up")
+		if (!open) throw new HttpError("NOT_FOUND", "This card has no unsettled top-up")
 		assertNotOwn(open.userId, admin.id, "You cannot settle a top-up of your own grant card")
 		if (!landed && Date.now() - parseDbTimestamp(open.startedAt).getTime() < ABANDONED_CARD_ATTEMPT_MS)
 			throw new HttpError(
@@ -57,13 +57,13 @@ export function settleOpenTopUp(
 					? {
 							...metadata,
 							landed: true,
-							note: "The request was interrupted, and an admin confirmed on HCB that this top-up landed",
+							note: "Its outcome was not recorded, and an admin confirmed on HCB that this top-up landed",
 							startedById: open.startedById,
 						}
 					: {
 							cardId,
 							landed: false,
-							note: "The request was interrupted, and an admin confirmed on HCB that this top-up did not land",
+							note: "Its outcome was not recorded, and an admin confirmed on HCB that this top-up did not land",
 							notSentCents: open.amountCents,
 							refundedCoins: open.chargedCoins,
 							startedById: open.startedById,

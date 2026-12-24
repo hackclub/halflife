@@ -4,9 +4,9 @@ import {
 	readGrantExports,
 	readProgramSettings,
 	seedApprovedProject,
-	seedInterruptedTopUp,
 	seedProjectGrantCard,
 	seedSubmission,
+	seedUnsettledTopUp,
 	seedUser,
 } from "./db"
 import { e2eBaseUrl } from "./env"
@@ -135,12 +135,12 @@ test("the grants Maker tab finds a maker's cards from their email, project or HC
 	await expect(page.getByText(/No maker matches/)).toBeVisible()
 })
 
-test("an admin settles an interrupted top-up from the Maker tab", async ({ openAs }) => {
+test("an admin settles an unsettled top-up from the Maker tab", async ({ openAs }) => {
 	const { page } = await openAs({ onboarding: "complete", role: "ADMIN" })
 	const maker = await seedUser({ onboarding: "complete" })
 	const projectId = await seedApprovedProject(maker.id)
 	const cardId = await seedProjectGrantCard(maker.id, maker.email, projectId, `cdg_${projectId.slice(0, 8)}`)
-	await seedInterruptedTopUp(maker.id, projectId, cardId)
+	await seedUnsettledTopUp(maker.id, projectId, cardId)
 
 	await page.goto(`/admin/grants?tab=maker&maker=${projectId}`)
 	const note = page.getByText("A $20.00 top-up has no recorded outcome")

@@ -32,7 +32,7 @@ import { sameEmail } from "@/lib/shop-grant-card-topup-policy"
  * The send path is the shop prize-card sweep's, shrunk to one card: read HCB fresh, check the owner HCB names is still the maker the card was issued to, send, and read back on any failure before deciding what landed.
  * What is new is the price: a top-up within the tier grant plus its $3 margin, less what the project's earlier cards spent, is the org's money, and past that the excess is charged to the maker in coins at a dollar a coin (see `grant-card-topup-policy`).
  * Coins are taken before anything is sent, so a maker who cannot cover the excess is refused while refusing is still free.
- * A top-up HCB definitely did not land is refunded to the pots it came from; one whose outcome cannot be read back stays charged and is audited as unknown, because un-charging a maker for money that did land would pay them twice.
+ * A top-up HCB definitely did not land is refunded to the pots it came from; one whose outcome cannot be read back stays charged and open, blocking its card until an admin has checked HCB (`open-top-up`), because un-charging a maker for money that did land would pay them twice and so would sending it again.
  *
  * The coin taking, the send and its read back are shared with the prize-card top-up (`prize-card-topup`), so both price and send the same way.
  */
@@ -290,11 +290,11 @@ export async function refundCoins(
 	})
 }
 
-/** How one top-up sent to HCB ended. `landed` is null when HCB could not say, and the coins then stay taken until someone checks the grant on HCB. */
+/** How one top-up sent to HCB ended. `landed` is null when HCB could not say, and the top-up then stays open (`open-top-up`) until someone checks the grant on HCB. */
 export type GrantCardTopUpSend =
 	| { error: null; landed: true; note: string | null; transactionId: string | null }
 	| { error: string; landed: false }
-	| { error: string; landed: null; note: string }
+	| { error: string; landed: null }
 
 /** How long to wait before each read back of a lost response. HCB can finish a top-up after the request has timed out, so one early read is not enough. */
 const READ_BACK_DELAYS_MS = [0, 2000, 3000, 5000]
@@ -339,9 +339,8 @@ export async function sendGrantCardTopUp(
 		}
 		if (afterAmount === input.grantedCents) return notLanded
 		return {
-			error: `${messageOf(err)}. HCB could not confirm whether the top-up landed, and the maker's coins stay subtracted until someone checks the grant on HCB`,
+			error: `${messageOf(err)}. HCB could not confirm whether the top-up landed, so the maker's coins stay taken and the card is blocked. Check the grant on HCB, then say whether it landed on the maker's Grant cards tab`,
 			landed: null,
-			note: "HCB could not confirm whether this top-up landed. Check the grant on HCB before retrying",
 		}
 	}
 }
@@ -388,7 +387,7 @@ const attemptOf = (plan: TopUpPlan): TopUpAttempt => ({
 	fromCents: plan.grantedCents,
 })
 
-/** Write the audit row for a top-up that landed, or for one whose landing could not be read back, and close it. Runs in its own transaction, after HCB has answered. */
+/** Write the audit row for a top-up that landed, and close it. Runs in its own transaction, after HCB has answered. */
 export async function recordTopUp(
 	{ audit, cardId }: TopUpAttempt,
 	admin: Admin,
@@ -431,12 +430,10 @@ async function sendTopUp(id: string, amountCents: number, admin: Admin): Promise
 		grantHashid: plan.grantHashid,
 	})
 	if (!sent.landed) {
-		if (sent.landed === false) {
-			await refundCoins(designCharge(plan), admin, debited, plan.cardId)
-			throw new HttpError("INTERNAL", sent.error)
-		}
-		await recordTopUp(attempt, admin, { note: sent.note, transactionId: null })
-		throw new HttpError("CONFLICT", sent.error)
+		// Left open when HCB cannot say, which blocks the card until an admin does.
+		if (sent.landed === null) throw new HttpError("CONFLICT", sent.error)
+		await refundCoins(designCharge(plan), admin, debited, plan.cardId)
+		throw new HttpError("INTERNAL", sent.error)
 	}
 
 	await recordTopUp(attempt, admin, { note: sent.note, transactionId: sent.transactionId })

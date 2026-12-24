@@ -3,16 +3,16 @@ import { ActionButton } from "@/app/components/forms/ActionButton"
 import { formatUsd } from "@/lib/money"
 import { plural } from "@/lib/numbers"
 import { rpc } from "@/lib/rpc/client"
-import type { InterruptedTopUp } from "@/lib/user-grant-cards"
+import type { UnsettledTopUp } from "@/lib/user-grant-cards"
 
 /**
- * A top-up whose request was cut off, on its card's row: what to look for on HCB, and the two answers that free the card.
+ * A top-up with no recorded outcome, on its card's row: what to look for on HCB, and the two answers that free the card.
  */
-export function InterruptedTopUpNote({
+export function UnsettledTopUpNote({
 	canSettle,
 	cardId,
 	topUp,
-}: Readonly<{ canSettle: boolean; cardId: string; topUp: InterruptedTopUp }>) {
+}: Readonly<{ canSettle: boolean; cardId: string; topUp: UnsettledTopUp }>) {
 	const { amountCents, chargedCoins, fromCents } = topUp
 	const amount = formatUsd(amountCents / 100)
 	const coins = plural(chargedCoins, "coin")

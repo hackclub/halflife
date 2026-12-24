@@ -10,10 +10,10 @@ import { formatDbTimestamp } from "@/lib/time"
 /**
  * Top-ups an admin started by hand whose outcome is not recorded yet.
  *
- * The row is written in the transaction that takes the maker's coins and deleted in the one that records what happened, so one that is left behind means the request was cut off between the two. HCB may or may not have the money then, and sending it again could charge the maker and fill the card twice, so the card takes no top-up and no cancel until an admin settles it (`open-top-up-settle`).
+ * The row is written in the transaction that takes the maker's coins and deleted in the one that records what happened, so one that is left behind means the request was cut off between the two, or HCB could not say whether the money landed. HCB may or may not have the money then, and sending it again could charge the maker and fill the card twice, so the card takes no top-up and no cancel until an admin settles it (`open-top-up-settle`).
  */
 
-/** What an interrupted top-up needs for its outcome to be recorded later. */
+/** What an unsettled top-up needs for its outcome to be recorded later. */
 export interface TopUpAttempt {
 	amountCents: number
 	/** The audit row written once the top-up is known to have landed. */
@@ -23,13 +23,13 @@ export interface TopUpAttempt {
 	fromCents: number
 }
 
-/** Refuse to act on a card whose last top-up was cut off. Call it under the card's top-up lock, where a row can only be a dead request's. */
+/** Refuse to act on a card whose last top-up has no recorded outcome. Call it under the card's top-up lock, where a row can only be from a request that has ended. */
 export async function assertNoOpenTopUp(cardId: string): Promise<void> {
 	const open = await db.orm.public.GrantCardOpenTopUp.whereUnique({ cardId }).select("amountCents").first()
 	if (!open) return
 	throw new HttpError(
 		"CONFLICT",
-		`An earlier top-up of ${formatUsd(open.amountCents / 100)} on this card was interrupted, so nothing was done. Check the grant on HCB, then say whether it landed on the maker's Grant cards tab`,
+		`An earlier top-up of ${formatUsd(open.amountCents / 100)} on this card has no recorded outcome, so nothing was done. Check the grant on HCB, then say whether it landed on the maker's Grant cards tab`,
 	)
 }
 

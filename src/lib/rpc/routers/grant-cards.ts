@@ -117,13 +117,13 @@ export const grantCardsRouter = {
 			reconcileGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
 
-	/** Say whether an interrupted top-up landed, after checking the grant on HCB, so its card can be topped up or cancelled again. Takes a project card's id or a prize card's. */
+	/** Say whether an unsettled top-up landed, after checking the grant on HCB, so its card can be topped up or cancelled again. Takes a project card's id or a prize card's. */
 	settleTopUp: manageCredit
 		.meta(
 			mcp.tool({
 				annotations: { destructiveHint: true },
 				description:
-					"Settle an interrupted grant card top-up, which blocks its card (project or prize) until someone checks HCB. Only call it once the grant has been checked on HCB. landed: true records the top-up; landed: false gives the maker's coins back. A wrong answer loses or doubles money. admin_grantCards_findMakerCards lists interruptedTopUp on each card.",
+					"Settle a grant card top-up with no recorded outcome (the request was cut off, or HCB could not confirm it), which blocks its card (project or prize) until someone checks HCB. Only call it once the grant has been checked on HCB. landed: true records the top-up; landed: false gives the maker's coins back. A wrong answer loses or doubles money. admin_grantCards_findMakerCards lists unsettledTopUp on each card.",
 			}),
 		)
 		.input(z.object({ cardId: cuid, landed: z.boolean() }).strict())
