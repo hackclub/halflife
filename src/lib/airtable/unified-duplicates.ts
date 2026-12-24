@@ -158,13 +158,19 @@ export async function otherProgramProjects(email: string): Promise<UnifiedProgra
 	const formula = `{Email - Trimmed & Lowercased} = '${escapeAirtableValue(maker)}'`
 	const fields = PROGRAM_FIELDS.map(field => `fields[]=${encodeURIComponent(field)}`).join("&")
 	try {
-		const page = await withRateLimitRetry("otherProgramProjects", () =>
-			airtableFetch(
-				AirtableListSchema,
-				unified.config,
-				`${unified.table}?${fields}&pageSize=100&filterByFormula=${encodeURIComponent(formula)}`,
-			),
-		)
+		const read = () =>
+			withRateLimitRetry("otherProgramProjects", () =>
+				airtableFetch(
+					AirtableListSchema,
+					unified.config,
+					`${unified.table}?${fields}&pageSize=100&filterByFormula=${encodeURIComponent(formula)}`,
+				),
+			)
+		// A dropped connection or a timeout carries no status, so withRateLimitRetry doesn't try it again.
+		const page = await read().catch((err: unknown) => {
+			if (err instanceof AirtableError) throw err
+			return read()
+		})
 		return page.records
 			.map(({ fields: row }) => {
 				const hours = row["Override Hours Spent"] ?? row["Hours Spent"]

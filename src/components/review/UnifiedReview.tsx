@@ -148,7 +148,13 @@ function UnifiedReviewInner({
 	const sent = detail.sent !== null
 	const outsideAge = age === null || age < 13 || age > 18
 	const notGithub = detail.kind === "design" && githubRepoFrom(currentValue("codeUrl")) === null
-	const hasFlags = detail.kind === "build" || notGithub || sent || outsideAge || detail.airtableProblem !== null
+	const hasFlags =
+		detail.kind === "build"
+		|| notGithub
+		|| sent
+		|| outsideAge
+		|| detail.hackatimeBanned
+		|| detail.airtableProblem !== null
 
 	function setField(key: string, value: string): void {
 		setValues(current => ({ ...current, [key]: value }))
@@ -391,6 +397,11 @@ function UnifiedReviewInner({
 										</p>
 									</Paper>
 								) : null}
+								{detail.hackatimeBanned ? (
+									<p className="field__error" role="alert">
+										This maker is banned on Hackatime, so this can't be sent to Unified.
+									</p>
+								) : null}
 								{detail.airtableProblem ? (
 									<p className="field__error" role="alert">
 										{detail.airtableProblem}
@@ -423,6 +434,7 @@ function UnifiedReviewInner({
 								disabled={
 									busy
 									|| sent
+									|| detail.hackatimeBanned
 									|| detail.airtableProblem !== null
 									|| screenshots.length === 0
 									|| (detail.kind === "build"

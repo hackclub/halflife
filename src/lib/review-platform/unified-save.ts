@@ -18,6 +18,7 @@ import { updateYswsRecord } from "@/lib/airtable/ysws"
 import { supersedeOpenDisputesOnApproval } from "@/lib/disputes"
 import { type Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
+import { isHackatimeBanned } from "@/lib/hackatime"
 import { notifyApprovalSentOn } from "@/lib/notifications"
 import { statusFor } from "@/lib/phase"
 import db from "@/lib/prisma8"
@@ -121,7 +122,9 @@ export async function saveUnifiedReview(
 			handIn
 				.select("failureHowToFix", "failureWhatBroke", "notes", "phase", "themeProjectId")
 				.include("themeProject", owned =>
-					owned.select("buildStatus", "deletedAt", "designStatus", "githubRepo", "userId"),
+					owned
+						.select("buildStatus", "deletedAt", "designStatus", "githubRepo", "userId")
+						.include("user", user => user.select("hackatimeUserId", "slackId")),
 				),
 		)
 		.first()
@@ -139,6 +142,17 @@ export async function saveUnifiedReview(
 	if (project.userId === adminId) throw new HttpError("FORBIDDEN", "You can't send your own project to Unified")
 	if (input.approve && review.unifiedApprovedAt)
 		throw new HttpError("ALREADY_RESOLVED", "This approval was already sent to Unified")
+
+	// Asked live and before applying, so a banned maker is never paid. No answer refuses too: a retry is cheap and a payout is not.
+	if (input.approve && project.user) {
+		const banned = await isHackatimeBanned(project.user)
+		if (banned) throw new HttpError("FORBIDDEN", "This maker is banned on Hackatime, so this can't be sent to Unified")
+		if (banned === null)
+			throw new HttpError(
+				"UNAVAILABLE",
+				"Couldn't check whether this maker is banned on Hackatime. Try again in a minute",
+			)
+	}
 
 	// Check the row can be sent before applying: an approval must not pay a maker whose row has nowhere to go. The write itself can still fail after this, which the retry handles.
 	const problem = await airtableProblem(submission.themeProjectId, submission.phase)

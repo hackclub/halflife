@@ -4,6 +4,7 @@ import { MAX_SCREENSHOTS, parseUnifiedOverrides, UNIFIED_EDITABLE } from "@/lib/
 import { hasBuildFailureWriteup, projectDisplayTitle } from "@/lib/config/program"
 import { displayName } from "@/lib/display-name"
 import { Phase, ReviewResult } from "@/lib/enums"
+import { isHackatimeBanned } from "@/lib/hackatime"
 import db from "@/lib/prisma8"
 import { readmeImageUrls, signedGithubAttachments } from "@/lib/repo-checks"
 import type { UnifiedReviewDetail } from "@/lib/review-platform/types"
@@ -80,7 +81,9 @@ export async function getUnifiedReview(
 		.include("reviewer", reviewer => reviewer.select("displayName", "name", "slackDisplayName", "slackId"))
 		.include("unifiedApprovedBy", admin => admin.select("displayName", "name"))
 		.include("submission", handIn =>
-			handIn.include("themeProject", owned => owned.include("user", user => user.select("displayName", "id", "name"))),
+			handIn.include("themeProject", owned =>
+				owned.include("user", user => user.select("displayName", "hackatimeUserId", "id", "name", "slackId")),
+			),
 		)
 		.first()
 	const submission = review?.submission
@@ -90,22 +93,24 @@ export async function getUnifiedReview(
 	if (review.invalidated || review.result !== ReviewResult.APPROVED || review.reviewerId === null) return null
 	if (project.userId === viewerId) return null
 
-	const [generated, options, problem, queue, designSentAt, reviewerSlackName, notes] = await Promise.all([
-		approvalJustification(review).then(justification =>
-			generatedValues({
-				frozenApprovedHours: review.frozenApprovedHours,
-				justification,
-				phase: submission.phase,
-				themeProjectId: project.id,
-			}),
-		),
-		screenshotOptions(submission, project.githubRepo),
-		airtableProblem(project.id, submission.phase),
-		review.unifiedApprovedAt ? Promise.resolve(null) : unifiedQueueFast(viewerId, filters),
-		designSentAtFor(project.id, submission.phase),
-		slackNameOf(review.reviewer),
-		unifiedNotesFor(review.id, viewerId),
-	])
+	const [generated, options, problem, queue, designSentAt, reviewerSlackName, notes, hackatimeBanned] =
+		await Promise.all([
+			approvalJustification(review).then(justification =>
+				generatedValues({
+					frozenApprovedHours: review.frozenApprovedHours,
+					justification,
+					phase: submission.phase,
+					themeProjectId: project.id,
+				}),
+			),
+			screenshotOptions(submission, project.githubRepo),
+			airtableProblem(project.id, submission.phase),
+			review.unifiedApprovedAt ? Promise.resolve(null) : unifiedQueueFast(viewerId, filters),
+			designSentAtFor(project.id, submission.phase),
+			slackNameOf(review.reviewer),
+			unifiedNotesFor(review.id, viewerId),
+			isHackatimeBanned(maker),
+		])
 	const overrides = parseUnifiedOverrides(review.unifiedOverrides)
 	const screenshots = overrides.screenshots ?? generated.screenshots
 	const pickable = [...new Set([...screenshots, ...generated.screenshots, ...options])]
@@ -128,6 +133,7 @@ export async function getUnifiedReview(
 			value: overrides.fields[key] ?? generated.fields[key],
 		})),
 		generatedScreenshots: generated.screenshots,
+		hackatimeBanned: hackatimeBanned === true,
 		id: review.id,
 		kind: submission.phase === Phase.DESIGN ? "design" : "build",
 		makerName: displayName(maker, "A maker"),
