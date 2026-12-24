@@ -361,7 +361,7 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 		await expect(previewCoinSwap(card.id, 1452)).rejects.toThrow("Only $14.51")
 
 		// Earlier tests deleted their card rows, which would leave their grants looking sent by hand.
-		grants.splice(0)
+		grants.length = 0
 		const sentBefore = created.length
 		const swapped = await swapCoinsForGrant(card.id, undefined, { email: null, id: userId })
 		expect(created.slice(sentBefore).map(c => c.amount_cents)).toEqual([1451])

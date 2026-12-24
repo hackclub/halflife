@@ -142,7 +142,8 @@ async function plan(client: DbOrTx, cardId: string, requestedCents: number | und
 	}
 }
 
-const toPreview = ({ existing: _existing, returned: _returned, title: _title, ...preview }: Plan): CoinSwapPreview => preview
+const toPreview = ({ existing: _existing, returned: _returned, title: _title, ...preview }: Plan): CoinSwapPreview =>
+	preview
 
 /** What a swap would send and take. Writes nothing. */
 export const previewCoinSwap = async (cardId: string, amountCents?: number): Promise<CoinSwapPreview> =>
