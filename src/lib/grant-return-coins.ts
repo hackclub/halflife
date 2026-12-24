@@ -153,6 +153,8 @@ export async function syncGrantReturnCoins(input: {
 		list.push(card)
 		byProject.set(card.themeProjectId, list)
 	}
+	// A grant issued before cards were tracked used the same cap, so its spend counts against a later tracked card's return.
+	const legacyByProject = Map.groupBy(input.legacy ?? [], copy => copy.themeProjectId)
 	const projectIds = [...byProject.keys()]
 	const projects =
 		projectIds.length === 0
@@ -265,6 +267,14 @@ export async function syncGrantReturnCoins(input: {
 			}
 			spent.push(value)
 		}
+		const legacySpent = legacySpentCents(legacyByProject.get(project.id) ?? [])
+		if (legacySpent === null) {
+			skip(
+				"An older grant for this design is still held on HCB, or its totals do not add up, so its spend is not known",
+			)
+			continue
+		}
+		spent.push(legacySpent)
 		if (unknown) {
 			skip("HCB could not say what a card for this design has spent yet")
 			continue
@@ -326,7 +336,9 @@ export async function syncGrantReturnCoins(input: {
 			result.coinsWritten += entry.amount
 		}
 	}
-	await paySyncLegacyReturns(input.legacy ?? [], input.dryRun, result)
+	// A design with a tracked return was settled above, on its spend across every grant.
+	const legacyOnly = (input.legacy ?? []).filter(copy => !byProject.has(copy.themeProjectId))
+	await paySyncLegacyReturns(legacyOnly, input.dryRun, result)
 	await refundReturnedTopUps(cards, input.heldRefunds ?? new Map<string, number>(), input.dryRun, result)
 
 	// A design paid more than its cap allows is coins minted twice: one card paid while another still spent against the
@@ -349,6 +361,8 @@ export async function syncGrantReturnCoins(input: {
 		if (!card.themeProjectId) continue
 		spendByProject.set(card.themeProjectId, (spendByProject.get(card.themeProjectId) ?? 0) + (card.spentCents ?? 0))
 	}
+	for (const id of projectIds)
+		spendByProject.set(id, (spendByProject.get(id) ?? 0) + (legacySpentCents(legacyByProject.get(id) ?? []) ?? 0))
 	for (const project of projects) {
 		const paid = paidByProject.get(project.id) ?? 0
 		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
@@ -357,6 +371,16 @@ export async function syncGrantReturnCoins(input: {
 		if (paid > most) result.overpaid.push({ over: paid - most, paid, themeProjectId: project.id, title: project.title })
 	}
 	return result
+}
+
+/** What a design's grants from before cards were tracked spent between them: HCB's amounts, which include every top-up, less what came back. Null while HCB still holds one, or when its totals do not add up. */
+function legacySpentCents(copies: readonly LegacyCopy[]): number | null {
+	let spentCents = 0
+	for (const { grantAmountCents, returnedCents } of copies) {
+		if (returnedCents === null || returnedCents > grantAmountCents) return null
+		spentCents += grantAmountCents - returnedCents
+	}
+	return spentCents
 }
 
 /** Written on every ledger row the legacy pass makes, so a row it wrote can be told from one another path wrote. */
@@ -454,9 +478,8 @@ async function paySyncLegacyReturns(
 			skip("This design has return coins from another path, so it is left for a person to check")
 			continue
 		}
-		// HCB's amount already includes every top-up, so spend is that less what came back, summed over every copy.
-		const spentCents = copies.reduce((sum, copy) => sum + copy.grantAmountCents - (copy.returnedCents ?? 0), 0)
-		if (copies.some(copy => (copy.returnedCents ?? 0) > copy.grantAmountCents) || spentCents < 0) {
+		const spentCents = legacySpentCents(copies)
+		if (spentCents === null) {
 			skip("HCB's totals for this design do not add up, so it is not paid")
 			continue
 		}
