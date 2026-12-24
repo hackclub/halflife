@@ -45,7 +45,7 @@ async function airtable(url: string | URL | Request, init?: RequestInit): Promis
 		const fields = rows.get(last)
 		return fields ? answer({ fields, id: last }) : answer({ error: "NOT_FOUND" }, 404)
 	}
-	if (mode === "down") return Promise.reject(new Error("connect timeout"))
+	if (mode === "down") throw new Error("connect timeout")
 	if (mode === "refusing") return answer({ error: { message: "no", type: "INVALID_VALUE_FOR_COLUMN" } }, 422)
 	const { records } = Body.parse(JSON.parse(typeof init.body === "string" ? init.body : "{}"))
 	const written = records.map(record => {

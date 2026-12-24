@@ -84,12 +84,12 @@ async function plan(client: DbOrTx, cardId: string, requestedCents: number | und
 		return refuse("This card was already reissued")
 	if (found?.status === HcbGrantCardStatus.AMBIGUOUS)
 		return refuse("An earlier attempt has no recorded outcome. Use Check HCB on its card first")
-	const live: HcbGrantCardStatus[] = [
+	const live = new Set<HcbGrantCardStatus>([
 		HcbGrantCardStatus.PENDING,
 		HcbGrantCardStatus.ISSUED,
 		HcbGrantCardStatus.AMBIGUOUS,
-	]
-	if (cards.some(card => card.id !== found?.id && !card.supersededAt && live.includes(card.status)))
+	])
+	if (cards.some(card => card.id !== found?.id && !card.supersededAt && live.has(card.status)))
 		return refuse("The project already has another card")
 
 	let spentCents = 0
@@ -142,7 +142,7 @@ async function plan(client: DbOrTx, cardId: string, requestedCents: number | und
 	}
 }
 
-const toPreview = ({ existing, returned, title, ...preview }: Plan): CoinSwapPreview => preview
+const toPreview = ({ existing: _existing, returned: _returned, title: _title, ...preview }: Plan): CoinSwapPreview => preview
 
 /** What a swap would send and take. Writes nothing. */
 export const previewCoinSwap = async (cardId: string, amountCents?: number): Promise<CoinSwapPreview> =>
