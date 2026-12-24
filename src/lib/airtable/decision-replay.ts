@@ -31,7 +31,7 @@ import { isRecord } from "@/lib/unknown"
 /**
  * Replays review decisions whose Airtable write failed (see `mirrorReviewDecision`).
  *
- * Loops emails the maker when a row's status changes, so a replay never repeats what failed: it reads where the phase stands now and what the row says now, under the row's write lock, and writes only when the row has yet to hear of a decision that still stands. Anything it cannot be sure of is left for a person on /admin/program.
+ * Loops emails the maker when a row's status changes, so a replay never repeats what failed: it reads where the phase stands now and what the row says now, under the row's write lock, and writes only when the row has yet to hear of a decision that still stands. The decision is read again just before the write, so one changed in the meantime is not sent. Anything it cannot be sure of is left for a person on /admin/program.
  */
 
 const DAY_MS = 86_400_000
@@ -153,9 +153,11 @@ async function standingDecision(themeProjectId: string, phase: Phase): Promise<S
 	return { held, note: phaseStatus === PhaseStatus.in_review ? "" : (comments ?? "").trim(), review, status }
 }
 
-/** What became of one outstanding decision. `refused` is counted towards giving up; `unavailable` is Airtable being down. */
+/** What became of one outstanding decision. `refused` is counted towards giving up; `unavailable` is Airtable being down; `superseded` is a decision changed while it was being sent, which stays outstanding. */
 type Outcome =
-	{ status: string; verdict: "replayed" | "settled" } | { detail: string; verdict: "refused" | "stuck" | "unavailable" }
+	| { status: string; verdict: "replayed" | "settled" }
+	| { verdict: "superseded" }
+	| { detail: string; verdict: "refused" | "stuck" | "unavailable" }
 
 const stuck = (detail: string): Outcome => ({ detail, verdict: "stuck" })
 
@@ -192,6 +194,7 @@ async function rowFor(themeProjectId: string, phase: Phase): Promise<AirtableRec
 }
 
 function written(result: DecisionWritten, status: string): Outcome {
+	if (result.reason === "superseded") return { verdict: "superseded" }
 	const failure = describeFailure(result)
 	if (!failure) return { status, verdict: "replayed" }
 	// The status landed and the email went with it, so another try could only send a second one.
@@ -205,6 +208,8 @@ async function replayUnderLock(item: OutstandingDecision, byHand: boolean, now: 
 	const standing = await standingDecision(themeProjectId, phase)
 	if (!standing) return { status: item.status, verdict: "settled" }
 	const { note, review, status } = standing
+	const stillStands = async (): Promise<boolean> =>
+		JSON.stringify(await standingDecision(themeProjectId, phase)) === JSON.stringify(standing)
 
 	// T2 writes an approval's row and refuses to finish without it, so only a later change to one can be outstanding, and the row may hold corrections made since.
 	if (status === YSWS_REVIEW_STATUS.approved)
@@ -229,11 +234,14 @@ async function replayUnderLock(item: OutstandingDecision, byHand: boolean, now: 
 			reason: review?.reason ?? null,
 			reviewerEmail: review?.reviewerEmail ?? null,
 		}
-		return written(await writeHeldApproval(themeProjectId, phase, held), status)
+		return written(await writeHeldApproval(themeProjectId, phase, held, stillStands), status)
 	}
 	if (status === YSWS_REVIEW_STATUS.pending) {
 		if (shown === status) return { status, verdict: "settled" }
-		return written(await writeReviewDecision(themeProjectId, phase, status, null, null, null, null), status)
+		return written(
+			await writeReviewDecision([themeProjectId, phase, status, null, null, null, null], stillStands),
+			status,
+		)
 	}
 
 	if (shown === status && cell(YSWS_SUBMISSION.fields.reviewerNotes) === note) return { status, verdict: "settled" }
@@ -243,13 +251,8 @@ async function replayUnderLock(item: OutstandingDecision, byHand: boolean, now: 
 		return stuck(`The decision is over ${REPLAY_WITHIN_DAYS} days old, so the maker is not emailed about it unasked`)
 	return written(
 		await writeReviewDecision(
-			themeProjectId,
-			phase,
-			status,
-			note || null,
-			review?.reviewerEmail ?? null,
-			null,
-			review?.reason ?? null,
+			[themeProjectId, phase, status, note || null, review?.reviewerEmail ?? null, null, review?.reason ?? null],
+			stillStands,
 		),
 		status,
 	)
@@ -266,7 +269,7 @@ async function replayDecision(item: OutstandingDecision, byHand: boolean, now: D
 		outcome = { detail: messageOf(err), verdict: refused ? "refused" : "unavailable" }
 	}
 	if ("status" in outcome) await markDecisionSettled(themeProjectId, phase, outcome.status)
-	else if (outcome.verdict !== "unavailable")
+	else if (outcome.verdict === "refused" || outcome.verdict === "stuck")
 		await recordMirrorFailure(themeProjectId, phase, item.status, outcome.detail, false, {
 			stuck: outcome.verdict === "stuck" || item.refusals + 1 >= MAX_REFUSALS,
 		})
@@ -289,7 +292,7 @@ export async function replayOutstandingDecisions(now = new Date()): Promise<Deci
 	for (const item of due) {
 		const { verdict } = await replayDecision(item, false, now)
 		if (verdict === "refused" || verdict === "unavailable") summary.failed++
-		else summary[verdict]++
+		else if (verdict !== "superseded") summary[verdict]++
 		outages = verdict === "unavailable" ? outages + 1 : 0
 		if (outages >= MAX_OUTAGES) break
 	}
