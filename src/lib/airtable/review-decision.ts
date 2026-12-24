@@ -182,7 +182,7 @@ async function wroteOverrideJustification(themeProjectId: string, phase: Phase):
  */
 export function syncReviewDecisionToYsws(...decision: DecisionWrite): Promise<DecisionWritten> {
 	// The same lock the hand-in write and the replay take, so a replay that read the state before this decision cannot land after it.
-	return withYswsWriteLock(decision[0], decision[1], () => writeReviewDecision(...decision))
+	return withYswsWriteLock(decision[0], decision[1], () => writeReviewDecision(decision))
 }
 
 export type DecisionWrite = [
@@ -203,9 +203,14 @@ export interface DecisionWritten {
 	updated: boolean
 }
 
+/** Asked just before a row is written, for a caller whose decision was read before the slow work of building it. False writes nothing. */
+export type StillStands = () => Promise<boolean>
+
+const SUPERSEDED: DecisionWritten = { reason: "superseded", updated: false }
+
 /** `syncReviewDecisionToYsws` for a caller already holding the write lock. */
 export async function writeReviewDecision(
-	...[
+	[
 		themeProjectId,
 		phase,
 		status,
@@ -214,7 +219,8 @@ export async function writeReviewDecision(
 		deflationReason,
 		justificationNotes,
 		overrideJustification,
-	]: DecisionWrite
+	]: DecisionWrite,
+	stillStands?: StillStands,
 ): Promise<DecisionWritten> {
 	const settings = await getProgramSettings()
 	if (!settings.airtableSyncEnabled) return { reason: "sync_disabled", updated: false }
@@ -362,6 +368,7 @@ export async function writeReviewDecision(
 		...overrideJustificationFields,
 		...addressFields,
 	}
+	if (stillStands && !(await stillStands())) return SUPERSEDED
 	const moved = await updateYswsRecord(recordId, complete)
 	if (moved.ok) return { updated: true }
 
@@ -509,11 +516,13 @@ export async function writeHeldApproval(
 	themeProjectId: string,
 	phase: Phase,
 	decision?: HeldDecision,
+	stillStands?: StillStands,
 ): Promise<DecisionWritten> {
 	const recordId = await lastRecordId(themeProjectId, phase)
 	if (!recordId) return { reason: "no_row", updated: false }
 	const statusField = { [fieldKey(YSWS_SUBMISSION.fields.reviewStatus)]: YSWS_REVIEW_STATUS.t1Approved }
 	const t1 = decision ? await heldDecisionColumns(themeProjectId, phase, recordId, decision) : {}
+	if (stillStands && !(await stillStands())) return SUPERSEDED
 	const moved = await updateYswsRecord(recordId, { ...statusField, ...t1 })
 	if (moved.ok) return { updated: true }
 	if (Object.keys(t1).length === 0) return { reason: moved.reason, updated: false }

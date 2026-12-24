@@ -30,17 +30,22 @@ let rows = new Map<string, z.infer<typeof cells>>()
 let mode: "refusing" | "up" | "down" = "up"
 /** Every status a row moved to, which is what Loops would email about. */
 let statuses: unknown[] = []
+/** Runs once, during the next read of a row: a change landing while a replay is being built. */
+let duringRead: (() => Promise<unknown>) | null = null
 
 const answer = (body: unknown, status = 200) => Promise.resolve(Response.json(body, { status }))
 
-function airtable(url: string | URL | Request, init?: RequestInit): Promise<Response> {
+async function airtable(url: string | URL | Request, init?: RequestInit): Promise<Response> {
 	const last = new URL(String(url instanceof Request ? url.url : url)).pathname.split("/").at(-1) ?? ""
 	if (init?.method !== "PATCH" && init?.method !== "POST") {
 		if (!last.startsWith("rec")) return answer({ records: [] })
+		const change = duringRead
+		duringRead = null
+		await change?.()
 		const fields = rows.get(last)
 		return fields ? answer({ fields, id: last }) : answer({ error: "NOT_FOUND" }, 404)
 	}
-	if (mode === "down") return Promise.reject(new Error("connect timeout"))
+	if (mode === "down") throw new Error("connect timeout")
 	if (mode === "refusing") return answer({ error: { message: "no", type: "INVALID_VALUE_FOR_COLUMN" } }, 422)
 	const { records } = Body.parse(JSON.parse(typeof init.body === "string" ? init.body : "{}"))
 	const written = records.map(record => {
@@ -97,6 +102,7 @@ describe.skipIf(!scratch)("replaying a decision Airtable missed", () => {
 		rows = new Map()
 		statuses = []
 		mode = "up"
+		duringRead = null
 		await db.orm.public.ThemeProject.where(row => row.id.isNotNull()).deleteAll()
 		await db.orm.public.AuditLog.where(row => row.id.isNotNull()).deleteAll()
 		await db.orm.public.User.where(row => row.id.isNotNull()).deleteAll()
@@ -161,6 +167,18 @@ describe.skipIf(!scratch)("replaying a decision Airtable missed", () => {
 		mode = "up"
 		expect(await replayOutstandingDecisions()).toMatchObject({ settled: 1 })
 		expect(statuses).toEqual([])
+	})
+
+	test("a decision reversed while it is being replayed is not sent", async () => {
+		await rowIs(pending)
+		await decide(ReviewResult.RETURNED, PhaseStatus.update_requested, "Add a schematic")
+		mode = "refusing"
+		await mirrorReturn("Add a schematic")
+		mode = "up"
+		duringRead = () => setPhase(PhaseStatus.rejected, "Not a lamp")
+		expect(await replayOutstandingDecisions()).toEqual({ failed: 0, replayed: 0, settled: 0, stuck: 0 })
+		expect(statuses).toEqual([])
+		expect(await findOutstandingDecisions()).toMatchObject([{ refusals: 0, stuck: false }])
 	})
 
 	test("an approval held for T2 never reads as approved", async () => {

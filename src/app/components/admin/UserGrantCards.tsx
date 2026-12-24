@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { CoinSwapForm } from "@/app/components/admin/CoinSwapForm"
 import { UnsettledTopUpNote } from "@/app/components/admin/UnsettledTopUpNote"
 import { Badge, EmptyState, Panel, Table } from "@/app/components/ui"
 import { formatUtcDateTime } from "@/lib/deadline"
@@ -43,7 +44,7 @@ export function UserGrantCards({
 	cards,
 	userId,
 }: Readonly<{
-	/** Whether the viewer may settle an unsettled top-up. */
+	/** Whether the viewer may settle an unsettled top-up, or swap a returned card's coins for a new grant. */
 	canSettle: boolean
 	cards: GrantCards
 	userId: string
@@ -120,6 +121,7 @@ function ProjectRow({
 					<UnsettledTopUpNote canSettle={canSettle} cardId={card.id} topUp={card.unsettledTopUp} />
 				) : null}
 				{card.returnedAt ? <div className="hl-hint">Returned {when(card.returnedAt, card.createdAt)}</div> : null}
+				{canSettle && card.status === "RETURNED" && card.phase === "DESIGN" ? <CoinSwapForm cardId={card.id} /> : null}
 			</td>
 			<td>
 				<GrantLink id={card.hcbCardGrantId} />

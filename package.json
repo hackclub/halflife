@@ -90,7 +90,7 @@
 		"zod": "^4.6.7"
 	},
 	"dependencies": {
-		"@anthropic-ai/sdk": "^1.23.0",
+		"@anthropic-ai/sdk": "^1.24.0",
 		"@better-auth/cimd": "1.7.31",
 		"@better-auth/kysely-adapter": "1.7.31",
 		"@better-auth/mcp": "1.7.31",
@@ -107,7 +107,7 @@
 		"@tracespace/parser": "5.0.0-alpha.0",
 		"better-auth": "1.7.31",
 		"clipper2-ts": "3.0.1",
-		"dompurify": "3.5.1",
+		"dompurify": "3.5.2",
 		"dxf-viewer": "1.0.51",
 		"fflate": "^0.8.4",
 		"fzstd": "0.1.1",
@@ -127,7 +127,7 @@
 		"react-dom": "^19.3.1",
 		"server-only": "^0.0.1",
 		"sharp": "^0.35.6",
-		"three": "0.187.0",
+		"three": "0.188.0",
 		"three-mesh-bvh": "0.10.1",
 		"zod": "^4.6.7"
 	},
@@ -141,10 +141,10 @@
 		"@types/qrcode": "^1.5.6",
 		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
-		"@types/three": "0.187.0",
+		"@types/three": "0.188.0",
 		"babel-plugin-react-compiler": "1.0.0",
 		"bun-types": "^1.5.0",
-		"oxlint": "^1.98.0",
+		"oxlint": "^1.99.0",
 		"oxlint-tsgolint": "^7.1.2000",
 		"tailwindcss": "^4.3.5",
 		"typescript": "~7.1.2"

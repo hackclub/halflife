@@ -142,6 +142,8 @@ export const adminProgramRouter = {
 		.input(phaseBodySchema.extend({ id: cuid }).strict())
 		.handler(async ({ context, input }) => {
 			const outcome = await replayDecisionByHand(input.id, input.phase)
+			if (outcome?.verdict === "superseded")
+				throw new HttpError("CONFLICT", "The decision changed while it was being sent, so nothing was sent. Try again")
 			if (outcome && "detail" in outcome)
 				throw new HttpError("UNAVAILABLE", `Airtable did not take the decision: ${outcome.detail}`)
 			await logGateAudit(context.gate, {
