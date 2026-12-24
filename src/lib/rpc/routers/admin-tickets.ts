@@ -3,9 +3,15 @@ import { z } from "zod"
 import { AuditAction } from "@/lib/audit"
 import { HttpError } from "@/lib/errors"
 import { STALE_AFTER_DAYS } from "@/lib/help-ticket-close"
-import { paginationQuery } from "@/lib/pagination"
+import { MAX_LIMIT, paginationQuery } from "@/lib/pagination"
 import { hasRole, Permission, Role } from "@/lib/permissions"
-import { type HelpTicketRow, listHelpTickets as listTicketRows } from "@/lib/queries/admin-tickets"
+import {
+	countHelpTickets,
+	findHelpTickets,
+	type HelpTicketRow,
+	listHelpTickets as listTicketRows,
+} from "@/lib/queries/admin-tickets"
+import { slackThreadUrl } from "@/lib/routes"
 import { logGateAudit } from "@/lib/rpc/router-helpers"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { closeHelpTicketAsStaff, closeStaleHelpTickets } from "@/lib/site/ticket-close"
@@ -19,6 +25,9 @@ const manageTickets = writePermissionProcedure(Permission.MANAGE_USERS)
 const viewTickets = permissionProcedure(Permission.VIEW_USERS)
 
 const helpTicketsListQuery = paginationQuery.extend({
+	helpTs: z.array(z.string().min(1)).min(1).max(MAX_LIMIT).optional(),
+	order: z.enum(["newest", "oldest"]).optional(),
+	since: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional(),
 	status: z.enum(["all", "closed", "open"]).default("open"),
 })
 
@@ -35,6 +44,7 @@ function toTicketJson(ticket: HelpTicketRow, includePii: boolean) {
 		helpTs: ticket.helpTs,
 		id: ticket.id,
 		resolvedAt: ticket.resolvedAt?.toISOString() ?? null,
+		threadUrl: slackThreadUrl(ticket.helpChannel, ticket.helpTs),
 	}
 }
 
@@ -81,22 +91,46 @@ export const adminTicketsRouter = {
 		return { closed: closed.length }
 	}),
 	/**
-	 * One page of help tickets, as the admin tickets page lists them. Open tickets come oldest first, so the longest-waiting question leads; closed ones most recently closed first.
+	 * One page of help tickets, as the admin tickets page lists them, or the named ones when `helpTs` is given. Open tickets come oldest first unless asked otherwise, so the longest-waiting question leads.
 	 */
 	listHelpTickets: viewTickets
 		.meta(
 			mcp.tool({
 				annotations: { readOnlyHint: true },
 				description:
-					"List help tickets (participant questions asked in Slack). status: open (default, oldest first), closed (most recently closed first), or all. Each item has the asker and, where set, who closed it and why. Pass nextCursor back as cursor for the next page.",
+					"List or look up help tickets (participant questions asked in Slack). status: open (default), closed, or all. order: oldest or newest, by when asked (by when closed for status closed); default is oldest for open, newest otherwise. since: an ISO date or date-time (UTC), keeping only tickets asked at or after it. total counts every ticket matching status and since, across all pages. Pass nextCursor back as cursor, with the same other inputs, for the next page. To check particular tickets, pass helpTs (up to 100 Slack message timestamps): every other input is ignored, items holds those found, open or closed, and lookup says open, closed or not_found for each. Each item has the asker, a threadUrl and, where set, who closed it and why.",
 			}),
 		)
 		.input(helpTicketsListQuery)
 		.handler(async ({ context, input }) => {
-			const { cursor, limit, status } = input
+			const { cursor, helpTs, limit, order, since, status } = input
 			const { roles } = context.gate
 			const includePii = hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR)
-			const page = await listTicketRows(status, { cursor, limit })
-			return { items: page.items.map(ticket => toTicketJson(ticket, includePii)), nextCursor: page.nextCursor }
+			const toJson = (ticket: HelpTicketRow) => toTicketJson(ticket, includePii)
+
+			if (helpTs) {
+				const found = await findHelpTickets(helpTs)
+				return {
+					items: found.map(toJson),
+					lookup: helpTs.map(ts => {
+						const ticket = found.find(row => row.helpTs === ts)
+						if (!ticket) return { helpTs: ts, state: "not_found" }
+						return { helpTs: ts, state: ticket.resolvedAt ? "closed" : "open" }
+					}),
+					nextCursor: null,
+					total: found.length,
+				}
+			}
+
+			const sinceDate = since ? new Date(since) : undefined
+			const [page, counts] = await Promise.all([
+				listTicketRows(status, { cursor, limit, order, since: sinceDate }),
+				countHelpTickets(sinceDate),
+			])
+			return {
+				items: page.items.map(toJson),
+				nextCursor: page.nextCursor,
+				total: status === "all" ? counts.open + counts.closed : counts[status],
+			}
 		}),
 }

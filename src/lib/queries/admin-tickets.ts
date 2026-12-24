@@ -10,6 +10,13 @@ import { DAY_MS, formatDbTimestamp, parseDbTimestamp, parseNullableTimestamp } f
 /** Which tickets a list shows: still waiting, answered, or both. */
 export type HelpTicketState = "all" | "closed" | "open"
 
+/** Which end of a list comes first, by when the ticket was opened, or by when it closed in the closed list. */
+export type HelpTicketOrder = "newest" | "oldest"
+
+/** The order a list runs in when none is asked for: the open queue leads with the longest wait, the rest with the latest. */
+export const defaultHelpTicketOrder = (state: HelpTicketState): HelpTicketOrder =>
+	state === "open" ? "oldest" : "newest"
+
 /** The account behind a Slack ID, when one is on file. */
 export interface HelpTicketPerson {
 	id: string
@@ -42,19 +49,8 @@ async function peopleBySlackId(slackIds: readonly string[]): Promise<Map<string,
 	)
 }
 
-/**
- * The help tickets in one state, with the asker and closer named where an account holds their Slack ID.
- *
- * Open tickets run oldest first, so the longest-waiting question sits at the top of the queue; closed ones run most recently closed first, so a ticket just answered is the first thing seen. All runs newest first. Cursor-paged on whichever column orders the list, like the reports queue.
- */
-export async function listHelpTickets(
-	state: HelpTicketState,
-	opts: { cursor?: string; limit?: number } = {},
-): Promise<{ items: HelpTicketRow[]; nextCursor: string | null }> {
-	const limit = opts.limit ?? 50
-	const position = readCursor(opts.cursor)
-
-	let filtered = db.orm.public.HelpTicket.select(
+const ticketRows = () =>
+	db.orm.public.HelpTicket.select(
 		"authorSlackId",
 		"closeReason",
 		"createdAt",
@@ -64,15 +60,60 @@ export async function listHelpTickets(
 		"resolvedAt",
 		"resolvedBy",
 	)
+
+type StoredTicket = Awaited<ReturnType<ReturnType<typeof ticketRows>["all"]>>[number]
+
+/** Stored rows as the lists show them, with every asker and closer named in one read. */
+async function toTicketRows(rows: readonly StoredTicket[]): Promise<HelpTicketRow[]> {
+	const people = await peopleBySlackId([
+		...rows.map(row => row.authorSlackId),
+		...rows.flatMap(row => (row.resolvedBy ? [row.resolvedBy] : [])),
+	])
+	return rows.map(row => ({
+		author: people.get(row.authorSlackId) ?? null,
+		authorSlackId: row.authorSlackId,
+		closedBy: row.resolvedBy ? (people.get(row.resolvedBy) ?? null) : null,
+		closedBySlackId: row.resolvedBy,
+		closeReason: row.closeReason,
+		createdAt: parseDbTimestamp(row.createdAt),
+		helpChannel: row.helpChannel,
+		helpTs: row.helpTs,
+		id: row.id,
+		resolvedAt: parseNullableTimestamp(row.resolvedAt),
+	}))
+}
+
+/**
+ * The help tickets in one state, with the asker and closer named where an account holds their Slack ID.
+ *
+ * Unless `order` says otherwise, open tickets run oldest first, so the longest-waiting question sits at the top of the queue; closed ones run most recently closed first, so a ticket just answered is the first thing seen. All runs newest first. `since` keeps only tickets opened at or after it. Cursor-paged on whichever column orders the list, like the reports queue.
+ */
+export async function listHelpTickets(
+	state: HelpTicketState,
+	opts: { cursor?: string; limit?: number; order?: HelpTicketOrder; since?: Date } = {},
+): Promise<{ items: HelpTicketRow[]; nextCursor: string | null }> {
+	const limit = opts.limit ?? 50
+	const position = readCursor(opts.cursor)
+	const ascending = (opts.order ?? defaultHelpTicketOrder(state)) === "oldest"
+
+	let filtered = ticketRows()
 	if (state === "open") filtered = filtered.where(ticket => ticket.resolvedAt.isNull())
 	if (state === "closed") filtered = filtered.where(ticket => ticket.resolvedAt.isNotNull())
+	if (opts.since) {
+		const sinceText = formatDbTimestamp(opts.since)
+		filtered = filtered.where(ticket => ticket.createdAt.gte(sinceText))
+	}
 
 	const ordered =
-		state === "open"
-			? filtered.orderBy([ticket => ticket.createdAt.asc(), ticket => ticket.id.asc()])
-			: state === "closed"
-				? filtered.orderBy([ticket => ticket.resolvedAt.desc(), ticket => ticket.id.desc()])
-				: filtered.orderBy([ticket => ticket.createdAt.desc(), ticket => ticket.id.desc()])
+		state === "closed"
+			? filtered.orderBy([
+					ticket => (ascending ? ticket.resolvedAt.asc() : ticket.resolvedAt.desc()),
+					ticket => (ascending ? ticket.id.asc() : ticket.id.desc()),
+				])
+			: filtered.orderBy([
+					ticket => (ascending ? ticket.createdAt.asc() : ticket.createdAt.desc()),
+					ticket => (ascending ? ticket.id.asc() : ticket.id.desc()),
+				])
 
 	// A cursor that has been hand-edited starts the list again rather than failing: a mistyped link is not a server error.
 	const paged = position?.at
@@ -82,30 +123,22 @@ export async function listHelpTickets(
 		: ordered
 	const rows = await paged.limit(limit + 1).all()
 
-	const people = await peopleBySlackId([
-		...rows.map(row => row.authorSlackId),
-		...rows.flatMap(row => (row.resolvedBy ? [row.resolvedBy] : [])),
-	])
 	const page = pageResult(rows, limit, {
 		at: row => (state === "closed" ? parseNullableTimestamp(row.resolvedAt) : parseDbTimestamp(row.createdAt)),
 		column: state === "closed" ? "resolvedAt" : "createdAt",
-		direction: state === "open" ? "asc" : "desc",
+		direction: ascending ? "asc" : "desc",
 	})
-	return {
-		items: page.items.map(row => ({
-			author: people.get(row.authorSlackId) ?? null,
-			authorSlackId: row.authorSlackId,
-			closedBy: row.resolvedBy ? (people.get(row.resolvedBy) ?? null) : null,
-			closedBySlackId: row.resolvedBy,
-			closeReason: row.closeReason,
-			createdAt: parseDbTimestamp(row.createdAt),
-			helpChannel: row.helpChannel,
-			helpTs: row.helpTs,
-			id: row.id,
-			resolvedAt: parseNullableTimestamp(row.resolvedAt),
-		})),
-		nextCursor: page.nextCursor,
-	}
+	return { items: await toTicketRows(page.items), nextCursor: page.nextCursor }
+}
+
+/** The tickets with these message timestamps, open or closed, newest first. A timestamp with no ticket is absent. */
+export async function findHelpTickets(helpTs: readonly string[]): Promise<HelpTicketRow[]> {
+	if (helpTs.length === 0) return []
+	const rows = await ticketRows()
+		.where(ticket => ticket.helpTs.in([...helpTs]))
+		.orderBy([ticket => ticket.createdAt.desc(), ticket => ticket.id.desc()])
+		.all()
+	return toTicketRows(rows)
 }
 
 /**
