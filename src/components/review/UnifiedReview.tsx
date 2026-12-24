@@ -399,7 +399,7 @@ function UnifiedReviewInner({
 								) : null}
 								{detail.hackatimeBanned ? (
 									<p className="field__error" role="alert">
-										This maker is banned on Hackatime, so this can't be sent to Unified.
+										This maker is banned on Hackatime, so this can&rsquo;t be sent to Unified.
 									</p>
 								) : null}
 								{detail.airtableProblem ? (
