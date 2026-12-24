@@ -5,9 +5,10 @@ import { z } from "zod"
 import { AuditAction } from "@/lib/audit"
 import { HcbGrantCardBatchStatus, HcbGrantCardStatus, LedgerKind, PhaseStatus, Theme } from "@/lib/enums"
 import { reissueRefundedCards } from "@/lib/grant-card-reissue"
+import { previewCoinSwap, swapCoinsForGrant } from "@/lib/grant-card-swap"
 import { syncGrantReturnCoins } from "@/lib/grant-return-coins"
 import { syncBufferTopUps } from "@/lib/hcb-buffer-topups"
-import { HCB_SYSTEM_USER_ID } from "@/lib/hcb-disbursements"
+import { HCB_SYSTEM_USER_ID, MAKER_RETURN_STATUS } from "@/lib/hcb-disbursements"
 import db from "@/lib/prisma8"
 
 /**
@@ -320,5 +321,62 @@ describe.skipIf(!scratch)("reissuing a refunded grant card", () => {
 		expect(await topUpCoins()).toBe(-12)
 		await db.orm.public.LedgerEntry.where({ themeProjectId: toppedId }).deleteAll()
 		await db.orm.public.ThemeProject.where({ id: toppedId }).deleteFirst()
+	})
+
+	test("a returned card's coins are swapped back for a new grant, and paid again when it comes back", async () => {
+		const swapId = `${projectId}-swap`
+		await db.orm.public.ThemeProject.create({
+			designStatus: PhaseStatus.approved,
+			grantUsd: 30,
+			id: swapId,
+			theme: Theme.DISPLAYS,
+			tier: 1,
+			title: "Swap test",
+			userId,
+		})
+		const batch = await db.orm.public.HcbGrantCardBatch.create({
+			fingerprint: `${suffix}-swap`,
+			status: HcbGrantCardBatchStatus.COMPLETED,
+			totalCents: 2000,
+		})
+		const card = await db.orm.public.HcbGrantCard.create({
+			amountCents: 2000,
+			batchId: batch.id,
+			email,
+			hcbCardGrantId: `cdg_swap${suffix}`,
+			hcbStatus: MAKER_RETURN_STATUS,
+			purpose: "Half Life parts",
+			spentCents: 1549,
+			status: HcbGrantCardStatus.RETURNED,
+			themeProjectId: swapId,
+			userId,
+		})
+		const coins = async (): Promise<number> =>
+			(await db.orm.public.LedgerEntry.where({ themeProjectId: swapId }).all()).reduce((sum, r) => sum + r.amount, 0)
+		await run()
+		expect(await coins()).toBe(14)
+
+		expect(await previewCoinSwap(card.id)).toMatchObject({ amountCents: 1451, coinsToTake: 14, spentCents: 1549 })
+		expect(await previewCoinSwap(card.id, 500)).toMatchObject({ amountCents: 500, coinsToTake: 5 })
+		await expect(previewCoinSwap(card.id, 1452)).rejects.toThrow("Only $14.51")
+
+		// Earlier tests deleted their card rows, which would leave their grants looking sent by hand.
+		grants.splice(0)
+		const sentBefore = created.length
+		const swapped = await swapCoinsForGrant(card.id, undefined, { email: null, id: userId })
+		expect(created.slice(sentBefore).map(c => c.amount_cents)).toEqual([1451])
+		await run()
+		expect(await coins()).toBe(0)
+		await expect(swapCoinsForGrant(card.id, undefined, { email: null, id: userId })).rejects.toThrow()
+
+		await db.orm.public.HcbGrantCard.where({ id: swapped.cardId }).updateFirst({
+			hcbStatus: MAKER_RETURN_STATUS,
+			spentCents: 0,
+			status: HcbGrantCardStatus.RETURNED,
+		})
+		await syncGrantReturnCoins({ dryRun: false })
+		expect(await coins()).toBe(14)
+		await db.orm.public.LedgerEntry.where({ themeProjectId: swapId }).deleteAll()
+		await db.orm.public.ThemeProject.where({ id: swapId }).deleteFirst()
 	})
 })

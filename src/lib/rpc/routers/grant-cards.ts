@@ -6,6 +6,7 @@ import { createGrantCardBatch } from "@/lib/grant-card-batch"
 import { createGrantCardExportBatch } from "@/lib/grant-card-export"
 import { findMakerGrantCards } from "@/lib/grant-card-lookup"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
+import { previewCoinSwap, swapCoinsForGrant } from "@/lib/grant-card-swap"
 import { issuedCardForProject, previewGrantCardTopUp, topUpGrantCard } from "@/lib/grant-card-topup"
 import { settleOpenTopUp } from "@/lib/open-top-up-settle"
 import { Permission } from "@/lib/permissions"
@@ -26,6 +27,9 @@ const manageCreditRead = permissionProcedure(Permission.MANAGE_CREDIT)
 
 /** A top-up amount in cents. The ceiling is no sort of policy, only a guard against a stray zero moving a thousand dollars. */
 const topUpAmount = z.object({ amountCents: z.number().int().min(1).max(100_000) })
+
+/** A returned card, and how much of what was left to send it again: all of it when unnamed. */
+const coinSwap = z.object({ amountCents: z.number().int().min(100).max(100_000).optional(), id: cuid }).strict()
 
 /** A top-up that names the project rather than the card. `cardId` is only needed when the project has several issued cards. */
 const projectTopUpTarget = z.object({ cardId: cuid.optional(), projectId: cuid }).strict()
@@ -89,6 +93,18 @@ export const grantCardsRouter = {
 		.input(idInput.and(topUpAmount))
 		.handler(({ input }) => previewGrantCardTopUp(input.id, input.amountCents)),
 
+	/** What swapping a returned card's coins for a new grant would send and take. Writes nothing. */
+	previewCoinSwap: manageCreditRead
+		.meta(
+			mcp.tool({
+				annotations: { readOnlyHint: true },
+				description:
+					"Preview swapping a returned design grant card's return coins back for a new HCB grant: what was spent, what is left of the grant, how much would be sent and how many coins taken. id is the returned card's id (from findMakerCards). Read-only.",
+			}),
+		)
+		.input(coinSwap)
+		.handler(({ input }) => previewCoinSwap(input.id, input.amountCents)),
+
 	/**
 	 * What a top-up on a project would cost, read from the project's own issued card: the same preview as `previewCardTopUp`, without the card id. The response names the card it priced.
 	 */
@@ -129,6 +145,20 @@ export const grantCardsRouter = {
 		.input(z.object({ cardId: cuid, landed: z.boolean() }).strict())
 		.handler(({ context, input }) =>
 			settleOpenTopUp(input.cardId, input.landed, { email: context.gate.user.email, id: context.gate.user.id }),
+		),
+
+	/** Take back the coins paid for a returned card and send that money again as a new, tracked grant. */
+	swapCoinsForGrant: manageCredit
+		.meta(
+			mcp.tool({
+				annotations: { destructiveHint: true },
+				description:
+					"Reissue a returned design grant card: take back the coins the maker was paid for it and send a new HCB grant, for example to pay for a reprint. Sends everything left of the grant unless amountCents names less, and takes the matching coins at $1 per coin. Money already spent is never sent again. The new card is tracked, so its unspent part is paid as coins if returned. Use this instead of creating a grant by hand on HCB. Preview with previewCoinSwap first.",
+			}),
+		)
+		.input(coinSwap)
+		.handler(({ context, input }) =>
+			swapCoinsForGrant(input.id, input.amountCents, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
 
 	/**

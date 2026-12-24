@@ -1,4 +1,6 @@
 import "server-only"
+import { and, type ModelAccessor, or } from "@prisma/orm-postgres/orm-client"
+import type { Contract } from "@/app/generated/prisma8/contract.d"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantReturnCapUsd } from "@/lib/grant-card-policy"
@@ -70,6 +72,17 @@ export function projectsWithIssuedSibling(
 	}
 	return projects
 }
+
+/**
+ * A card that can still spend the cap: an issued one, or one being sent in place of a returned card, whose coins may already have been taken back for it.
+ */
+type CardFields = ModelAccessor<Contract, "HcbGrantCard", "public">
+
+const outstanding = (card: CardFields) =>
+	or(
+		card.status.eq(HcbGrantCardStatus.ISSUED),
+		and(card.reissueOfId.isNotNull(), card.status.in([HcbGrantCardStatus.PENDING, HcbGrantCardStatus.AMBIGUOUS])),
+	)
 
 export interface GrantReturnCoinsResult {
 	/** Total coins written across those designs in this run. */
@@ -171,9 +184,10 @@ export async function syncGrantReturnCoins(input: {
 	const issuedSiblingRows =
 		projectIds.length === 0
 			? []
-			: await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN, status: HcbGrantCardStatus.ISSUED })
+			: await db.orm.public.HcbGrantCard.where({ phase: Phase.DESIGN })
 					.where(card => card.supersededAt.isNull())
 					.where(card => card.themeProjectId.in(projectIds))
+					.where(card => outstanding(card))
 					.select("id", "themeProjectId")
 					.all()
 	const issuedSiblingProjects = projectsWithIssuedSibling(issuedSiblingRows, new Set(pendingById.keys()))
@@ -291,10 +305,10 @@ export async function syncGrantReturnCoins(input: {
 			// A sibling issued since the outside read can still spend against the same cap.
 			const sibling = await tx.orm.public.HcbGrantCard.where({
 				phase: Phase.DESIGN,
-				status: HcbGrantCardStatus.ISSUED,
 				themeProjectId: project.id,
 			})
 				.where(card => card.supersededAt.isNull())
+				.where(card => outstanding(card))
 				.select("id")
 				.first()
 			if (sibling) return { entry: null }

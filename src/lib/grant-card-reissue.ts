@@ -20,7 +20,7 @@ import {
 import { grantReturnCoins } from "@/lib/grant-return-coins"
 import { refundPaidAsTopUpCoins } from "@/lib/grant-return-topups"
 import { isIdentityVerified } from "@/lib/hca-profile"
-import { createCardGrant, type HcbCardGrantSummary, listOrganizationCardGrants } from "@/lib/hcb"
+import { createCardGrant, type HcbCardGrantSummary, isHcbRefusal, listOrganizationCardGrants } from "@/lib/hcb"
 import type { SweptRefund } from "@/lib/hcb-buffer-topups"
 import { bareGrantId } from "@/lib/hcb-grant-url"
 import { payoutBlockReason } from "@/lib/moderation"
@@ -58,7 +58,7 @@ const findProject = (id: string) =>
 		.include("user", user => user.select("bannedAt", "fraudFlagged", "id", "suspendedUntil"))
 		.first()
 
-type CardRow = NonNullable<Awaited<ReturnType<typeof findCard>>>
+export type CardRow = NonNullable<Awaited<ReturnType<typeof findCard>>>
 type Project = NonNullable<Awaited<ReturnType<typeof findProject>>>
 
 /** A reissue row in one of these states is finished, or is waiting for a person. */
@@ -118,7 +118,7 @@ async function blockedReason(project: Project, returned: CardRow, refund: SweptR
 }
 
 /** The row for this reissue, claimed for one attempt, with when the previous attempt started. Null when another run holds it. */
-async function claimRow(
+export async function claimRow(
 	returned: CardRow,
 	amountCents: number,
 	existing: CardRow | null,
@@ -173,10 +173,17 @@ async function recordIssued(row: CardRow, grant: HcbCardGrantSummary): Promise<v
 	await notifyFundingIssued({ amountCents: row.amountCents, phase: row.phase, themeProjectId: row.themeProjectId })
 }
 
+export interface UnsentCard {
+	/** True when HCB may hold the grant anyway, so nothing may be given back for it. */
+	mayHaveLanded: boolean
+	reason: string
+}
+
 /** Sends the claimed row's card, after checking that an earlier attempt did not already. Returns why not, or null. */
-async function sendCard(row: CardRow, attemptedAt: string | null, title: string): Promise<string | null> {
+export async function sendCard(row: CardRow, attemptedAt: string | null, title: string): Promise<UnsentCard | null> {
 	const list = await listOrganizationCardGrants()
-	if (list.kind === "unreadable") return "HCB's card grant list could not be read"
+	if (list.kind === "unreadable")
+		return { mayHaveLanded: attemptedAt !== null, reason: "HCB's card grant list could not be read" }
 	const email = row.email.trim().toLowerCase()
 	const purpose = row.purpose ?? grantCardPurpose()
 	if (attemptedAt !== null) {
@@ -193,7 +200,7 @@ async function sendCard(row: CardRow, attemptedAt: string | null, title: string)
 		if (earlier.kind !== "absent") {
 			const reason = "The earlier attempt may have created a grant. Check HCB before retrying"
 			await markAmbiguous(row.id, reason)
-			return reason
+			return { mayHaveLanded: true, reason }
 		}
 	}
 	// A card a person already sent by hand has no row here.
@@ -205,7 +212,7 @@ async function sendCard(row: CardRow, attemptedAt: string | null, title: string)
 	if (byHand) {
 		const reason = "HCB already holds an active grant for this maker that the site did not issue"
 		await markFailed(row.id, reason)
-		return reason
+		return { mayHaveLanded: false, reason }
 	}
 	try {
 		const grant = await createCardGrant({
@@ -218,7 +225,7 @@ async function sendCard(row: CardRow, attemptedAt: string | null, title: string)
 		if (grant.amountCents !== row.amountCents || grant.email?.trim().toLowerCase() !== email) {
 			const reason = `HCB issued grant ${grant.id} with a different amount or owner. Check it on HCB`
 			await markAmbiguous(row.id, reason)
-			return reason
+			return { mayHaveLanded: true, reason }
 		}
 		await recordIssued(row, grant)
 		return null
@@ -226,7 +233,7 @@ async function sendCard(row: CardRow, attemptedAt: string | null, title: string)
 		// Left FAILED for the next run, which reads HCB before it sends again.
 		const reason = messageOf(err)
 		await markFailed(row.id, reason)
-		return reason
+		return { mayHaveLanded: !isHcbRefusal(err), reason }
 	}
 }
 
@@ -278,7 +285,7 @@ export async function reissueRefundedCards(input: {
 		const unsent = await sendCard(claim.row, claim.attemptedAt, project.title)
 		// Once sent, the new card's own row says where the refund went.
 		if (unsent === null) result.heldRefunds.delete(returned.id)
-		report(unsent)
+		report(unsent?.reason ?? null)
 		await refreshBatch(claim.row.batchId)
 	}
 	return result
