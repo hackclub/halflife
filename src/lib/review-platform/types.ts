@@ -414,6 +414,8 @@ export interface UnifiedReviewDetail {
 	designSentAt: string | null
 	fields: UnifiedField[]
 	generatedScreenshots: string[]
+	/** True when the maker is banned on Hackatime, which stops the send. False too when Hackatime gave no answer; the send asks again. */
+	hackatimeBanned: boolean
 	/** The approval's id (`SubmissionReview.id`), which the T2 address is keyed by. */
 	id: string
 	kind: ReviewKind

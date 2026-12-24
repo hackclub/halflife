@@ -24,6 +24,42 @@ export interface HackatimeFetch {
 	stale: boolean
 }
 
+const TrustFactorBody = z.object({ trust_level: z.string() })
+
+/** Whether one Hackatime account is banned, by its Hackatime or Slack id. Null when Hackatime gave no usable answer. */
+async function accountBanned(id: string): Promise<boolean | null> {
+	try {
+		const res = await fetchWithRetry(`${BASE}/api/v1/users/${encodeURIComponent(id)}/trust_factor`, {
+			cache: "no-store",
+			retries: 1,
+			timeoutMs: 5000,
+		})
+		// No Hackatime account, so nothing to ban.
+		if (res.status === 404) return false
+		if (!res.ok) return null
+		const parsed = TrustFactorBody.safeParse(await res.json())
+		// Hackatime calls a ban `red`. A merely suspected account reads as `blue`, like any other.
+		return parsed.success ? parsed.data.trust_level === "red" : null
+	} catch {
+		return null
+	}
+}
+
+/**
+ * Whether a maker is banned on Hackatime, or null when that could not be checked.
+ *
+ * Both ids are asked about, because a maker who never linked Hackatime here can still have an account under their Slack id.
+ */
+export async function isHackatimeBanned(user: {
+	hackatimeUserId: string | null
+	slackId: string | null
+}): Promise<boolean | null> {
+	const ids = [...new Set([user.hackatimeUserId, user.slackId].flatMap(id => (id ? [id] : [])))]
+	const answers = await Promise.all(ids.map(id => accountBanned(id)))
+	if (answers.includes(true)) return true
+	return answers.includes(null) ? null : false
+}
+
 /** The project list `GET /api/v1/users/:id/stats` returns, for the picker. */
 const StatsProjectsBody = z.object({
 	data: z
