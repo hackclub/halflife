@@ -13,7 +13,7 @@ import {
 	refreshBatch,
 	toOutcome,
 } from "@/lib/grant-card-state"
-import { returnCancelledTopUpCoins } from "@/lib/grant-return-coins"
+import { returnCancelledTopUpCoins } from "@/lib/grant-return-topups"
 import { absenceIsSettled, cancelCardGrant, listOrganizationCardGrants } from "@/lib/hcb"
 import { readSpendBeforeCancel, rereadSpendAfterCancel } from "@/lib/hcb-cancel-spend"
 import { refuseCancelOrRecordReturn } from "@/lib/hcb-grant-returns"
