@@ -30,6 +30,8 @@ const hcb = {
 	amountCents: 0,
 	id: "",
 	issuedCents: 0,
+	/** HCB answers, but not with the grant's disbursements. */
+	movementsHidden: false,
 	spentCents: 0,
 	topUpCents: 0,
 	topUpFails: false,
@@ -73,7 +75,7 @@ function answer(path: string, method: string): unknown {
 	}
 	if (grants) return hcb.id === "" ? [] : [grant]
 	// Once a top-up's answer is lost, HCB cannot say what landed either.
-	const disbursements = hcb.topUpFails && hcb.topUpTried ? null : movements()
+	const disbursements = hcb.movementsHidden || (hcb.topUpFails && hcb.topUpTried) ? null : movements()
 	return path.endsWith("/organizations/test")
 		? { balance_cents: 1_000_000, users: [{ id: "usr_RKt626g" }] }
 		: { ...grant, disbursements }
@@ -94,6 +96,7 @@ async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdRe
 	hcb.id = `cdg_${order.id}`
 	hcb.amountCents = totalCredits * 100
 	hcb.issuedCents = totalCredits * 100
+	hcb.movementsHidden = false
 	hcb.spentCents = 0
 	hcb.topUpFails = false
 	hcb.topUpTried = false
@@ -268,6 +271,19 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		hcb.spentCents = 2250
 		await cancelShopGrantCard(mostly.card.id, admin)
 		expect((await getBalances(db, userId)).total).toBe(mostly.charged + 7)
+	})
+
+	test("a retried cancel waits until HCB can say what the card was given, rather than keep the coins", async () => {
+		await seedCoins()
+		const { card, charged } = await toppedUpCard()
+		hcb.spentCents = 100
+		// An earlier try recorded the spend and got no further.
+		await db.orm.public.HcbShopGrantCard.where({ id: card.id }).updateFirst({ spentCents: 100 })
+		hcb.movementsHidden = true
+		expect(await cancelShopGrantCard(card.id, admin).catch(String)).toContain("could not list")
+		hcb.movementsHidden = false
+		await cancelShopGrantCard(card.id, admin)
+		expect((await getBalances(db, userId)).total).toBe(charged + 20)
 	})
 
 	test("money Printing Legion withdrew is spent, so its coins stay taken and the sweep does not send it again", async () => {

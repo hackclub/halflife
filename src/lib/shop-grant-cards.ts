@@ -460,12 +460,11 @@ export function cancelShopGrantCard(id: string, admin: Admin): Promise<ShopGrant
 	return withCardTopUpLock(id, () => cancelCard(id, admin))
 }
 
-/** Everything HCB ever put on a card, read only when its buyer paid for a top-up. Null when there is no need, or HCB did not say. */
+/** Everything HCB ever put on a card, read only when its buyer paid for a top-up. Null when there is no need, or HCB names no first amount. Throws when HCB cannot be read, because no later run gives back coins the cancel held. */
 async function grantedCentsIfToppedUp(card: { id: string; shopOrderId: string }, grantId: string) {
 	const topUps = (await loadPrizeTopUps(db, [card.shopOrderId])).get(card.id) ?? []
 	if (topUps.every(topUp => topUp.chargedCoins === 0)) return null
-	const read = await readGrantMovements(grantId).catch(() => null)
-	return read?.grantedCents ?? null
+	return (await readGrantMovements(grantId)).grantedCents
 }
 
 async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
