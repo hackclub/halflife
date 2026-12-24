@@ -107,6 +107,8 @@ export async function askClaude<T>({
 		if (timedOut) throw new Error("Claude took too long", { cause: err })
 		if (err instanceof Anthropic.APIConnectionError)
 			throw new ClaudeUnavailableError(`Claude can't be reached: ${preview(err.message, 200)}`)
+		// The proxy restarted partway through a reply it had already started, so what came back is not whole JSON.
+		if (err instanceof SyntaxError) throw new ClaudeUnavailableError("Claude's reply was cut off")
 		if (err instanceof Anthropic.APIError) {
 			const said = `${err.status ?? ""} ${preview(err.message, 300)}`.trim()
 			if (typeof err.status === "number" && UNAVAILABLE.has(err.status))
