@@ -2,14 +2,7 @@ import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
 import { avatarUrl } from "@/lib/avatar"
 import { DEFAULT_GOAL_ID } from "@/lib/config/printers"
-import {
-	DESIGN_WEEKS,
-	ONBOARDING_CHECKPOINT_ID,
-	scheduleForWeek,
-	THEMES,
-	TOTAL_WEEKS,
-	WARMUP_WEEK_ID,
-} from "@/lib/config/program"
+import { DESIGN_WEEKS, ONBOARDING_CHECKPOINT_ID, scheduleForWeek, THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
 import { getBalances } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
@@ -24,14 +17,11 @@ import {
 	Theme,
 } from "@/lib/enums"
 import { designFundingStates } from "@/lib/funding-state-queries"
-import { type LinkRow, makerRecordings, rollUpHours } from "@/lib/hours"
-import { countsTowardJournalHours, finiteHours } from "@/lib/hours-rollup"
-import { round2 } from "@/lib/money"
+import { makerRecordings } from "@/lib/hours"
 import { hidePendingCuts } from "@/lib/pending-cuts"
 import { canAccessAdmin, getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import {
-	deadlineForWeek,
 	deadlinePassedFor,
 	designHandInClose,
 	designStillOpen,
@@ -39,21 +29,19 @@ import {
 	effectiveDateFor,
 	effectiveWeekClose,
 	getProgramSettings,
-	isPhaseDecided,
 	journalWindow,
-	scheduledCloseFor,
-	weekCloseFor,
 	weekClosesAt,
-	weekOpensAt,
 } from "@/lib/program"
 import { wipedRejectionWeeks } from "@/lib/project-reopen"
+import { type CheckpointSnapshot, recordPhase } from "@/lib/queries/store-phase"
+import { weekWindows } from "@/lib/queries/store-weeks"
 import { getOwedReelKeys } from "@/lib/reel-gate"
 import { submissionBudget } from "@/lib/resubmissions"
 import { withFields } from "@/lib/rows"
 import { streakAsOf } from "@/lib/streak"
 import { projectThumbnail } from "@/lib/thumbnail"
 import { parseDbTimestamp, parseNullableTimestamp } from "@/lib/time"
-import type { Experience, Project, SessionLog } from "@/lib/types"
+import type { Experience, Project } from "@/lib/types"
 import { publicUrlFor } from "@/lib/uploads/r2"
 import { warmupPhaseOf } from "@/lib/warmup"
 
@@ -72,16 +60,6 @@ import { warmupPhaseOf } from "@/lib/warmup"
  *
  * The cinematic, the spotlight, the tab tour, and whether the Doomscroller rail is open. Those are ceremony, they are per-device, and nobody else ever needs to read them, so they stay in `localStorage` where a new laptop replays the intro rather than inheriting a half-finished one. The server owns facts; the browser owns ceremony.
  */
-
-/** One checkpoint's state, in the shape the client store keeps them. */
-export interface CheckpointSnapshot {
-	artefacts: number
-	at?: number
-	caption?: string
-	done: boolean
-	log: SessionLog[]
-	minutes: number
-}
 
 export interface StoreSnapshot {
 	/** The printer fund. Spendable on a printer and nothing else. */
@@ -329,186 +307,6 @@ async function loadStoreRows(userId: string) {
 	}
 }
 
-/**
- * When each week opens and closes, with the participant's extension, the week's own project's and the week itself applied.
- *
- * Which close an extension pushed out, and whose it is: a project extension only reaches its own week; a week extension reaches the week it names, whether or not that week's project exists yet; the account's reaches every week, so a later week's countdown would otherwise read as that week's own close.
- */
-function weekWindows(
-	settings: Awaited<ReturnType<typeof getProgramSettings>>,
-	userExtensionUntil: Date | null,
-	projectExtensionUntil: (week: number) => Date | null,
-	weekExtensionUntil: (week: number) => Date | null,
-): {
-	closes: { [_: number]: number }
-	opens: { [_: number]: number }
-	weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" }
-} {
-	const closes: { [_: number]: number } = {}
-	const opens: { [_: number]: number } = {}
-	const weekExtensions: { [_: number]: "account" | "build" | "deadline" | "project" | "week" } = {}
-	for (let week = 1; week <= TOTAL_WEEKS; week += 1) {
-		opens[week] = weekOpensAt(settings, week).getTime()
-		const scheduled = scheduledCloseFor(settings, week).getTime()
-		const projectExtension = projectExtensionUntil(week)
-		const weekExtension = weekExtensionUntil(week)
-		// Where the extensions would take the week, and where the hard deadlines let it stop. A build week always closes on the build deadline, and one the design deadline cuts short is labelled as the deadline, so the trail does not call either the maker's extension.
-		const reached = effectiveWeekClose(
-			new Date(scheduled),
-			userExtensionUntil,
-			projectExtension,
-			weekExtension,
-		).getTime()
-		const close = weekCloseFor(settings, week, userExtensionUntil, projectExtension, weekExtension).getTime()
-		closes[week] = close
-		if (deadlineForWeek(settings, week)?.kind === "build") weekExtensions[week] = "build"
-		else if (close < reached) weekExtensions[week] = "deadline"
-		else if (reached > scheduled)
-			if (projectExtension?.getTime() === reached) weekExtensions[week] = "project"
-			else if (weekExtension?.getTime() === reached) weekExtensions[week] = "week"
-			else weekExtensions[week] = "account"
-	}
-	return { closes, opens, weekExtensions }
-}
-
-/**
- * One phase of one project, written under the key prefix it is addressed by: `w<week>` for a season week, `wu-<id>` for a warm-up project, which has no week of its own. Returns the phase's off-book hours; a season week also records them, and its status, against its week number.
- */
-function recordPhase(input: {
-	hackatimeStaleWeeks: number[]
-	linkRows: readonly (LinkRow & { phase: Phase; themeProjectId: string })[]
-	offBookHours: { [_: number]: number }
-	overlapUncheckedWeeks: number[]
-	phase: Phase
-	phaseStatusByWeek: { [_: number]: PhaseStatus }
-	prefix: string
-	progress: { [_: string]: CheckpointSnapshot }
-	project: {
-		approvedHours: number | null
-		buildStatus: PhaseStatus
-		designApprovedHours: number | null
-		designStatus: PhaseStatus
-		description: string | null
-		id: string
-		requestedTier: number | null
-		tier: number | null
-		title: string | null
-	}
-	recordings: Awaited<ReturnType<typeof makerRecordings>>
-	sessions: readonly {
-		content: string | null
-		createdAt: Date
-		effectiveDate: string | null
-		hoursApproved: number | null
-		hoursClaimed: number
-		hoursSource: HoursSource
-		id: string
-		media: readonly unknown[]
-		phase: Phase
-		themeProjectId: string
-		timelapses: readonly { externalId: string | null }[]
-		title: string
-	}[]
-	submissions: readonly { createdAt: Date; phase: Phase; themeProjectId: string }[]
-	week?: number
-}): number {
-	const {
-		hackatimeStaleWeeks,
-		linkRows,
-		offBookHours,
-		overlapUncheckedWeeks,
-		phase,
-		phaseStatusByWeek,
-		prefix,
-		progress,
-		project,
-		recordings,
-		sessions,
-		submissions,
-		week,
-	} = input
-	const id = (suffix: string) => `${prefix}-${suffix}`
-
-	const phaseSessions = sessions.filter(s => s.themeProjectId === project.id && s.phase === phase)
-	const phaseLinks = linkRows.filter(l => l.themeProjectId === project.id && l.phase === phase)
-
-	// Week one's project comes into existence through the first checkpoint rather than a project form, so the node that stands for it is different and is already recorded above. A warm-up has no such node at all.
-	if (phase === Phase.DESIGN && week !== undefined && week > 1) {
-		// Whether a tier has been chosen at all, rather than which one: the project node is about the form being filled in, and a tier written before a decision still counts as one having been chosen.
-		const tierChosen = project.requestedTier !== null || project.tier !== null
-		if (project.title && project.description && tierChosen)
-			progress[id("project")] = {
-				artefacts: 0,
-				done: true,
-				log: [],
-				minutes: 0,
-			}
-	}
-
-	for (const [index, session] of phaseSessions.entries())
-		progress[id(`entry-${index + 1}`)] = {
-			artefacts: session.media.length,
-			at: session.createdAt.getTime(),
-			done: true,
-			log: [
-				{
-					at: session.createdAt.getTime(),
-					body: session.content ?? session.title,
-					clips: session.timelapses.flatMap(t => (t.externalId ? [t.externalId] : [])),
-					day: session.effectiveDate ?? undefined,
-					id: session.id,
-					minutes: minutesOf(session),
-				},
-			],
-			minutes: minutesOf(session),
-		}
-
-	// The newest hand-in dates the node; the status says whether it stands. A week taken back out of review (or reopened by an admin) is `update_requested`, with its old submission rows still there, and it has to read as not handed in, or the trail would hide the live entry and the Submit it needs again. Decided phases and one still in review stay handed in. `findLast` and not `find`, because the rows come back oldest first and the newest hand-in is the one that counts.
-	const submission = submissions.findLast(s => s.themeProjectId === project.id && s.phase === phase)
-	const status = phase === Phase.DESIGN ? project.designStatus : project.buildStatus
-	if (week !== undefined) phaseStatusByWeek[week] = status
-	if (status === PhaseStatus.in_review || isPhaseDecided(status))
-		progress[id("submit")] = {
-			artefacts: 0,
-			at: submission?.createdAt.getTime(),
-			done: true,
-			log: [],
-			minutes: 0,
-		}
-
-	// What the phase is worth, minus what its entries already account for. `rollUpHours` is the function the ledger uses, so the trail's gates and the reviewer's totals cannot answer this differently.
-	const frozen = phase === Phase.DESIGN ? project.designApprovedHours : project.approvedHours
-	const { effectiveHours, hackatimeOverlapUnknown, hackatimePairOverlapUnknown } = rollUpHours(
-		phaseSessions,
-		phaseLinks,
-		frozen,
-		recordings,
-	)
-	// A HACKATIME_TRACKED entry contributes zero to `effectiveHours`, so it must contribute zero here too, or the subtraction double-counts it.
-	const entryHours = phaseSessions.reduce((n, s) => n + (countsTowardJournalHours(s) ? minutesOf(s) / 60 : 0), 0)
-	const offBook = Math.max(0, round2(effectiveHours - entryHours))
-	if (week !== undefined) offBookHours[week] = offBook
-	// Collected rather than warned about here: this snapshot feeds the trail and every project page, and the thing a participant needs to know is on the week total they are reading, not in a log. An unmeasured shared
-	// stretch is unchecked in the same sense as an unmeasured Lapse overlap, so it badges the week the same way.
-	if (
-		(hackatimeOverlapUnknown || hackatimePairOverlapUnknown)
-		&& week !== undefined
-		&& !overlapUncheckedWeeks.includes(week)
-	)
-		overlapUncheckedWeeks.push(week)
-	// A link that never synced, or last failed to, with no reviewer hours standing on it may be missing recent coding time from that same total. Collected the same way, for the same reason: the week total is where the maker reads it.
-	if (
-		phaseLinks.some(
-			link =>
-				(link.hoursApproved === null || typeof link.claimedSecondsAtReview === "number")
-				&& (link.cachedSeconds === null || (link.lastFetchError !== null && link.lastFetchError !== undefined)),
-		)
-		&& week !== undefined
-		&& !hackatimeStaleWeeks.includes(week)
-	)
-		hackatimeStaleWeeks.push(week)
-	return offBook
-}
 export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 	const {
 		balances,
@@ -778,14 +576,4 @@ function manualHoursByDay(
 		totals[session.effectiveDate] = (totals[session.effectiveDate] ?? 0) + session.hoursClaimed
 	}
 	return totals
-}
-
-interface SessionRow {
-	hoursApproved: number | null
-	hoursClaimed: number
-}
-
-/** What a reviewer accepted, falling back to what was claimed. */
-function minutesOf(session: SessionRow): number {
-	return Math.round(finiteHours(session.hoursApproved ?? session.hoursClaimed) * 60)
 }

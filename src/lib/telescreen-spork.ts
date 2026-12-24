@@ -14,10 +14,23 @@ export const SPORK_TIMEOUT_MS = 5 * 60_000
 /** Spork is slow and rate limited, so it screens one repo at a time across the whole server. */
 const sporkSlot = createSlot(1)
 
+/** The projects waiting for that slot or holding it, so asking again for one adds nothing to the queue. */
+const screening = new Set<string>()
+
 /**
- * Screen the project's repo with Spork (`mode: "auto"`, KiCad and STEP). A board takes seconds, a big STEP model a few minutes. The result, or why there is none, is kept on the row.
+ * Screen the project's repo with Spork (`mode: "auto"`, KiCad and STEP). A board takes seconds, a big STEP model a few minutes. The result, or why there is none, is kept on the row. Does nothing when the project is already queued or being screened.
  */
 export async function screenWithSpork(themeProjectId: string): Promise<void> {
+	if (screening.has(themeProjectId)) return
+	screening.add(themeProjectId)
+	try {
+		await screenOnce(themeProjectId)
+	} finally {
+		screening.delete(themeProjectId)
+	}
+}
+
+async function screenOnce(themeProjectId: string): Promise<void> {
 	const key = process.env.SPORK_API_KEY
 	if (!key) throw new TelescreenError("SPORK_API_KEY must be set")
 	const check = await checkFor(themeProjectId)

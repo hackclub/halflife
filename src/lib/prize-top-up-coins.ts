@@ -2,7 +2,7 @@ import "server-only"
 import { AuditAction } from "@/lib/audit"
 import { appendLedgerEntry, lockUserCredit } from "@/lib/currency"
 import { CoinBucket, HcbGrantCardStatus, LedgerKind } from "@/lib/enums"
-import { isPayableReturn } from "@/lib/grant-return-coins"
+import { isPayableReturn } from "@/lib/hcb-disbursements"
 import db, { type DbOrTx } from "@/lib/prisma8"
 import {
 	type PrizeTopUp,

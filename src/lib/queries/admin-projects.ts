@@ -191,7 +191,7 @@ export function redactDisputeAuthorSlackIds(disputes: ProjectDirectoryDispute[])
 
 export async function listProjects(
 	opts: ProjectFilters & { cursor?: string; limit: number },
-	flags?: { includePii?: boolean },
+	flags?: { includeDisputes?: boolean; includePii?: boolean },
 ): Promise<{ items: ProjectDirectoryRow[]; nextCursor: string | null }> {
 	const includePii = flags?.includePii ?? false
 	const now = new Date()
@@ -365,7 +365,7 @@ export async function listProjects(
 			? items
 			: items.map(row =>
 					Object.assign(row, {
-						disputes: redactDisputeAuthorSlackIds(row.disputes),
+						disputes: flags?.includeDisputes ? redactDisputeAuthorSlackIds(row.disputes) : [],
 						user: Object.assign(row.user, { email: "", slackId: null }),
 					}),
 				),

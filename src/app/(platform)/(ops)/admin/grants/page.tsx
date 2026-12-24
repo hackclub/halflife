@@ -446,7 +446,7 @@ export default async function AdminGrantsPage({ searchParams }: Props) {
 									Matched by {maker.matchedBy}. Every card the account holds is listed, whichever one the query named.
 								</p>
 							</Panel>
-							<UserGrantCards cards={maker.cards} userId={maker.maker.id} />
+							<UserGrantCards canSettle cards={maker.cards} userId={maker.maker.id} />
 						</>
 					) : null}
 				</>

@@ -78,6 +78,7 @@ namespace public {
     weekExtensions              WeekExtension[]
     disputeMessages             ReviewDisputeMessage[]
     hcbGrantCards               HcbGrantCard[]
+    openTopUps                  GrantCardOpenTopUp[]
     hcbGrantTopUps              HcbGrantTopUp[]
     ledgerEntries               LedgerEntry[]
     postComments                PostComment[]
@@ -950,6 +951,33 @@ namespace public {
     @@index([shopGrantCardId], name: "hcb_shop_grant_topup_inFlight_key", unique: true, where: sql`("sentAt" IS NULL AND "error" IS NULL)`)
     @@index([grantHashid], map: "hcb_shop_grant_topup_grantHashid_idx")
     @@map("hcb_shop_grant_topup")
+  }
+
+  /// A grant card top-up an admin started by hand, from the moment its coins are taken until its outcome is recorded, when the row is deleted. One left behind belongs to a request that was cut off: it blocks its card until an admin says whether the money landed. Keyed by the card, so a card has at most one.
+  model GrantCardOpenTopUp {
+    /// A project card's id or a prize card's.
+    cardId      String            @id
+    userId      String
+    /// The project a design card is for. Null for a prize card.
+    themeProjectId String?
+    amountCents Int
+    /// What HCB had granted the card before it.
+    fromCents   Int
+    chargedCoins Int
+    /// What each coin pot paid, which is what goes back if it did not land.
+    debited     Jsonb
+    refundNote  String
+    /// The audit row to write once it is known to have landed.
+    auditAction pg.enum(AuditAction)
+    targetType  String
+    targetId    String
+    metadata    Jsonb
+    startedById String
+    startedAt   TimestampString(3)
+    user        User              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+    @@index([userId], map: "grant_card_open_top_up_userId_idx")
+    @@map("grant_card_open_top_up")
   }
 
   /// One Slack DM from the admin fulfilment tab. A buyer's DM lists each of their orders that was placed before the delivery choice existed; a test DM goes to an arbitrary Slack ID and lists no orders. Every send is kept here, sent or failed, so the tab can show who was messaged.

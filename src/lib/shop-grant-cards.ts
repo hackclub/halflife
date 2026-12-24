@@ -20,6 +20,7 @@ import { readGrantMovements, readSpendBeforeCancel, rereadSpendAfterCancel } fro
 import { lockKey, withCardTopUpLock } from "@/lib/locks"
 import { payoutBlockReason } from "@/lib/moderation"
 import { formatUsd } from "@/lib/money"
+import { assertNoOpenTopUp } from "@/lib/open-top-up"
 import { configuredOrigin } from "@/lib/origin"
 import { assertNotOwn } from "@/lib/own-work"
 import db, { type DbOrTx, isUniqueViolation } from "@/lib/prisma8"
@@ -460,12 +461,11 @@ export function cancelShopGrantCard(id: string, admin: Admin): Promise<ShopGrant
 	return withCardTopUpLock(id, () => cancelCard(id, admin))
 }
 
-/** Everything HCB ever put on a card, read only when its buyer paid for a top-up. Null when there is no need, or HCB did not say. */
+/** Everything HCB ever put on a card, read only when its buyer paid for a top-up. Null when there is no need, or HCB names no first amount. Throws when HCB cannot be read, because no later run gives back coins the cancel held. */
 async function grantedCentsIfToppedUp(card: { id: string; shopOrderId: string }, grantId: string) {
 	const topUps = (await loadPrizeTopUps(db, [card.shopOrderId])).get(card.id) ?? []
 	if (topUps.every(topUp => topUp.chargedCoins === 0)) return null
-	const read = await readGrantMovements(grantId).catch(() => null)
-	return read?.grantedCents ?? null
+	return (await readGrantMovements(grantId)).grantedCents
 }
 
 async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcome> {
@@ -475,6 +475,7 @@ async function cancelCard(id: string, admin: Admin): Promise<ShopGrantCardOutcom
 	if (row.status === HcbGrantCardStatus.CANCELED) return toOutcome(row)
 	if (row.status === HcbGrantCardStatus.RETURNED)
 		throw new HttpError("CONFLICT", "The buyer already returned this grant")
+	await assertNoOpenTopUp(id)
 
 	// Read the spend before cancelling: HCB returns the unspent balance to the org, so afterwards there is no way to
 	// tell how much of the card was used. A number we cannot read is refused rather than recorded blind, because the

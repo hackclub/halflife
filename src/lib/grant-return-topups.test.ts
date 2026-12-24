@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { HcbGrantCardStatus } from "@/lib/enums"
-import { type ReissuedCard, spentWithReissues, topUpReturnCoins } from "@/lib/grant-return-coins"
+import { type ReissuedCard, spentWithReissues, topUpReturnCoins } from "@/lib/grant-return-topups"
 
 // A $20 card on tier 1 topped up to $40 charged its maker 7 coins.
 describe("top-up coins on a returned card", () => {

@@ -6,6 +6,7 @@ import {
 	seedApprovedProject,
 	seedProjectGrantCard,
 	seedSubmission,
+	seedUnsettledTopUp,
 	seedUser,
 } from "./db"
 import { e2eBaseUrl } from "./env"
@@ -110,10 +111,11 @@ test("the grants Maker tab finds a maker's cards from their email, project or HC
 	const maker = await seedUser({ onboarding: "complete" })
 	const projectId = await seedApprovedProject(maker.id)
 	const hcbId = "e2egrantcard1"
-	await seedProjectGrantCard(maker.id, maker.email, projectId, hcbId)
+	// HCB answers with the prefix, and that is what is stored.
+	await seedProjectGrantCard(maker.id, maker.email, projectId, `cdg_${hcbId}`)
 
 	const cardRow = page.getByRole("row").filter({ hasText: hcbId })
-	const grantLink = cardRow.getByRole("link", { name: hcbId })
+	const grantLink = cardRow.getByRole("link", { name: `cdg_${hcbId}` })
 
 	// By email, through the finder itself.
 	await page.goto("/admin/grants?tab=maker")
@@ -131,6 +133,23 @@ test("the grants Maker tab finds a maker's cards from their email, project or HC
 
 	await page.goto("/admin/grants?tab=maker&maker=nobody%40example.test")
 	await expect(page.getByText(/No maker matches/)).toBeVisible()
+})
+
+test("an admin settles an unsettled top-up from the Maker tab", async ({ openAs }) => {
+	const { page } = await openAs({ onboarding: "complete", role: "ADMIN" })
+	const maker = await seedUser({ onboarding: "complete" })
+	const projectId = await seedApprovedProject(maker.id)
+	const cardId = await seedProjectGrantCard(maker.id, maker.email, projectId, `cdg_${projectId.slice(0, 8)}`)
+	await seedUnsettledTopUp(maker.id, projectId, cardId)
+
+	await page.goto(`/admin/grants?tab=maker&maker=${projectId}`)
+	const note = page.getByText("A $20.00 top-up has no recorded outcome")
+	await expect(note).toContainText("it held $25.00 before, and $45.00 if this landed")
+	const button = page.getByRole("button", { name: "It didn't land" })
+	await waitForHydration(button)
+	await button.click()
+	await page.getByRole("dialog").getByRole("button", { name: "It didn't land" }).click()
+	await expect(note).toHaveCount(0)
 })
 
 test("a fulfiller is not offered the review platform link", async ({ openAs }) => {

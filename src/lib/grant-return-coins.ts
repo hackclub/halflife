@@ -1,21 +1,15 @@
 import "server-only"
-import { AuditAction } from "@/lib/audit"
-import { appendLedgerEntry, CoinBucket, lockUserCredit, reconcileGrant } from "@/lib/currency"
+import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, Phase, PhaseStatus } from "@/lib/enums"
 import { grantReturnCapUsd } from "@/lib/grant-card-policy"
+import { refundReturnedTopUps } from "@/lib/grant-return-topups"
 import { readCardGrantSpend } from "@/lib/hcb"
 import type { LegacyCopy, PendingReturn } from "@/lib/hcb-buffer-topups"
 import { readGrantMovements } from "@/lib/hcb-cancel-spend"
-import {
-	EMPTY_CANCEL_STATUS,
-	HCB_SYSTEM_USER_ID,
-	MAKER_RETURN_STATUS,
-	PRE_ACTIVATION_STATUS,
-} from "@/lib/hcb-disbursements"
+import { HCB_SYSTEM_USER_ID, isPayableReturn, PRE_ACTIVATION_STATUS } from "@/lib/hcb-disbursements"
 import { formatUsd } from "@/lib/money"
 import { plural } from "@/lib/numbers"
 import db, { type DbOrTx } from "@/lib/prisma8"
-import { isRecord } from "@/lib/unknown"
 
 /**
  * Coins for a design whose grant card was handed back, or converted to a reimbursement.
@@ -92,22 +86,7 @@ export interface GrantReturnCoinsResult {
 	skipped: { reason: string; themeProjectId: string }[]
 }
 
-/**
- * The HCB grant statuses that mean the maker handed the balance back, and so earn coins. A conversion to a reimbursement is
- * requested by someone other than the maker, so it never gets this status and is left out on purpose.
- */
-export const PLAIN_RETURN_STATUSES: readonly string[] = [MAKER_RETURN_STATUS]
-
-/**
- * Whether a returned card earns coins. A grant cancelled before activation always does: the site counted it as issued, and
- * nothing was spent, so its whole cap is unspent. So does one cancelled with nothing left on it, since whatever of the cap it did not spend never came back through the card. Other returns earn coins only once their status is in the plain list.
- */
-export const isPayableReturn = (hcbStatus: string | null): boolean =>
-	hcbStatus === PRE_ACTIVATION_STATUS
-	|| hcbStatus === EMPTY_CANCEL_STATUS
-	|| (hcbStatus !== null && PLAIN_RETURN_STATUSES.includes(hcbStatus))
-
-interface ReturnedDesignCard {
+export interface ReturnedDesignCard {
 	hcbCardGrantId: string | null
 	hcbStatus: string | null
 	id: string
@@ -153,6 +132,8 @@ export async function syncGrantReturnCoins(input: {
 		list.push(card)
 		byProject.set(card.themeProjectId, list)
 	}
+	// A grant issued before cards were tracked used the same cap, so its spend counts against a later tracked card's return.
+	const legacyByProject = Map.groupBy(input.legacy ?? [], copy => copy.themeProjectId)
 	const projectIds = [...byProject.keys()]
 	const projects =
 		projectIds.length === 0
@@ -265,6 +246,14 @@ export async function syncGrantReturnCoins(input: {
 			}
 			spent.push(value)
 		}
+		const legacySpent = legacySpentCents(legacyByProject.get(project.id) ?? [])
+		if (legacySpent === null) {
+			skip(
+				"An older grant for this design is still held on HCB, or its totals do not add up, so its spend is not known",
+			)
+			continue
+		}
+		spent.push(legacySpent)
 		if (unknown) {
 			skip("HCB could not say what a card for this design has spent yet")
 			continue
@@ -326,7 +315,9 @@ export async function syncGrantReturnCoins(input: {
 			result.coinsWritten += entry.amount
 		}
 	}
-	await paySyncLegacyReturns(input.legacy ?? [], input.dryRun, result)
+	// A design with a tracked return was settled above, on its spend across every grant.
+	const legacyOnly = (input.legacy ?? []).filter(copy => !byProject.has(copy.themeProjectId))
+	await paySyncLegacyReturns(legacyOnly, input.dryRun, result)
 	await refundReturnedTopUps(cards, input.heldRefunds ?? new Map<string, number>(), input.dryRun, result)
 
 	// A design paid more than its cap allows is coins minted twice: one card paid while another still spent against the
@@ -349,6 +340,8 @@ export async function syncGrantReturnCoins(input: {
 		if (!card.themeProjectId) continue
 		spendByProject.set(card.themeProjectId, (spendByProject.get(card.themeProjectId) ?? 0) + (card.spentCents ?? 0))
 	}
+	for (const id of projectIds)
+		spendByProject.set(id, (spendByProject.get(id) ?? 0) + (legacySpentCents(legacyByProject.get(id) ?? []) ?? 0))
 	for (const project of projects) {
 		const paid = paidByProject.get(project.id) ?? 0
 		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
@@ -359,8 +352,18 @@ export async function syncGrantReturnCoins(input: {
 	return result
 }
 
+/** What a design's grants from before cards were tracked spent between them: HCB's amounts, which include every top-up, less what came back. Null while HCB still holds one, or when its totals do not add up. */
+function legacySpentCents(copies: readonly LegacyCopy[]): number | null {
+	let spentCents = 0
+	for (const { grantAmountCents, returnedCents } of copies) {
+		if (returnedCents === null || returnedCents > grantAmountCents) return null
+		spentCents += grantAmountCents - returnedCents
+	}
+	return spentCents
+}
+
 /** Written on every ledger row the legacy pass makes, so a row it wrote can be told from one another path wrote. */
-export const LEGACY_NOTE_MARK = "issued before cards were tracked"
+const LEGACY_NOTE_MARK = "issued before cards were tracked"
 
 /**
  * Pay the returns of grants issued before cards were tracked, per project. A project's grants are every HCB copy that matches
@@ -454,9 +457,8 @@ async function paySyncLegacyReturns(
 			skip("This design has return coins from another path, so it is left for a person to check")
 			continue
 		}
-		// HCB's amount already includes every top-up, so spend is that less what came back, summed over every copy.
-		const spentCents = copies.reduce((sum, copy) => sum + copy.grantAmountCents - (copy.returnedCents ?? 0), 0)
-		if (copies.some(copy => (copy.returnedCents ?? 0) > copy.grantAmountCents) || spentCents < 0) {
+		const spentCents = legacySpentCents(copies)
+		if (spentCents === null) {
 			skip("HCB's totals for this design do not add up, so it is not paid")
 			continue
 		}
@@ -487,221 +489,4 @@ async function paySyncLegacyReturns(
 			result.coinsWritten += entry.amount
 		}
 	}
-}
-
-/** Starts the note on every ledger row giving back top-up coins, which is how a later run knows what was already given back. */
-export const TOP_UP_RETURN_NOTE = "Unspent grant card top-up returned"
-
-/**
- * The top-up coins a returned card gives back: one for each whole dollar left on it, up to what the maker paid for its top-ups.
- *
- * Coins are only ever charged for money past the tier limit and its buffer, so a top-up inside those charged nothing and gives nothing back.
- */
-export function topUpReturnCoins(chargedCoins: number, grantedCents: number, spentCents: number): number {
-	return Math.max(0, Math.min(chargedCoins, Math.floor((grantedCents - spentCents) / 100)))
-}
-
-/** One card's top-ups: the coins its maker paid for them, and what HCB had put on the card in all after the last, withdrawals included. */
-export interface TopUpCharge {
-	chargedCoins: number
-	grantedCents: number
-}
-
-/** The top-ups recorded on these projects' cards, by card row id. */
-export async function topUpChargesByCard(projectIds: readonly string[]): Promise<Map<string, TopUpCharge>> {
-	const charges = new Map<string, TopUpCharge>()
-	if (projectIds.length === 0) return charges
-	const topUps = await db.orm.public.AuditLog.where({ action: AuditAction.ADMIN_TOP_UP_GRANT_CARD })
-		.where(row => row.targetId.in([...projectIds]))
-		.select("metadata")
-		.all()
-	for (const { metadata } of topUps) {
-		if (!isRecord(metadata) || typeof metadata.cardId !== "string") continue
-		if (typeof metadata.chargedCoins !== "number" || typeof metadata.grantedAfterCents !== "number") continue
-		const charge = charges.get(metadata.cardId)
-		// HCB's amount is less what was paid out of the grant, which counts as spent, so it goes back on.
-		const paidOut = typeof metadata.paidOutCents === "number" ? metadata.paidOutCents : 0
-		charges.set(metadata.cardId, {
-			chargedCoins: (charge?.chargedCoins ?? 0) + metadata.chargedCoins,
-			grantedCents: Math.max(charge?.grantedCents ?? 0, metadata.grantedAfterCents + paidOut),
-		})
-	}
-	return charges
-}
-
-/** The card a returned card's refund was sent on. */
-export interface ReissuedCard {
-	amountCents: number
-	hcbStatus: string | null
-	id: string
-	spentCents: number | null
-	status: HcbGrantCardStatus
-}
-
-/**
- * What a returned card has spent once its refund is followed: a refund lowers the card's own spend, but one that went back to the maker as a new card is still with them. A new card returned in turn counts only what it spent.
- */
-export function spentWithReissues(
-	card: { id: string; spentCents: number },
-	reissues: ReadonlyMap<string, ReissuedCard>,
-	heldRefunds: ReadonlyMap<string, number>,
-): number {
-	const own = card.spentCents + (heldRefunds.get(card.id) ?? 0)
-	const next = reissues.get(card.id)
-	if (!next) return own
-	if (next.status !== HcbGrantCardStatus.RETURNED || !isPayableReturn(next.hcbStatus) || next.spentCents === null)
-		return own + next.amountCents
-	return own + spentWithReissues({ id: next.id, spentCents: next.spentCents }, reissues, heldRefunds)
-}
-
-/** The cards refunds on these projects were sent on, by the returned card's row id. An attempt HCB never confirmed is left out: its refund is still held. */
-async function reissuesByReturnedCard(projectIds: readonly string[]): Promise<Map<string, ReissuedCard>> {
-	const rows = await db.orm.public.HcbGrantCard.where(row => row.themeProjectId.in([...projectIds]))
-		.where(row => row.reissueOfId.isNotNull())
-		.where(row => row.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.RETURNED, HcbGrantCardStatus.CANCELED]))
-		.select("amountCents", "hcbStatus", "id", "reissueOfId", "spentCents", "status")
-		.all()
-	const reissues = new Map<string, ReissuedCard>()
-	for (const row of rows) if (row.reissueOfId !== null) reissues.set(row.reissueOfId, row)
-	return reissues
-}
-
-/**
- * Write top-up coins back into the pots that paid for them, never more than a project's top-ups still have outstanding, and return how many went back.
- *
- * `rows` is every `PARTS_TOP_UP` ledger row of the project, read under the maker's credit lock.
- */
-async function payBackTopUpCoins(
-	tx: DbOrTx,
-	rows: readonly { amount: number; bucket: CoinBucket }[],
-	coins: number,
-	entry: { createdById?: string; note: string; themeProjectId: string; userId: string },
-): Promise<number> {
-	let remaining = coins
-	// A top-up takes spendable coins first, so the unspent end of it is what came out of banked.
-	for (const bucket of [CoinBucket.BANKED, CoinBucket.SPENDABLE]) {
-		const paid = -rows.filter(row => row.bucket === bucket).reduce((sum, row) => sum + row.amount, 0)
-		const amount = Math.min(Math.max(paid, 0), remaining)
-		if (amount === 0) continue
-		await appendLedgerEntry(tx, { ...entry, amount, bucket, kind: LedgerKind.PARTS_TOP_UP })
-		remaining -= amount
-	}
-	return coins - remaining
-}
-
-/**
- * Give back the unspent coins a maker paid to top up a card staff are cancelling, by the same rule as a card its maker returns.
- *
- * Runs in the cancel's transaction, after the maker's credit lock, and only for the cancel that settled the card, so it pays once. Its note is not `TOP_UP_RETURN_NOTE`: the hourly run nets those against returned cards only, and would take this off what another card is owed.
- */
-export async function returnCancelledTopUpCoins(
-	tx: DbOrTx,
-	card: { actorId: string; id: string; spentCents: number; themeProjectId: string; userId: string },
-): Promise<number> {
-	const { themeProjectId, userId } = card
-	const charge = (await topUpChargesByCard([themeProjectId])).get(card.id)
-	const coins = charge ? topUpReturnCoins(charge.chargedCoins, charge.grantedCents, card.spentCents) : 0
-	if (coins === 0) return 0
-	const rows = await tx.orm.public.LedgerEntry.where({ kind: LedgerKind.PARTS_TOP_UP, themeProjectId })
-		.select("amount", "bucket")
-		.all()
-	return payBackTopUpCoins(tx, rows, coins, {
-		createdById: card.actorId,
-		note: "Unspent top-up coins returned: the grant card was cancelled",
-		themeProjectId,
-		userId,
-	})
-}
-
-const isTopUpReturn = (note: string | null): boolean => note?.startsWith(TOP_UP_RETURN_NOTE) ?? false
-
-/**
- * Give back the coins makers paid to top up cards they have since returned.
- *
- * Kept apart from the return coins above: those are the organisation's money, while these were the maker's own, so no state of the design holds them back.
- */
-async function refundReturnedTopUps(
-	returned: readonly ReturnedDesignCard[],
-	heldRefunds: ReadonlyMap<string, number>,
-	dryRun: boolean,
-	result: GrantReturnCoinsResult,
-): Promise<void> {
-	const cards = returned.filter(card => isPayableReturn(card.hcbStatus))
-	const ids = [...new Set(cards.map(card => card.themeProjectId))]
-	if (ids.length === 0) return
-	const charges = await topUpChargesByCard(ids)
-	if (charges.size === 0) return
-	const reissues = await reissuesByReturnedCard(ids)
-	// Read again: the pass above may have just recorded what a card spent.
-	const spends = await db.orm.public.HcbGrantCard.where(row => row.id.in(cards.map(card => card.id)))
-		.select("id", "spentCents")
-		.all()
-	const spendById = new Map(spends.map(row => [row.id, row.spentCents]))
-
-	const owed = new Map<string, { coins: number; userId: string }>()
-	for (const card of cards) {
-		const spentCents =
-			card.spentCents ?? spendById.get(card.id) ?? (card.hcbStatus === PRE_ACTIVATION_STATUS ? 0 : null)
-		if (spentCents === null) continue
-		const charge = charges.get(card.id)
-		if (!charge) continue
-		const kept = spentWithReissues({ id: card.id, spentCents }, reissues, heldRefunds)
-		const coins = topUpReturnCoins(charge.chargedCoins, charge.grantedCents, kept)
-		if (coins === 0) continue
-		owed.set(card.themeProjectId, {
-			coins: (owed.get(card.themeProjectId)?.coins ?? 0) + coins,
-			userId: card.userId,
-		})
-	}
-
-	for (const [themeProjectId, { coins, userId }] of owed) {
-		const written = await db.transaction(async tx => {
-			await lockUserCredit(tx, userId)
-			const rows = await tx.orm.public.LedgerEntry.where({ kind: LedgerKind.PARTS_TOP_UP, themeProjectId })
-				.select("amount", "bucket", "note")
-				.all()
-			const remaining = coins - rows.filter(row => isTopUpReturn(row.note)).reduce((sum, row) => sum + row.amount, 0)
-			if (remaining <= 0) return 0
-			if (dryRun) return remaining
-			return payBackTopUpCoins(tx, rows, remaining, {
-				note: `${TOP_UP_RETURN_NOTE} with the card`,
-				themeProjectId,
-				userId,
-			})
-		})
-		if (written === 0) continue
-		result.projectsPaid += 1
-		result.coinsWritten += written
-	}
-}
-
-/** Whether top-up coins already given back on a project cover this refund, so that a card would pay it a second time. */
-export async function refundPaidAsTopUpCoins(
-	themeProjectId: string,
-	returned: { id: string; spentCents: number | null },
-	refundCents: number,
-): Promise<boolean> {
-	const paid = (
-		await db.orm.public.LedgerEntry.where({ kind: LedgerKind.PARTS_TOP_UP, themeProjectId })
-			.select("amount", "note")
-			.all()
-	)
-		.filter(row => isTopUpReturn(row.note))
-		.reduce((sum, row) => sum + row.amount, 0)
-	if (paid <= 0) return false
-	const charges = await topUpChargesByCard([themeProjectId])
-	const reissues = await reissuesByReturnedCard([themeProjectId])
-	const heldRefunds = new Map([[returned.id, refundCents]])
-	const cards = await db.orm.public.HcbGrantCard.where({ status: HcbGrantCardStatus.RETURNED, themeProjectId })
-		.select("id", "spentCents")
-		.all()
-	let owed = 0
-	for (const card of cards) {
-		const charge = charges.get(card.id)
-		if (!charge) continue
-		const spentCents = (card.id === returned.id ? returned.spentCents : null) ?? card.spentCents ?? 0
-		const kept = spentWithReissues({ id: card.id, spentCents }, reissues, heldRefunds)
-		owed += topUpReturnCoins(charge.chargedCoins, charge.grantedCents, kept)
-	}
-	return paid > owed
 }

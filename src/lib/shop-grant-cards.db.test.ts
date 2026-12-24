@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
+import { strict as assert } from "node:assert/strict"
 import { appendLedgerEntry, CoinBucket, getBalances } from "@/lib/currency"
 import { HcbGrantCardStatus, LedgerKind, ShopDeliveryPreference, ShopOrderStatus } from "@/lib/enums"
 import { MAKER_RETURN_STATUS } from "@/lib/hcb-disbursements"
@@ -9,6 +10,7 @@ import { syncPrizeTopUpReturns } from "@/lib/prize-top-up-coins"
 import { runShopGrantCardTopUps } from "@/lib/shop-grant-card-topup"
 import { cancelShopGrantCard, issueShopGrantCard, reconcileShopGrantCard } from "@/lib/shop-grant-cards"
 import { formatDbTimestamp } from "@/lib/time"
+import { isRecordObject } from "@/lib/unknown"
 
 /**
  * Runs only against a throwaway `*_e2e` database, with HCB answered by a stand-in `fetch`.
@@ -30,6 +32,8 @@ const hcb = {
 	amountCents: 0,
 	id: "",
 	issuedCents: 0,
+	/** HCB answers, but not with the grant's disbursements. */
+	movementsHidden: false,
 	spentCents: 0,
 	topUpCents: 0,
 	topUpFails: false,
@@ -73,7 +77,7 @@ function answer(path: string, method: string): unknown {
 	}
 	if (grants) return hcb.id === "" ? [] : [grant]
 	// Once a top-up's answer is lost, HCB cannot say what landed either.
-	const disbursements = hcb.topUpFails && hcb.topUpTried ? null : movements()
+	const disbursements = hcb.movementsHidden || (hcb.topUpFails && hcb.topUpTried) ? null : movements()
 	return path.endsWith("/organizations/test")
 		? { balance_cents: 1_000_000, users: [{ id: "usr_RKt626g" }] }
 		: { ...grant, disbursements }
@@ -94,6 +98,7 @@ async function issuedCard(totalCredits: number, extra: { heldAt?: string; holdRe
 	hcb.id = `cdg_${order.id}`
 	hcb.amountCents = totalCredits * 100
 	hcb.issuedCents = totalCredits * 100
+	hcb.movementsHidden = false
 	hcb.spentCents = 0
 	hcb.topUpFails = false
 	hcb.topUpTried = false
@@ -213,19 +218,33 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		expect(audits.filter(row => JSON.stringify(row.metadata).includes('"topUpCoinsReturned":20'))).toHaveLength(1)
 	})
 
-	test("coins for a top-up HCB cannot confirm stay taken, and the cancel says so", async () => {
-		const { card, order } = await issuedCard(10)
+	test("a top-up HCB cannot confirm blocks the cancel until it is settled", async () => {
+		const { card } = await issuedCard(10)
 		hcb.topUpCents = 700
 		hcb.topUpFails = true
 		expect(await topUpPrizeCard({ cardId: card.id }, 2000, admin).catch(String)).toContain("could not confirm")
-		const charged = await getBalances(db, userId)
 		hcb.topUpFails = false
-		await cancelShopGrantCard(card.id, admin)
-		expect(await getBalances(db, userId)).toEqual(charged)
-		const audits = await db.orm.public.AuditLog.where({ action: "ADMIN_CANCEL_GRANT_CARD", targetId: order.id }).all()
-		expect(audits[0]?.metadata).toMatchObject({ topUpCoinsHeld: 20 })
+		await expect(cancelShopGrantCard(card.id, admin)).rejects.toThrow("no recorded outcome")
 		// The send waits about ten seconds for HCB to settle before calling it unknown.
 	}, 30_000)
+
+	// Top-ups HCB could not confirm used to be audited as such instead of being left open.
+	test("coins for a top-up already audited as unconfirmed stay taken, and the cancel says so", async () => {
+		await seedCoins()
+		const { card, charged, order } = await toppedUpCard()
+		const [row] = await db.orm.public.AuditLog.where({
+			action: "ADMIN_TOP_UP_SHOP_GRANT_CARD",
+			targetId: order.id,
+		}).all()
+		assert(row && isRecordObject(row.metadata))
+		await db.orm.public.AuditLog.where({ id: row.id }).updateFirst({ metadata: { ...row.metadata, landed: false } })
+		// HCB's amount is not what every top-up would add up to, so nothing shows this one landed.
+		hcb.amountCents = 1700
+		await cancelShopGrantCard(card.id, admin)
+		expect((await getBalances(db, userId)).total).toBe(charged)
+		const audits = await db.orm.public.AuditLog.where({ action: "ADMIN_CANCEL_GRANT_CARD", targetId: order.id }).all()
+		expect(audits[0]?.metadata).toMatchObject({ topUpCoinsHeld: 20 })
+	})
 
 	test("the sweep still owes an older card its order's coins after a coin-paid top-up", async () => {
 		await db.orm.public.ShopItem.where({ id: itemId }).updateFirst({ grantCardMerchantIds: ["m1"] })
@@ -268,6 +287,19 @@ describe.skipIf(!scratch)("shop grant cards", () => {
 		hcb.spentCents = 2250
 		await cancelShopGrantCard(mostly.card.id, admin)
 		expect((await getBalances(db, userId)).total).toBe(mostly.charged + 7)
+	})
+
+	test("a retried cancel waits until HCB can say what the card was given, rather than keep the coins", async () => {
+		await seedCoins()
+		const { card, charged } = await toppedUpCard()
+		hcb.spentCents = 100
+		// An earlier try recorded the spend and got no further.
+		await db.orm.public.HcbShopGrantCard.where({ id: card.id }).updateFirst({ spentCents: 100 })
+		hcb.movementsHidden = true
+		expect(await cancelShopGrantCard(card.id, admin).catch(String)).toContain("could not list")
+		hcb.movementsHidden = false
+		await cancelShopGrantCard(card.id, admin)
+		expect((await getBalances(db, userId)).total).toBe(charged + 20)
 	})
 
 	test("money Printing Legion withdrew is spent, so its coins stay taken and the sweep does not send it again", async () => {

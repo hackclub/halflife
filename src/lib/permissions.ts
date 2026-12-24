@@ -193,3 +193,7 @@ export async function getUserGuardState(userId: string): Promise<UserGuardState 
 		roles: user.roles.map(r => r.role),
 	}
 }
+
+/** Whether a viewer may read what makers and reviewers wrote in disputes. A FULFILLER sees the directory to ship to people, which the threads say nothing about. */
+export const canReadDisputes = (roles: Role[]): boolean =>
+	hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR) || hasPermission(roles, Permission.REVIEW_SUBMISSIONS)

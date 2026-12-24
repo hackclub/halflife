@@ -142,7 +142,7 @@ function inFlightTopUps() {
  *
  * Reads HCB once for the whole organisation, then the database for the cards, their orders, the items' current allowlists and the buyers. It is a read: nothing is written and no money moves.
  */
-export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
+async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 	const list = await listOrganizationCardGrants()
 	if (list.kind === "unreadable")
@@ -180,6 +180,8 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 	const userById = new Map(users.map(user => [user.id, user] as const))
 	const inFlightRows = await inFlightTopUps()
 	const inFlight = new Set(inFlightRows.map(row => row.shopGrantCardId))
+	const openRows = await db.orm.public.GrantCardOpenTopUp.select("cardId").all()
+	const unsettled = new Set(openRows.map(row => row.cardId))
 	const topUps = await loadPrizeTopUps(db, orderIds)
 
 	const verified = new Map<string, boolean>()
@@ -232,6 +234,10 @@ export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 			})
 		if (inFlight.has(card.id)) {
 			leaveOut("A top-up for this card is already in progress")
+			continue
+		}
+		if (unsettled.has(card.id)) {
+			leaveOut("A top-up by hand was started and its outcome is not recorded")
 			continue
 		}
 		// Money the buyer paid extra coins for sits on top of what the order is owed, so it must not count towards it.

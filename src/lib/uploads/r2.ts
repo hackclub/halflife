@@ -288,7 +288,7 @@ export async function putObject(key: string, body: Buffer, contentType: string):
  *
  * Long enough for a phone to find its file and start sending, short enough that a URL copied out of a devtools panel is not a standing invitation to write into someone's folder. The bytes do not have to arrive within the window once the PUT has started.
  */
-export const PRESIGN_TTL_SECONDS = 300
+const PRESIGN_TTL_SECONDS = 300
 
 export interface PresignedUpload {
 	expiresAt: Date

@@ -1,6 +1,6 @@
 import { fail, ok } from "@/lib/api"
 import { type AuthedContext, withPermission } from "@/lib/guards"
-import { hasRole, Permission, Role } from "@/lib/permissions"
+import { canReadDisputes, hasRole, Permission, Role } from "@/lib/permissions"
 import { getUserDetail } from "@/lib/queries/admin-users"
 
 export const dynamic = "force-dynamic"
@@ -19,6 +19,7 @@ export const GET = withPermission(
 		const { id } = await params
 
 		const detail = await getUserDetail(id, {
+			includeDisputes: canReadDisputes(gate.roles),
 			includeSensitive: hasRole(gate.roles, Role.ADMIN) || hasRole(gate.roles, Role.AUDITOR),
 		})
 		if (!detail) return fail("NOT_FOUND", "User not found")

@@ -7,6 +7,7 @@ import { createGrantCardExportBatch } from "@/lib/grant-card-export"
 import { findMakerGrantCards } from "@/lib/grant-card-lookup"
 import { processCardGrantBatch } from "@/lib/grant-card-process"
 import { issuedCardForProject, previewGrantCardTopUp, topUpGrantCard } from "@/lib/grant-card-topup"
+import { settleOpenTopUp } from "@/lib/open-top-up-settle"
 import { Permission } from "@/lib/permissions"
 import { permissionProcedure, writePermissionProcedure } from "@/lib/rpc/server"
 import { grantCardBatchSchema, grantCardExportSchema, grantCardProcessSchema } from "@/lib/schemas/admin"
@@ -114,6 +115,20 @@ export const grantCardsRouter = {
 		.input(idInput)
 		.handler(({ context, input }) =>
 			reconcileGrantCard(input.id, { email: context.gate.user.email, id: context.gate.user.id }),
+		),
+
+	/** Say whether an unsettled top-up landed, after checking the grant on HCB, so its card can be topped up or cancelled again. Takes a project card's id or a prize card's. */
+	settleTopUp: manageCredit
+		.meta(
+			mcp.tool({
+				annotations: { destructiveHint: true },
+				description:
+					"Settle a grant card top-up with no recorded outcome (the request was cut off, or HCB could not confirm it), which blocks its card (project or prize) until someone checks HCB. Only call it once the grant has been checked on HCB. landed: true records the top-up; landed: false gives the maker's coins back. A wrong answer loses or doubles money. admin_grantCards_findMakerCards lists unsettledTopUp on each card.",
+			}),
+		)
+		.input(z.object({ cardId: cuid, landed: z.boolean() }).strict())
+		.handler(({ context, input }) =>
+			settleOpenTopUp(input.cardId, input.landed, { email: context.gate.user.email, id: context.gate.user.id }),
 		),
 
 	/**

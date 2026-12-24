@@ -1,6 +1,7 @@
 import "server-only"
 import { or } from "@prisma/orm-postgres/orm-client"
 import { displayName } from "@/lib/display-name"
+import { bareGrantId, fullGrantId } from "@/lib/hcb-grant-url"
 import db from "@/lib/prisma8"
 import { escapeLikePattern } from "@/lib/text"
 import { getUserGrantCards, type UserGrantCards } from "@/lib/user-grant-cards"
@@ -37,6 +38,14 @@ function parseUrl(value: string): URL | null {
 	}
 }
 
+/** The most an order number column holds: a longer number names no order, and the database refuses it. */
+const MAX_ORDER_NUMBER = 2_147_483_647
+
+const orderNumberOf = (digits: string): number | null => {
+	const value = Number(digits)
+	return value <= MAX_ORDER_NUMBER ? value : null
+}
+
 /**
  * What a pasted value could name, without asking the database.
  *
@@ -51,10 +60,10 @@ export function lookupTerms(raw: string): LookupTerms {
 	if (url) {
 		const order = url.searchParams.get("order")?.trim()
 		if (order) terms.ids.push(order)
-		const last = url.pathname.split("/").findLast(Boolean)
-		// HCB's grant page names the grant with its prefix; the tables store the bare hashid.
-		if (last && /^\d+$/.test(last)) terms.orderNumber = Number(last)
-		else if (last) terms.ids.push(last.replace(/^cdg_/i, ""))
+		// The segment after the kind of page is the id, whatever tab or sub-page follows it.
+		const named =
+			/\/(?:grants|projects|users)\/([^/]+)/.exec(url.pathname)?.[1] ?? url.pathname.split("/").findLast(Boolean)
+		if (named) terms.ids.push(bareGrantId(named))
 		return terms
 	}
 
@@ -65,12 +74,11 @@ export function lookupTerms(raw: string): LookupTerms {
 
 	const numbered = /^#?(\d+)$/.exec(query)
 	if (numbered?.[1]) {
-		terms.orderNumber = Number(numbered[1])
+		terms.orderNumber = orderNumberOf(numbered[1])
 		return terms
 	}
 
-	// The prefix is HCB's address for the grant; the tables store the bare hashid.
-	terms.ids.push(query.replace(/^cdg_/i, ""))
+	terms.ids.push(bareGrantId(query))
 	return terms
 }
 
@@ -84,12 +92,18 @@ async function forMaker(userId: string, matchedBy: MakerMatch): Promise<MakerGra
 }
 
 async function byId(id: string): Promise<MakerGrantCards | null> {
-	const shopCard = await db.orm.public.HcbShopGrantCard.where(card => or(card.id.eq(id), card.hcbCardGrantId.eq(id)))
+	// A card keeps the grant id as HCB answered it, which may or may not carry the prefix.
+	const grantIds = [bareGrantId(id), fullGrantId(id)]
+	const shopCard = await db.orm.public.HcbShopGrantCard.where(card =>
+		or(card.id.eq(id), card.hcbCardGrantId.in(grantIds)),
+	)
 		.include("shopOrder", parent => parent.select("userId"))
 		.first()
 	if (shopCard?.shopOrder) return forMaker(shopCard.shopOrder.userId, "card")
 
-	const projectCard = await db.orm.public.HcbGrantCard.where(card => or(card.id.eq(id), card.hcbCardGrantId.eq(id)))
+	const projectCard = await db.orm.public.HcbGrantCard.where(card =>
+		or(card.id.eq(id), card.hcbCardGrantId.in(grantIds)),
+	)
 		.select("userId")
 		.first()
 	if (projectCard) return forMaker(projectCard.userId, "card")

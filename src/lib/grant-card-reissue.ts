@@ -17,7 +17,8 @@ import {
 	reconcileAttemptAgainstList,
 	refreshBatch,
 } from "@/lib/grant-card-state"
-import { grantReturnCoins, refundPaidAsTopUpCoins } from "@/lib/grant-return-coins"
+import { grantReturnCoins } from "@/lib/grant-return-coins"
+import { refundPaidAsTopUpCoins } from "@/lib/grant-return-topups"
 import { isIdentityVerified } from "@/lib/hca-profile"
 import { createCardGrant, type HcbCardGrantSummary, listOrganizationCardGrants } from "@/lib/hcb"
 import type { SweptRefund } from "@/lib/hcb-buffer-topups"

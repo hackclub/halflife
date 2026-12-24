@@ -25,6 +25,7 @@ describe.skipIf(!scratch)("return coins", () => {
 	const noPayUpId = projectId("no-pay-up")
 	const plainId = projectId("plain")
 	const heldId = projectId("held")
+	const mixedId = projectId("mixed")
 	let batchId = ""
 
 	beforeAll(async () => {
@@ -40,6 +41,7 @@ describe.skipIf(!scratch)("return coins", () => {
 			[noPayUpId, "No pay up", Theme.DISPLAYS],
 			[plainId, "Plain", Theme.PCB],
 			[heldId, "Held", Theme.SYNTH],
+			[mixedId, "Mixed", Theme.BREADBOARD_COMPUTER],
 		] as const)
 			await db.orm.public.ThemeProject.create({
 				designStatus: PhaseStatus.approved,
@@ -76,6 +78,7 @@ describe.skipIf(!scratch)("return coins", () => {
 		// Paid on the cancelled card while its reissue is still live, as the 25 Nov one-off did.
 		await card(heldId, "canceled", HcbGrantCardStatus.RETURNED, 0)
 		await card(heldId, "active", HcbGrantCardStatus.ISSUED, null)
+		await card(mixedId, "canceled by maker", HcbGrantCardStatus.RETURNED, 0)
 		const entry = async (themeProjectId: string, amount: number): Promise<void> => {
 			await db.orm.public.LedgerEntry.create({
 				amount,
@@ -100,7 +103,22 @@ describe.skipIf(!scratch)("return coins", () => {
 	})
 
 	test("a return HCB does not confirm is only paid down, and a plain return still pays", async () => {
-		const result = await syncGrantReturnCoins({ dryRun: false })
+		// The mixed design's older grant, from before cards were tracked, came back with $20 of its $30 spent.
+		const legacy = [
+			{
+				grantAmountCents: 3000,
+				grantId: "older",
+				hcbStatus: "canceled by maker",
+				returnedCents: 1000,
+				returnSenderId: userId,
+				themeProjectId: mixedId,
+			},
+		]
+		const result = await syncGrantReturnCoins({ dryRun: false, legacy })
+		// Its tracked card came back unspent, but the $20 the older grant spent used the same cap.
+		expect(await ledgerTotal(mixedId)).toBe(10)
+		await syncGrantReturnCoins({ dryRun: false, legacy })
+		expect(await ledgerTotal(mixedId)).toBe(10)
 		// $30 paid on a card with $20 spent: the $10 unspent is all it may keep.
 		expect(await ledgerTotal(takeBackId)).toBe(10)
 		// Below the cap: an unconfirmed return never pays up.

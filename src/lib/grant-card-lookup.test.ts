@@ -15,12 +15,17 @@ describe("lookupTerms", () => {
 	test("takes the id out of a project or user link, and an order out of a fulfillment link", () => {
 		expect(lookupTerms("https://halflife.hackclub.com/projects/cmproject1").ids).toEqual(["cmproject1"])
 		expect(lookupTerms("https://halflife.hackclub.com/admin/users/cmuser1?tab=grant-cards").ids).toEqual(["cmuser1"])
+		expect(lookupTerms("https://halflife.hackclub.com/projects/cmproject1/journal").ids).toEqual(["cmproject1"])
 		expect(lookupTerms("https://halflife.hackclub.com/admin/fulfillment?order=cmorder1").ids[0]).toBe("cmorder1")
 	})
 
 	test("reads a bare order number, with or without #", () => {
 		expect(lookupTerms("#34")).toEqual({ email: null, ids: [], orderNumber: 34 })
 		expect(lookupTerms("34")).toEqual({ email: null, ids: [], orderNumber: 34 })
+	})
+
+	test("a number too long for an order names nothing", () => {
+		expect(lookupTerms("99999999999")).toEqual({ email: null, ids: [], orderNumber: null })
 	})
 
 	test("keeps a bare id as it is, and has nothing for an empty value", () => {

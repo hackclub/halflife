@@ -232,35 +232,20 @@ export async function topUpCardGrant(grantHashid: string, amountCents: number): 
 	}
 }
 
-/**
- * Who owns a card grant.
- *
- * Read before a payment rather than after: the top-up moves the money as it answers, so a grant that belongs to somebody else has to be caught before it is paid, not noticed once it has been.
- */
-export interface CardGrantOwner {
-	/** The owner's email, or null when HCB would not render one. */
-	email: string | null
-}
-
-export async function readCardGrantOwner(grantHashid: string): Promise<CardGrantOwner> {
-	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}?expand=user`)
+/** One grant as HCB answers it, with one expansion. Null for a body that is not JSON; throws when HCB refuses. */
+async function readGrant(grantHashid: string, expand: string): Promise<unknown> {
+	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}?expand=${expand}`)
 	if (!res.ok) {
 		const body = await res.text().catch(() => "")
 		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
 	}
-	const parsed = CardGrantBody.safeParse(await jsonOrNull(res))
-	return { email: readOwnerEmail(parsed.success ? parsed.data.user : null) }
+	return jsonOrNull(res)
 }
 
 /**
- * The email a card grant was addressed to, from the grant itself.
- *
- * `user.email` is only rendered to a token allowed to see that account, and the organisation's token is not, so a shop top-up cannot check the buyer through it. The grant's own `email` is the address it was issued to and is returned to the token. Null when HCB did not say.
- */
-/**
  * Who a card grant was addressed to, and who owns it now, read in one call so both describe the same state of the grant.
  *
- * The addressee email is the one the grant was issued to, and the owner id is HCB's id for the account, which does not change when the email does. Both are null when HCB did not say.
+ * The addressee email is the grant's own `email`, not `user.email`: HCB only renders that to a token allowed to see the account, and the organisation's is not. The owner id is HCB's id for the account, which does not change when the email does. Both are null when HCB did not say.
  */
 export interface CardGrantOwnership {
 	addresseeEmail: string | null
@@ -268,12 +253,7 @@ export interface CardGrantOwnership {
 }
 
 export async function readCardGrantOwnership(grantHashid: string): Promise<CardGrantOwnership> {
-	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}?expand=user`)
-	if (!res.ok) {
-		const body = await res.text().catch(() => "")
-		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
-	}
-	const parsed = CardGrantBody.safeParse(await jsonOrNull(res))
+	const parsed = CardGrantBody.safeParse(await readGrant(grantHashid, "user"))
 	if (!parsed.success) return { addresseeEmail: null, ownerId: null }
 	return {
 		addresseeEmail: readOwnerEmail({ email: parsed.data.email }),
@@ -298,12 +278,7 @@ export interface CardGrantSpend {
  * Read-only. Each part is null rather than an error when HCB leaves it out, so one missing field does not hide the rest.
  */
 export async function readCardGrantSpend(grantHashid: string): Promise<CardGrantSpend> {
-	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}?expand=balance_cents`)
-	if (!res.ok) {
-		const body = await res.text().catch(() => "")
-		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
-	}
-	const data: unknown = await jsonOrNull(res)
+	const data = await readGrant(grantHashid, "balance_cents")
 	const grant = isRecord(data) ? data : {}
 	const amountCents = typeof grant.amount_cents === "number" ? grant.amount_cents : null
 	const balanceCents = typeof grant.balance_cents === "number" ? grant.balance_cents : null
@@ -356,13 +331,7 @@ export type GrantDisbursementList = { kind: "listed"; rows: GrantDisbursement[] 
  * No pagination: a grant only accumulates one row per top-up/withdrawal, and this exists to spot a top-up whose response was lost before deciding whether to send another. Fails closed on any shape it does not recognise – see `GrantDisbursementList`.
  */
 export async function listCardGrantDisbursements(grantHashid: string): Promise<GrantDisbursementList> {
-	const res = await hcbFetch(`/api/v4/card_grants/${encodeURIComponent(grantHashid)}?expand=disbursements`)
-	if (!res.ok) {
-		const body = await res.text().catch(() => "")
-		throw new HttpError("INTERNAL", `HCB refused to read the grant (${res.status})`, { detail: body.slice(0, 300) })
-	}
-
-	const data: unknown = await jsonOrNull(res)
+	const data = await readGrant(grantHashid, "disbursements")
 	const raw = isRecord(data) ? data.disbursements : null
 	if (!Array.isArray(raw)) return { kind: "unreadable" }
 
@@ -646,19 +615,4 @@ export async function cancelCardGrant(grantId: string): Promise<void> {
 			detail: body.slice(0, 300),
 		})
 	}
-}
-
-/** Name the resulting transaction, so the org's books say why the money moved. */
-export async function memoTransaction(transactionId: string, memo: string): Promise<void> {
-	const slug = process.env.HCB_ORG_SLUG
-	if (!slug) throw new HttpError("NOT_CONFIGURED", "HCB_ORG_SLUG is not set")
-	const res = await hcbFetch(
-		`/api/v4/organizations/${encodeURIComponent(slug)}/transactions/${encodeURIComponent(transactionId)}`,
-		{
-			body: JSON.stringify({ memo }),
-			headers: { "content-type": "application/json" },
-			method: "PUT",
-		},
-	)
-	if (!res.ok) throw new HttpError("INTERNAL", `HCB memo update failed (${res.status})`)
 }

@@ -175,7 +175,7 @@ export function closeOnDay(day: string | null, timeZone: string): Date | null {
 }
 
 /** The moment build weeks stop taking work. Null when no build deadline is set. */
-export function buildSubmissionsCloseAt(
+function buildSubmissionsCloseAt(
 	settings: Pick<ProgramSettings, "buildSubmissionsLastDay" | "programTimezone">,
 ): Date | null {
 	return closeOnDay(settings.buildSubmissionsLastDay, settings.programTimezone)
@@ -243,12 +243,12 @@ export async function hasApprovedDesign(userId: string): Promise<boolean> {
 /**
  * The resubmission grace announced in #half-life-bulletin on 2026-12-17: a design returned from the start of `from` up to the design deadline can be fixed and handed in again until the end of `until`, in the programme's timezone. A return after the deadline is final.
  */
-export const DESIGN_RETURN_GRACE = { from: "2026-12-17", until: "2026-12-25" } as const
+const DESIGN_RETURN_GRACE = { from: "2026-12-17", until: "2026-12-25" } as const
 
 /**
  * When a design closes, given when it was last returned: the grace close for a return inside the grace window, otherwise the design deadline. Null when no deadline is set.
  */
-export function designCloseAfterReturn(
+function designCloseAfterReturn(
 	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
 	returnedAt: Date | null,
 ): Date | null {

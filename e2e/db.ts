@@ -232,7 +232,8 @@ export async function seedProjectGrantCard(
 	hcbCardGrantId: string,
 ): Promise<string> {
 	const batchId = randomUUID()
-	const cardId = randomUUID()
+	// Without dashes, so it passes as an id the site made.
+	const cardId = randomUUID().replaceAll("-", "")
 	await pool.unsafe(
 		`insert into hcb_grant_card_batch (id, status, fingerprint, "totalCents", "createdAt")
 		values ($1, 'COMPLETED'::"HcbGrantCardBatchStatus", $2, 2500, now())`,
@@ -245,6 +246,18 @@ export async function seedProjectGrantCard(
 		[cardId, batchId, userId, projectId, email, hcbCardGrantId],
 	)
 	return cardId
+}
+
+/** A $20 top-up of a card, started half an hour ago for no coins and cut off before its outcome was recorded. */
+export async function seedUnsettledTopUp(userId: string, projectId: string, cardId: string): Promise<void> {
+	await pool.unsafe(
+		`insert into grant_card_open_top_up (
+			"cardId", "userId", "themeProjectId", "amountCents", "fromCents", "chargedCoins", debited, "refundNote",
+			"auditAction", "targetType", "targetId", metadata, "startedById", "startedAt"
+		) values ($1, $2, $3, 2000, 2500, 0, '[]'::jsonb, 'Refund', 'ADMIN_TOP_UP_GRANT_CARD'::"AuditAction",
+			'ThemeProject', $3, '{}'::jsonb, 'e2e', (now() at time zone 'utc') - interval '30 minutes')`,
+		[cardId, userId, projectId],
+	)
 }
 
 export interface E2eGrantExportRow {

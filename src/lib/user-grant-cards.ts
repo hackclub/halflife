@@ -7,11 +7,19 @@ import db from "@/lib/prisma8"
  * Read as rows rather than totals, because the question the tab answers is which card went where and what became of it.
  */
 
+/** A top-up by hand that was started and whose outcome is not recorded. */
+export interface UnsettledTopUp {
+	amountCents: number
+	chargedCoins: number
+	fromCents: number
+	startedAt: string
+}
+
 export interface UserProjectGrantCard {
 	amountCents: number
 	createdAt: string
 	error: string | null
-	/** HCB's grant id, bare. Null until HCB has issued the card. */
+	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
 	issuedAt: string | null
@@ -20,13 +28,14 @@ export interface UserProjectGrantCard {
 	projectTitle: string
 	returnedAt: string | null
 	status: string
+	unsettledTopUp: UnsettledTopUp | null
 }
 
 export interface UserShopGrantCard {
 	amountCents: number
 	createdAt: string
 	error: string | null
-	/** HCB's grant id, bare. Null until HCB has issued the card. */
+	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
 	issuedAt: string | null
@@ -34,6 +43,7 @@ export interface UserShopGrantCard {
 	orderId: string
 	orderNumber: number
 	status: string
+	unsettledTopUp: UnsettledTopUp | null
 }
 
 export interface UserGrantCards {
@@ -42,7 +52,7 @@ export interface UserGrantCards {
 }
 
 export async function getUserGrantCards(userId: string): Promise<UserGrantCards> {
-	const [projectCards, orders] = await Promise.all([
+	const [projectCards, orders, openTopUps] = await Promise.all([
 		db.orm.public.HcbGrantCard.where({ userId })
 			.orderBy([card => card.createdAt.desc()])
 			.select(
@@ -64,7 +74,11 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 				cards.select("amountCents", "createdAt", "error", "hcbCardGrantId", "id", "issuedAt", "status"),
 			)
 			.all(),
+		db.orm.public.GrantCardOpenTopUp.where({ userId })
+			.select("amountCents", "cardId", "chargedCoins", "fromCents", "startedAt")
+			.all(),
 	])
+	const unsettled = new Map(openTopUps.map(({ cardId, ...topUp }) => [cardId, topUp]))
 
 	const projectIds = [...new Set(projectCards.map(card => card.themeProjectId))]
 	const projects =
@@ -87,6 +101,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 		projectTitle: titles.get(card.themeProjectId) ?? "Untitled project",
 		returnedAt: card.returnedAt,
 		status: card.status,
+		unsettledTopUp: unsettled.get(card.id) ?? null,
 	}))
 
 	const shop = orders
@@ -102,6 +117,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 				orderId: order.id,
 				orderNumber: order.orderNumber,
 				status: card.status,
+				unsettledTopUp: unsettled.get(card.id) ?? null,
 			})),
 		)
 		.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
