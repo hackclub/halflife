@@ -66,7 +66,7 @@ export interface ForgeCredentials {
 	login: string
 }
 
-export class ForgeWriteUnavailableError extends Error {
+class ForgeWriteUnavailableError extends Error {
 	constructor(message: string) {
 		super(message)
 		this.name = "ForgeWriteUnavailableError"

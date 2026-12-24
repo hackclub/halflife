@@ -142,7 +142,7 @@ function inFlightTopUps() {
  *
  * Reads HCB once for the whole organisation, then the database for the cards, their orders, the items' current allowlists and the buyers. It is a read: nothing is written and no money moves.
  */
-export async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
+async function planShopGrantCardTopUps(): Promise<ShopTopUpPlan> {
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
 	const list = await listOrganizationCardGrants()
 	if (list.kind === "unreadable")

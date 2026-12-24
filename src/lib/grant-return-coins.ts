@@ -6,12 +6,7 @@ import { grantReturnCapUsd } from "@/lib/grant-card-policy"
 import { readCardGrantSpend } from "@/lib/hcb"
 import type { LegacyCopy, PendingReturn } from "@/lib/hcb-buffer-topups"
 import { readGrantMovements } from "@/lib/hcb-cancel-spend"
-import {
-	EMPTY_CANCEL_STATUS,
-	HCB_SYSTEM_USER_ID,
-	MAKER_RETURN_STATUS,
-	PRE_ACTIVATION_STATUS,
-} from "@/lib/hcb-disbursements"
+import { HCB_SYSTEM_USER_ID, isPayableReturn, PRE_ACTIVATION_STATUS } from "@/lib/hcb-disbursements"
 import { formatUsd } from "@/lib/money"
 import { plural } from "@/lib/numbers"
 import db, { type DbOrTx } from "@/lib/prisma8"
@@ -91,21 +86,6 @@ export interface GrantReturnCoinsResult {
 	/** Designs with a returned card that were not paid, with the reason. */
 	skipped: { reason: string; themeProjectId: string }[]
 }
-
-/**
- * The HCB grant statuses that mean the maker handed the balance back, and so earn coins. A conversion to a reimbursement is
- * requested by someone other than the maker, so it never gets this status and is left out on purpose.
- */
-export const PLAIN_RETURN_STATUSES: readonly string[] = [MAKER_RETURN_STATUS]
-
-/**
- * Whether a returned card earns coins. A grant cancelled before activation always does: the site counted it as issued, and
- * nothing was spent, so its whole cap is unspent. So does one cancelled with nothing left on it, since whatever of the cap it did not spend never came back through the card. Other returns earn coins only once their status is in the plain list.
- */
-export const isPayableReturn = (hcbStatus: string | null): boolean =>
-	hcbStatus === PRE_ACTIVATION_STATUS
-	|| hcbStatus === EMPTY_CANCEL_STATUS
-	|| (hcbStatus !== null && PLAIN_RETURN_STATUSES.includes(hcbStatus))
 
 interface ReturnedDesignCard {
 	hcbCardGrantId: string | null
@@ -384,7 +364,7 @@ function legacySpentCents(copies: readonly LegacyCopy[]): number | null {
 }
 
 /** Written on every ledger row the legacy pass makes, so a row it wrote can be told from one another path wrote. */
-export const LEGACY_NOTE_MARK = "issued before cards were tracked"
+const LEGACY_NOTE_MARK = "issued before cards were tracked"
 
 /**
  * Pay the returns of grants issued before cards were tracked, per project. A project's grants are every HCB copy that matches
@@ -513,7 +493,7 @@ async function paySyncLegacyReturns(
 }
 
 /** Starts the note on every ledger row giving back top-up coins, which is how a later run knows what was already given back. */
-export const TOP_UP_RETURN_NOTE = "Unspent grant card top-up returned"
+const TOP_UP_RETURN_NOTE = "Unspent grant card top-up returned"
 
 /**
  * The top-up coins a returned card gives back: one for each whole dollar left on it, up to what the maker paid for its top-ups.
@@ -531,7 +511,7 @@ export interface TopUpCharge {
 }
 
 /** The top-ups recorded on these projects' cards, by card row id. */
-export async function topUpChargesByCard(projectIds: readonly string[]): Promise<Map<string, TopUpCharge>> {
+async function topUpChargesByCard(projectIds: readonly string[]): Promise<Map<string, TopUpCharge>> {
 	const charges = new Map<string, TopUpCharge>()
 	if (projectIds.length === 0) return charges
 	const topUps = await db.orm.public.AuditLog.where({ action: AuditAction.ADMIN_TOP_UP_GRANT_CARD })

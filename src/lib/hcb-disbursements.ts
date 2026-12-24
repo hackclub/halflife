@@ -54,6 +54,14 @@ export const PRE_ACTIVATION_STATUS = "canceled before activation"
 export const EMPTY_CANCEL_STATUS = "canceled with nothing left"
 
 /**
+ * Whether a returned card earns coins: only its maker's own return, one cancelled before activation, or one cancelled with nothing left on it.
+ *
+ * Before activation nothing was spent, so the whole cap is unspent. With nothing left, whatever of the cap was not spent never came back through the card. A conversion to a reimbursement is requested by someone other than the maker, so it never gets these statuses and is left out on purpose.
+ */
+export const isPayableReturn = (hcbStatus: string | null): boolean =>
+	hcbStatus === PRE_ACTIVATION_STATUS || hcbStatus === EMPTY_CANCEL_STATUS || hcbStatus === MAKER_RETURN_STATUS
+
+/**
  * The status a returned grant's row takes. A grant cancelled before activation and a maker's own return are payable.
  * Anything else, such as an admin cancel or a conversion to a reimbursement, keeps HCB's own status and is held.
  */
