@@ -375,7 +375,9 @@ export async function getSubmissionDetail(
 			const person = review.reviewerEmail ? byEmail.get(review.reviewerEmail.toLowerCase()) : undefined
 			if (!person) continue
 			review.reviewerId = person.id
-			review.reviewer = person
+			// Only what the review's own reviewer is loaded with: the email was needed for the match alone.
+			const { email: _email, ...reviewer } = person
+			review.reviewer = reviewer
 		}
 	}
 

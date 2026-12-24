@@ -2,6 +2,7 @@ import { fail, ok } from "@/lib/api"
 import { type AuthedContext, withPermission } from "@/lib/guards"
 import { hasPermission, hasRole, Permission, Role } from "@/lib/permissions"
 import { getSubmissionDetail } from "@/lib/queries/review"
+import { hidePeopleContact } from "@/lib/queries/review-contact"
 
 interface Params {
 	params: Promise<{ id: string }>
@@ -14,8 +15,9 @@ export const GET = withPermission(
 	async (_req: Request, { params, gate }: Params & AuthedContext) => {
 		const { id } = await params
 
+		const includeContact = hasRole(gate.roles, Role.ADMIN) || hasRole(gate.roles, Role.AUDITOR)
 		const detail = await getSubmissionDetail(id, gate.user.id, {
-			includeContact: hasRole(gate.roles, Role.ADMIN) || hasRole(gate.roles, Role.AUDITOR),
+			includeContact,
 			includeRiskFlags:
 				hasRole(gate.roles, Role.ADMIN)
 				|| hasRole(gate.roles, Role.AUDITOR)
@@ -23,6 +25,7 @@ export const GET = withPermission(
 			includeVoided: hasRole(gate.roles, Role.ADMIN) || hasRole(gate.roles, Role.AUDITOR),
 		})
 		if (!detail) return fail("NOT_FOUND", "Submission not found")
+		if (!includeContact) hidePeopleContact(detail)
 		return ok(detail)
 	},
 )
