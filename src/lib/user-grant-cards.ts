@@ -21,6 +21,8 @@ export interface UserProjectGrantCard {
 	error: string | null
 	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
+	/** How HCB showed the card ending, which tells a maker's return from a conversion to a reimbursement. */
+	hcbStatus: string | null
 	id: string
 	issuedAt: string | null
 	phase: string
@@ -60,6 +62,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 				"createdAt",
 				"error",
 				"hcbCardGrantId",
+				"hcbStatus",
 				"id",
 				"issuedAt",
 				"phase",
@@ -94,6 +97,7 @@ export async function getUserGrantCards(userId: string): Promise<UserGrantCards>
 		createdAt: card.createdAt,
 		error: card.error,
 		hcbCardGrantId: card.hcbCardGrantId,
+		hcbStatus: card.hcbStatus,
 		id: card.id,
 		issuedAt: card.issuedAt,
 		phase: card.phase,

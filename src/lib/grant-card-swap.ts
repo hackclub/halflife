@@ -16,9 +16,11 @@ import { plural } from "@/lib/numbers"
 import db, { type DbOrTx } from "@/lib/prisma8"
 
 /**
- * Swapping a returned card's coins back for a new grant, for a maker who needs the money after all, such as for a reprint.
+ * Sending a returned or converted card's money again as a new grant.
  *
- * The new card is tracked like any reissue, so returning it pays its unspent part as coins again. Only what was left of the cap can be sent: what the maker already spent is not paid a second time.
+ * A swap takes back the coins paid for a returned card, for a maker who needs the money after all, such as for a reprint. A converted card paid no coins: HCB cancelled it and opened a reimbursement report, which its API can neither read nor close, so staff delete the report there by hand and confirm it here.
+ *
+ * The new card is tracked like any reissue, so returning it pays its unspent part as coins. Only what was left of the cap can be sent: what the maker already spent is not paid a second time.
  */
 
 export interface CoinSwapPreview {
@@ -38,6 +40,11 @@ export interface CoinSwapResult extends CoinSwapPreview {
 	cardId: string
 }
 
+type Source = "returned" | "converted"
+
+/** The status a converted card's row keeps: HCB sends its balance back under its system account, so nobody is named. */
+const CONVERTED_STATUS = "canceled"
+
 interface Plan extends CoinSwapPreview {
 	existing: CardRow | null
 	returned: CardRow
@@ -49,13 +56,15 @@ const refuse = (message: string): never => {
 }
 
 /** Everything a swap depends on, checked. Throws why it cannot be done. Read under the maker's credit lock before anything is taken. */
-async function plan(client: DbOrTx, cardId: string, requestedCents: number | undefined): Promise<Plan> {
+async function plan(client: DbOrTx, cardId: string, requestedCents: number | undefined, source: Source): Promise<Plan> {
 	const returned = await client.orm.public.HcbGrantCard.where({ id: cardId }).first()
 	if (!returned) throw new HttpError("NOT_FOUND", "Card grant not found")
 	if (returned.phase !== Phase.DESIGN || returned.status !== HcbGrantCardStatus.RETURNED || returned.supersededAt)
-		return refuse("Only a returned design grant card can be swapped")
-	if (!isPayableReturn(returned.hcbStatus) && returned.hcbStatus !== PRE_ACTIVATION_STATUS)
-		return refuse("HCB does not show this card as a plain return. Check it on HCB")
+		return refuse("Only a returned design grant card can be sent again")
+	if (source === "returned" && !isPayableReturn(returned.hcbStatus))
+		return refuse("HCB does not show this card as a plain return, so there are no coins to swap")
+	if (source === "converted" && returned.hcbStatus !== CONVERTED_STATUS)
+		return refuse("This card was not converted to a reimbursement")
 
 	const project = await client.orm.public.ThemeProject.where({ id: returned.themeProjectId })
 		.select("deletedAt", "designStatus", "grantUsd", "id", "tier", "title")
@@ -101,7 +110,10 @@ async function plan(client: DbOrTx, cardId: string, requestedCents: number | und
 	}
 	const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
 	if (capUsd === null) return refuse("No tier or approved grant to cap the amount at")
-	const leftCents = Math.max(0, Math.round(capUsd * 100) - spentCents)
+	const capLeftCents = Math.round(capUsd * 100) - spentCents
+	// A conversion's report is capped at what was on the card, which can be less than what is left of the grant.
+	const cardLeftCents = source === "converted" ? returned.amountCents - (returned.spentCents ?? 0) : capLeftCents
+	const leftCents = Math.max(0, Math.min(capLeftCents, cardLeftCents))
 
 	// A retry sends what the first attempt recorded, which is what HCB is searched for.
 	const amountCents = found?.amountCents ?? requestedCents ?? leftCents
@@ -118,16 +130,21 @@ async function plan(client: DbOrTx, cardId: string, requestedCents: number | und
 		.all()
 	const paid = rows.reduce((sum, row) => sum + row.amount, 0)
 	const after = grantReturnCoins(capUsd, spentCents + amountCents)
-	// An interrupted attempt has already taken its coins. Any other figure than the card spend gives was settled by another path.
-	const alreadyTaken = found !== null && paid === after
-	if (!alreadyTaken && paid !== grantReturnCoins(capUsd, spentCents))
-		return refuse(
-			`The maker was paid ${plural(paid, "coin")} for this project, which does not match what its cards spent. Wait for the next HCB sync, or handle it by hand`,
-		)
 	const { spendable } = await getBalances(client, returned.userId)
-	const coinsToTake = alreadyTaken ? 0 : paid - after
-	if (coinsToTake > spendable)
-		return refuse(`The maker has ${plural(spendable, "coin")}, and this takes ${coinsToTake}`)
+	let coinsToTake = 0
+	if (source === "converted") {
+		if (paid > after) return refuse(`The maker was already paid ${plural(paid, "coin")} for this project`)
+	} else {
+		// An interrupted attempt has already taken its coins. Any other figure than the card spend gives was settled by another path.
+		const alreadyTaken = found !== null && paid === after
+		if (!alreadyTaken && paid !== grantReturnCoins(capUsd, spentCents))
+			return refuse(
+				`The maker was paid ${plural(paid, "coin")} for this project, which does not match what its cards spent. Wait for the next HCB sync, or handle it by hand`,
+			)
+		coinsToTake = alreadyTaken ? 0 : paid - after
+		if (coinsToTake > spendable)
+			return refuse(`The maker has ${plural(spendable, "coin")}, and this takes ${coinsToTake}`)
+	}
 
 	return {
 		amountCents,
@@ -147,16 +164,34 @@ const toPreview = ({ existing: _existing, returned: _returned, title: _title, ..
 
 /** What a swap would send and take. Writes nothing. */
 export const previewCoinSwap = async (cardId: string, amountCents?: number): Promise<CoinSwapPreview> =>
-	toPreview(await plan(db, cardId, amountCents))
+	toPreview(await plan(db, cardId, amountCents, "returned"))
+
+/** What reissuing a converted card would send. Writes nothing. */
+export const previewConvertedReissue = async (cardId: string, amountCents?: number): Promise<CoinSwapPreview> =>
+	toPreview(await plan(db, cardId, amountCents, "converted"))
 
 /** Take back the coins, then send the new grant. The coins go back if HCB definitely did not create it. */
-export async function swapCoinsForGrant(
+export const swapCoinsForGrant = (
 	cardId: string,
 	requestedCents: number | undefined,
 	admin: { email: string | null; id: string },
+): Promise<CoinSwapResult> => sendAgain(cardId, requestedCents, "returned", admin)
+
+/** Send a converted card's money as a new grant. Only call it once its reimbursement report is deleted on HCB, or the maker is paid twice. */
+export const reissueConvertedCard = (
+	cardId: string,
+	requestedCents: number | undefined,
+	admin: { email: string | null; id: string },
+): Promise<CoinSwapResult> => sendAgain(cardId, requestedCents, "converted", admin)
+
+async function sendAgain(
+	cardId: string,
+	requestedCents: number | undefined,
+	source: Source,
+	admin: { email: string | null; id: string },
 ): Promise<CoinSwapResult> {
 	if (!isHcbConfigured()) throw new HttpError("NOT_CONFIGURED", "HCB is not configured on this deployment")
-	const first = await plan(db, cardId, requestedCents)
+	const first = await plan(db, cardId, requestedCents, source)
 	if (!(await isIdentityVerified(first.returned.userId))) refuse("Maker's identity is not verified")
 
 	const claim = await claimRow(first.returned, first.amountCents, first.existing)
@@ -167,7 +202,7 @@ export async function swapCoinsForGrant(
 		.transaction(async tx => {
 			await lockUserCredit(tx, row.userId)
 			// The row just claimed is this attempt's own, so the plan reads it as the one to retry.
-			const fresh = await plan(tx, cardId, row.amountCents)
+			const fresh = await plan(tx, cardId, row.amountCents, source)
 			if (fresh.coinsToTake > 0)
 				await appendLedgerEntry(tx, {
 					amount: -fresh.coinsToTake,
@@ -180,7 +215,7 @@ export async function swapCoinsForGrant(
 			return fresh
 		})
 		.catch(async err => {
-			await markFailed(row.id, "Not sent: the swap was refused")
+			await markFailed(row.id, "Not sent: the reissue was refused")
 			throw err
 		})
 
@@ -215,6 +250,7 @@ export async function swapCoinsForGrant(
 			coinsTaken: unsent && !unsent.mayHaveLanded ? 0 : taken.coinsToTake,
 			error: unsent?.reason ?? null,
 			reissueOfId: cardId,
+			...(source === "converted" ? { reportDeletedConfirmed: true } : {}),
 		},
 		targetId: taken.projectId,
 		targetType: "ThemeProject",
@@ -222,8 +258,8 @@ export async function swapCoinsForGrant(
 	if (unsent)
 		refuse(
 			unsent.mayHaveLanded
-				? `${unsent.reason}. The coins stay taken until Check HCB settles the new card`
-				: `${unsent.reason}. No coins were taken`,
+				? `${unsent.reason}. Use Check HCB on the new card before trying again${taken.coinsToTake > 0 ? ". The coins stay taken until then" : ""}`
+				: `${unsent.reason}. ${source === "converted" ? "Nothing was sent" : "No coins were taken"}`,
 		)
 	return { ...toPreview(taken), cardId: row.id }
 }

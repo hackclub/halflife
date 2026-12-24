@@ -192,6 +192,18 @@ export async function syncGrantReturnCoins(input: {
 					.all()
 	const issuedSiblingProjects = projectsWithIssuedSibling(issuedSiblingRows, new Set(pendingById.keys()))
 
+	const replacedRows =
+		projectIds.length === 0
+			? []
+			: await db.orm.public.HcbGrantCard.where(card => card.themeProjectId.in(projectIds))
+					.where(card => card.reissueOfId.isNotNull())
+					.where(card =>
+						card.status.in([HcbGrantCardStatus.ISSUED, HcbGrantCardStatus.RETURNED, HcbGrantCardStatus.CANCELED]),
+					)
+					.select("reissueOfId")
+					.all()
+	const replaced = new Set(replacedRows.map(row => row.reissueOfId))
+
 	const result: GrantReturnCoinsResult = {
 		coinsWritten: 0,
 		dryRun: input.dryRun,
@@ -222,7 +234,8 @@ export async function syncGrantReturnCoins(input: {
 		}
 		// A return HCB does not confirm as a plain return is not skipped: its spend is still known, so the design is
 		// reconciled one way, down. An earlier overpayment is taken back, but nothing new is paid out.
-		const unconfirmedReturn = group.some(card => !isPayableReturn(card.hcbStatus))
+		// A converted card whose money was sent again as a new grant is settled: its spend counts, and the new card says what comes back.
+		const unconfirmedReturn = group.some(card => !isPayableReturn(card.hcbStatus) && !replaced.has(card.id))
 		const capUsd = grantReturnCapUsd(project.grantUsd, project.tier)
 		if (capUsd === null || (project.grantUsd ?? 0) <= 0) {
 			skip("No tier or approved grant to cap the coins at")
