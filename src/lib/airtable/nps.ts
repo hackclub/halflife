@@ -125,6 +125,13 @@ async function isAdmin(userId: string): Promise<boolean> {
 	return hasRole(await getUserRoles(userId), Role.ADMIN)
 }
 
+/** Why the account is not asked for its score, or null when it is. A save is held to the same rule, so a direct call cannot add a score the form would never take. */
+async function notAskedReason(userId: string): Promise<string | null> {
+	if (await isAdmin(userId)) return "admin"
+	if (await joinedWithinDay(userId)) return "new_account"
+	return (await hasUsedHalfLife(userId)) ? null : "not_started"
+}
+
 /** The caller's row for the current round, found by its key. */
 async function findRoundRow(config: AirtableConfig, userId: string): Promise<AirtableRecord | null> {
 	const key = npsRoundKey(CURRENT_NPS_ROUND, userId)
@@ -146,11 +153,10 @@ export type NpsState = ReturnType<typeof npsStateOf> | { skipped: string }
  * Earlier rounds are not read, so someone who answered Round 1 is asked this round like everyone else. Skipped when Airtable is unconfigured or unreachable, so nobody fills in a form that cannot save. An account that joined less than a day ago is skipped too, and so is one that has not used the site yet (no session, hand-in or post), however old it is. Admins are never asked, so staff testing the trail do not answer for participants.
  */
 export async function readNpsState(userId: string): Promise<NpsState> {
-	if (await isAdmin(userId)) return { skipped: "admin" }
-	if (await joinedWithinDay(userId)) return { skipped: "new_account" }
+	const skipped = await notAskedReason(userId)
+	if (skipped !== null) return { skipped }
 	const config = getAirtableConfig()
 	if (!config) return { skipped: "not_configured" }
-	if (!(await hasUsedHalfLife(userId))) return { skipped: "not_started" }
 	try {
 		const row = await findRoundRow(config, userId)
 		if (!row) return npsStateOf(null)
@@ -200,7 +206,9 @@ async function saveAnswer(userId: string, fields: { [_: string]: unknown }): Pro
  *
  * "Answered at" is the time a score was chosen, so it is only set with one: writing a text beside an older score does not make the score look new.
  */
-export function writeNpsAnswer(userId: string, values: NpsSubmit): Promise<SaveResult> {
+export async function writeNpsAnswer(userId: string, values: NpsSubmit): Promise<SaveResult> {
+	const skipped = await notAskedReason(userId)
+	if (skipped !== null) return { skipped }
 	const fields: { [_: string]: unknown } = {}
 	const doingWell = values.howDoingWell?.trim()
 	if (doingWell) fields[fieldKey(NPS.howDoingWell)] = doingWell
