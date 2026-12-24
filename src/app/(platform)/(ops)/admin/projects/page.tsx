@@ -37,10 +37,13 @@ export default async function AdminProjectsPage({ searchParams }: Props) {
 	// Every filter, taken as the single value the URL named: a repeated parameter arrives as an array, and an array where Prisma expects a string is a 500.
 	const search = firstValues(await searchParams)
 	const filters = projectFiltersFrom(search)
-	const { flags, includePii } = projectAccessFor(roles)
+	const { flags, includeDisputes, includePii } = projectAccessFor(roles)
 	const canReview = hasPermission(roles, Permission.REVIEW_SUBMISSIONS)
 	const now = await requestTime()
-	const { items, nextCursor } = await listProjects({ ...filters, limit: PROJECT_PAGE_SIZE }, { includePii })
+	const { items, nextCursor } = await listProjects(
+		{ ...filters, limit: PROJECT_PAGE_SIZE },
+		{ includeDisputes, includePii },
+	)
 	const rows = items.map(project => toProjectRow(project, now))
 
 	// The rows below load more through the same filters, so the list's address carries them all.

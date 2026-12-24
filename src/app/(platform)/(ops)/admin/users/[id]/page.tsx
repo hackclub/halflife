@@ -18,7 +18,15 @@ import { designFundingStates } from "@/lib/funding-state-queries"
 import { verificationStatusFromHca } from "@/lib/hca-profile"
 import { penaltyFor } from "@/lib/moderation"
 import { requirePermissionPage } from "@/lib/page-guards"
-import { hasPermission, hasRole, Permission, permissionSummary, Role, readablePermission } from "@/lib/permissions"
+import {
+	canReadDisputes,
+	hasPermission,
+	hasRole,
+	Permission,
+	permissionSummary,
+	Role,
+	readablePermission,
+} from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import { toManageDisputes } from "@/lib/project-directory"
 import { getUserDetail } from "@/lib/queries/admin-users"
@@ -89,6 +97,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 	const freshIdentityStatus = canManageCredit ? await verificationStatusFromHca(id) : null
 
 	const detail = await getUserDetail(id, {
+		includeDisputes: canReadDisputes(roles),
 		includeSensitive: includePii,
 	})
 	if (!detail) notFound()

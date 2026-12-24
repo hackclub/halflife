@@ -193,7 +193,7 @@ export interface UserDetailOrder {
 
 export async function getUserDetail(
 	userId: string,
-	flags?: { includeSensitive?: boolean },
+	flags?: { includeDisputes?: boolean; includeSensitive?: boolean },
 ): Promise<{
 	user: UserDetail
 	balances: Balances
@@ -367,7 +367,7 @@ export async function getUserDetail(
 					designFundingDeclined: null,
 					designSpendableCoins: null,
 					// Dispute authors are other people: their Slack IDs are contact details too, not part of this profile's.
-					disputes: redactDisputeAuthorSlackIds(project.disputes),
+					disputes: flags?.includeDisputes ? redactDisputeAuthorSlackIds(project.disputes) : [],
 					fundingIssued: false,
 					grantUsd: null,
 				})),

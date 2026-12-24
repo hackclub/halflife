@@ -237,8 +237,8 @@ export const adminUsersRouter = {
 		.input(projectsListQuery)
 		.handler(async ({ context, input }) => {
 			const { cursor, limit, ...search } = input
-			const { includePii } = projectAccessFor(context.gate.roles)
-			const page = await listProjects({ ...projectFiltersFrom(search), cursor, limit }, { includePii })
+			const { includeDisputes, includePii } = projectAccessFor(context.gate.roles)
+			const page = await listProjects({ ...projectFiltersFrom(search), cursor, limit }, { includeDisputes, includePii })
 			const now = new Date()
 			return { items: page.items.map(project => toProjectRow(project, now)), nextCursor: page.nextCursor }
 		}),

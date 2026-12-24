@@ -6,7 +6,7 @@ import { themeLabel } from "@/lib/config/program"
 import { formatUtcDateTime } from "@/lib/deadline"
 import { displayName } from "@/lib/display-name"
 import { PhaseStatus, Theme } from "@/lib/enums"
-import { hasPermission, hasRole, Permission, Role } from "@/lib/permissions"
+import { canReadDisputes, hasPermission, hasRole, Permission, Role } from "@/lib/permissions"
 import { statusFor } from "@/lib/phase"
 import { isPhaseDecided } from "@/lib/program"
 import type { ProjectDirectoryDispute, ProjectDirectoryRow, ProjectFilters } from "@/lib/queries/admin-projects"
@@ -46,7 +46,11 @@ export function projectFiltersFrom(s: ProjectSearch): ProjectFilters {
 /**
  * Which controls a viewer may use on the list, and whether they may see contact details. The server checks every action again; these only decide what is offered.
  */
-export function projectAccessFor(roles: Role[]): { flags: ProjectManageFlags; includePii: boolean } {
+export function projectAccessFor(roles: Role[]): {
+	flags: ProjectManageFlags
+	includeDisputes: boolean
+	includePii: boolean
+} {
 	const canExtend = hasPermission(roles, Permission.MANAGE_USERS)
 	const canMoveTheme = hasPermission(roles, Permission.MANAGE_PROGRAM)
 	const canOverride = hasPermission(roles, Permission.OVERRIDE_DECISIONS)
@@ -60,7 +64,7 @@ export function projectAccessFor(roles: Role[]): { flags: ProjectManageFlags; in
 	}
 	// The owner's email and Slack ID are contact details: they leave the server for ADMIN/AUDITOR only, exactly as the user directory does.
 	const includePii = hasRole(roles, Role.ADMIN) || hasRole(roles, Role.AUDITOR)
-	return { flags, includePii }
+	return { flags, includeDisputes: canReadDisputes(roles), includePii }
 }
 
 /** A project's disputes as its manage panel draws them: plain JSON, with epoch times and reviewer names worked out. */
