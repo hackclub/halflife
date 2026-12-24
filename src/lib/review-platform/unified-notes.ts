@@ -62,6 +62,16 @@ export async function openNoteKinds(reviewIds: readonly string[]): Promise<Map<s
 	return kinds
 }
 
+/** T2 is closed to an admin on their own project, and its notes with it: one could otherwise clear a colleague's caution about their own work. */
+async function refuseOwnApproval(reviewId: string, adminId: string): Promise<void> {
+	const review = await db.orm.public.SubmissionReview.whereUnique({ id: reviewId })
+		.select("id")
+		.include("submission", handIn => handIn.select("id").include("themeProject", project => project.select("userId")))
+		.first()
+	if (review?.submission?.themeProject?.userId === adminId)
+		throw new HttpError("FORBIDDEN", "You can't change the T2 notes on your own project")
+}
+
 /** Leave a note on an approval that is a standing website approval. */
 export async function addUnifiedNote(
 	reviewId: string,
@@ -70,6 +80,7 @@ export async function addUnifiedNote(
 ): Promise<{ id: string }> {
 	const review = await db.orm.public.SubmissionReview.whereUnique({ id: reviewId }).select("id", "invalidated").first()
 	if (!review || review.invalidated) throw new HttpError("NOT_FOUND", "No such approval")
+	await refuseOwnApproval(reviewId, authorId)
 	const note = await db.orm.public.UnifiedNote.create({
 		authorId,
 		body: input.body,
@@ -81,8 +92,9 @@ export async function addUnifiedNote(
 
 /** Mark a note done, or open it again. */
 export async function setUnifiedNoteResolved(id: string, userId: string, resolved: boolean): Promise<void> {
-	const note = await db.orm.public.UnifiedNote.whereUnique({ id }).select("id").first()
+	const note = await db.orm.public.UnifiedNote.whereUnique({ id }).select("reviewId").first()
 	if (!note) throw new HttpError("NOT_FOUND", "No such note")
+	await refuseOwnApproval(note.reviewId, userId)
 	await db.orm.public.UnifiedNote.where({ id }).updateFirst(
 		resolved
 			? { resolvedAt: formatDbTimestamp(new Date()), resolvedById: userId }

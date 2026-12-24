@@ -77,6 +77,7 @@ void mock.module("@/lib/review-publish", () => ({
 	},
 }))
 
+const { addUnifiedNote, setUnifiedNoteResolved } = await import("@/lib/review-platform/unified-notes")
 const { saveUnifiedReview } = await import("@/lib/review-platform/unified-save")
 
 const users: string[] = []
@@ -88,7 +89,7 @@ async function newUser(): Promise<string> {
 }
 
 /** A design approval held for T2. */
-async function heldApproval(): Promise<{ adminId: string; reviewId: string }> {
+async function heldApproval(): Promise<{ adminId: string; reviewId: string; userId: string }> {
 	const [adminId, reviewerId, userId] = [await newUser(), await newUser(), await newUser()]
 	const project = await db.orm.public.ThemeProject.create({
 		designStatus: PhaseStatus.in_review,
@@ -112,7 +113,7 @@ async function heldApproval(): Promise<{ adminId: string; reviewId: string }> {
 		reviewerId,
 		submissionId: submission.id,
 	})
-	return { adminId, reviewId: review.id }
+	return { adminId, reviewId: review.id, userId }
 }
 
 const send = (approval: { adminId: string; reviewId: string }): Promise<{ sent: boolean }> =>
@@ -165,6 +166,16 @@ describe.skipIf(!scratch)("saveUnifiedReview", () => {
 		}
 		expect(await refusal(send(approval))).toMatchObject({ code: "ALREADY_RESOLVED" })
 		expect(airtable.ticks).toEqual([true])
+	})
+
+	test("an admin cannot add or resolve a T2 note on their own project", async () => {
+		const { adminId, reviewId, userId } = await heldApproval()
+		expect(await refusal(addUnifiedNote(reviewId, userId, { body: "Fine", kind: "note" }))).toMatchObject({
+			code: "FORBIDDEN",
+		})
+		const { id } = await addUnifiedNote(reviewId, adminId, { body: "Check this", kind: "note" })
+		expect(await refusal(setUnifiedNoteResolved(id, userId, true))).toMatchObject({ code: "FORBIDDEN" })
+		expect(await refusal(setUnifiedNoteResolved(id, adminId, true))).toBeNull()
 	})
 
 	test("never ticks a row whose approval was taken back before the tick", async () => {
