@@ -1,4 +1,5 @@
 import { adminUsersRouter } from "@/lib/rpc/routers/admin"
+import { adminBomRouter } from "@/lib/rpc/routers/admin-bom"
 import { adminModerationRouter } from "@/lib/rpc/routers/admin-moderation"
 import { adminOpsRouter } from "@/lib/rpc/routers/admin-ops"
 import { adminProgramRouter } from "@/lib/rpc/routers/admin-program"
@@ -32,6 +33,7 @@ export const appRouter = {
 		...adminModerationRouter,
 		...adminTicketsRouter,
 		...adminOpsRouter,
+		...adminBomRouter,
 		grantCards: grantCardsRouter,
 		shop: adminShopRouter,
 	},
