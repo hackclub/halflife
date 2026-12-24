@@ -9,5 +9,5 @@
 	},
 	"exclude": [],
 	"extends": "./tsconfig.json",
-	"include": ["src/components/review/hurt/**/*.ts", "src/components/review/hurt/**/*.tsx"]
+	"include": ["src/bun-test.d.ts", "src/components/review/hurt/**/*.ts", "src/components/review/hurt/**/*.tsx"]
 }
