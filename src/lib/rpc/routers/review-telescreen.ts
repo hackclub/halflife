@@ -3,7 +3,7 @@ import { z } from "zod"
 import { displayName } from "@/lib/display-name"
 import { HttpError } from "@/lib/errors"
 import { Permission } from "@/lib/permissions"
-import { loadReviewableProject } from "@/lib/rpc/router-helpers"
+import { assertNotRateLimited, loadReviewableProject } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
 import { idInput } from "@/lib/schemas/common"
 import { isSporkConfigured, SPORK_VERDICTS, screenWithSpork, setSporkVerdict } from "@/lib/telescreen"
@@ -30,6 +30,7 @@ export const reviewTelescreenRouter = {
 			return { ok: true }
 		}
 		if (!isSporkConfigured()) throw new HttpError("NOT_CONFIGURED", "Spork isn't set up. Add SPORK_API_KEY first.")
+		assertNotRateLimited(`spork-run:${context.gate.user.id}`)
 		after(async () => {
 			try {
 				await screenWithSpork(project.id)
