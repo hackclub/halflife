@@ -110,10 +110,11 @@ test("the grants Maker tab finds a maker's cards from their email, project or HC
 	const maker = await seedUser({ onboarding: "complete" })
 	const projectId = await seedApprovedProject(maker.id)
 	const hcbId = "e2egrantcard1"
-	await seedProjectGrantCard(maker.id, maker.email, projectId, hcbId)
+	// HCB answers with the prefix, and that is what is stored.
+	await seedProjectGrantCard(maker.id, maker.email, projectId, `cdg_${hcbId}`)
 
 	const cardRow = page.getByRole("row").filter({ hasText: hcbId })
-	const grantLink = cardRow.getByRole("link", { name: hcbId })
+	const grantLink = cardRow.getByRole("link", { name: `cdg_${hcbId}` })
 
 	// By email, through the finder itself.
 	await page.goto("/admin/grants?tab=maker")

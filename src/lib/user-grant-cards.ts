@@ -11,7 +11,7 @@ export interface UserProjectGrantCard {
 	amountCents: number
 	createdAt: string
 	error: string | null
-	/** HCB's grant id, bare. Null until HCB has issued the card. */
+	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
 	issuedAt: string | null
@@ -26,7 +26,7 @@ export interface UserShopGrantCard {
 	amountCents: number
 	createdAt: string
 	error: string | null
-	/** HCB's grant id, bare. Null until HCB has issued the card. */
+	/** HCB's grant id as HCB gave it, with or without `cdg_`. Null until HCB has issued the card. */
 	hcbCardGrantId: string | null
 	id: string
 	issuedAt: string | null
