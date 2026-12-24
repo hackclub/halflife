@@ -57,6 +57,12 @@ const recordTakenBack = (themeProjectId: string, phase: Phase, detail: string): 
 const stillStands = async (reviewId: string): Promise<boolean> =>
 	(await db.orm.public.SubmissionReview.where({ id: reviewId, invalidated: false }).select("id").first()) !== null
 
+const alreadySent = async (reviewId: string): Promise<boolean> =>
+	(await db.orm.public.SubmissionReview.where({ id: reviewId })
+		.where(row => row.unifiedApprovedAt.isNotNull())
+		.select("id")
+		.first()) !== null
+
 /**
  * Take the tick back off a row whose approval was withdrawn while it was being written.
  *
@@ -227,6 +233,9 @@ export async function saveUnifiedReview(
 		await recordTakenBack(submission.themeProjectId, submission.phase, ". It was not sent to Unified")
 		throw new HttpError("CONFLICT", TAKEN_BACK)
 	}
+	// Another admin's send may have landed since this one loaded. Its row is already being copied, so these values must not replace the ones it checked. A save that applied the approval goes on, because it still has the decision to publish.
+	if (input.approve && !applied && (await alreadySent(review.id)))
+		throw new HttpError("ALREADY_RESOLVED", "This approval was already sent to Unified")
 	const written = await updateYswsRecord(recordId, cells)
 	if (!written.ok)
 		throw new HttpError(

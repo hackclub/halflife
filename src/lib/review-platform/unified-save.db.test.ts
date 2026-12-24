@@ -12,6 +12,8 @@ const scratch = /\/[A-Za-z0-9_]*_e2e(\?|$)/.test(process.env.DATABASE_URL ?? "")
 
 const airtable = {
 	failures: [] as string[],
+	/** Runs while the row's values are being worked out, before anything is applied. */
+	onGenerate: (): Promise<unknown> => Promise.resolve(),
 	/** Runs while the row's status is being written, before the tick. */
 	onStatus: (): Promise<unknown> => Promise.resolve(),
 	/** Runs while the row's tick is being written. */
@@ -56,8 +58,10 @@ void mock.module("@/lib/review-platform/unified-generated", () => ({
 	...real.generated,
 	airtableProblem: () => Promise.resolve(null),
 	approvalJustification: () => Promise.resolve("Checked"),
-	generatedValues: () =>
-		Promise.resolve({ fields: Object.fromEntries(UNIFIED_EDITABLE.map(key => [key, ""])), screenshots: [] }),
+	generatedValues: async () => {
+		await airtable.onGenerate()
+		return { fields: Object.fromEntries(UNIFIED_EDITABLE.map(key => [key, ""])), screenshots: [] }
+	},
 }))
 void mock.module("@/lib/repo-checks", () => ({ ...real.repo, signedGithubAttachments: () => Promise.resolve({}) }))
 void mock.module("@/lib/notifications", () => ({
@@ -135,6 +139,7 @@ async function refusal(call: Promise<unknown>): Promise<unknown> {
 describe.skipIf(!scratch)("saveUnifiedReview", () => {
 	beforeEach(() => {
 		airtable.failures = []
+		airtable.onGenerate = () => Promise.resolve()
 		airtable.onStatus = () => Promise.resolve()
 		airtable.onTick = () => Promise.resolve()
 		airtable.published = 0
@@ -150,6 +155,16 @@ describe.skipIf(!scratch)("saveUnifiedReview", () => {
 		expect(await send(approval)).toEqual({ sent: true })
 		expect(airtable).toMatchObject({ failures: [], published: 1, ticks: [true] })
 		expect(await stampOf(approval.reviewId)).toBeTruthy()
+	})
+
+	test("a second admin's save does not write over a row that was sent while theirs was loading", async () => {
+		const approval = await heldApproval()
+		airtable.onGenerate = async () => {
+			airtable.onGenerate = () => Promise.resolve()
+			await send(approval)
+		}
+		expect(await refusal(send(approval))).toMatchObject({ code: "ALREADY_RESOLVED" })
+		expect(airtable.ticks).toEqual([true])
 	})
 
 	test("never ticks a row whose approval was taken back before the tick", async () => {
