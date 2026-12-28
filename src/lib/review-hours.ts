@@ -1,7 +1,7 @@
 import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
 import { AuditAction, logAudit } from "@/lib/audit"
-import { isTierId } from "@/lib/config/tiers"
+import { getTierOrThrow, isTierId } from "@/lib/config/tiers"
 import { lockUserCredit, reconcileGrant } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
 import { CoinBucket, LedgerKind, Phase, PhaseStatus, ReviewResult } from "@/lib/enums"
@@ -13,7 +13,13 @@ import { round2 } from "@/lib/money"
 import { STATUS_FOR_RESULT, statusFor } from "@/lib/phase"
 import { ensurePrinterAward } from "@/lib/printer"
 import db from "@/lib/prisma8"
-import { assertHackatimeCurrent } from "@/lib/review-finalize-computation"
+import {
+	assertHackatimeCurrent,
+	designGrantFor,
+	fundedHoursFor,
+	stepTierForHours,
+} from "@/lib/review-finalize-computation"
+import { assertKeptGrantTerms } from "@/lib/review-finalize-credit"
 import { formatDbTimestamp, parseDbTimestamp } from "@/lib/time"
 
 /**
@@ -109,7 +115,7 @@ export interface ProjectAdjustment {
 /**
  * Change a standing decision's deflation without changing the decision: what journal entries and Hackatime projects count as, the whole-project time, or which of the two it uses.
  *
- * The decision stays and the maker is not messaged. An approval is re-paid at the new total: only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Hackatime time tracked since the approval was not reviewed, so it is not paid here, and a change that only cuts never raises the total. A return or rejection moves no money; its times are what the next review of the phase starts from. Open to the decision's own reviewer, and to a T2 admin (`asT2`), until T2 sends an approval on. `project` switches the mode: a time and account deflate the whole project, null goes back to the entries' total, and leaving it out keeps the mode. Any other hours override (a stale Hackatime reading's) is out of reach. A design whose grant buys more hours than the new total is refused, as `finalizeReview` refuses it.
+ * The decision stays and the maker is not messaged. An approval is re-paid at the new total: only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Hackatime time tracked since the approval was not reviewed, so it is not paid here, and a change that only cuts never raises the total. A return or rejection moves no money; its times are what the next review of the phase starts from. Open to the decision's own reviewer, and to a T2 admin (`asT2`), until T2 sends an approval on. `project` switches the mode: a time and account deflate the whole project, null goes back to the entries' total, and leaving it out keeps the mode. Any other hours override (a stale Hackatime reading's) is out of reach. A design held for T2 whose new total falls below its tier's funded hours steps down to the tier and grant those hours earn, as `finalizeReview` steps it, and back up to the chosen tier if they are raised again. One already paid is refused, because its grant may be out.
  */
 export async function adjustDecidedHours(
 	submissionId: string,
@@ -133,7 +139,7 @@ export async function adjustDecidedHours(
 	const hackatime = options.hackatime ?? []
 	const submission = await db.orm.public.PhaseSubmission.whereUnique({ id: submissionId })
 		.include("reviews", reviews => reviews.where({ invalidated: false }).orderBy(review => review.createdAt.desc()))
-		.include("themeProject", proj => proj.select("buildStatus", "designStatus", "id", "userId"))
+		.include("themeProject", proj => proj.select("buildStatus", "designStatus", "id", "requestedTier", "userId"))
 		.first()
 	const owner = submission?.themeProject
 	if (!submission || !owner) throw new HttpError("NOT_FOUND", "Submission not found")
@@ -253,7 +259,7 @@ export async function adjustDecidedHours(
 		// A return or rejection pays nothing: the times are only what the next review starts from.
 		if (!approving) {
 			if (project !== undefined) await tx.orm.public.SubmissionReview.where({ id: review.id }).updateFirst(mode)
-			return { approvedHours: null, before: null, held: false, unrecovered: 0 }
+			return { approvedHours: null, before: null, held: false, tier: null, unrecovered: 0 }
 		}
 
 		assertHackatimeCurrent({ hoursOverride: projectHours }, approving, breakdown)
@@ -271,7 +277,24 @@ export async function adjustDecidedHours(
 				: Math.min(computedTotal, review.frozenApprovedHours)
 		const approvedHours = projectHours ?? entriesTotal
 		let coins: CoinSplit
-		if (phase === Phase.DESIGN) {
+		let terms: { frozenFundingHours?: number; frozenGrantUsd?: number | null; frozenTier?: number } = {}
+		if (phase === Phase.DESIGN && held) {
+			const chosen = [review.tierOverride, owner.requestedTier, review.frozenTier].find(isTierId)
+			if (!chosen) throw new HttpError("CONFLICT", "This approval has no tier to pay against")
+			const grantUsd = designGrantFor(review, submission, chosen)
+			const stepped = stepTierForHours(
+				review,
+				phase,
+				approving,
+				{ grantUsd, tier: chosen, tierDef: getTierOrThrow(chosen) },
+				approvedHours,
+			)
+			const keptFundedHours = await assertKeptGrantTerms(tx, themeProjectId, stepped)
+			const fundedHours = Math.max(fundedHoursFor(stepped), keptFundedHours)
+			const tier = stepped.tier ?? chosen
+			coins = designCoinsFor(tier, approvedHours, { fundedHours })
+			terms = { frozenFundingHours: fundedHours, frozenGrantUsd: stepped.grantUsd, frozenTier: tier }
+		} else if (phase === Phase.DESIGN) {
 			const tier = review.frozenTier
 			if (!tier || !isTierId(tier)) throw new HttpError("CONFLICT", "This approval has no tier to pay against")
 			// The block the approval was measured against. Without it there is no way to tell which hours the grant already bought, and guessing pays them twice.
@@ -288,6 +311,7 @@ export async function adjustDecidedHours(
 
 		await tx.orm.public.SubmissionReview.where({ id: review.id }).updateFirst({
 			...mode,
+			...terms,
 			frozenApprovedHours: approvedHours,
 			frozenBankedCoins: coins.banked,
 			frozenEntryCount: breakdown.journalEntryCount,
@@ -339,6 +363,7 @@ export async function adjustDecidedHours(
 			approvedHours,
 			before: review.frozenApprovedHours,
 			held,
+			tier: terms.frozenTier ?? review.frozenTier,
 			unrecovered,
 		}
 	})
@@ -357,6 +382,7 @@ export async function adjustDecidedHours(
 			phase,
 			...(project === undefined ? {} : { projectHours }),
 			submissionId,
+			tier: outcome.tier,
 			unrecoveredCoins: outcome.unrecovered,
 		},
 		targetId: themeProjectId,

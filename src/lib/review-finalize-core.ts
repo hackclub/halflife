@@ -15,6 +15,7 @@ import db from "@/lib/prisma8"
 import {
 	assertHackatimeCurrent,
 	coinsFor,
+	designGrantFor,
 	fundedHoursFor,
 	projectDecisionUpdate,
 	stepTierForHours,
@@ -42,10 +43,6 @@ async function assertVerified(userId: string): Promise<void> {
 			"This maker has not verified their identity. Ask them to verify at auth.hackclub.com before approving.",
 		)
 }
-
-/** A declined grant defaults to nothing: the maker asked for no parts money, so approving the design must not mint one behind their back. An explicit reviewer override still wins – setting a number there is a deliberate choice, not an accident. */
-const designGrantFor = (input: FinalizeInput, submission: { fundingDeclined: boolean }, tier: number): number =>
-	input.grantUsdOverride ?? (submission.fundingDeclined ? 0 : getTierOrThrow(tier).grantUsd)
 
 /**
  * Refuse a replacement `finalizeReview` would refuse, before the decision it replaces is taken back: that reversal commits on its own, and takes the coins of a paid approval with it.

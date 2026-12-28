@@ -149,7 +149,7 @@ export async function redoCheck(gate: RpcGate, reviewId: string, kind: DraftKind
 /**
  * Replace the reviewer's deflation with the AI draft's, entry by entry, clearing a whole-project one. What it replaced is kept on the check, so it can be put back.
  *
- * It goes through the same path as an admin re-deflating by hand, so it is refused where that is: once T2 has sent the approval on, or when the design would fall below its tier's funded hours.
+ * It goes through the same path as an admin re-deflating by hand, so it is refused where that is: once T2 has sent the approval on, or when an already paid design would fall below its tier's funded hours.
  */
 export async function applyAiDeflation(gate: RpcGate, reviewId: string): Promise<{ approvedHours: number | null }> {
 	const { approval, rows } = await draftsFor(gate, reviewId)

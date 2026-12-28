@@ -91,7 +91,7 @@ export async function listUnified(viewerId: string, filters: UnifiedFilters): Pr
 			reviewerName: displayName(review.reviewer, review.reviewerName ?? "A reviewer"),
 			sentAt: review.unifiedApprovedAt ? shortStamp(review.unifiedApprovedAt) : null,
 			sentBy: review.unifiedApprovedAt ? displayName(review.unifiedApprovedBy, "Ticked in Airtable") : null,
-			tier: review.tierOverride ?? review.frozenTier,
+			tier: review.frozenTier ?? review.tierOverride,
 		}
 		return [{ reviewer: review.reviewerId ?? "", row, sender: review.unifiedApprovedById ?? "base" }]
 	})

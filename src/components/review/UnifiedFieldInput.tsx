@@ -70,6 +70,9 @@ export function UnifiedFieldInput({
 					value={value}
 				/>
 			)}
+			{key === "overrideHoursSpent" ? (
+				<p className="field__hint">Unified only. To change the maker&rsquo;s payout, use Journal &amp; hours.</p>
+			) : null}
 		</div>
 	)
 }
