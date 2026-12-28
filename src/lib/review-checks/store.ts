@@ -158,9 +158,11 @@ export async function applyAiDeflation(gate: RpcGate, reviewId: string): Promise
 	if (!row || !draft) throw new HttpError("NOT_FOUND", "There is no AI deflation to use yet")
 	if (appliedOf(row)) throw new HttpError("CONFLICT", "The AI deflation is already in use")
 	const review = await db.orm.public.SubmissionReview.whereUnique({ id: reviewId })
-		.select("deflationReason", "justification", "projectHours")
+		.select("deflationReason", "hoursOverride", "justification", "projectHours")
 		.first()
 	if (!review) throw new HttpError("NOT_FOUND", "No such approval")
+	// Hours set by hand stand for the whole project too, so they are cleared, kept and put back as a whole-project time.
+	const wholeHours = review.projectHours ?? review.hoursOverride
 
 	const suggested = new Map(draft.entries.map(entry => [entry.id, entry]))
 	const changes = approval.entries.flatMap(entry => {
@@ -174,7 +176,7 @@ export async function applyAiDeflation(gate: RpcGate, reviewId: string): Promise
 		const same = (entry.hoursApproved ?? entry.hoursClaimed) === hoursApproved && (entry.note || null) === comments
 		return same ? [] : [{ change: { comments, hoursApproved, id: entry.id }, entry }]
 	})
-	if (changes.length === 0 && review.projectHours === null)
+	if (changes.length === 0 && wholeHours === null)
 		throw new HttpError("CONFLICT", "The journal already counts what the AI deflation says")
 
 	const applied: StoredApplied = {
@@ -183,7 +185,7 @@ export async function applyAiDeflation(gate: RpcGate, reviewId: string): Promise
 		previous: {
 			entries: changes.map(({ entry }) => ({ hours: entry.hoursApproved, id: entry.id, note: entry.note })),
 			justification: review.justification,
-			project: review.projectHours === null ? null : { hours: review.projectHours, note: review.deflationReason ?? "" },
+			project: wholeHours === null ? null : { hours: wholeHours, note: review.deflationReason ?? "" },
 		},
 	}
 	// Recorded before anything moves, and only by whoever is first, so two clicks can't keep the AI's own numbers as the ones to go back to.
@@ -196,7 +198,7 @@ export async function applyAiDeflation(gate: RpcGate, reviewId: string): Promise
 			canExceedClaim: false,
 			entries: changes.map(({ change }) => change),
 			// Null drops a whole-project time. Without one the reviewer's own hours justification is left alone.
-			...(review.projectHours === null ? {} : { project: null }),
+			...(wholeHours === null ? {} : { project: null }),
 		})
 		return { approvedHours }
 	} catch (err) {

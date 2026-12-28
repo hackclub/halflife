@@ -90,6 +90,7 @@ export function AdjustableJournal({
 	approvedHours,
 	entries,
 	fromProject,
+	handSet,
 	held,
 	links,
 	shipId,
@@ -99,6 +100,8 @@ export function AdjustableJournal({
 	approvedHours: number | null
 	entries: readonly ReviewEntry[]
 	fromProject: boolean
+	/** The approval's total was set by hand rather than counted, which the save replaces. */
+	handSet: boolean
 	/** An approval held for T2, which has paid nothing yet. */
 	held: boolean
 	/** The phase's linked Hackatime projects, re-deflated in the same save. */
@@ -179,6 +182,9 @@ export function AdjustableJournal({
 							: `Approved at ${approvedHours === null ? "—" : fmtHours(approvedHours)}. Change what entries count as, then re-pay the approval.`
 						: "Change what entries count as, then save. The next review of this phase starts from them."}
 					{fromProject ? " Saving drops the whole-project time." : ""}
+					{handSet
+						? " This total was set by hand. Saving counts the entries and Hackatime instead, and a change that only cuts never raises it."
+						: ""}
 				</span>
 				<button
 					className="btn btn--sm"

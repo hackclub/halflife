@@ -191,7 +191,9 @@ export function ProjectTimeDecided({
 		"time",
 		detail.ship.status === "approved" && detail.project.phaseStatus === "in_review",
 	)
-	const savedSeconds = Math.round((fromEntries ? detail.breakdown.computedTotal : (decision?.projectHours ?? 0)) * 3600)
+	// Hours set by hand are what the approval stands at, whatever its entries add up to.
+	const entriesHours = decision?.hoursSetByHand ? (decision.hours ?? 0) : detail.breakdown.computedTotal
+	const savedSeconds = Math.round((fromEntries ? entriesHours : (decision?.projectHours ?? 0)) * 3600)
 	const savedNote = fromEntries ? "" : (decision?.deflationReason ?? "")
 	const [time, setTime] = useState(formatDuration(savedSeconds))
 	const [note, setNote] = useState(savedNote)
