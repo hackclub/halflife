@@ -111,6 +111,7 @@ export function JournalHoursTab({
 					Claim this review to change what {projectMode ? "the project" : "an entry"} counts as.
 				</p>
 			) : null}
+			{ship.hoursLocked ? <p className="field__hint">{ship.hoursLocked}</p> : null}
 			{missingEntries.length > 0 ? (
 				<Paper title="Missing journal images" variant="flag">
 					<p>
@@ -181,6 +182,7 @@ export function JournalHoursTab({
 							approvedHours={ship.decision?.hours ?? null}
 							entries={entries}
 							fromProject={decidedProject}
+							handSet={ship.decision?.hoursSetByHand ?? false}
 							held={ship.status === "approved" && detail.project.phaseStatus === "in_review"}
 							key={decidedProject ? "project" : "entries"}
 							links={detail.breakdown.hackatimeLinks ?? []}

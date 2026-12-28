@@ -382,10 +382,16 @@ export async function getReviewDetail(
 	const canTakeBack = decisionStands && (standing.reviewerId === viewer.id || viewer.canOverride)
 	// The same conditions `adjustDecidedHours` enforces: the decision's own reviewer, or a T2 admin, until T2 sends an approval on.
 	const canAdjustHours =
-		viewer.canReviewHours
-		&& decisionStands
-		&& (standing.reviewerId === viewer.id || viewer.canReviewUnified)
-		&& (standing.hoursOverride === null || standing.projectHours !== null)
+		viewer.canReviewHours && decisionStands && (standing.reviewerId === viewer.id || viewer.canReviewUnified)
+	const decidedLock = decisionStands
+		? "Only the reviewer who decided this, or T2, can change its hours."
+		: "The project has moved on since this decision, so its hours can't be changed."
+	const hoursLocked =
+		!viewer.canReviewHours || standing === null || status === "pending" || canAdjustHours
+			? null
+			: standing.unifiedApprovedAt === null
+				? decidedLock
+				: "T2 has sent this approval on, so its hours can't be changed."
 
 	const carriedDeflation =
 		status === "pending" ? await carriedProjectDeflation(row.themeProjectId, row.phase, sessions) : null
@@ -514,6 +520,7 @@ export async function getReviewDetail(
 						feedback: standing.feedback,
 						grantUsd: standing.grantUsdOverride ?? standing.frozenGrantUsd,
 						hours: standing.hoursOverride ?? standing.frozenApprovedHours,
+						hoursSetByHand: standing.hoursOverride !== null && standing.projectHours === null,
 						justification: standing.justification,
 						projectHours: standing.projectHours,
 						reason: viewer.seesRiskFlags ? standing.reason : null,
@@ -540,6 +547,7 @@ export async function getReviewDetail(
 			failureWhatBroke: row.failureWhatBroke,
 			fundingCapUsd: row.fundingCapUsd,
 			fundingDeclined: row.fundingDeclined,
+			hoursLocked,
 			id: row.id,
 			imageUrls: [...(cover ? [cover] : []), ...attachments],
 			kind: row.phase === Phase.DESIGN ? "design" : "build",

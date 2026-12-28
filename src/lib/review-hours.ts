@@ -115,7 +115,7 @@ export interface ProjectAdjustment {
 /**
  * Change a standing decision's deflation without changing the decision: what journal entries and Hackatime projects count as, the whole-project time, or which of the two it uses.
  *
- * The decision stays and the maker is not messaged. An approval is re-paid at the new total: only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Hackatime time tracked since the approval was not reviewed, so it is not paid here, and a change that only cuts never raises the total. A return or rejection moves no money; its times are what the next review of the phase starts from. Open to the decision's own reviewer, and to a T2 admin (`asT2`), until T2 sends an approval on. `project` switches the mode: a time and account deflate the whole project, null goes back to the entries' total, and leaving it out keeps the mode. Any other hours override (a stale Hackatime reading's) is out of reach. A design held for T2 whose new total falls below its tier's funded hours steps down to the tier and grant those hours earn, as `finalizeReview` steps it, and back up to the chosen tier if they are raised again. One already paid is refused, because its grant may be out.
+ * The decision stays and the maker is not messaged. An approval is re-paid at the new total: only the frozen hours, the coins and the ledger move, reconciled to the new target the same way an approval is, so nothing is paid twice. Hackatime time tracked since the approval was not reviewed, so it is not paid here, and a change that only cuts never raises the total. A return or rejection moves no money; its times are what the next review of the phase starts from. Open to the decision's own reviewer, and to a T2 admin (`asT2`), until T2 sends an approval on. `project` switches the mode: a time and account deflate the whole project, null goes back to the entries' total, and leaving it out keeps the mode. Any other hours override (one set by hand because Hackatime could not be read) is replaced: by the project's time, or by the entries' total. A design held for T2 whose new total falls below its tier's funded hours steps down to the tier and grant those hours earn, as `finalizeReview` steps it, and back up to the chosen tier if they are raised again. One already paid is refused, because its grant may be out.
  */
 export async function adjustDecidedHours(
 	submissionId: string,
@@ -153,11 +153,6 @@ export async function adjustDecidedHours(
 	if (standing.reviewerId !== reviewer.id && !options.asT2)
 		throw new HttpError("FORBIDDEN", "Only the reviewer who decided can adjust its hours")
 	if (standing.unifiedApprovedAt) throw new HttpError("CONFLICT", "This approval has already been sent on at T2")
-	if (standing.hoursOverride !== null && standing.projectHours === null)
-		throw new HttpError(
-			"CONFLICT",
-			"This approval set its hours by override, so deflation doesn't change it. Change the decision instead",
-		)
 	// After this change: the time the project counts as when it is deflated as a whole, or null for the entries' total.
 	const projectHours = project === undefined ? standing.projectHours : (project?.hours ?? null)
 	const latest = await db.orm.public.PhaseSubmission.where({ phase, themeProjectId })
@@ -245,12 +240,18 @@ export async function adjustDecidedHours(
 		const sinceApproval = approving ? hoursSinceApproval(before, review.frozenHackatimeHours, phaseLinks, linkIds) : 0
 		const computedTotal = round2(breakdown.computedTotal - sinceApproval)
 		// The decision route's ceiling for an override: up to what was logged, or what this decision already stood at.
-		if (project && !options.canExceedClaim && project.hours > Math.max(computedTotal, review.projectHours ?? 0))
+		if (
+			project
+			&& !options.canExceedClaim
+			&& project.hours > Math.max(computedTotal, review.projectHours ?? review.hoursOverride ?? 0)
+		)
 			throw new HttpError("FORBIDDEN", "Approving more hours than were logged requires the MANAGE_CREDIT permission")
-		// A whole-project time and its account, or none when the deflation goes back to the entries. On an approval the time is its hours override.
+		// A whole-project time and its account, or none when the deflation goes back to the entries. On an approval the time is its hours override, and one set by hand goes with any change, or it would go on standing over the new total.
 		const mode =
 			project === undefined
-				? {}
+				? review.projectHours === null
+					? { hoursOverride: null }
+					: {}
 				: {
 						deflationReason: project?.note ?? null,
 						hoursOverride: approving ? projectHours : null,
@@ -381,6 +382,9 @@ export async function adjustDecidedHours(
 			heldForT2: outcome.held,
 			phase,
 			...(project === undefined ? {} : { projectHours }),
+			...(standing.hoursOverride !== null && standing.projectHours === null
+				? { replacedOverride: standing.hoursOverride }
+				: {}),
 			submissionId,
 			tier: outcome.tier,
 			unrecoveredCoins: outcome.unrecovered,

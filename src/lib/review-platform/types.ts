@@ -157,6 +157,8 @@ export interface ReviewDecision {
 	feedback: string
 	grantUsd: number | null
 	hours: number | null
+	/** The reviewer typed the total because Hackatime could not be read, rather than deflating to it. Missing from offline packs saved before it was sent. */
+	hoursSetByHand?: boolean
 	/** A website approval's justification as written to the row. Null for Ari's decisions, which go through the base's formula. */
 	justification: string | null
 	/** Set when the time was deflated for the whole project rather than per entry (see `SubmissionReview.projectHours`); `deflationReason` is its account. Missing from offline packs saved before it was sent. */
@@ -178,7 +180,7 @@ export interface ReviewDecision {
 
 export interface ReviewShip {
 	ageDays: number
-	/** A standing decision the viewer made, or one T2 may check, not yet sent on at T2 and not set by an hours override other than a whole-project deflation, so its entries or project time can be re-deflated, an approval re-paid (see `adjustDecidedHours`). */
+	/** A standing decision the viewer made, or one T2 may check, not yet sent on at T2, so its entries or project time can be re-deflated, an approval re-paid (see `adjustDecidedHours`). */
 	canAdjustHours: boolean
 	/** The viewer's own decision, recent enough and still standing, so they can put the ship back into review (see `takeBackDecision`). */
 	canTakeBack: boolean
@@ -200,6 +202,8 @@ export interface ReviewShip {
 	failureWhatBroke?: string | null
 	fundingCapUsd: number | null
 	fundingDeclined: boolean
+	/** Why a decision's hours can't be changed by a viewer who reviews hours, or null when they can. Missing from offline packs saved before it was sent. */
+	hoursLocked?: string | null
 	id: string
 	imageUrls: string[]
 	kind: ReviewKind
