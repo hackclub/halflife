@@ -52,7 +52,7 @@ export function adjustCopy(
 		return {
 			at: "to",
 			button: `Save new ${what}`,
-			confirm: `The approval stays held for T2 and the maker isn't messaged. Nothing has been paid yet: T2 applies the new ${what === "hours" ? "total" : "time"}. The unified justification is written again from it, replacing any hand edits to it.`,
+			confirm: `The approval stays held for T2 and the maker isn't messaged. Nothing has been paid yet: T2 applies the new ${what === "hours" ? "total" : "time"}. A design below its tier's funded hours steps down to the tier and grant they cover. The unified justification is written again from it, replacing any hand edits to it.`,
 			confirmLabel: "Save",
 			done: hours => `Saved at ${hours === null ? "—" : fmtHours(hours)}. T2 applies it.`,
 			failed: `Couldn't change this approval's ${what}`,

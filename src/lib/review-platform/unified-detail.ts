@@ -154,7 +154,7 @@ export async function getUnifiedReview(
 			? { at: shortStamp(review.unifiedApprovedAt), by: displayName(review.unifiedApprovedBy) }
 			: null,
 		submissionId: submission.id,
-		tier: review.tierOverride ?? review.frozenTier,
+		tier: review.frozenTier ?? review.tierOverride,
 		total: queue?.length ?? 0,
 	}
 }

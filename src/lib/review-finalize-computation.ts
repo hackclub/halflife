@@ -85,11 +85,18 @@ export function assertHackatimeCurrent(
 		)
 }
 
+/** A declined grant defaults to nothing: the maker asked for no parts money, so approving the design must not mint one behind their back. An explicit reviewer override still wins – setting a number there is a deliberate choice, not an accident. */
+export const designGrantFor = (
+	input: Pick<FinalizeInput, "grantUsdOverride">,
+	submission: { fundingDeclined: boolean },
+	tier: number,
+): number => input.grantUsdOverride ?? (submission.fundingDeclined ? 0 : getTierOrThrow(tier).grantUsd)
+
 /**
  * Step a design's tier down when its approved hours fall short of the funded block the tier's grant bought. Every other decision keeps its terms.
  */
 export function stepTierForHours(
-	input: FinalizeInput,
+	input: Pick<FinalizeInput, "grantUsdOverride">,
 	phase: Phase,
 	approving: boolean,
 	terms: TierTerms,
