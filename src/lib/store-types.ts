@@ -57,7 +57,7 @@ export interface Ctx {
 	/** When a week stops taking entries, a warm-up's included. */
 	deadlineOf(week: Week): string | null
 	/**
-	 * When designs stop taking work, as people read it, or null when the program sets no design deadline. Every design week ends at this moment, extensions notwithstanding.
+	 * When designs stop taking work, as people read it, or null when the program sets no design deadline. Only a return's grace or time staff give one project goes past it.
 	 */
 	designClosed(weekId: number): boolean
 	designDeadline: string | null

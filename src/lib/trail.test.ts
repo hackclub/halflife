@@ -3,7 +3,7 @@ import { COINS_PER_HOUR } from "@/lib/config/printers"
 import { WARMUP_WEEK_ID } from "@/lib/config/program"
 import { PhaseStatus } from "@/lib/enums"
 import type { StoreSnapshot } from "@/lib/queries/store"
-import { deriveTrail, EMPTY, PASSED_REASON } from "@/lib/trail"
+import { DESIGN_CLOSED_REASON, deriveTrail, EMPTY, PASSED_REASON } from "@/lib/trail"
 import type { Project } from "@/lib/types"
 
 const NOW = Date.UTC(2026, 0, 5, 12)
@@ -14,7 +14,6 @@ function snapshot(over: Partial<StoreSnapshot> = {}): StoreSnapshot {
 		coins: 0,
 		designDeadlineAt: null,
 		designHandInUntil: {},
-		editOnlyWeeks: [],
 		experience: null,
 		goalId: "ender-3-v3-se",
 		hackatimeStaleWeeks: [],
@@ -101,10 +100,30 @@ describe("the design deadline over the trail", () => {
 		expect(trail.lockReason("w2-project")).toBe(PASSED_REASON)
 	})
 
-	test("a returned design's finished entry stays open to correct past the deadline", () => {
-		const entry = { designDeadlineAt: deadline, progress: { "w2-entry-1": doneEntry(60) } }
-		expect(deriveTrail(passedWeek({ ...entry, editOnlyWeeks: [2] }), NOW).isUnlocked("w2-entry-1")).toBe(true)
-		expect(deriveTrail(passedWeek(entry), NOW).isUnlocked("w2-entry-1")).toBe(false)
+	test("a reopened design takes new entries past the deadline, and its Submit whatever the hours say", () => {
+		const reopened = {
+			designDeadlineAt: deadline,
+			designHandInUntil: { 2: NOW + 5000 },
+			offBookHours: {},
+			phaseStatusByWeek: { 2: PhaseStatus.update_requested },
+			progress: {
+				"w2-entry-1": doneEntry(60),
+				"w2-project": doneEntry(0),
+				"w2-reel-idea": doneEntry(0),
+			},
+			weekClosesAt: { 2: NOW + 5000 },
+		}
+		const trail = deriveTrail(passedWeek(reopened), NOW)
+		expect(trail.isUnlocked("w2-entry-1")).toBe(true)
+		expect(trail.isUnlocked("w2-entry-2")).toBe(true)
+		expect(trail.isUnlocked("w2-submit")).toBe(true)
+	})
+
+	test("Submit stays shut on an open week whose design can't be handed in", () => {
+		const trail = deriveTrail(passedWeek({ designDeadlineAt: deadline, weekClosesAt: { 2: NOW + 5000 } }), NOW)
+		expect(trail.isUnlocked("w2-entry-1")).toBe(true)
+		expect(trail.isUnlocked("w2-submit")).toBe(false)
+		expect(trail.lockReason("w2-submit")).toBe(DESIGN_CLOSED_REASON)
 	})
 
 	test("a passed design week still takes a late hand-in when no deadline is set", () => {

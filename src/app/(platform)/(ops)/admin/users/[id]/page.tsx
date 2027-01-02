@@ -224,11 +224,7 @@ export default async function AdminUserPage({ params, searchParams }: Props) {
 			) : null}
 
 			{tab === "extensions" && canManageUsers ? (
-				<UserExtensionPanels
-					extensionUntil={user.submissionExtensionUntil}
-					options={weekExtensionOptions}
-					userId={id}
-				/>
+				<UserExtensionPanels options={weekExtensionOptions} userId={id} />
 			) : null}
 
 			{tab === "moderation" && isAdmin && penalties ? (

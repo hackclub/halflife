@@ -107,19 +107,29 @@ describe("hard deadlines over the week closes", () => {
 	const withoutDeadline = { designSubmissionsLastDay: null, ...settings }
 	/** A return on the 19th earns a week, to the 26th. */
 	const reach = new Date("2026-12-26T12:00:00.000Z")
+	const reachLate = new Date("2027-01-20T12:00:00.000Z")
 
 	test("a design week's extension stops at the deadline", () => {
-		expect(weekCloseFor(withDeadline, 2, reach).toISOString()).toBe("2026-12-20T23:59:00.000Z")
-		expect(weekCloseFor(withDeadline, 5, reach).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+		expect(weekCloseFor(withDeadline, 2, { projectUntil: reach }).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+		expect(weekCloseFor(withDeadline, 5, { projectUntil: reach }).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+	})
+
+	test("only time staff give the project carries a design week past the deadline", () => {
+		expect(weekCloseFor(withDeadline, 2, { weekUntil: reach }).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+		expect(weekCloseFor(withDeadline, 2, { reopenedUntil: reach }).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+		expect(weekCloseFor(withDeadline, 2, { userUntil: reach }).toISOString()).toBe("2026-12-20T23:59:00.000Z")
+		expect(weekCloseFor(withDeadline, 6, { reopenedUntil: reachLate, userUntil: reachLate }).toISOString()).toBe(
+			"2027-01-17T23:59:00.000Z",
+		)
 	})
 
 	test("the warm-up keeps its extension, and a build week closes on the build deadline", () => {
-		expect(weekCloseFor(withDeadline, 0, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
-		expect(weekCloseFor(withDeadline, 6, reach).toISOString()).toBe("2027-01-17T23:59:00.000Z")
+		expect(weekCloseFor(withDeadline, 0, { projectUntil: reach }).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+		expect(weekCloseFor(withDeadline, 6, { projectUntil: reach }).toISOString()).toBe("2027-01-17T23:59:00.000Z")
 	})
 
 	test("with no deadline set, nothing is capped", () => {
-		expect(weekCloseFor(withoutDeadline, 2, reach).toISOString()).toBe("2026-12-26T12:00:00.000Z")
+		expect(weekCloseFor(withoutDeadline, 2, { projectUntil: reach }).toISOString()).toBe("2026-12-26T12:00:00.000Z")
 	})
 
 	test("the design deadline holds design weeks for admins too, and only design weeks", () => {
@@ -137,18 +147,26 @@ describe("build deadline over the build weeks", () => {
 	const reachLate = new Date("2027-01-20T12:00:00.000Z")
 
 	test("every build week closes on the build deadline, and no extension moves it", () => {
-		expect(weekCloseFor(withoutDesignDeadline, 6, reachLate).toISOString()).toBe("2027-01-17T23:59:00.000Z")
-		expect(weekCloseFor(withoutDesignDeadline, 10, reachLate).toISOString()).toBe("2027-01-17T23:59:00.000Z")
+		expect(weekCloseFor(withoutDesignDeadline, 6, { projectUntil: reachLate }).toISOString()).toBe(
+			"2027-01-17T23:59:00.000Z",
+		)
+		expect(weekCloseFor(withoutDesignDeadline, 10, { projectUntil: reachLate }).toISOString()).toBe(
+			"2027-01-17T23:59:00.000Z",
+		)
 		expect(weekCloseFor(withoutDesignDeadline, 6).toISOString()).toBe("2027-01-17T23:59:00.000Z")
 	})
 
 	test("with no build deadline, the build weeks keep the schedule and their extensions", () => {
 		const withoutBuildDeadline = { designSubmissionsLastDay: null, ...settings, buildSubmissionsLastDay: null }
-		expect(weekCloseFor(withoutBuildDeadline, 6, reachLate).toISOString()).toBe("2027-01-20T12:00:00.000Z")
+		expect(weekCloseFor(withoutBuildDeadline, 6, { projectUntil: reachLate }).toISOString()).toBe(
+			"2027-01-20T12:00:00.000Z",
+		)
 	})
 
 	test("the build deadline does not cap design weeks", () => {
-		expect(weekCloseFor(withoutDesignDeadline, 5, reachLate).toISOString()).toBe("2027-01-20T12:00:00.000Z")
+		expect(weekCloseFor(withoutDesignDeadline, 5, { projectUntil: reachLate }).toISOString()).toBe(
+			"2027-01-20T12:00:00.000Z",
+		)
 	})
 
 	test("the build deadline holds build weeks for admins too, and only build weeks", () => {
