@@ -209,8 +209,8 @@ export function phaseWeekWindowSeconds(
 	if (week < 1) return null
 	const range = weekDateRange(settings, week)
 	if (!range) return null
-	// Never narrower than the scheduled close: a granted extension only widens the window. A design week stops at the design deadline, however far an extension reaches, so hours logged after it do not count.
-	const close = weekCloseFor(settings, week, extensions.userUntil, extensions.projectUntil, extensions.weekUntil)
+	// Never narrower than the scheduled close: a granted extension only widens the window. A design week stops at the design deadline unless staff reopened it by hand, so hours logged after it do not count.
+	const close = weekCloseFor(settings, week, extensions)
 	return { fromSeconds: Math.floor(range.start.getTime() / 1000), toSeconds: Math.floor(close.getTime() / 1000) }
 }
 
@@ -274,7 +274,7 @@ export async function phaseWeekWindow(
 ): Promise<{ fromSeconds: number; toSeconds: number } | null> {
 	const settings = await getProgramSettings()
 	if (!userId || !projectId) return phaseWeekWindowSeconds(settings, theme, phase, {})
-	const extensions = await loadWeekExtensions(db, userId, projectId, scheduledWeekFor(theme, phase))
+	const extensions = await loadWeekExtensions(db, settings, userId, projectId, scheduledWeekFor(theme, phase))
 	return phaseWeekWindowSeconds(settings, theme, phase, extensions)
 }
 

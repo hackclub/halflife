@@ -156,7 +156,7 @@ export function weekClosesAt(
 /**
  * The moment design phases stop taking hand-ins: 11:59 PM on the day the admins set, in the programme's timezone, the same minute a week closes. Null when no deadline is set.
  *
- * It sits over every extension. A design handed in at or after this is refused, whatever access the maker otherwise holds.
+ * It sits over every extension but time staff give one project (see `assertDesignOpen`).
  */
 export function designSubmissionsCloseAt(
 	settings: Pick<ProgramSettings, "designSubmissionsLastDay" | "programTimezone">,
@@ -212,7 +212,7 @@ export function scheduledCloseFor(
 }
 
 /**
- * Whether a hard deadline has closed a week for everyone: the design deadline over the design weeks, the build deadline over the build weeks. Admins are held too, and no extension or staff override reopens a week once its deadline has passed.
+ * Whether the hard deadline over a week is behind us: the design deadline over the design weeks, the build deadline over the build weeks. The admin waiver ends there. Nothing reopens a build week after it; a design week reopens only by hand (see `weekCloseFor`).
  */
 export function deadlinePassedFor(
 	settings: Pick<ProgramSettings, "buildSubmissionsLastDay" | "designSubmissionsLastDay" | "programTimezone">,
@@ -270,6 +270,16 @@ export const DESIGN_REOPENED_UNTIL: { readonly [projectId: string]: string } = {
 	ri2x3fjtwdte50k5k8bvdgm9: "2026-12-28",
 }
 
+/** Until when staff have reopened one design by hand, or null when they have not: the later of `DESIGN_REOPENED_UNTIL` and the project's own `designReopenedUntil`. */
+export function handReopenedUntil(
+	settings: Pick<ProgramSettings, "programTimezone">,
+	project: { designReopenedUntil: string | null; id: string },
+): Date | null {
+	const listed = closeOnDay(DESIGN_REOPENED_UNTIL[project.id] ?? null, settings.programTimezone)
+	const granted = project.designReopenedUntil ? parseDbTimestamp(project.designReopenedUntil) : null
+	return listed ? effectiveWeekClose(listed, granted) : granted
+}
+
 /** When the project's design was returned, if its latest design decision is a return; null otherwise. */
 async function designReturnedAt(themeProjectId: string): Promise<Date | null> {
 	const last = await db.orm.public.PhaseSubmission.where({ phase: Phase.DESIGN, themeProjectId })
@@ -289,17 +299,13 @@ export function designHandInClose(
 ): Date | null {
 	const close = designCloseAfterReturn(settings, returnedAt)
 	if (!close) return null
-	return effectiveWeekClose(
-		close,
-		closeOnDay(DESIGN_REOPENED_UNTIL[project.id] ?? null, settings.programTimezone),
-		project.designReopenedUntil ? parseDbTimestamp(project.designReopenedUntil) : null,
-	)
+	return effectiveWeekClose(close, handReopenedUntil(settings, project))
 }
 
 /**
- * Refuse any change to a design once the hard deadline has passed: a hand-in, an edit to its details or parts list, or new work logged on its weeks. A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
+ * Refuse a hand-in, or an edit to a design's details or parts list, once the hard deadline has passed. Journal entries are not held by it: they follow the week's own close (see `weekCloseFor`). A build is not affected. Admins are not exempt, and an admin's forced submit does not skip it.
  *
- * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and a hand reopening: `DESIGN_REOPENED_UNTIL`, or the project's `designReopenedUntil` that `admin.giveExtraSubmission` sets.
+ * The only things that move it are `DESIGN_RETURN_GRACE`, for a design whose latest review returned it inside the grace window, and time given by staff: `DESIGN_REOPENED_UNTIL`, or the project's `designReopenedUntil`, which an extra submission and a project or week extension given by an admin all set. It is always one project's: nothing on the account moves it.
  */
 export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	if (await designStillOpen(themeProjectId)) return
@@ -308,11 +314,11 @@ export async function assertDesignOpen(themeProjectId?: string): Promise<void> {
 	if (!deadline) return
 	throw new HttpError(
 		"SUBMISSIONS_CLOSED",
-		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. No extension moves it, so the design can no longer be changed or handed in.`,
+		`The design deadline was the end of ${formatProgramDate(deadline, settings.programTimezone)}. This design can no longer be changed or submitted.`,
 	)
 }
 
-/** Whether `assertDesignOpen` would let the design through: the deadline is ahead, or the grace or a hand reopening still holds. */
+/** Whether `assertDesignOpen` would let the design through: the deadline is ahead, or the grace or time given by staff still holds. */
 export async function designStillOpen(themeProjectId?: string): Promise<boolean> {
 	const settings = await getProgramSettings()
 	const deadline = designSubmissionsCloseAt(settings)
@@ -368,8 +374,19 @@ export function effectiveWeekClose(closesAt: Date, ...extensions: (Date | null |
 	return extensions.reduce<Date>((latest, ext) => (ext && ext > latest ? ext : latest), closesAt)
 }
 
+/** The grants that can move one week's close for one maker. */
+export interface WeekExtensions {
+	projectUntil?: Date | null
+	/** Until when staff reopened the week's design by hand. Null for a build week. */
+	reopenedUntil?: Date | null
+	userUntil?: Date | null
+	weekUntil?: Date | null
+}
+
 /**
- * When a week closes for one participant, with the design deadline over the design weeks: an extension can reach as far as it likes, but a design week never stays open past the deadline.
+ * When a week closes for one participant.
+ *
+ * An extension on the project, the week or the account stops at the design deadline: returns and late joins write the first two on their own, and the account's would open every design at once. Only `reopenedUntil`, which staff set on one project, carries a design week past it. Nothing carries a build week past the build deadline.
  *
  * Every place that reads a week's close goes through this (the journal and hours gate, the trail's countdown and hours clipping), so they all agree on the same instant.
  */
@@ -379,35 +396,37 @@ export function weekCloseFor(
 		"buildSubmissionsLastDay" | "designSubmissionsLastDay" | "eventStartDate" | "programTimezone"
 	>,
 	week: number,
-	...extensions: (Date | null | undefined)[]
+	{ projectUntil, reopenedUntil, userUntil, weekUntil }: WeekExtensions = {},
 ): Date {
-	const close = effectiveWeekClose(scheduledCloseFor(settings, week), ...extensions)
+	const extended = effectiveWeekClose(scheduledCloseFor(settings, week), projectUntil, userUntil, weekUntil)
 	const deadline = deadlineForWeek(settings, week)
-	if (!deadline || close <= deadline.at) return close
-	return deadline.at
-}
-
-/** The three grants that can move one week's close for one maker. */
-export interface WeekExtensions {
-	projectUntil?: Date | null
-	userUntil?: Date | null
-	weekUntil?: Date | null
+	if (deadline?.kind === "build") return deadline.at
+	return effectiveWeekClose(deadline && extended > deadline.at ? deadline.at : extended, reopenedUntil)
 }
 
 /** Read the grants covering one week of one maker's project, on a given client so a transaction sees the rows it is about to write against. */
 export async function loadWeekExtensions(
 	client: DbOrTx,
+	settings: Pick<ProgramSettings, "programTimezone">,
 	userId: string,
 	themeProjectId: string,
 	week: number,
 ): Promise<WeekExtensions> {
 	const [user, project, weekExtension] = await Promise.all([
 		client.orm.public.User.whereUnique({ id: userId }).select("submissionExtensionUntil").first(),
-		client.orm.public.ThemeProject.whereUnique({ id: themeProjectId }).select("submissionExtensionUntil").first(),
+		client.orm.public.ThemeProject.whereUnique({ id: themeProjectId })
+			.select("designReopenedUntil", "designReviewedAt", "designStatus", "id", "submissionExtensionUntil")
+			.first(),
 		client.orm.public.WeekExtension.whereUnique({ userId, week }).select("submissionExtensionUntil").first(),
 	])
+	let reopenedUntil = project && week <= DESIGN_WEEKS ? handReopenedUntil(settings, project) : null
+	// Approval ends the design's extra time early. Left running, it would claim tracked time the build owns (see `measurePairOverlap`).
+	const approvedAt =
+		project?.designStatus === PhaseStatus.approved ? parseNullableTimestamp(project.designReviewedAt) : null
+	if (reopenedUntil && approvedAt && approvedAt < reopenedUntil) reopenedUntil = approvedAt
 	return {
 		projectUntil: parseNullableTimestamp(project?.submissionExtensionUntil ?? null),
+		reopenedUntil,
 		userUntil: parseNullableTimestamp(user?.submissionExtensionUntil ?? null),
 		weekUntil: parseNullableTimestamp(weekExtension?.submissionExtensionUntil ?? null),
 	}
@@ -421,8 +440,7 @@ export async function makerWeekClose(
 	themeProjectId: string,
 	week: number,
 ): Promise<Date> {
-	const { projectUntil, userUntil, weekUntil } = await loadWeekExtensions(client, userId, themeProjectId, week)
-	return weekCloseFor(settings, week, userUntil, projectUntil, weekUntil)
+	return weekCloseFor(settings, week, await loadWeekExtensions(client, settings, userId, themeProjectId, week))
 }
 
 export const WEEK_CLOSED_MESSAGE =
@@ -433,9 +451,8 @@ export const WEEK_CLOSED_MESSAGE =
  */
 export async function isWeekOpen(userId: string, themeProjectId: string, week: number): Promise<boolean> {
 	const settings = await getProgramSettings()
-	// The hard deadline comes before the admin waiver, so a design or build week is shut for staff too once its deadline has passed.
-	if (deadlinePassedFor(settings, week)) return false
-	if (await ignoresSchedule(userId)) return true
+	// The admin waiver ends at the hard deadline: past it, staff need an extension like anyone else.
+	if (!deadlinePassedFor(settings, week) && (await ignoresSchedule(userId))) return true
 	return new Date() < (await makerWeekClose(db, settings, userId, themeProjectId, week))
 }
 

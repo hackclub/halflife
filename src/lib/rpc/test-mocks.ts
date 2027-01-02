@@ -557,6 +557,7 @@ function installReviewMocks(): void {
 				reason: "OPEN",
 			}),
 		getSubmissionAccess: () => Promise.resolve({ open: programState.accessOpen }),
+		handReopenedUntil: () => null,
 		ignoresSchedule: () => Promise.resolve(false),
 		isPhaseDecided: () => false,
 		isTimeZone: (zone: string) => zone === "Europe/London" || zone === "UTC",

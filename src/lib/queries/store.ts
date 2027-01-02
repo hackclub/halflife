@@ -2,7 +2,14 @@ import "server-only"
 import { and } from "@prisma/orm-postgres/orm-client"
 import { avatarUrl } from "@/lib/avatar"
 import { DEFAULT_GOAL_ID } from "@/lib/config/printers"
-import { DESIGN_WEEKS, ONBOARDING_CHECKPOINT_ID, scheduleForWeek, THEMES, WARMUP_WEEK_ID } from "@/lib/config/program"
+import {
+	DESIGN_WEEKS,
+	ONBOARDING_CHECKPOINT_ID,
+	scheduleForWeek,
+	THEMES,
+	themeForDesignWeek,
+	WARMUP_WEEK_ID,
+} from "@/lib/config/program"
 import { projectTierId } from "@/lib/config/tiers"
 import { getBalances } from "@/lib/currency"
 import { displayName } from "@/lib/display-name"
@@ -22,13 +29,12 @@ import { hidePendingCuts } from "@/lib/pending-cuts"
 import { canAccessAdmin, getUserRoles, hasPermission, hasRole, Permission } from "@/lib/permissions"
 import db from "@/lib/prisma8"
 import {
-	deadlinePassedFor,
 	designHandInClose,
-	designStillOpen,
 	designSubmissionsCloseAt,
 	effectiveDateFor,
 	effectiveWeekClose,
 	getProgramSettings,
+	handReopenedUntil,
 	journalWindow,
 	weekClosesAt,
 } from "@/lib/program"
@@ -67,13 +73,11 @@ export interface StoreSnapshot {
 	/** Ordinary coins. */
 	coins: number
 	/**
-	 * When designs stop taking work for everyone, epoch ms: 11:59 PM on the design deadline, or null when none is set. No extension moves it, so a design week's Submit is shut from this moment whatever hours it holds.
+	 * When designs stop taking work for everyone, epoch ms: 11:59 PM on the design deadline, or null when none is set. Past it, a design week's Submit is shut whatever hours it holds, unless `designHandInUntil` names the week.
 	 */
 	designDeadlineAt: number | null
-	/** Design weeks whose returned project can be handed in past the design deadline, with the moment that ends. */
+	/** Design weeks whose project can be handed in past the design deadline, with the moment that ends. */
 	designHandInUntil: { [_: number]: number }
-	/** Design weeks past the deadline whose finished entries can still be corrected, on a returned or reopened design. */
-	editOnlyWeeks: number[]
 	experience: Experience | null
 	goalId: string
 	/**
@@ -456,25 +460,25 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 			const theme = scheduleForWeek(week)?.theme.id
 			return theme ? (byTheme.get(theme)?.submissionExtensionUntil ?? null) : null
 		},
+		week => {
+			const theme = themeForDesignWeek(week)
+			const project = theme ? byTheme.get(theme) : undefined
+			return project ? handReopenedUntil(settings, project) : null
+		},
 		week => weekExtensionByWeek.get(week) ?? null,
 	)
 
-	// The same rule `assertDesignOpen` refuses by: a returned design may be handed in past the deadline.
+	// The same rule `assertDesignOpen` refuses by: a returned design, or one staff gave more time, may be handed in past the deadline.
 	const designDeadlineAt = designSubmissionsCloseAt(settings)?.getTime() ?? null
 	const designHandInUntil: { [_: number]: number } = {}
 	for (const [week, projectId] of Object.entries(projectIdByWeek)) {
 		const project = projects.find(p => p.id === projectId)
-		if (project?.designStatus !== PhaseStatus.update_requested || designDeadlineAt === null) continue
+		const open = project?.designStatus === PhaseStatus.update_requested || project?.designStatus === PhaseStatus.draft
+		if (!project || !open || designDeadlineAt === null) continue
 		const last = submissions.findLast(s => s.themeProjectId === projectId && s.phase === Phase.DESIGN)
 		const returnedAt = last?.resolvedResult === ReviewResult.RETURNED ? parseNullableTimestamp(last.resolvedAt) : null
 		const close = designHandInClose(settings, project, returnedAt)?.getTime()
 		if (close !== undefined && close > designDeadlineAt) designHandInUntil[Number(week)] = close
-	}
-
-	const editOnlyWeeks: number[] = []
-	for (const [week, projectId] of Object.entries(projectIdByWeek)) {
-		if (!deadlinePassedFor(settings, Number(week))) continue
-		if (await designStillOpen(projectId)) editOnlyWeeks.push(Number(week))
 	}
 
 	const reopenedWeeks = (await wipedRejectionWeeks(userId)).filter(week => projectIdByWeek[week] === undefined)
@@ -484,7 +488,6 @@ export async function getStoreSnapshot(userId: string): Promise<StoreSnapshot> {
 		coins: balances.spendable,
 		designDeadlineAt,
 		designHandInUntil,
-		editOnlyWeeks,
 		experience: user.hardwareExperience ? EXPERIENCE[user.hardwareExperience] : null,
 		goalId: user.printerGoalId ?? DEFAULT_GOAL_ID,
 		hackatimeStaleWeeks,

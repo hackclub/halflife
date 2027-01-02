@@ -12,11 +12,9 @@ import { useAction } from "@/lib/use-action"
  *
  * An extension reopens passed weeks for journal entries and lets the work be submitted past a global close. The quick buttons count from whichever is later, now or the current extension, so pressing "+1 day" twice gives two.
  */
-/** What an extension grant writes to: the user, one of their weeks, or one theme project. */
+/** What an extension grant writes to: one of a maker's weeks, or one theme project. Never a whole account. */
 export type ExtensionTarget =
-	| { kind: "themeProject"; projectId: string }
-	| { kind: "user"; userId: string }
-	| { kind: "week"; userId: string; week: number }
+	{ kind: "themeProject"; projectId: string } | { kind: "week"; userId: string; week: number }
 
 export function ExtensionForm({
 	target,
@@ -43,11 +41,9 @@ export function ExtensionForm({
 			"save",
 			() =>
 				rpcResult<unknown>(() =>
-					target.kind === "user"
-						? rpc.admin.updateUserFlags({ id: target.userId, submissionExtensionUntil })
-						: target.kind === "week"
-							? rpc.admin.setWeekExtension({ id: target.userId, submissionExtensionUntil, week: target.week })
-							: rpc.admin.updateThemeProject({ id: target.projectId, submissionExtensionUntil }),
+					target.kind === "week"
+						? rpc.admin.setWeekExtension({ id: target.userId, submissionExtensionUntil, week: target.week })
+						: rpc.admin.updateThemeProject({ id: target.projectId, submissionExtensionUntil }),
 				),
 			() => setTyped({ base: current, value: until ? toLocalInput(until) : "" }),
 		)
