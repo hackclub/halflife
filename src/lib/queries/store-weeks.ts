@@ -18,6 +18,7 @@ export function weekWindows(
 	settings: Awaited<ReturnType<typeof getProgramSettings>>,
 	userExtensionUntil: Date | null,
 	projectExtensionUntil: (week: number) => Date | null,
+	reopenedUntil: (week: number) => Date | null,
 	weekExtensionUntil: (week: number) => Date | null,
 ): {
 	closes: { [_: number]: number }
@@ -32,16 +33,24 @@ export function weekWindows(
 		const scheduled = scheduledCloseFor(settings, week).getTime()
 		const projectExtension = projectExtensionUntil(week)
 		const weekExtension = weekExtensionUntil(week)
+		const reopened = reopenedUntil(week)
 		// Where the extensions would take the week, and where the hard deadlines let it stop. A build week always closes on the build deadline, and one the design deadline cuts short is labelled as the deadline, so the trail does not call either the maker's extension.
 		const reached = effectiveWeekClose(
 			new Date(scheduled),
 			userExtensionUntil,
 			projectExtension,
 			weekExtension,
+			reopened,
 		).getTime()
-		const close = weekCloseFor(settings, week, userExtensionUntil, projectExtension, weekExtension).getTime()
+		const close = weekCloseFor(settings, week, {
+			projectUntil: projectExtension,
+			reopenedUntil: reopened,
+			userUntil: userExtensionUntil,
+			weekUntil: weekExtension,
+		}).getTime()
 		closes[week] = close
 		if (deadlineForWeek(settings, week)?.kind === "build") weekExtensions[week] = "build"
+		else if (close > scheduled && reopened?.getTime() === close) weekExtensions[week] = "project"
 		else if (close < reached) weekExtensions[week] = "deadline"
 		else if (reached > scheduled)
 			if (projectExtension?.getTime() === reached) weekExtensions[week] = "project"

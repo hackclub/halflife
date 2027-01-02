@@ -34,6 +34,9 @@ export const EMPTY: CheckpointState = { artefacts: 0, done: false, log: [], minu
 /** What a checkpoint on a passed week says when it is hovered. */
 export const PASSED_REASON = "This week has passed!"
 
+/** Why Submit is shut on a design week the deadline has closed while its journal is still open. */
+export const DESIGN_CLOSED_REASON = "The design deadline has passed, so this design can't be submitted."
+
 /**
  * Week 1's idea reel is optional: it sits beside the first devlog entry as a choice rather than gating it. The trail still lists it, and it stays postable, but nothing past the fork ever waits on it – so every gate below reads predecessors with this id filtered out.
  */
@@ -260,7 +263,6 @@ function passedIn(gate: TrailGate, id: string): boolean {
 	const self = week?.checkpoints.find(c => c.id === id)
 	if (!week || !self || !gate.passedOf(week)) return false
 	const done = gate.save.progress[id]?.done ?? false
-	if (editOnlyIn(gate, id)) return false
 	// A returned design that can still be handed in keeps its Submit open, though the first hand-in marked it done.
 	if (self.kind === "submit" && gate.designHandInOpen(week.id)) return false
 	if (self.kind === "onboarding" && !done) return false
@@ -270,14 +272,6 @@ function passedIn(gate: TrailGate, id: string): boolean {
 	const reopened = gate.save.reopenedWeeks.includes(week.id) && gate.save.projectIdByWeek[week.id] === undefined
 	if (self.kind === "project" && !done && reopened && !gate.designClosed(week.id)) return false
 	return true
-}
-
-/** Whether this is a finished entry that can still be corrected although the design deadline has passed. */
-function editOnlyIn(gate: TrailGate, id: string): boolean {
-	const week = gate.weeks.find(w => w.checkpoints.some(c => c.id === id))
-	if (week?.phase !== "design" || !gate.save.editOnlyWeeks.includes(week.id)) return false
-	const self = week.checkpoints.find(c => c.id === id)
-	return self?.kind === "journal" && (gate.save.progress[id]?.done ?? false)
 }
 
 /**
@@ -306,7 +300,6 @@ function unlockedIn(gate: TrailGate, id: string): boolean {
 	if (save.owedReels.includes(id)) return true
 	if (passedIn(gate, id)) return false
 	if (heldIn(save, id)) return false
-	if (editOnlyIn(gate, id)) return true
 	const done = (c: Checkpoint) => save.progress[c.id]?.done ?? false
 	const wi = weeks.findIndex(w => w.checkpoints.some(c => c.id === id))
 	if (wi === -1) return false
@@ -320,7 +313,9 @@ function unlockedIn(gate: TrailGate, id: string): boolean {
 	const self = list[i]
 	if (!week || !self) return false
 
-	if (self.kind === "submit" && gate.weekPassed(week.id)) return true
+	// The design deadline shuts Submit even on a week whose journal an extension keeps open, and a returned design that can still be handed in takes it whatever the hours say.
+	if (self.kind === "submit" && gate.designClosed(week.id)) return false
+	if (self.kind === "submit" && (gate.weekPassed(week.id) || gate.designHandInOpen(week.id))) return true
 
 	if (self.atHours !== undefined) {
 		// A progress reel is earned by the hours the devlogs carry, tracked time included once the week has been written up (see `reelHours`); Submit and "Keep working" read what the week is worth in total. Only progress reels carry atHours besides those two, so `kind` is the whole distinction.
@@ -378,6 +373,7 @@ function lockReasonIn(gate: TrailGate, id: string): string | null {
 	const i = list.findIndex(c => c.id === id)
 	const self = list[i]
 	if (!week || !self) return null
+	if (self.kind === "submit" && gate.designClosed(week.id)) return DESIGN_CLOSED_REASON
 
 	if (self.atHours !== undefined) {
 		const reelHours = gate.reelHours(week.id)
@@ -425,7 +421,7 @@ export function deriveTrail(save: StoreSnapshot, now: number): Trail {
 		return at === undefined ? null : formatDeadline(at, save.programTimezone)
 	}
 	const weekClosesAtMs = (weekId: number) => save.weekClosesAt[weekId] ?? null
-	/** Whether this week's returned design can still be handed in past the design deadline (the return grace, or a reopening by staff). */
+	/** Whether this week's design can still be handed in past the design deadline (the return grace, or time given by staff). */
 	const designHandInOpen = (weekId: number) => now < (save.designHandInUntil[weekId] ?? 0)
 	/** Whether the design deadline has closed a design week, the extensions notwithstanding. */
 	const designClosed = (weekId: number) =>

@@ -75,7 +75,7 @@ export function ProgramSettingsForm({ initial }: Readonly<{ initial: ProgramSett
 					/>
 				</Field>
 				<Field
-					hint="Design hand-ins close at 11:59 PM on this day, in the programme's timezone. No extension moves it. Blank removes the deadline."
+					hint="Design submissions close at 11:59 PM on this day, in the programme's timezone. Only an extension from staff goes past it. Blank removes the deadline."
 					label="Design deadline (optional)"
 				>
 					<TextInput

@@ -1,9 +1,9 @@
 import { z } from "zod"
 import { AuditAction, requestInfo } from "@/lib/audit"
-import { TOTAL_WEEKS } from "@/lib/config/program"
+import { TOTAL_WEEKS, themeForDesignWeek } from "@/lib/config/program"
 import { appendLedgerEntry, CoinBucket, getBalances, LedgerKind, lockUserCredit } from "@/lib/currency"
 import { toDirectoryRows } from "@/lib/directory-rows"
-import { Role } from "@/lib/enums"
+import { PhaseStatus, Role } from "@/lib/enums"
 import { HttpError } from "@/lib/errors"
 import { fulfillmentFiltersFrom, toFulfillmentJson } from "@/lib/fulfillment-sheet"
 import { isIdentityVerified } from "@/lib/hca-profile"
@@ -13,6 +13,7 @@ import { banUser, penaltyFor, suspendUser, unbanUser, unsuspendUser } from "@/li
 import { paginationQuery } from "@/lib/pagination"
 import { hasRole, Permission } from "@/lib/permissions"
 import db, { isUniqueViolation } from "@/lib/prisma8"
+import { deadlinePassedFor, getProgramSettings } from "@/lib/program"
 import { projectAccessFor, projectFiltersFrom, toProjectRow } from "@/lib/project-directory"
 import { listLedgerEntries } from "@/lib/queries/admin-ledger"
 import { listProjects } from "@/lib/queries/admin-projects"
@@ -336,6 +337,21 @@ export const adminUsersRouter = {
 				.select("submissionExtensionUntil")
 				.first()
 
+			// The week's row alone stops at the design deadline, because a late join writes it too. Time an admin gives goes on the design as well, which carries its journal and Submit past it.
+			const theme = themeForDesignWeek(week)
+			const designs = db.orm.public.ThemeProject.where({ deletedAt: null, theme: theme ?? undefined, userId: id })
+			const undecided = designs.where(project =>
+				project.designStatus.in([PhaseStatus.draft, PhaseStatus.update_requested, PhaseStatus.in_review]),
+			)
+			// Past the deadline no new design can be started, so without an open one the grant would do nothing.
+			if (
+				theme
+				&& until
+				&& deadlinePassedFor(await getProgramSettings(), week)
+				&& !(await undecided.select("id").first())
+			)
+				throw new HttpError("CONFLICT", "They have no open project for this week, so there is nothing to extend")
+
 			if (until === null) await db.orm.public.WeekExtension.where({ userId: id, week }).deleteAndCount()
 			else
 				await db.orm.public.WeekExtension.upsert({
@@ -343,6 +359,10 @@ export const adminUsersRouter = {
 					create: { submissionExtensionUntil: formatDbTimestamp(until), userId: id, week },
 					update: { submissionExtensionUntil: formatDbTimestamp(until) },
 				})
+
+			// Taking it back applies to a decided design as well, so reopening that design later does not bring the old date with it.
+			if (theme)
+				await (until ? undecided : designs).updateAndCount({ designReopenedUntil: until && formatDbTimestamp(until) })
 
 			await logGateAudit(context.gate, {
 				action: AuditAction.ADMIN_GRANT_EXTENSION,
@@ -416,9 +436,7 @@ export const adminUsersRouter = {
 							...(data.submissionExtensionUntil === undefined
 								? {}
 								: {
-										submissionExtensionUntil: data.submissionExtensionUntil
-											? formatDbTimestamp(data.submissionExtensionUntil)
-											: null,
+										submissionExtensionUntil: null,
 									}),
 							...(data.email === undefined ? {} : { email: data.email }),
 							...(emailChanged ? { emailVerified: false } : {}),
@@ -444,7 +462,7 @@ export const adminUsersRouter = {
 							action: AuditAction.ADMIN_GRANT_EXTENSION,
 							...auditBase,
 							metadata: {
-								after: data.submissionExtensionUntil?.toISOString() ?? null,
+								after: null,
 								before: before.submissionExtensionUntil
 									? parseDbTimestamp(before.submissionExtensionUntil).toISOString()
 									: null,

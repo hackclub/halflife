@@ -27,7 +27,8 @@ export const userFlagsSchema = z
 		 */
 		email: z.string().trim().pipe(z.email().max(320)).optional(),
 		fraudFlagged: z.boolean().optional(),
-		submissionExtensionUntil: z.coerce.date().nullable().optional(),
+		/** Clear only. Time is given to one project or one week, never to a whole account. */
+		submissionExtensionUntil: z.null().optional(),
 	})
 	.strict()
 
@@ -475,7 +476,7 @@ export const programSettingsSchema = z
 		autoTakedownReportThreshold: z.number().int().min(0).max(100).optional(),
 		/** The last day build weeks take work. No extension moves it. */
 		buildSubmissionsLastDay: lastDay,
-		/** The last day a design can be handed in. No extension moves it. */
+		/** The last day a design can be submitted. Only an extension from staff goes past it. */
 		designSubmissionsLastDay: lastDay,
 		eventStartDate: z.coerce.date().optional(),
 		grantReissueEnabled: z.boolean().optional(),

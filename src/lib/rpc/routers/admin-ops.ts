@@ -14,6 +14,7 @@ import { statusFor } from "@/lib/phase"
 import { updatePrinterAwardStatus } from "@/lib/printer"
 import db, { isUniqueViolation } from "@/lib/prisma8"
 import { closeOnDay, getProgramSettings } from "@/lib/program"
+import { isPhaseDecided } from "@/lib/project-lock"
 import { starterProblem } from "@/lib/project-starter"
 import { assertNotRateLimited, logGateAudit, mustFound } from "@/lib/rpc/router-helpers"
 import { writePermissionProcedure } from "@/lib/rpc/server"
@@ -141,7 +142,7 @@ export const adminOpsRouter = {
 			mcp.tool({
 				annotations: { destructiveHint: false },
 				description:
-					"Give a project's returned phase (DESIGN or BUILD) one more submission, by project id. Its newest hand-in stops counting towards the submission limit. For a design, `until` (YYYY-MM-DD, programme timezone, default a week from today) is the last day it can be handed in again past the design deadline; a build takes no `until`. The maker is not notified.",
+					"Give a project's returned phase (DESIGN or BUILD) one more submission, by project id. Its newest hand-in stops counting towards the submission limit. For a design, `until` (YYYY-MM-DD, programme timezone, default a week from today) is the last day it can be journaled on and handed in again past the design deadline; a build takes no `until`. The maker is not notified.",
 			}),
 		)
 		.input(extraSubmissionSchema.extend({ id: cuid }))
@@ -363,6 +364,7 @@ export const adminOpsRouter = {
 				throw new HttpError("FORBIDDEN", "You cannot extend your own project")
 
 			const data: {
+				designReopenedUntil?: string | null
 				starterProjectId?: string | null
 				submissionExtensionUntil?: string | null
 				theme?: Theme
@@ -372,6 +374,10 @@ export const adminOpsRouter = {
 				data.submissionExtensionUntil = parsed.submissionExtensionUntil
 					? formatDbTimestamp(parsed.submissionExtensionUntil)
 					: null
+			// Time an admin gives holds past the design deadline too, for the journal and for Submit. Taking it back applies to a decided design as well, so reopening that design later does not bring the old date with it.
+			const clears = data.submissionExtensionUntil === null
+			if (data.submissionExtensionUntil !== undefined && (clears || !isPhaseDecided(before.designStatus)))
+				data.designReopenedUntil = data.submissionExtensionUntil
 
 			if (parsed.theme !== undefined && parsed.theme !== before.theme) {
 				if (parsed.theme !== Theme.WARMUP) {

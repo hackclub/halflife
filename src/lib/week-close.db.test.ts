@@ -6,7 +6,7 @@ import { isWeekOpen } from "@/lib/program"
 import { DAY_MS, formatDbTimestamp } from "@/lib/time"
 
 /**
- * Each of the three grants reopens a passed week, for the journal and for Hackatime alike.
+ * Past the design deadline, a passed design week reopens for a reopening and for nothing else, for the journal and for Hackatime alike.
  *
  * Runs only against a throwaway `*_e2e` database.
  *
@@ -21,7 +21,8 @@ describe.skipIf(!scratch)("a maker's week close", () => {
 	beforeAll(async () => {
 		const settings = {
 			buildSubmissionsLastDay: null,
-			designSubmissionsLastDay: null,
+			// Behind us, so a grant has to reach past it.
+			designSubmissionsLastDay: formatDbTimestamp(new Date(Date.now() - 5 * DAY_MS)).slice(0, 10),
 			eventStartDate: formatDbTimestamp(new Date(Date.now() - 20 * DAY_MS)),
 			programTimezone: "UTC",
 		}
@@ -32,7 +33,7 @@ describe.skipIf(!scratch)("a maker's week close", () => {
 		})
 	})
 
-	for (const grant of ["none", "user", "project", "week"])
+	for (const grant of ["none", "user", "project", "week", "reopened"])
 		test(`with a grant on: ${grant}`, async () => {
 			const userId = `close-${grant}-${suffix}`
 			await db.orm.public.User.create({
@@ -45,12 +46,14 @@ describe.skipIf(!scratch)("a maker's week close", () => {
 				title: "PCB",
 				userId,
 				...(grant === "project" ? { submissionExtensionUntil } : {}),
+				...(grant === "reopened" ? { designReopenedUntil: submissionExtensionUntil } : {}),
 			})
 			if (grant === "week") await db.orm.public.WeekExtension.create({ submissionExtensionUntil, userId, week: 1 })
 
 			const window = await phaseWeekWindow(Theme.PCB, Phase.DESIGN, userId, project.id)
 			const reachesGrant = window?.toSeconds === Math.floor(until.getTime() / 1000)
-			expect(await isWeekOpen(userId, project.id, 1)).toBe(grant !== "none")
-			expect(reachesGrant).toBe(grant !== "none")
+			const reopens = grant === "reopened"
+			expect(await isWeekOpen(userId, project.id, 1)).toBe(reopens)
+			expect(reachesGrant).toBe(reopens)
 		})
 })
