@@ -142,7 +142,7 @@ describe("admin users", () => {
 			action: "SUSPEND",
 			id: "user-1",
 			reason: "spam",
-			until: "2027-01-01T00:00:00.000Z",
+			until: "2099-01-01T00:00:00.000Z",
 		})
 		expect(suspended.penalty).toBe("none")
 		expect(adminState.moderationCalls).toEqual([
@@ -151,7 +151,7 @@ describe("admin users", () => {
 				byId: "user-admin",
 				fn: "suspendUser",
 				reason: "spam",
-				until: new Date("2027-01-01T00:00:00.000Z"),
+				until: new Date("2099-01-01T00:00:00.000Z"),
 				userId: "user-1",
 			},
 		])

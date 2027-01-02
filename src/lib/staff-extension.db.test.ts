@@ -49,7 +49,9 @@ async function outcome(call: PromiseLike<unknown>): Promise<string> {
 /** The endpoints, called as one signed-in person. */
 const clientFor = (id: string, roles: Role[]) =>
 	createRouterClient(appRouter, {
-		context: { gate: { error: null, roles, user: { email: `${id}@example.com`, id, name: id } } as never },
+		context: {
+			gate: { penalty: "none", roles, user: { email: `${id}@example.com`, id, image: null, name: id, timezone: null } },
+		},
 	})
 
 describe.skipIf(!scratch)("time given past the design deadline", () => {
